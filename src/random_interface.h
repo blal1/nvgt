@@ -142,6 +142,7 @@ extern random_interface* g_default_random;
 void set_default_random(random_interface* rng);
 void set_default_random_script(asIScriptObject* scriptObj);
 random_interface* get_default_random();
+random_interface* get_default_random_script();
 void cleanup_default_random();
 void init_default_random(random_interface* rng);
 

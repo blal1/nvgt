@@ -193,6 +193,12 @@ random_interface* get_default_random() {
 	return g_default_random;
 }
 
+random_interface* get_default_random_script() {
+	random_interface* rng = get_default_random();
+	if (rng) rng->add_ref();
+	return rng;
+}
+
 // Base interface utility functions
 bool random_interface::next_bool(int32 percent) {
 	if (percent < 1) return false;
@@ -457,6 +463,7 @@ void random_array_choice_wrapper(asIScriptGeneric* gen) {
 	CScriptArray* array = (CScriptArray*)gen->GetObject();
 	random_interface* rng = (random_interface*)gen->GetArgObject(0);
 	void* result = random_array_choice(array, rng);
+	if (rng) rng->release();
 	if (result)
 		gen->SetReturnAddress(result);
 	else
@@ -514,6 +521,7 @@ void random_script_array_choice_wrapper(asIScriptGeneric* gen) {
 	CScriptArray* array = (CScriptArray*)gen->GetObject();
 	asIScriptObject* scriptRng = (asIScriptObject*)gen->GetArgObject(0);
 	void* result = random_script_array_choice(array, scriptRng);
+	if (scriptRng) scriptRng->Release();
 	if (result)
 		gen->SetReturnAddress(result);
 	else

@@ -1,0 +1,84 @@
+int g_custom_rng_destroyed = 0;
+
+class refcount_test_rng : random_generator {
+	uint val;
+	refcount_test_rng(uint start = 42) { val = start; }
+	~refcount_test_rng() { g_custom_rng_destroyed++; }
+	uint next() { val++; return val; }
+	float nextf() { return 0.5f; }
+	int range(int min, int max) {
+		if (max <= min) return min;
+		return min + int(next() % uint(max - min + 1));
+	}
+	bool next_bool(int percent = 50) { return percent >= 50; }
+	string next_character(const string&in min, const string&in max) { return min; }
+}
+
+void test_random_interface_refcount() {
+	// Save the default generator, switch temporarily to a seeded PCG, then restore the saved generator.
+	random_interface@ original = get_default_random();
+	assert(@original != null);
+
+	// Use a deterministic seeded generator as baseline so we can verify its state survives swap+restore.
+	random_pcg@ baseline = random_pcg(12345);
+	random_pcg@ mirror = random_pcg(12345);
+	set_default_random(baseline);
+	random_interface@ saved = get_default_random();
+	assert(random(0, 100000) == mirror.range(0, 100000));
+
+	// Temporarily replace default with a fresh generator; saved must keep baseline alive.
+	set_default_random(random_pcg(5));
+	int temp_val = random(1, 1000000);
+	assert(temp_val >= 1 and temp_val <= 1000000);
+
+	// Restore saved generator and confirm sequence continues identically to mirror (not freed memory).
+	set_default_random(saved);
+	for (int i = 0; i < 50; i++)
+		assert(random(0, 100000) == mirror.range(0, 100000), "restored default RNG diverged at step " + i);
+
+	// Repeated get_default_random() calls must balance AddRef/Release cleanly.
+	for (int i = 0; i < 1000; i++) {
+		random_interface@ r = get_default_random();
+		assert(@r != null);
+	}
+
+	// Test shuffle() and random() with all built-in generators and random_interface@.
+	int[] arr = {1, 2, 3, 4, 5, 6, 7, 8};
+	random_pcg pcg(1);
+	random_well well(2);
+	random_gamerand gr(3);
+	random_xorshift xs(uint64(4));
+
+	arr.shuffle(pcg);
+	arr.shuffle(well);
+	arr.shuffle(gr);
+	arr.shuffle(xs);
+	random_interface@ ri = pcg;
+	arr.shuffle(ri);
+	assert(ri.range(5, 5) == 5);
+
+	assert(arr.random(pcg) >= 1 and arr.random(pcg) <= 8);
+	assert(arr.random(well) >= 1 and arr.random(well) <= 8);
+	assert(arr.random(gr) >= 1 and arr.random(gr) <= 8);
+	assert(arr.random(xs) >= 1 and arr.random(xs) <= 8);
+	assert(arr.random(ri) >= 1 and arr.random(ri) <= 8);
+
+	// Test script random_generator lifecycle: zero leaked refs after random(), shuffle(), and set_default_random().
+	g_custom_rng_destroyed = 0;
+	{
+		refcount_test_rng@ custom = refcount_test_rng(10);
+		assert(arr.random(custom) >= 1 and arr.random(custom) <= 8);
+		arr.shuffle(custom);
+		set_default_random(custom);
+		random_interface@ saved_custom = get_default_random();
+		assert(saved_custom.range(1, 10) >= 1);
+		set_default_random(original);
+		@saved_custom = null;
+		@custom = null;
+	}
+	garbage_collect();
+	assert(g_custom_rng_destroyed == 1, "expected script random_generator to be destroyed once, got " + g_custom_rng_destroyed);
+
+	// Leave original default generator restored.
+	set_default_random(original);
+}
