@@ -30,6 +30,18 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake")
 include(NvgtPlatform)
 include(NvgtDeps)
 include(NvgtPlugin)
+
+if(MSVC AND NVGT_TARGET STREQUAL "windows")
+	include(CheckCXXSourceCompiles)
+	check_cxx_source_compiles("
+		extern \"C\" const void* __stdcall __std_min_element_4i(const void*, const void*) noexcept;
+		int main() { int x[2] = {1, 2}; return __std_min_element_4i(x, x + 2) == x ? 0 : 1; }
+	" NVGT_HAS_MSVC_STL_MIN_ELEMENT_4I)
+	if(NOT NVGT_HAS_MSVC_STL_MIN_ELEMENT_4I)
+		add_library(nvgt_msvc_stl_compat STATIC cmake/NvgtMsvcStlCompat.cpp)
+		target_link_libraries(nvgt_plugin_options INTERFACE nvgt_msvc_stl_compat)
+	endif()
+endif()
 set(NVGT_RELEASE_DIR "${CMAKE_SOURCE_DIR}/release")
 if(ANDROID)
 	# Gradle builds NVGT for Android through externalNativeBuild in jni/build.gradle, configuring CMake once for each of its flavors.
@@ -83,6 +95,9 @@ endif()
 
 # Link options for NVGT and its stubs. A user/CMakeLists.txt can add to this target to link more into the engine.
 add_library(nvgt_engine INTERFACE)
+if(TARGET nvgt_msvc_stl_compat)
+	target_link_libraries(nvgt_engine INTERFACE nvgt_msvc_stl_compat)
+endif()
 if(NVGT_USER AND EXISTS "${CMAKE_SOURCE_DIR}/user/CMakeLists.txt")
 	add_subdirectory(user)
 endif()
