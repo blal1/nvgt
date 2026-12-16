@@ -304,10 +304,92 @@ struct script_function_call_data {
 	int current_statement_count;
 };
 void script_function_line_callback(asIScriptContext* ctx, script_function_call_data* data);
+static bool dictionary_value_to_primitive(const CScriptDictionary::CIterator& k, int target_type_id, void* dst) {
+	if (target_type_id == asTYPEID_BOOL) {
+		bool b = false;
+		if (k.GetValue(&b, asTYPEID_BOOL)) { *(bool*)dst = b; return true; }
+		asINT64 v = 0;
+		if (k.GetValue(v)) { *(bool*)dst = (v != 0); return true; }
+		return false;
+	}
+	if (target_type_id == asTYPEID_FLOAT) {
+		double d = 0.0;
+		if (k.GetValue(d)) { *(float*)dst = static_cast<float>(d); return true; }
+		asINT64 v = 0;
+		if (k.GetValue(v)) { *(float*)dst = static_cast<float>(v); return true; }
+		return false;
+	}
+	if (target_type_id == asTYPEID_DOUBLE) {
+		double d = 0.0;
+		if (k.GetValue(d)) { *(double*)dst = d; return true; }
+		asINT64 v = 0;
+		if (k.GetValue(v)) { *(double*)dst = static_cast<double>(v); return true; }
+		return false;
+	}
+	asINT64 v = 0;
+	bool got_int = k.GetValue(v);
+	if (!got_int) {
+		double d = 0.0;
+		if (k.GetValue(d)) { v = static_cast<asINT64>(d); got_int = true; }
+	}
+	if (!got_int) return k.GetValue(dst, target_type_id);
+	switch (target_type_id) {
+		case asTYPEID_INT8: *(asINT8*)dst = static_cast<asINT8>(v); return true;
+		case asTYPEID_INT16: *(asINT16*)dst = static_cast<asINT16>(v); return true;
+		case asTYPEID_INT32: *(asINT32*)dst = static_cast<asINT32>(v); return true;
+		case asTYPEID_INT64: *(asINT64*)dst = v; return true;
+		case asTYPEID_UINT8: *(asBYTE*)dst = static_cast<asBYTE>(v); return true;
+		case asTYPEID_UINT16: *(asWORD*)dst = static_cast<asWORD>(v); return true;
+		case asTYPEID_UINT32: *(asDWORD*)dst = static_cast<asDWORD>(v); return true;
+		case asTYPEID_UINT64: *(asQWORD*)dst = static_cast<asQWORD>(v); return true;
+		default: {
+			// Enum primitive types
+			int sz = g_ScriptEngine->GetSizeOfPrimitiveType(target_type_id);
+			if (sz == 1) { *(asINT8*)dst = static_cast<asINT8>(v); return true; }
+			if (sz == 2) { *(asINT16*)dst = static_cast<asINT16>(v); return true; }
+			if (sz == 4) { *(asINT32*)dst = static_cast<asINT32>(v); return true; }
+			if (sz == 8) { *(asINT64*)dst = v; return true; }
+			return false;
+		}
+	}
+}
+static void dictionary_set_value_widened(CScriptDictionary* dict, const std::string& key, const void* val, int type_id) {
+	// A dictionary only gives back the int64, double, and bool primitives, so narrower numbers are widened.
+	switch (type_id) {
+		case asTYPEID_BOOL: dict->Set(key, const_cast<void*>(val), asTYPEID_BOOL); break;
+		case asTYPEID_INT8: dict->Set(key, asINT64(*(const asINT8*)val)); break;
+		case asTYPEID_INT16: dict->Set(key, asINT64(*(const asINT16*)val)); break;
+		case asTYPEID_INT32: dict->Set(key, asINT64(*(const asINT32*)val)); break;
+		case asTYPEID_INT64: dict->Set(key, *(const asINT64*)val); break;
+		case asTYPEID_UINT8: dict->Set(key, asINT64(*(const asBYTE*)val)); break;
+		case asTYPEID_UINT16: dict->Set(key, asINT64(*(const asWORD*)val)); break;
+		case asTYPEID_UINT32: dict->Set(key, asINT64(*(const asDWORD*)val)); break;
+		case asTYPEID_UINT64: dict->Set(key, asINT64(*(const asQWORD*)val)); break;
+		case asTYPEID_FLOAT: dict->Set(key, double(*(const float*)val)); break;
+		case asTYPEID_DOUBLE: dict->Set(key, *(const double*)val); break;
+		default:
+			if (!(type_id & asTYPEID_MASK_OBJECT)) {
+				int sz = g_ScriptEngine->GetSizeOfPrimitiveType(type_id);
+				if (sz == 1) { dict->Set(key, asINT64(*(const asINT8*)val)); break; }
+				if (sz == 2) { dict->Set(key, asINT64(*(const asINT16*)val)); break; }
+				if (sz == 4) { dict->Set(key, asINT64(*(const asINT32*)val)); break; }
+				if (sz == 8) { dict->Set(key, *(const asINT64*)val); break; }
+			}
+			dict->Set(key, const_cast<void*>(val), type_id);
+			break;
+	}
+}
 CScriptDictionary* script_function_call(asIScriptFunction* func, CScriptDictionary* args, CScriptArray* errors = NULL, int max_statement_count = 0) {
 	std::string failure_reason = "";
 	std::string callstack1 = "";
 	std::string callstack2 = "";
+	struct out_param_info {
+		asUINT index;
+		int type_id;
+		bool is_object;
+	};
+	std::vector<asQWORD> ref_storage(func->GetParamCount(), 0);
+	std::vector<out_param_info> out_params;
 	g_ScriptEngine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
 	if (max_statement_count == 0 && func->GetModule()) max_statement_count = (int)(asPWORD)func->GetModule()->GetUserData(SCRIPT_MODULE_STATEMENT_LIMIT_USERDATA); // 0 means use the default of the function's module, whereas a negative value means no limit.
 	script_function_call_data call_data {max_statement_count, 0};
@@ -354,20 +436,38 @@ CScriptDictionary* script_function_call(asIScriptFunction* func, CScriptDictiona
 				goto failure;
 			}
 			ctx->SetArgObject(arg_index - 1, obj);
-		} else if (!k.GetValue(arg_value, arg_type_id)) {
-			if (arg_type_id == asTYPEID_INT32) {
-				asINT64 val;
-				k.GetValue(val);
-				ctx->SetArgDWord(arg_index - 1, val);
-			} else if (arg_type_id == asTYPEID_FLOAT) {
-				double val;
-				k.GetValue(val);
-				ctx->SetArgFloat(arg_index - 1, val);
-			} else if (arg_type_id == asTYPEID_BOOL) {
-				asINT64 val;
-				k.GetValue(val);
-				ctx->SetArgByte(arg_index - 1, val);
-			} else {
+			if (arg_tmods & asTM_OUTREF)
+				out_params.push_back({static_cast<asUINT>(arg_index - 1), arg_type_id, true});
+		} else if (arg_tmods & asTM_INOUTREF) {
+			void* slot = &ref_storage[arg_index - 1];
+			ref_storage[arg_index - 1] = 0;
+			if ((arg_tmods & asTM_INREF) && !dictionary_value_to_primitive(k, arg_type_id, slot)) {
+				failure_reason = "ERROR: Type mismatch for parameter ";
+				failure_reason += std::to_string(arg_index);
+				goto failure;
+			}
+			if (ctx->SetArgAddress(arg_index - 1, slot) < 0) {
+				failure_reason = "ERROR: Failed to set reference parameter ";
+				failure_reason += std::to_string(arg_index);
+				goto failure;
+			}
+			if (arg_tmods & asTM_OUTREF)
+				out_params.push_back({static_cast<asUINT>(arg_index - 1), arg_type_id, false});
+		} else {
+			asQWORD prim_val = 0;
+			if (!dictionary_value_to_primitive(k, arg_type_id, &prim_val)) {
+				failure_reason = "ERROR: Type mismatch for parameter ";
+				failure_reason += std::to_string(arg_index);
+				goto failure;
+			}
+			int sz = g_ScriptEngine->GetSizeOfPrimitiveType(arg_type_id);
+			if (arg_type_id == asTYPEID_FLOAT) ctx->SetArgFloat(arg_index - 1, *(float*)&prim_val);
+			else if (arg_type_id == asTYPEID_DOUBLE) ctx->SetArgDouble(arg_index - 1, *(double*)&prim_val);
+			else if (sz == 1) ctx->SetArgByte(arg_index - 1, *(asBYTE*)&prim_val);
+			else if (sz == 2) ctx->SetArgWord(arg_index - 1, *(asWORD*)&prim_val);
+			else if (sz == 4) ctx->SetArgDWord(arg_index - 1, *(asDWORD*)&prim_val);
+			else if (sz == 8) ctx->SetArgQWord(arg_index - 1, prim_val);
+			else {
 				failure_reason = "ERROR: Type mismatch for parameter ";
 				failure_reason += std::to_string(arg_index);
 				goto failure;
@@ -400,28 +500,33 @@ CScriptDictionary* script_function_call(asIScriptFunction* func, CScriptDictiona
 			callstack2 = get_call_stack_ctx(ACtx);
 		goto failure;
 	}
-	if (args)
-		args->DeleteAll();
+	if (args) {
+		std::vector<std::string> keys_to_delete;
+		for (auto it = args->begin(); it != args->end(); ++it) {
+			const std::string& key = it.GetKey();
+			bool keep_object_out = false;
+			for (const auto& op : out_params) {
+				if (op.is_object && key == std::to_string(op.index + 1)) {
+					keep_object_out = true;
+					break;
+				}
+			}
+			if (!keep_object_out) keys_to_delete.push_back(key);
+		}
+		for (const auto& key : keys_to_delete) args->Delete(key);
+		for (const auto& op : out_params) {
+			if (!op.is_object)
+				dictionary_set_value_widened(args, std::to_string(op.index + 1), &ref_storage[op.index], op.type_id);
+		}
+	}
 	int ret_type_id;
 	ret_type_id = func->GetReturnTypeId();
 	if (ret_type_id != asTYPEID_VOID) {
 		void* ret = ctx->GetAddressOfReturnValue();
 		if (ret && !args)
 			args = CScriptDictionary::Create(g_ScriptEngine);
-		if (args && ret) {
-			// A dictionary only gives back the int64 and double primitives, so narrower numbers are widened to those or the return value couldn't be retrieved.
-			switch (ret_type_id) {
-				case asTYPEID_INT8: args->Set("0", asINT64(*(asINT8*)ret)); break;
-				case asTYPEID_INT16: args->Set("0", asINT64(*(asINT16*)ret)); break;
-				case asTYPEID_INT32: args->Set("0", asINT64(*(asINT32*)ret)); break;
-				case asTYPEID_UINT8: args->Set("0", asINT64(*(asBYTE*)ret)); break;
-				case asTYPEID_UINT16: args->Set("0", asINT64(*(asWORD*)ret)); break;
-				case asTYPEID_UINT32: args->Set("0", asINT64(*(asDWORD*)ret)); break;
-				case asTYPEID_UINT64: args->Set("0", asINT64(*(asQWORD*)ret)); break;
-				case asTYPEID_FLOAT: args->Set("0", double(*(float*)ret)); break;
-				default: args->Set("0", ret, ret_type_id);
-			}
-		}
+		if (args && ret)
+			dictionary_set_value_widened(args, "0", ret, ret_type_id);
 	}
 	if (new_context) g_ScriptEngine->ReturnContext(ctx);
 	else ctx->PopState();

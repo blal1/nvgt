@@ -50,3 +50,57 @@ void test_script_module_max_statement_count() {
 	assert(m.get_function_by_name("one").call(null, null, -1).get("0", i) and i == 1); // A negative limit means no limit at all.
 	m.discard();
 }
+void test_script_function_call_refs() {
+	script_module@ m = script_get_module("script_function_call_refs_test", 2);
+	string code =
+		"int with_in(const int&in a) { return a + 100; }\n" +
+		"int with_out_double(int a, double&out b) { b = a / 4.0; return a + 1; }\n" +
+		"int with_out_int(int a, int&out b) { b = a * 2; return a + 1; }\n" +
+		"void with_inout_int(int&inout x) { x = x * 2; }\n" +
+		"void with_out_narrow(uint8&out b, bool&out flag, float&out f) { b = 200; flag = true; f = 1.5f; }\n" +
+		"void with_out_string(string&out s) { s = \"hello out\"; }\n" +
+		"void with_out_empty(int&out x) {}\n";
+	m.add_section("refs", code);
+	assert(m.build() >= 0);
+
+	string[] errors;
+	int64 iv = 0;
+	double dv = 0.0;
+	bool bv = false;
+	string sv;
+
+	dictionary@ r = m.get_function_by_decl("int with_in(const int&in)").call({{"1", 5}}, errors);
+	assert(@r != null, "with_in failed: " + join(errors, " "));
+	assert(r.get("0", iv) and iv == 105, "with_in returned " + iv);
+	assert(!r.exists("1"), "non-out parameter 1 should not remain in result");
+
+	@r = m.get_function_by_decl("int with_out_double(int, double&out)").call({{"1", 10}, {"2", 0.0}}, errors);
+	assert(@r != null, "with_out_double failed: " + join(errors, " "));
+	assert(r.get("0", iv) and iv == 11, "with_out_double return " + iv);
+	assert(r.get("2", dv) and dv == 2.5, "with_out_double out param " + dv);
+
+	@r = m.get_function_by_decl("int with_out_int(int, int&out)").call({{"1", 21}, {"2", 0}}, errors);
+	assert(@r != null, "with_out_int failed: " + join(errors, " "));
+	assert(r.get("0", iv) and iv == 22);
+	assert(r.get("2", iv) and iv == 42, "with_out_int out param " + iv);
+
+	@r = m.get_function_by_decl("void with_inout_int(int&inout)").call({{"1", 8}}, errors);
+	assert(@r != null, "with_inout_int failed: " + join(errors, " "));
+	assert(r.get("1", iv) and iv == 16, "with_inout_int out param " + iv);
+
+	@r = m.get_function_by_decl("void with_out_narrow(uint8&out, bool&out, float&out)").call({{"1", 0}, {"2", false}, {"3", 0.0}}, errors);
+	assert(@r != null, "with_out_narrow failed: " + join(errors, " "));
+	assert(r.get("1", iv) and iv == 200, "uint8&out got " + iv);
+	assert(r.get("2", bv) and bv == true, "bool&out got false");
+	assert(r.get("3", dv) and dv == 1.5, "float&out got " + dv);
+
+	@r = m.get_function_by_decl("void with_out_string(string&out)").call({{"1", ""}}, errors);
+	assert(@r != null, "with_out_string failed: " + join(errors, " "));
+	assert(r.get("1", sv) and sv == "hello out", "string&out got [" + sv + "]");
+
+	@r = m.get_function_by_decl("void with_out_empty(int&out)").call({{"1", 99}}, errors);
+	assert(@r != null, "with_out_empty failed: " + join(errors, " "));
+	assert(r.get("1", iv) and iv == 0, "empty int&out should default to 0, got " + iv);
+
+	m.discard();
+}
