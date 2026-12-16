@@ -1,0 +1,16 @@
+void test_complex_swizzle() {
+	complex z(1, 2);
+	complex ri = z.ri;
+	assert(ri.r == 1 and ri.i == 2, "z.ri returned (" + ri.r + ", " + ri.i + ")");
+	complex ir = z.ir;
+	assert(ir.r == 2 and ir.i == 1, "z.ir returned (" + ir.r + ", " + ir.i + ")");
+	complex b;
+	b.ir = z;
+	assert(b.r == 2 and b.i == 1, "b.ir = z produced (" + b.r + ", " + b.i + ")");
+	b.ri = z;
+	assert(b.r == 1 and b.i == 2, "b.ri = z produced (" + b.r + ", " + b.i + ")");
+	// Self-aliasing swap: z.ir = z must swap r and i without clobbering r before reading it.
+	complex s(3, 7);
+	s.ir = s;
+	assert(s.r == 7 and s.i == 3, "self-swap s.ir = s produced (" + s.r + ", " + s.i + ")");
+}

@@ -116,7 +116,7 @@ Complex Complex::get_ri() const
 }
 Complex Complex::get_ir() const
 {
-	return Complex(r,i);
+	return Complex(i,r);
 }
 void Complex::set_ri(const Complex &o)
 {
@@ -124,8 +124,9 @@ void Complex::set_ri(const Complex &o)
 }
 void Complex::set_ir(const Complex &o)
 {
+	float orig_r = o.r;
 	r = o.i;
-	i = o.r;
+	i = orig_r;
 }
 
 //-----------------------
