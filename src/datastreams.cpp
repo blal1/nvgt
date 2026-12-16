@@ -163,9 +163,10 @@ prebuffer_istreambuf::~prebuffer_istreambuf() { if (owns_source) delete source; 
 void prebuffer_istreambuf::own_source(bool owns) { owns_source = owns; }
 bool prebuffer_istreambuf::fill_window() {
 	if (!window.empty() || window_closed) return true;
-	window.resize(initial_fill);
-	source->read(window.data(), initial_fill);
-	window.resize(source->gcount());
+	std::size_t to_read = std::min(initial_fill, WINDOW_CAP);
+	window.resize(to_read);
+	source->read(window.data(), static_cast<std::streamsize>(to_read));
+	window.resize(static_cast<std::size_t>(source->gcount()));
 	return !window.empty();
 }
 std::streamsize prebuffer_istreambuf::readFromDevice(char* buffer, std::streamsize length) {
@@ -207,12 +208,58 @@ std::streampos prebuffer_istreambuf::seekoff(std::streamoff off, std::ios_base::
 	return seekpos(dir == std::ios_base::beg ? off : consumed + off, which);
 }
 std::streampos prebuffer_istreambuf::seekpos(std::streampos pos, std::ios_base::openmode which) {
-	std::streamoff target = pos;
-	if (target < 0 || window_closed) return -1;
-	if (window.empty()) fill_window();
-	if (static_cast<std::size_t>(target) > window.size()) return -1; // past what was kept, and the source cannot go back
-	window_pos = static_cast<std::size_t>(target);
-	setg(nullptr, nullptr, nullptr); // drop what the base class had buffered, so it reads through us again
+	if (!(which & std::ios_base::in)) return -1;
+	std::streamoff target_off = pos;
+	if (target_off < 0) return -1;
+	std::size_t target = static_cast<std::size_t>(target_off);
+	if (!window_closed) {
+		if (window.empty()) fill_window();
+		if (target <= window.size()) {
+			window_pos = target;
+			setg(nullptr, nullptr, nullptr); // drop what the base class had buffered, so it reads through us again
+			return pos;
+		}
+		// Forward seek past what has been read so far: pull ahead from source into the window up to WINDOW_CAP so rewinding stays possible while under the cap.
+		std::size_t window_goal = std::min(target, WINDOW_CAP);
+		while (window.size() < window_goal) {
+			std::size_t old_size = window.size();
+			std::size_t want = std::min<std::size_t>(4096, window_goal - old_size);
+			window.resize(old_size + want);
+			source->read(window.data() + old_size, static_cast<std::streamsize>(want));
+			std::streamsize got = source->gcount();
+			window.resize(old_size + static_cast<std::size_t>(got));
+			if (got <= 0) return -1;
+		}
+		if (window.size() >= WINDOW_CAP) {
+			std::size_t reached = window.size();
+			window.clear();
+			window.shrink_to_fit();
+			window_closed = true;
+			window_pos = reached;
+			setg(nullptr, nullptr, nullptr);
+		} else {
+			window_pos = target;
+			setg(nullptr, nullptr, nullptr);
+			return pos;
+		}
+	}
+	// Window is closed: rewinding is impossible, but seeking to or ahead of the reader's current position can still be satisfied by advancing/discarding.
+	std::size_t buffered = static_cast<std::size_t>(egptr() - gptr());
+	std::size_t consumed = window_pos - buffered;
+	if (target < consumed) return -1;
+	if (target <= window_pos) {
+		if (target > consumed) gbump(static_cast<int>(target - consumed));
+		return pos;
+	}
+	setg(nullptr, nullptr, nullptr);
+	char discard[4096];
+	while (window_pos < target) {
+		std::size_t want = std::min(sizeof(discard), target - window_pos);
+		source->read(discard, static_cast<std::streamsize>(want));
+		std::streamsize got = source->gcount();
+		if (got <= 0) return -1;
+		window_pos += static_cast<std::size_t>(got);
+	}
 	return pos;
 }
 prebuffer_istream::prebuffer_istream(std::istream& source, std::size_t prebuffer_size) : basic_istream(new prebuffer_istreambuf(source, prebuffer_size)) {}
