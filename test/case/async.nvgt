@@ -35,3 +35,87 @@ int slow_function() {
 	wait(10);
 	return 100;
 }
+
+funcdef string async_str_fn(string);
+funcdef string async_str_noarg_fn();
+funcdef int async_int_fn(int);
+funcdef double async_double_fn(double);
+funcdef async_test_obj@ async_handle_fn(bool);
+
+class async_test_obj {
+	string prefix;
+	async_test_obj(const string&in p = "obj") { prefix = p; }
+	string echo(string s) { return prefix + ":" + s; }
+	string delayed_echo() { wait(15); return prefix + ":delayed"; }
+	int add_ten(int x) { return x + 10; }
+	double halve(double x) { return x / 2.0; }
+	async_test_obj@ maybe_clone(bool make) { return make ? async_test_obj(prefix + "_clone") : null; }
+	string fail_oob(string s) {
+		int[] empty;
+		return "" + empty[0];
+	}
+}
+
+string async_global_echo(string s) { return "glob:" + s; }
+int async_global_double(int x) { return x * 2; }
+
+void test_async_funcdef_and_delegates() {
+	// Case 1: global function wrapped in a funcdef (direct temporary & handle variable)
+	async<string> a1(async_str_fn(async_global_echo), "hello");
+	a1.wait();
+	assert(!a1.failed and a1.value == "glob:hello", "funcdef global string returned [" + a1.value + "]");
+
+	async_str_fn@ fn_handle = async_global_echo;
+	async<string> a1h(fn_handle, "var");
+	a1h.wait();
+	assert(!a1h.failed and a1h.value == "glob:var", "funcdef handle var returned [" + a1h.value + "]");
+
+	async<int> a1i(async_int_fn(async_global_double), 21);
+	a1i.wait();
+	assert(!a1i.failed and a1i.value == 42);
+
+	// Case 2: delegate methods returning value-type objects (string), primitives, and handles
+	async_test_obj o("nvgt");
+	async<string> a2(async_str_fn(o.echo), "world");
+	a2.wait();
+	assert(!a2.failed and a2.value == "nvgt:world", "delegate string returned [" + a2.value + "]");
+
+	async<int> a2i(async_int_fn(o.add_ten), 32);
+	a2i.wait();
+	assert(!a2i.failed and a2i.value == 42);
+
+	async<double> a2d(async_double_fn(o.halve), 5.0);
+	a2d.wait();
+	assert(!a2d.failed and a2d.value == 2.5);
+
+	async<async_test_obj@> a2h(async_handle_fn(o.maybe_clone), true);
+	a2h.wait();
+	assert(!a2h.failed and @a2h.value != null and a2h.value.prefix == "nvgt_clone");
+
+	async<async_test_obj@> a2null(async_handle_fn(o.maybe_clone), false);
+	a2null.wait();
+	assert(!a2null.failed and @a2null.value == null);
+
+	// Delegate method that throws an exception
+	async<string> a2err(async_str_fn(o.fail_oob), "x");
+	a2err.wait();
+	assert(a2err.failed and a2err.exception.find("out of bounds") >= 0, "expected oob exception, got: " + a2err.exception);
+
+	// Delegate object going out of scope while still running on worker thread
+	async<string>@ a_scoped = null;
+	{
+		async_test_obj@ temp = async_test_obj("alive");
+		@a_scoped = async<string>(async_str_noarg_fn(temp.delayed_echo));
+		@temp = null;
+	}
+	garbage_collect();
+	a_scoped.wait();
+	assert(!a_scoped.failed and a_scoped.value == "alive:delayed", "scoped delegate returned [" + a_scoped.value + "]");
+
+	// Stress loop of delegate calls returning strings
+	for (int i = 0; i < 50; i++) {
+		async<string> loop_a(async_str_fn(o.echo), "" + i);
+		loop_a.wait();
+		assert(!loop_a.failed and loop_a.value == "nvgt:" + i);
+	}
+}

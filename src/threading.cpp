@@ -40,16 +40,19 @@ class async_result : public RefCountedObject, public Runnable {
 	int subtypeid;
 	Thread* task; // A pointer instead of a direct object because if an async_result object is created from a thread pool or has not yet been set up, a specific thread will not exist for it.
 	asIScriptContext* ctx; // The angelscript context used to call the function asynchronously, stored as a property because we need to pass it between functions in this class without arguments.
+	void* delegate_object; // If called with a method delegate, unwrap it and hold a reference to the target object until the call completes so returning value-type objects (like string) works reliably.
+	asITypeInfo* delegate_object_type;
 	std::unordered_map<void*, asITypeInfo*> value_args; // Value typed arguments must be copied before being passed to the destination function on another thread, this is because such arguments reside on the stack and so they would otherwise get destroyed when the async_result::call method unwinds but well before the destination function returns. Store pointers to such copied arguments here so they can be released later.
 	std::string exception; // Set to an exception string if an exception is thrown from within the async function call.
 public:
 	Event progress; // Public so that some functions in this object can be called directly from Angelscript such as wait and tryWait.
-	async_result(asITypeInfo* t) : value(nullptr), subtype(t), subtypeid(subtype->GetSubTypeId()), progress(Event::EVENT_MANUALRESET), task(nullptr), ctx(nullptr) {}
+	async_result(asITypeInfo* t) : value(nullptr), subtype(t), subtypeid(subtype->GetSubTypeId()), progress(Event::EVENT_MANUALRESET), task(nullptr), ctx(nullptr), delegate_object(nullptr), delegate_object_type(nullptr) {}
 	~async_result() {
 		if (task) angelscript_refcounted_release<Thread>(task);
+		release_delegate();
 		release_value_args();
 		if (value) {
-			if (subtypeid & asTYPEID_MASK_OBJECT) subtype->GetEngine()->ReleaseScriptObject(*(void**)value, subtype->GetSubType());
+			if ((subtypeid & asTYPEID_MASK_OBJECT) && *(void**)value) subtype->GetEngine()->ReleaseScriptObject(*(void**)value, subtype->GetSubType());
 			free(value);
 		}
 	}
@@ -76,23 +79,52 @@ public:
 			aCtx->SetException("First argument to async must be a callable function");
 			return false;
 		}
-		if (func_typeid & asTYPEID_OBJHANDLE) func = *(asIScriptFunction**)gen->GetArgAddress(1);
-		else func = (asIScriptFunction*)gen->GetArgAddress(1);
+		void* func_arg = gen->GetArgAddress(1);
+		if (func_typeid & asTYPEID_OBJHANDLE) {
+			// When a global function is cast directly to a funcdef in a const ?&in argument, AngelScript passes the asIScriptFunction object itself rather than a pointer to a handle slot. Every asIScriptFunction shares the same vtable pointer.
+			asIScriptFunction* known = aCtx->GetFunction();
+			if (func_arg && known && *(void**)func_arg == *(void**)known) func = (asIScriptFunction*)func_arg;
+			else func = func_arg ? *(asIScriptFunction**)func_arg : nullptr;
+		} else func = (asIScriptFunction*)func_arg;
 		if (!func) {
 			aCtx->SetException("Cannot call a null function asynchronously");
 			return false;
 		}
+		if (func->GetFuncType() == asFUNC_DELEGATE) {
+			delegate_object = func->GetDelegateObject();
+			delegate_object_type = func->GetDelegateObjectType();
+			func = func->GetDelegateFunction();
+			if (delegate_object && delegate_object_type)
+				engine->AddRefScriptObject(delegate_object, delegate_object_type);
+		}
+		if (!func) {
+			release_delegate();
+			aCtx->SetException("Cannot call an invalid delegate asynchronously");
+			return false;
+		}
 		if (func->GetReturnTypeId() != subtypeid) {
+			release_delegate();
 			aCtx->SetException(format("return type of %s is incompatible with async result type %s", std::string(func->GetDeclaration()), std::string(engine->GetTypeDeclaration(subtypeid))).c_str());
 			return false;
 		}
 		ctx = engine->RequestContext();
-		if (!ctx || ctx->Prepare(func) < 0) {
+		if (!ctx || ctx->Prepare(func) < 0 || (delegate_object && ctx->SetObject(delegate_object) < 0)) {
 			aCtx->SetException("Async can't prepare calling context");
-			engine->ReturnContext(ctx);
+			if (ctx) engine->ReturnContext(ctx);
+			ctx = nullptr;
+			release_delegate();
 			return false;
 		}
 		asIScriptContext* defCtx = nullptr; // We may need an extra context if we are required to evaluate expressions for default arguments.
+		auto cleanup_call_error = [&]() {
+			if (defCtx) engine->ReturnContext(defCtx);
+			if (ctx) {
+				engine->ReturnContext(ctx);
+				ctx = nullptr;
+			}
+			release_delegate();
+			release_value_args();
+		};
 		for (unsigned int i = 0; i < func->GetParamCount(); i++) {
 			// In this context, param will be the argument as being received by the calling function and arg will be the argument as being passed to this async::call function.
 			int param_typeid, arg_typeid;
@@ -102,20 +134,20 @@ public:
 			int success = func->GetParam(i, &param_typeid, &param_flags, nullptr, &param_default);
 			if (success < 0) {
 				aCtx->SetException(format("Angelscript error %d while setting art %u of async call to %s", success, i, std::string(func->GetDeclaration())).c_str());
-				engine->ReturnContext(ctx);
+				cleanup_call_error();
 				return false;
 			}
 			if (gen->GetArgCount() - 2 <= i) {
 				if (!param_default) {
 					aCtx->SetException("Not enough arguments");
-					engine->ReturnContext(ctx);
+					cleanup_call_error();
 					return false;
 				}
 				// We must initialize the default arguments ourselves.
 				if (!defCtx) defCtx = engine->RequestContext();
 				if (!defCtx) {
 					aCtx->SetException("Cannot attain context to evaluate default async call argument expressions");
-					engine->ReturnContext(ctx);
+					cleanup_call_error();
 					return false;
 				}
 				param_type = engine->GetTypeInfoById(param_typeid);
@@ -125,7 +157,7 @@ public:
 					void* obj = engine->CreateScriptObject(param_type);
 					if (!obj) {
 						aCtx->SetException(format("Cannot create empty object for default assign of argument %u of async function call", i + 1).c_str());
-						engine->ReturnContext(ctx);
+						cleanup_call_error();
 						return false;
 					}
 					*(void**)ctx->GetAddressOfArg(i) = obj;
@@ -135,7 +167,7 @@ public:
 				else success = ExecuteString(engine, format("return %s;", std::string(param_default)).c_str(), default_ref, param_typeid, func->GetModule(), defCtx);
 				if (success < 0) {
 					aCtx->SetException(format("Angelscript error %d while setting default argument %u in async call to %s", success, i + 1, std::string(func->GetDeclaration())).c_str());
-					engine->ReturnContext(ctx);
+					cleanup_call_error();
 					return false;
 				}
 				continue;
@@ -157,7 +189,7 @@ public:
 				void* obj = engine->CreateScriptObjectCopy(gen->GetArgAddress(i + 2), arg_type);
 				if (!obj) {
 					aCtx->SetException(format("Cannot copy object for argument %u of async function call", i + 1).c_str());
-					engine->ReturnContext(ctx);
+					cleanup_call_error();
 					return false;
 				}
 				success = ctx->SetArgObject(i, obj);
@@ -166,7 +198,7 @@ public:
 			}
 			if (success < 0) {
 				aCtx->SetException(format("Angelscript error %d while setting argument %u in async call to %s", success, i + 1, std::string(func->GetDeclaration())).c_str());
-				engine->ReturnContext(ctx);
+				cleanup_call_error();
 				return false;
 			}
 		}
@@ -181,6 +213,9 @@ public:
 			}
 		} catch (...) {
 			engine->ReturnContext(ctx);
+			ctx = nullptr;
+			release_delegate();
+			release_value_args();
 			release();
 			throw;
 		}
@@ -195,10 +230,10 @@ public:
 			// Looking at and being heavily enspired from the scriptgrid addon as I write this.
 			if (subtypeid & asTYPEID_MASK_OBJECT) value = malloc(sizeof(asPWORD));
 			else value = malloc(ctx->GetEngine()->GetSizeOfPrimitiveType(subtypeid));
-			if ((subtypeid & ~asTYPEID_MASK_SEQNBR) && !(subtypeid & asTYPEID_OBJHANDLE)) *(void**)value = ctx->GetEngine()->CreateScriptObjectCopy(ctx->GetReturnObject(), subtype->GetSubType());
+			if ((subtypeid & asTYPEID_MASK_OBJECT) && !(subtypeid & asTYPEID_OBJHANDLE)) *(void**)value = ctx->GetEngine()->CreateScriptObjectCopy(ctx->GetReturnObject(), subtype->GetSubType());
 			else if (subtypeid & asTYPEID_OBJHANDLE) {
 				*(void**)value = ctx->GetReturnObject();
-				ctx->GetEngine()->AddRefScriptObject(*(void**)value, subtype->GetSubType());
+				if (*(void**)value) ctx->GetEngine()->AddRefScriptObject(*(void**)value, subtype->GetSubType());
 			} else if (subtypeid == asTYPEID_BOOL || subtypeid == asTYPEID_INT8 || subtypeid == asTYPEID_UINT8) *(char*)value = ctx->GetReturnByte();
 			else if (subtypeid == asTYPEID_INT16 || subtypeid == asTYPEID_UINT16) *(short*)value = ctx->GetReturnWord();
 			else if (subtypeid == asTYPEID_INT32 || subtypeid == asTYPEID_UINT32 || subtypeid > asTYPEID_DOUBLE) *(int*)value = ctx->GetReturnDWord();
@@ -207,9 +242,17 @@ public:
 			else if (subtypeid == asTYPEID_DOUBLE) *(double*)value = ctx->GetReturnDouble();
 		}
 		ctx->GetEngine()->ReturnContext(ctx);
+		release_delegate();
 		release_value_args();
 		progress.set();
 		release();
+	}
+	void release_delegate() {
+		if (delegate_object && delegate_object_type) {
+			subtype->GetEngine()->ReleaseScriptObject(delegate_object, delegate_object_type);
+			delegate_object = nullptr;
+			delegate_object_type = nullptr;
+		}
 	}
 	void release_value_args() {
 		for (const auto& obj : value_args) g_ScriptEngine->ReleaseScriptObject(obj.first, obj.second);
