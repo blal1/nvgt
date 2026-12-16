@@ -50,3 +50,9 @@ void test_url_get_failure_status() {
 	assert(url_get("http://127.0.0.1:1/", resp).empty());
 	assert(resp.status == 0, "a request that got no response reported status " + resp.status + " " + resp.reason); // A default constructed response used to claim 200 OK.
 }
+void test_http_status_reason() {
+	assert(http_status_reason(HTTP_OK) == "OK", "HTTP_OK returned [" + http_status_reason(HTTP_OK) + "]");
+	assert(http_status_reason(HTTP_NOT_FOUND) == "Not Found", "HTTP_NOT_FOUND returned [" + http_status_reason(HTTP_NOT_FOUND) + "]");
+	assert(http_status_reason(HTTP_INTERNAL_SERVER_ERROR) == "Internal Server Error", "HTTP_INTERNAL_SERVER_ERROR returned [" + http_status_reason(HTTP_INTERNAL_SERVER_ERROR) + "]");
+	assert(http_status_reason(http_status(999)) == "???", "unknown status returned [" + http_status_reason(http_status(999)) + "]");
+}
