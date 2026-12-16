@@ -102,9 +102,25 @@ enum process_flags {
 	PROCESS_CAPTURE = 128,         // convenience flag: forces PROCESS_PIPE_STDOUT | PROCESS_PIPE_STDERR
 };
 
-// close_cb called by datastream when closing. Detaches the underlying SDL_IOStream handle so that close doesn't try to SDL_CloseIO a stream owned by SDL_Process.
+static sdl_file_ios* process_stream_ios(datastream* ds) {
+	if (!ds) return nullptr;
+	if (ds->get_istr()) return dynamic_cast<sdl_file_ios*>(ds->get_istr());
+	if (ds->get_ostr()) return dynamic_cast<sdl_file_ios*>(ds->get_ostr());
+	return nullptr;
+}
+
+// close_cb for stdout/stderr, called by datastream when closing. Detaches the underlying SDL_IOStream handle so that close doesn't try to SDL_CloseIO a stream still used by SDL_ReadProcess/SDL_DestroyProcess.
 static void process_stream_detach_cb(datastream* ds) {
-	if (ds->user) static_cast<sdl_file_ios*>(ds->user)->detach(); // user is then nulled by datastream::close() after calling the callback; the stream itself is deleted by the datastream as it owns _istr/_ostr.
+	if (sdl_file_ios* fs = process_stream_ios(ds)) fs->detach();
+}
+
+// close_cb for stdin. Closing the SDL_IOStream signals EOF on the pipe so child processes reading until EOF can finish; SDL clears the process's stdin property so SDL_DestroyProcess does not double-close it.
+static void process_stdin_close_cb(datastream* ds) {
+	sdl_file_ios* fs = process_stream_ios(ds);
+	if (!fs) return;
+	SDL_IOStream* io = fs->nativeHandle();
+	fs->detach(); // flushes pending buffered output before closing the pipe
+	if (io) SDL_CloseIO(io);
 }
 
 class process {
@@ -123,10 +139,7 @@ class process {
 		return ds;
 	}
 	void detach_stream(Poco::AutoPtr<datastream>& ds) {
-		sdl_file_ios* fs = nullptr;
-		if (ds && ds->get_istr()) fs = dynamic_cast<sdl_file_ios*>(ds->get_istr());
-		else if (ds && ds->get_ostr()) fs = dynamic_cast<sdl_file_ios*>(ds->get_ostr());
-		if (fs) fs->detach();
+		if (sdl_file_ios* fs = process_stream_ios(ds.get())) fs->detach();
 	}
 public:
 	process(SDL_Process* proc) : _proc(proc), _refcount(1) {}
@@ -161,7 +174,10 @@ public:
 		if (!_stdin_ds) {
 			SDL_IOStream* io = SDL_GetProcessInput(_proc);
 			datastream* ds = make_stream(io, std::ios::out);
-			if (ds) _stdin_ds = ds;
+			if (ds) {
+				ds->set_close_callback(process_stdin_close_cb);
+				_stdin_ds = ds;
+			}
 			else return nullptr;
 		}
 		return _stdin_ds.get();
