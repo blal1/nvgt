@@ -1,0 +1,28 @@
+void test_process_stdin_close() {
+	process@ p = run({"sort"}, PROCESS_PIPE_STDIN | PROCESS_CAPTURE | PROCESS_BACKGROUND);
+	assert(@p != null, "failed to launch sort process");
+	p.stdin.write("pear\napple\n");
+	p.stdin.close();
+	// Closing stdin a second time and writing afterward must be safe no-ops.
+	p.stdin.close();
+	assert(p.stdin.write("banana\n") == 0, "write after close should return 0");
+	timer t;
+	while (p.running and t.elapsed < 3000) wait(10);
+	bool still_running = p.running;
+	if (still_running) p.kill(true);
+	assert(!still_running, "child process never saw stdin EOF after p.stdin.close()");
+	string output = p.read();
+	int pos_apple = output.find("apple");
+	int pos_pear = output.find("pear");
+	assert(pos_apple >= 0 and pos_pear > pos_apple, "unexpected sort output: [" + output + "]");
+
+	// Holding a reference to stdin after releasing the process must not crash when closed later.
+	process@ p2 = run({"sort"}, PROCESS_PIPE_STDIN | PROCESS_CAPTURE | PROCESS_BACKGROUND);
+	assert(@p2 != null);
+	datastream@ dangling_stdin = p2.stdin;
+	p2.kill(true);
+	p2.wait();
+	@p2 = null;
+	garbage_collect();
+	dangling_stdin.close();
+}
