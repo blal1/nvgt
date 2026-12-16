@@ -1,0 +1,18 @@
+# type
+Get the data type of the value stored at a key.
+
+`string redis_client::type(const string&in key);`
+
+## Arguments:
+* const string&in key: the key to check.
+
+## Returns:
+string: the type of the key ("string", "list", "set", "zset", "hash", "stream"), or "none" if the key does not exist.
+
+## Example:
+```nvgt
+r.set("mystring", "hello");
+r.lpush("mylist", "world");
+println(r.type("mystring")); // Prints: string
+println(r.type("mylist"));   // Prints: list
+```

@@ -1,5 +1,4 @@
 # Effective Programming and Game Development with NVGT
-Please note that this tutorial is still incomplete and though you should read it as a beginner to gain new information, you should be ware that it will cut off abruptly as the author has not come forward to complete what they started at this time.
 
 ## What is Game Development?
 If you are an experienced programmer looking to get skilled up with NVGT as fast as possible, you can safely skip this section.
@@ -736,7 +735,872 @@ This is true of most programming languages, with a notable exception being lua.
 
 0-based indexing means that, instead of the 1st item being at index 1, it is at index 0. Item 2 would be at index 1, item 3 at 2, and item 20 at 19.
 
-## To be Continued
-Unfortunately, this game development tutorial is not yet complete, you should stop reading at this point if you are a beginner.
-* classes (methods and properties)
-* datastreams and files
+#### Accessing and Modifying Array Elements
+To access an element at a specific index, use square brackets:
+```
+void main() {
+	string[] fruits = {"apple", "banana", "cherry"};
+	screen_reader_speak("The first fruit is " + fruits[0], false); // "apple"
+	screen_reader_speak("The second fruit is " + fruits[1], false); // "banana"
+	
+	// Modify an element
+	fruits[1] = "blueberry";
+	screen_reader_speak("Now the second fruit is " + fruits[1], false); // "blueberry"
+}
+```
+
+#### Common Array Methods
+Arrays come with several useful methods for manipulation:
+```
+void main() {
+	int[] numbers = {10, 20, 30};
+	
+	// Add elements
+	numbers.insert_last(40);        // Add to end: {10, 20, 30, 40}
+	numbers.insert_at(0, 5);        // Insert at beginning: {5, 10, 20, 30, 40}
+	
+	// Remove elements
+	numbers.remove_at(2);           // Remove element at index 2: {5, 10, 30, 40}
+	numbers.remove_last();          // Remove last element: {5, 10, 30}
+	
+	// Get information
+	uint count = numbers.length();  // Returns 3
+	
+	// Find an element
+	int index = numbers.find(10);   // Returns 1 (the index where 10 is found)
+	int notFound = numbers.find(99); // Returns -1 (not found)
+	
+	// Clear all elements
+	numbers.resize(0);              // Now empty
+}
+```
+
+#### Looping Through Arrays
+The most common way to process all elements in an array is with a for loop:
+```
+#include "speech.nvgt"
+void main() {
+	string[] players = {"Alice", "Bob", "Charlie"};
+	
+	// Method 1: Traditional for loop
+	for (uint i = 0; i < players.length(); i++) {
+		speak("Player " + (i + 1) + ": " + players[i]);
+	}
+	
+	// Note: Use uint for the loop counter because length() returns an unsigned integer
+}
+```
+
+### Dictionaries
+While arrays store elements by numeric index, sometimes you need to associate values with names or keys. That is where dictionaries come in. A dictionary (sometimes called a map or hash table in other languages) stores key-value pairs, where each key is a string.
+```
+void main() {
+	dictionary playerScores;
+	
+	// Set values
+	playerScores.set("Alice", 100);
+	playerScores.set("Bob", 85);
+	playerScores.set("Charlie", 92);
+	
+	// Get values
+	int score;
+	if (playerScores.get("Alice", score)) {
+		screen_reader_speak("Alice's score: " + score, false);
+	}
+	
+	// Check if a key exists
+	if (playerScores.exists("Bob")) {
+		screen_reader_speak("Bob is in the game!", false);
+	}
+	
+	// Remove a key
+	playerScores.delete("Charlie");
+	
+	// Check how many entries
+	screen_reader_speak("Players remaining: " + playerScores.get_size(), false);
+}
+```
+
+Dictionaries are extremely useful for things like:
+* Storing game settings by name
+* Mapping item names to their properties
+* Creating lookup tables for game data
+
+### Classes
+So far, we have worked with simple data types like integers and strings. But what if you want to represent something more complex, like a player character with a name, health, and position? This is where classes come in.
+
+A class is like a blueprint for creating objects. It defines what data an object contains (properties) and what actions it can perform (methods).
+
+#### Defining a Simple Class
+```
+class player {
+	string name;
+	int health;
+	int x;
+	int y;
+}
+
+void main() {
+	player hero;
+	hero.name = "Warrior";
+	hero.health = 100;
+	hero.x = 0;
+	hero.y = 0;
+	
+	screen_reader_speak("Created player: " + hero.name + " with " + hero.health + " health", false);
+}
+```
+
+#### Constructors
+A constructor is a special method that runs when an object is created. It is used to set up initial values:
+```
+class player {
+	string name;
+	int health;
+	int max_health;
+	int x;
+	int y;
+	
+	// Default constructor
+	player() {
+		name = "Unknown";
+		health = 100;
+		max_health = 100;
+		x = 0;
+		y = 0;
+	}
+	
+	// Constructor with parameters
+	player(string player_name, int starting_health) {
+		name = player_name;
+		health = starting_health;
+		max_health = starting_health;
+		x = 0;
+		y = 0;
+	}
+}
+
+void main() {
+	player hero1;                             // Uses default constructor
+	player hero2("Mage", 80);                 // Uses parameterized constructor
+	
+	screen_reader_speak(hero1.name + " has " + hero1.health + " HP", false);
+	screen_reader_speak(hero2.name + " has " + hero2.health + " HP", false);
+}
+```
+
+#### Methods
+Methods are functions that belong to a class. They can access and modify the object's properties:
+```
+class player {
+	string name;
+	int health;
+	int max_health;
+	
+	player(string player_name, int starting_health) {
+		name = player_name;
+		health = starting_health;
+		max_health = starting_health;
+	}
+	
+	void take_damage(int amount) {
+		health -= amount;
+		if (health < 0) health = 0;
+		screen_reader_speak(name + " takes " + amount + " damage! Health: " + health, false);
+	}
+	
+	void heal(int amount) {
+		health += amount;
+		if (health > max_health) health = max_health;
+		screen_reader_speak(name + " heals for " + amount + "! Health: " + health, false);
+	}
+	
+	bool is_alive() {
+		return health > 0;
+	}
+}
+
+void main() {
+	player hero("Knight", 100);
+	hero.take_damage(30);    // "Knight takes 30 damage! Health: 70"
+	hero.heal(15);           // "Knight heals for 15! Health: 85"
+	
+	if (hero.is_alive()) {
+		screen_reader_speak(hero.name + " is still standing!", false);
+	}
+}
+```
+
+#### The this Keyword
+Inside a method, you can use `this` to explicitly refer to the current object. This is useful when a parameter has the same name as a property:
+```
+class item {
+	string name;
+	int value;
+	
+	item(string name, int value) {
+		this.name = name;    // this.name is the property, name is the parameter
+		this.value = value;
+	}
+}
+```
+
+#### Handles
+When working with class instances, you will often use handles. A handle is like a reference or pointer to an object. Handles are declared with the `@` character:
+```
+class enemy {
+	string name;
+	int health;
+	
+	enemy(string n, int h) {
+		name = n;
+		health = h;
+	}
+}
+
+void main() {
+	// Create an enemy object and get a handle to it
+	enemy@ goblin = enemy("Goblin", 30);
+	
+	// Create another handle pointing to the same enemy
+	enemy@ target = @goblin;
+	
+	// Both handles point to the same object
+	target.health -= 10;
+	screen_reader_speak(goblin.name + " health: " + goblin.health, false); // Shows 20
+	
+	// Handles can be null (pointing to nothing)
+	enemy@ nothing = null;
+	if (@nothing == null) {
+		screen_reader_speak("No enemy targeted", false);
+	}
+}
+```
+
+Handles are essential when you want:
+* Multiple variables referencing the same object
+* To pass objects to functions without copying them
+* To store objects in arrays
+
+#### Inheritance
+Sometimes you want to create a class that is similar to another but with some additions or changes. Inheritance allows you to create a new class based on an existing one:
+```
+class creature {
+	string name;
+	int health;
+	int x;
+	int y;
+	
+	creature(string n, int h) {
+		name = n;
+		health = h;
+		x = 0;
+		y = 0;
+	}
+	
+	void move(int dx, int dy) {
+		x += dx;
+		y += dy;
+	}
+	
+	void speak_status() {
+		screen_reader_speak(name + " at (" + x + ", " + y + ") with " + health + " HP", false);
+	}
+}
+
+// player inherits from creature
+class player : creature {
+	int score;
+	int level;
+	
+	player(string n) {
+		// Call the parent constructor
+		super(n, 100);
+		score = 0;
+		level = 1;
+	}
+	
+	void add_score(int points) {
+		score += points;
+		screen_reader_speak("Score: " + score, false);
+	}
+}
+
+// monster also inherits from creature
+class monster : creature {
+	int damage;
+	
+	monster(string n, int h, int d) {
+		super(n, h);
+		damage = d;
+	}
+	
+	void attack(player@ target) {
+		target.health -= damage;
+		screen_reader_speak(name + " attacks " + target.name + " for " + damage + " damage!", false);
+	}
+}
+
+void main() {
+	player@ hero = player("Hero");
+	monster@ goblin = monster("Goblin", 30, 5);
+	
+	hero.move(1, 0);
+	hero.speak_status();      // Uses inherited method
+	
+	goblin.attack(hero);
+	hero.add_score(10);       // Uses player-specific method
+}
+```
+
+### Datastreams and Files
+Games often need to save and load data: player progress, high scores, settings, and more. NVGT provides powerful tools for working with files through the `file` class and the broader `datastream` system.
+
+#### Reading and Writing Files
+The `file` class is your primary tool for file operations:
+```
+void main() {
+	// Writing to a file
+	file f;
+	if (f.open("savegame.txt", "w")) {
+		f.write("PlayerName: Hero\n");
+		f.write("Score: 1500\n");
+		f.write("Level: 5\n");
+		f.close();
+		screen_reader_speak("Game saved!", false);
+	} else {
+		screen_reader_speak("Failed to save game!", false);
+	}
+	
+	// Reading from a file
+	if (f.open("savegame.txt", "r")) {
+		string contents = f.read();
+		screen_reader_speak("Save file contents: " + contents, false);
+		f.close();
+	}
+}
+```
+
+The open modes are:
+* `"r"` - Read (file must exist)
+* `"w"` - Write (creates or overwrites file)
+* `"a"` - Append (adds to end of file)
+* `"r+"` - Read and write
+
+#### Checking if Files and Directories Exist
+Before working with files, you often need to check if they exist:
+```
+void main() {
+	if (file_exists("savegame.txt")) {
+		screen_reader_speak("Save file found!", false);
+	} else {
+		screen_reader_speak("No save file exists.", false);
+	}
+	
+	if (directory_exists("saves")) {
+		screen_reader_speak("Saves folder exists!", false);
+	} else {
+		directory_create("saves");
+		screen_reader_speak("Created saves folder.", false);
+	}
+}
+```
+
+#### Binary Data with Datastreams
+For more complex data, the `datastream` class provides methods to read and write specific data types:
+```
+void main() {
+	// Writing binary data
+	file f;
+	if (f.open("game.sav", "w")) {
+		f.write_int(42);           // Write an integer
+		f.write_string("Hero");    // Write a string with length prefix
+		f.write_double(3.14159);   // Write a double
+		f.close();
+	}
+	
+	// Reading binary data
+	if (f.open("game.sav", "r")) {
+		int value = f.read_int();
+		string name = f.read_string();
+		double pi = f.read_double();
+		f.close();
+		
+		screen_reader_speak("Read: " + value + ", " + name + ", " + pi, false);
+	}
+}
+```
+
+#### A Practical Save System Example
+Here is a more complete example of saving and loading game data:
+```
+class game_save {
+	string player_name;
+	int score;
+	int level;
+	int health;
+	
+	bool save(string filename) {
+		file f;
+		if (!f.open(filename, "w")) return false;
+		
+		f.write_string(player_name);
+		f.write_int(score);
+		f.write_int(level);
+		f.write_int(health);
+		f.close();
+		return true;
+	}
+	
+	bool load(string filename) {
+		if (!file_exists(filename)) return false;
+		
+		file f;
+		if (!f.open(filename, "r")) return false;
+		
+		player_name = f.read_string();
+		score = f.read_int();
+		level = f.read_int();
+		health = f.read_int();
+		f.close();
+		return true;
+	}
+}
+
+void main() {
+	game_save save;
+	save.player_name = "Champion";
+	save.score = 5000;
+	save.level = 10;
+	save.health = 85;
+	
+	if (save.save("mysave.dat")) {
+		screen_reader_speak("Saved: " + save.player_name + " at level " + save.level, false);
+	}
+	
+	// Later, load it back
+	game_save loaded;
+	if (loaded.load("mysave.dat")) {
+		screen_reader_speak("Loaded: " + loaded.player_name + " with score " + loaded.score, false);
+	}
+}
+```
+
+### Working with Audio and Sound
+Audio is the heart of any audio game. NVGT provides a powerful sound system that lets you load, play, and manipulate sounds with ease.
+
+#### Basic Sound Playback
+The `sound` class is your main tool for audio:
+```
+void main() {
+	sound s;
+	if (s.load("explosion.ogg")) {
+		s.play();
+		s.play_wait();  // Wait for the sound to finish
+		screen_reader_speak("Sound finished playing!", false);
+	} else {
+		screen_reader_speak("Failed to load sound!", false);
+	}
+}
+```
+
+#### Sound Properties
+Sounds have various properties you can adjust:
+```
+void main() {
+	sound music;
+	if (music.load("background.ogg")) {
+		// Volume: 0 is silent, negative values reduce volume in dB
+		music.volume = -10;  // Reduce volume by 10 dB
+		
+		// Pan: -100 (left) to 100 (right), 0 is center
+		music.pan = 0;
+		
+		// Pitch: 100 is normal, 50 is half speed, 200 is double speed
+		music.pitch = 100;
+		
+		music.play_looped();  // Loop continuously
+		
+		// Let it play for a bit
+		wait(5000);
+		music.close();
+	}
+}
+```
+
+#### The Sound Pool for Positioned Audio
+For games with spatial audio, the `sound_pool` from `sound_pool.nvgt` manages multiple positioned sounds:
+```
+#include "sound_pool.nvgt"
+
+sound_pool pool;
+float player_x = 0;
+float player_y = 0;
+
+void main() {
+	show_window("Sound Pool Demo");
+	
+	// Play a sound at position (5, 0)
+	int sound_id = pool.play_1d("beep.ogg", player_x, 5, false);
+	
+	// The sound will pan based on listener position
+	screen_reader_speak("Use arrow keys to move. Press escape to exit.", false);
+	
+	while (true) {
+		wait(5);
+		
+		if (key_pressed(KEY_ESCAPE)) break;
+		
+		if (key_pressed(KEY_LEFT)) player_x -= 1;
+		if (key_pressed(KEY_RIGHT)) player_x += 1;
+		
+		// Update the sound pool with our new position
+		pool.update_listener_1d(player_x);
+		pool.update_sound_1d(sound_id, 5);  // Sound stays at x=5
+	}
+}
+```
+
+The sound pool handles:
+* 1D positioning (left/right panning)
+* 2D positioning (x, y coordinates with rotation)
+* 3D positioning (full spatial audio)
+* Automatic cleanup of finished sounds
+
+### The Game Loop, Keyboard Input, and Timers
+Every game needs a main loop that continuously checks for input and updates the game state. Let us explore how to build one properly.
+
+#### The Basic Game Loop
+```
+void main() {
+	show_window("My Game");
+	
+	bool running = true;
+	while (running) {
+		wait(5);  // Small delay to prevent CPU overuse
+		
+		// Check for input
+		if (key_pressed(KEY_ESCAPE)) {
+			running = false;
+		}
+		
+		// Update game state
+		// (game logic goes here)
+		
+		// Render audio feedback
+		// (play sounds based on game state)
+	}
+	
+	screen_reader_speak("Game ended.", false);
+}
+```
+
+#### Keyboard Input Functions
+NVGT provides several functions for detecting keyboard input:
+```
+void main() {
+	show_window("Input Demo");
+	
+	while (true) {
+		wait(5);
+		if (key_pressed(KEY_ESCAPE)) break;
+		
+		// key_pressed: Returns true once when a key is first pressed
+		if (key_pressed(KEY_SPACE)) {
+			screen_reader_speak("Space pressed!", false);
+		}
+		
+		// key_down: Returns true as long as the key is held
+		if (key_down(KEY_UP)) {
+			screen_reader_speak("Moving up...", false);
+		}
+		
+		// key_repeating: Returns true for initial press and repeat events
+		if (key_repeating(KEY_A)) {
+			screen_reader_speak("A", false);
+		}
+	}
+}
+```
+
+Key constants include: `KEY_A` through `KEY_Z`, `KEY_0` through `KEY_9`, `KEY_UP`, `KEY_DOWN`, `KEY_LEFT`, `KEY_RIGHT`, `KEY_SPACE`, `KEY_RETURN`, `KEY_ESCAPE`, `KEY_TAB`, and many more.
+
+#### Using Timers
+Timers let you track elapsed time, which is essential for game mechanics:
+```
+void main() {
+	show_window("Timer Demo");
+	
+	timer game_timer;
+	int score = 0;
+	
+	screen_reader_speak("Press space as fast as you can for 10 seconds!", false);
+	wait(1000);
+	screen_reader_speak("Go!", false);
+	
+	game_timer.restart();  // Reset and start the timer
+	
+	while (game_timer.elapsed < 10000) {  // 10 seconds in milliseconds
+		wait(5);
+		
+		if (key_pressed(KEY_SPACE)) {
+			score += 1;
+		}
+	}
+	
+	screen_reader_speak("Time's up! You pressed space " + score + " times.", false);
+}
+```
+
+Timer properties and methods:
+* `elapsed` - Milliseconds since the timer started or was restarted
+* `restart()` - Reset the timer to zero and start counting
+* `pause()` - Stop counting time
+* `resume()` - Continue counting after a pause
+* `running` - Whether the timer is currently counting
+
+#### Frame-Independent Movement
+Using timers, you can make movement consistent regardless of frame rate:
+```
+class entity {
+	float x;
+	float speed;  // Units per second
+	timer move_timer;
+	
+	entity() {
+		x = 0;
+		speed = 100;  // Move 100 units per second
+	}
+	
+	void update() {
+		// Calculate time since last update
+		float delta = move_timer.elapsed / 1000.0;  // Convert to seconds
+		move_timer.restart();
+		
+		// Move based on input, scaled by time
+		if (key_down(KEY_RIGHT)) {
+			x += speed * delta;
+		}
+		if (key_down(KEY_LEFT)) {
+			x -= speed * delta;
+		}
+	}
+}
+```
+
+### Putting It All Together: A Complete Playable Mini-Game
+Now let us create a complete, playable game that uses everything we have learned. This is a simple treasure hunt game where you navigate a 1D world, collect treasures, and avoid traps.
+
+```
+#include "speech.nvgt"
+
+// Game constants
+const int WORLD_SIZE = 20;
+const int NUM_TREASURES = 5;
+const int NUM_TRAPS = 3;
+
+// Game state
+int player_pos = 0;
+int score = 0;
+int health = 3;
+bool[] treasures(WORLD_SIZE);
+bool[] traps(WORLD_SIZE);
+timer game_timer;
+bool game_over = false;
+
+void setup_game() {
+	// Reset state
+	player_pos = 0;
+	score = 0;
+	health = 3;
+	game_over = false;
+	
+	// Clear arrays
+	for (uint i = 0; i < WORLD_SIZE; i++) {
+		treasures[i] = false;
+		traps[i] = false;
+	}
+	
+	// Place treasures randomly (not at player start)
+	int placed = 0;
+	while (placed < NUM_TREASURES) {
+		int pos = random(1, WORLD_SIZE - 1);
+		if (!treasures[pos] and !traps[pos]) {
+			treasures[pos] = true;
+			placed++;
+		}
+	}
+	
+	// Place traps randomly
+	placed = 0;
+	while (placed < NUM_TRAPS) {
+		int pos = random(1, WORLD_SIZE - 1);
+		if (!treasures[pos] and !traps[pos]) {
+			traps[pos] = true;
+			placed++;
+		}
+	}
+	
+	game_timer.restart();
+}
+
+void announce_position() {
+	string message = "Position " + player_pos;
+	if (player_pos == 0) message += ", start";
+	if (player_pos == WORLD_SIZE - 1) message += ", end";
+	speak(message);
+}
+
+void check_tile() {
+	if (treasures[player_pos]) {
+		treasures[player_pos] = false;
+		score += 100;
+		speak("Found treasure! Score: " + score);
+		
+		// Check if all treasures collected
+		bool all_found = true;
+		for (uint i = 0; i < WORLD_SIZE; i++) {
+			if (treasures[i]) all_found = false;
+		}
+		if (all_found) {
+			speak("Congratulations! You found all treasures!");
+			game_over = true;
+		}
+	}
+	else if (traps[player_pos]) {
+		traps[player_pos] = false;  // Trap triggers once
+		health -= 1;
+		speak("Ouch! Hit a trap! Health: " + health);
+		
+		if (health <= 0) {
+			speak("Game over! You ran out of health.");
+			game_over = true;
+		}
+	}
+}
+
+void show_status() {
+	int remaining = 0;
+	for (uint i = 0; i < WORLD_SIZE; i++) {
+		if (treasures[i]) remaining++;
+	}
+	
+	int elapsed_seconds = game_timer.elapsed / 1000;
+	speak("Score: " + score + ". Health: " + health + ". Treasures remaining: " + remaining + ". Time: " + elapsed_seconds + " seconds.");
+}
+
+void show_help() {
+	speak("Treasure Hunt: Find all " + NUM_TREASURES + " treasures while avoiding " + NUM_TRAPS + " traps. Left and right arrows to move, S for status, H for help, escape to quit.");
+}
+
+void main() {
+	show_window("Treasure Hunt");
+	
+	speak("Welcome to Treasure Hunt!");
+	show_help();
+	
+	setup_game();
+	speak("You are at position 0. The world is " + WORLD_SIZE + " tiles wide.");
+	
+	while (!game_over) {
+		wait(5);
+		
+		if (key_pressed(KEY_ESCAPE)) {
+			speak("Thanks for playing!");
+			break;
+		}
+		
+		if (key_pressed(KEY_LEFT)) {
+			if (player_pos > 0) {
+				player_pos -= 1;
+				announce_position();
+				check_tile();
+			} else {
+				speak("Can't go further left");
+			}
+		}
+		
+		if (key_pressed(KEY_RIGHT)) {
+			if (player_pos < WORLD_SIZE - 1) {
+				player_pos += 1;
+				announce_position();
+				check_tile();
+			} else {
+				speak("Can't go further right");
+			}
+		}
+		
+		if (key_pressed(KEY_S)) {
+			show_status();
+		}
+		
+		if (key_pressed(KEY_H)) {
+			show_help();
+		}
+		
+		if (key_pressed(KEY_R) and game_over) {
+			setup_game();
+			speak("New game started. You are at position 0.");
+			game_over = false;
+		}
+	}
+	
+	// Final score
+	if (game_over and score > 0) {
+		int elapsed_seconds = game_timer.elapsed / 1000;
+		speak("Final score: " + score + " in " + elapsed_seconds + " seconds. Press R to play again or escape to exit.");
+		
+		while (true) {
+			wait(5);
+			if (key_pressed(KEY_ESCAPE)) break;
+			if (key_pressed(KEY_R)) {
+				setup_game();
+				speak("New game! You are at position 0.");
+				game_over = false;
+				
+				while (!game_over) {
+					wait(5);
+					if (key_pressed(KEY_ESCAPE)) return;
+					if (key_pressed(KEY_LEFT) and player_pos > 0) {
+						player_pos -= 1;
+						announce_position();
+						check_tile();
+					}
+					if (key_pressed(KEY_RIGHT) and player_pos < WORLD_SIZE - 1) {
+						player_pos += 1;
+						announce_position();
+						check_tile();
+					}
+					if (key_pressed(KEY_S)) show_status();
+					if (key_pressed(KEY_H)) show_help();
+				}
+			}
+		}
+	}
+}
+```
+
+This game demonstrates:
+* Using constants to configure game parameters
+* Arrays to track game world state
+* Functions to organize code into logical pieces
+* The game loop with input handling
+* Timers for tracking play time
+* Score keeping and win/lose conditions
+* Random number generation with `random(min, max)`
+* Proper game structure with setup, play, and end phases
+
+## Conclusion
+Congratulations! You have learned the fundamentals of programming and game development with NVGT. You now understand:
+* Variables, data types, and operators
+* Control flow with conditionals and loops
+* Functions for organizing and reusing code
+* Arrays and dictionaries for storing collections of data
+* Classes for creating custom objects with properties and methods
+* File I/O for saving and loading game data
+* Sound playback for audio feedback
+* The game loop, input handling, and timers
+
+From here, you can explore the NVGT API references to discover more features, look at example games to see how complete projects are structured, and most importantly, start building your own games!
+
+Remember: the best way to learn is by doing. Start with small projects, experiment with new features, and do not be afraid to make mistakes. Every error is a learning opportunity. Happy coding!
