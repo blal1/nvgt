@@ -1,0 +1,78 @@
+// Tests sound.stream_url() with FLAC files whose metadata blocks extend past the initial prebuffer probe window and past WINDOW_CAP (issue #495).
+string build_padded_flac(uint[] padding_blocks) {
+	// 34-byte STREAMINFO: 44100 Hz, mono, 16-bit, blocksize 4096, total_samples 4096.
+	string streaminfo = hex_to_string("100010000000000000000ac440f00000100000000000000000000000000000000000");
+	// 11-byte valid CONSTANT FLAC frame (4096 samples at +8192 / 0.25 amplitude, verified CRC-8 & CRC-16).
+	string frame = hex_to_string("fff8c908009500200061be");
+	datastream ds;
+	ds.binary = true;
+	ds.write("fLaC");
+	// STREAMINFO header: last flag set only if no padding blocks follow, length 34 (0x000022).
+	ds.write_uint8(padding_blocks.length() == 0 ? 0x80 : 0x00);
+	ds.write(hex_to_string("000022"));
+	ds.write(streaminfo);
+	string zero_chunk = hex_to_string("00");
+	while (zero_chunk.length() < 4096) zero_chunk += zero_chunk;
+	for (uint b = 0; b < padding_blocks.length(); b++) {
+		uint padding_size = padding_blocks[b];
+		bool is_last = (b + 1 == padding_blocks.length());
+		ds.write_uint8((is_last ? 0x80 : 0x00) | 0x01); // PADDING block (type 1)
+		ds.write_uint8((padding_size >> 16) & 0xff);
+		ds.write_uint8((padding_size >> 8) & 0xff);
+		ds.write_uint8(padding_size & 0xff);
+		uint remaining = padding_size;
+		while (remaining > 0) {
+			uint n = remaining < 4096 ? remaining : 4096;
+			ds.write(n == 4096 ? zero_chunk : zero_chunk.substr(0, n));
+			remaining -= n;
+		}
+	}
+	ds.write(frame);
+	return ds.str();
+}
+
+string path_to_file_uri(const string&in path) {
+	string abs = spec::path(path).make_absolute().to_string(spec::PATH_STYLE_UNIX);
+	return abs.starts_with("/") ? "file://" + abs : "file:///" + abs;
+}
+
+void verify_streamed_flac(audio_engine@ e, const string&in path, uint[] blocks, const string&in label) {
+	file f;
+	assert(f.open(path, "wb"), "creating test FLAC " + path);
+	f.write(build_padded_flac(blocks));
+	f.close();
+
+	sound@ disk = e.sound();
+	bool disk_ok = disk.stream(path);
+	assert(disk_ok, "stream from disk should open FLAC (" + label + ", err=" + SOUNDSYSTEM_LAST_ERROR + ")");
+	disk.close();
+
+	sound@ s = e.sound();
+	string uri = path_to_file_uri(path);
+	bool ok = s.stream_url(uri);
+	assert(ok, "stream_url should open FLAC (" + label + ", uri=" + uri + ", err=" + SOUNDSYSTEM_LAST_ERROR + ")");
+	assert(s.play(), "playing streamed FLAC (" + label + ")");
+	double energy = 0;
+	for (int b = 0; b < 4; b++) {
+		float[]@ samples = e.read(1024);
+		for (uint j = 0; j < samples.length(); j++) energy += samples[j] * samples[j];
+	}
+	s.close();
+	assert(energy > 10.0, "streamed FLAC (" + label + ") should decode audio frames, got energy " + energy);
+}
+
+void test_sound_stream_url_flac_large_metadata() {
+	assert(directory_create("tmp/stream_url_flac"));
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+	// Small padding (within initial fill), >64 KB probe window, 128 KB (within WINDOW_CAP), and 300 KB (past WINDOW_CAP).
+	uint[] single_sizes = {1024, 70000, 131072, 300000};
+	for (uint i = 0; i < single_sizes.length(); i++) {
+		uint pad = single_sizes[i];
+		uint[] blocks = {pad};
+		verify_streamed_flac(e, "tmp/stream_url_flac/pad_" + pad + ".flac", blocks, "pad=" + pad);
+	}
+	// Multiple metadata blocks after window closes: 280 KB closes the window, 100 bytes skips inside BasicBufferedStreamBuf's read-ahead, 10000 bytes discards past it.
+	uint[] multi_blocks = {280000, 100, 10000};
+	verify_streamed_flac(e, "tmp/stream_url_flac/pad_multi.flac", multi_blocks, "multi=280000+100+10000");
+	assert(directory_delete("tmp/stream_url_flac"));
+}
