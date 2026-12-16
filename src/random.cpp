@@ -171,8 +171,10 @@ void RegisterScriptRandom(asIScriptEngine* engine) {
 	engine->RegisterGlobalFunction(_O("float random_float()"), asFUNCTION(random_float), asCALL_CDECL);
 	engine->RegisterGlobalFunction(_O("bool random_bool(int percent = 50)"), asFUNCTION(random_bool), asCALL_CDECL);
 	engine->RegisterGlobalFunction(_O("string random_character(const string& in min, const string& in max)"), asFUNCTION(random_character), asCALL_CDECL);
-	// Register the base random_interface as both a concrete type (for C++ objects) and an interface (for script inheritance)
-	engine->RegisterObjectType(_O("random_interface"), 0, asOBJ_REF | asOBJ_NOCOUNT);
+	// Register the base random_interface as a reference-counted type for C++ random generators
+	engine->RegisterObjectType(_O("random_interface"), 0, asOBJ_REF);
+	engine->RegisterObjectBehaviour(_O("random_interface"), asBEHAVE_ADDREF, _O("void f()"), asMETHOD(random_interface, add_ref), asCALL_THISCALL);
+	engine->RegisterObjectBehaviour(_O("random_interface"), asBEHAVE_RELEASE, _O("void f()"), asMETHOD(random_interface, release), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("random_interface"), _O("uint next()"), asMETHOD(random_interface, next), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("random_interface"), _O("float nextf()"), asMETHOD(random_interface, nextf), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("random_interface"), _O("int range(int min, int max)"), asMETHOD(random_interface, range), asCALL_THISCALL);
@@ -189,14 +191,14 @@ void RegisterScriptRandom(asIScriptEngine* engine) {
 	engine->RegisterInterfaceMethod(_O("random_generator"), _O("int range(int min, int max)"));
 	engine->RegisterInterfaceMethod(_O("random_generator"), _O("bool next_bool(int percent = 50)"));
 	engine->RegisterInterfaceMethod(_O("random_generator"), _O("string next_character(const string &in min, const string &in max)"));
-	engine->RegisterGlobalFunction(_O("random_interface@ get_default_random()"), asFUNCTION(get_default_random), asCALL_CDECL);
-	engine->RegisterGlobalFunction(_O("void set_default_random(random_interface@ generator)"), asFUNCTION(set_default_random), asCALL_CDECL);
+	engine->RegisterGlobalFunction(_O("random_interface@ get_default_random()"), asFUNCTION(get_default_random_script), asCALL_CDECL);
+	engine->RegisterGlobalFunction(_O("void set_default_random(random_interface@+ generator)"), asFUNCTION(set_default_random), asCALL_CDECL);
 	engine->RegisterGlobalFunction(_O("void set_default_random(random_generator@+ generator)"), asFUNCTION(set_default_random_script), asCALL_CDECL);
 	engine->RegisterObjectMethod(_O("array<T>"), _O("const T& random() const"), WRAP_OBJ_FIRST(random_choice), asCALL_GENERIC);
-	engine->RegisterObjectMethod(_O("array<T>"), _O("const T& random(random_interface@ rng) const"), WRAP_OBJ_FIRST(random_array_choice), asCALL_GENERIC);
-	engine->RegisterObjectMethod(_O("array<T>"), _O("const T& random(random_generator@ rng) const"), WRAP_OBJ_FIRST(random_script_array_choice), asCALL_GENERIC);
+	engine->RegisterObjectMethod(_O("array<T>"), _O("const T& random(random_interface@ rng) const"), asFUNCTION(random_array_choice_wrapper), asCALL_GENERIC);
+	engine->RegisterObjectMethod(_O("array<T>"), _O("const T& random(random_generator@ rng) const"), asFUNCTION(random_script_array_choice_wrapper), asCALL_GENERIC);
 	engine->RegisterObjectMethod(_O("array<T>"), _O("void shuffle()"), asFUNCTION(random_shuffle), asCALL_CDECL_OBJFIRST);
-	engine->RegisterObjectMethod(_O("array<T>"), _O("void shuffle(random_interface@ rng)"), asFUNCTION(random_array_shuffle), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod(_O("array<T>"), _O("void shuffle(random_interface@+ rng)"), asFUNCTION(random_array_shuffle), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod(_O("array<T>"), _O("void shuffle(random_generator@+ rng)"), asFUNCTION(random_script_array_shuffle), asCALL_CDECL_OBJFIRST);
 	// Register new random generator classes with interface inheritance
 	// PCG generator
@@ -267,10 +269,10 @@ void RegisterScriptRandom(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod(_O("array<T>"), _O("const T& random(random_well@ generator) const"), asFUNCTION(random_array_choice_wrapper), asCALL_GENERIC);
 	engine->RegisterObjectMethod(_O("array<T>"), _O("const T& random(random_gamerand@ generator) const"), asFUNCTION(random_array_choice_wrapper), asCALL_GENERIC);
 	engine->RegisterObjectMethod(_O("array<T>"), _O("const T& random(random_xorshift@ generator) const"), asFUNCTION(random_array_choice_wrapper), asCALL_GENERIC);
-	engine->RegisterObjectMethod(_O("array<T>"), _O("void shuffle(random_pcg@ generator)"), asFUNCTION(random_array_shuffle), asCALL_CDECL_OBJFIRST);
-	engine->RegisterObjectMethod(_O("array<T>"), _O("void shuffle(random_well@ generator)"), asFUNCTION(random_array_shuffle), asCALL_CDECL_OBJFIRST);
-	engine->RegisterObjectMethod(_O("array<T>"), _O("void shuffle(random_gamerand@ generator)"), asFUNCTION(random_array_shuffle), asCALL_CDECL_OBJFIRST);
-	engine->RegisterObjectMethod(_O("array<T>"), _O("void shuffle(random_xorshift@ generator)"), asFUNCTION(random_array_shuffle), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod(_O("array<T>"), _O("void shuffle(random_pcg@+ generator)"), asFUNCTION(random_array_shuffle), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod(_O("array<T>"), _O("void shuffle(random_well@+ generator)"), asFUNCTION(random_array_shuffle), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod(_O("array<T>"), _O("void shuffle(random_gamerand@+ generator)"), asFUNCTION(random_array_shuffle), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod(_O("array<T>"), _O("void shuffle(random_xorshift@+ generator)"), asFUNCTION(random_array_shuffle), asCALL_CDECL_OBJFIRST);
 	// Keep old array methods for backward compatibility with existing generators
 	engine->RegisterObjectMethod(_O("array<T>"), _O("const T& random(const random_pcg&in generator) const"), WRAP_OBJ_FIRST(rnd_pcg_choice), asCALL_GENERIC);
 	engine->RegisterObjectMethod(_O("array<T>"), _O("const T& random(const random_well&in generator) const"), WRAP_OBJ_FIRST(rnd_well_choice), asCALL_GENERIC);
