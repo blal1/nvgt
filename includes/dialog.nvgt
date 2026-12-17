@@ -1,0 +1,38 @@
+#include "speech.nvgt"
+
+void dlg(string text, bool silent = false) {
+	if (!silent) {
+		speak(text);
+	}
+	while (true) {
+		wait(5);
+		if (key_pressed(KEY_LEFT) or key_pressed(KEY_RIGHT) or key_pressed(KEY_DOWN) or key_pressed(KEY_UP)) {
+			speak(text);
+		}
+		if (key_pressed(KEY_RETURN) or key_pressed(KEY_NUMPAD_ENTER)) {
+			break;
+		}
+	}
+}
+
+void sound_dlg(string filename, string text = "") {
+	sound player;
+	if (player.load(filename)) {
+		player.play();
+	}
+	if (text != "") {
+		speak(text);
+	}
+	while (true) {
+		wait(5);
+		if (key_pressed(KEY_UP) or key_pressed(KEY_LEFT) or key_pressed(KEY_RIGHT) or key_pressed(KEY_DOWN)) {
+			if (text != "") {
+				speak(text);
+			}
+		} else if (key_pressed(KEY_RETURN) or key_pressed(KEY_NUMPAD_ENTER)) {
+			player.stop();
+			player.close();
+			break;
+		}
+	}
+}
