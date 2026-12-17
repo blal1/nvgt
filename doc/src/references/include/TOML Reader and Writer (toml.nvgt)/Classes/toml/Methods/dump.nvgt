@@ -1,0 +1,24 @@
+/**
+	Dump all loaded TOML sections and keys into a string.
+	string toml::dump(bool indent = true, bool empty_sections = true) const;
+	## Arguments:
+		* bool indent = true: When true, keys inside sections are indented with tabs based on subsection nesting depth.
+		* bool empty_sections = true: Whether to include sections with no keys in the output.
+	## Returns:
+		string: The serialized TOML document.
+*/
+
+// Example:
+#include "toml.nvgt"
+void main() {
+	toml t;
+	t.set("", "main_key", "Hello, world!");
+	t.set("", "int_key", 23);
+	t.set("", "float_key", 10.5);
+	t.set("", "boolean_key", false);
+	t.set("", "boolean_key2", true);
+	t.set("owner", "name", "Jon");
+	t.set("owner", "age", 20);
+	t.set("owner.contact", "telegram", "jon_handle");
+	alert("Info", "\n\n" + t.dump());
+}

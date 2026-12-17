@@ -1,0 +1,432 @@
+/* toml.nvgt - TOML reader and writer
+ *
+ * Copyright (c) 2025-2026 Harry Min Khant (https://github.com/harrymkt), under the same license as NVGT:
+ *
+ * NVGT - NonVisual Gaming Toolkit
+ * Copyright (c) 2022-2026 Sam Tupy
+ * https://nvgt.dev
+ * This software is provided "as-is", without any express or implied warranty. In no event will the authors be held liable for any damages arising from the use of this software.
+ * Permission is granted to anyone to use this software for any purpose, including commercial applications, and to alter it and redistribute it freely, subject to the following restrictions:
+ * 1. The origin of this software must not be misrepresented; you must not claim that you wrote the original software. If you use this software in a product, an acknowledgment in the product documentation would be appreciated but is not required.
+ * 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+ * 3. This notice may not be removed or altered from any source distribution.
+ */
+
+class toml {
+	toml_section@[] sections;
+
+	toml() {
+		this.initialize_section("", true);
+	}
+
+	bool load(const string&in filename) {
+		file f;
+		if (!f.open(filename, "rb")) return false;
+		bool result = this.load(f);
+		f.close();
+		return result;
+	}
+
+	bool load(datastream@ f) {
+		if (@f != null && f.active) return this.loads(f.read());
+		return false;
+	}
+
+	bool loads(const string&in str) {
+		this.parse(str);
+		return this.sections.length() > 0;
+	}
+
+	bool save(const string&in filename, bool indent = true, bool empty_sections = true) const {
+		file f;
+		if (!f.open(filename, "wb")) return false;
+		f.write(this.dump(indent, empty_sections));
+		f.close();
+		return true;
+	}
+
+	toml_section@ initialize_section(const string&in name = "", bool create = false) {
+		int index = this.section_index[name];
+		if (index > -1) return @this.sections[index];
+		if (!create) return null;
+		toml_section@ t = toml_section(name);
+		this.sections.insert_last(t);
+		return @t;
+	}
+
+	void parse(string d) {
+		this.sections.resize(0);
+		toml_section@ t = this.initialize_section("", true);
+		d.replace_this("\r\n", "\n");
+		d.replace_this("\r", "\n");
+		string[] lines = d.split("\n");
+		for (uint i = 0; i < lines.length(); i++) {
+			string l = toml_strip_comment(lines[i]).trim_whitespace();
+			if (l.is_empty()) continue;
+			if (l.starts_with("[") && l.ends_with("]")) {
+				string sec_name = l.length() > 2 ? l.substr(1, l.length() - 2).trim_whitespace() : "";
+				@t = this.initialize_section(sec_name, true);
+				continue;
+			}
+			int ei = toml_find_equals(l);
+			if (ei < 1) continue;
+			string key = l.substr(0, ei).trim_whitespace();
+			string value = l.substr(ei + 1).trim_whitespace();
+			if (key.length() >= 2 && ((key.starts_with("\"") && key.ends_with("\"")) || (key.starts_with("'") && key.ends_with("'")))) {
+				key = key.substr(1, key.length() - 2);
+			}
+			if (key.is_empty() || value.is_empty()) continue;
+			// Accumulate multi-line arrays if opening '[' is not yet closed on this line.
+			while (value.starts_with("[") && !toml_brackets_balanced(value) && i + 1 < lines.length()) {
+				i++;
+				string next_part = toml_strip_comment(lines[i]).trim_whitespace();
+				if (!next_part.is_empty()) value += " " + next_part;
+			}
+			var@ parsed = toml_parse_value(value);
+			if (@parsed != null) t.set(key, parsed);
+		}
+	}
+
+	string[] get_keys(const string&in name, bool all = false) const {
+		string[] k;
+		for (uint a = 0; a < this.sections.length(); a++) {
+			if (all || this.sections[a].name == name) k.extend(this.sections[a].keys);
+		}
+		return k;
+	}
+
+	string dump(bool indent = true, bool empty_sections = true) const {
+		if (this.sections.length() < 1) return "";
+		string final = "";
+		for (uint a = 0; a < this.sections.length(); a++) {
+			int indentsize = (indent ? 1 : 0);
+			const toml_section@ s = @this.sections[a];
+			if (indent && !s.name.is_empty()) {
+				string[] parts = s.name.split(".");
+				if (parts.length() > 0) indentsize = int(parts.length());
+			}
+			final += s.dump(true, indentsize, indentsize > 0 ? indentsize - 1 : 0, empty_sections);
+		}
+		return final;
+	}
+
+	var@ get(const string&in section, const string&in key = "", var@ def = null) {
+		toml_section@ s = this.initialize_section(section, false);
+		if (@s == null) return def;
+		return s.get(key, def);
+	}
+
+	bool set(const string&in section, const string&in key, const var&in value) {
+		if (key.is_empty()) return false;
+		toml_section@ t = this.initialize_section(section, true);
+		return @t != null && t.set(key, value);
+	}
+
+	int get_section_index(const string&in section) const property {
+		for (uint a = 0; a < this.sections.length(); a++) {
+			if (this.sections[a].name == section) return int(a);
+		}
+		return -1;
+	}
+
+	bool remove(const string&in section, const string&in key = "") {
+		toml_section@ t = this.initialize_section(section, false);
+		if (@t == null) return false;
+		if (!key.is_empty()) return t.remove(key);
+		int x = this.section_index[t.name];
+		if (x > -1) {
+			@this.sections[x] = null;
+			this.sections.remove_at(x);
+		}
+		return this.section_index[section] < 0;
+	}
+}
+
+class toml_section {
+	dictionary data;
+	string name;
+	private string[] knames;
+
+	toml_section(const string&in name, dictionary data = dictionary()) {
+		this.name = name;
+		this.data = data;
+		this.knames = data.get_keys();
+	}
+
+	bool set(const string&in key, const var&in value) {
+		if (key.is_empty() || value.empty) return false;
+		var@ boxed = var();
+		boxed = value;
+		this.data.set(key, @boxed);
+		if (this.knames.find(key) < 0) this.knames.insert_last(key);
+		return true;
+	}
+
+	string[] get_keys() const property {
+		return this.knames;
+	}
+
+	var@ get(const string&in key, var@ def = null) const {
+		if (!this.data.exists(key)) return def;
+		var@ v = null;
+		if (this.data.get(key, @v) && @v != null) return v;
+		return def;
+	}
+
+	bool remove(const string&in key) {
+		int f = this.knames.find(key);
+		if (f > -1) this.knames.remove_at(f);
+		if (!this.data.exists(key)) return false;
+		return this.data.delete(key);
+	}
+
+	string dump(bool head, int indent_size = 0, int indent_head_size = 0, bool empty_sections = true) const {
+		if (this.knames.length() < 1 && !empty_sections) return "";
+		string final = "";
+		string indent = "", indenthead = "";
+		for (int i = 0; i < indent_size; i++) indent += "\t";
+		for (int i = 0; i < indent_head_size; i++) indenthead += "\t";
+		if (head && !this.name.is_empty()) final += indenthead + "[" + this.name + "]\n";
+		for (uint a = 0; a < this.knames.length(); a++) {
+			var@ v = this.get(this.knames[a]);
+			if (@v is null) continue;
+			string formatted = toml_format_value(v);
+			final += (!this.name.is_empty() && head ? indent : "") + this.knames[a] + " = " + formatted + "\n";
+		}
+		return final;
+	}
+}
+
+// --- Internal TOML helpers ---
+
+string toml_strip_comment(const string&in line) {
+	bool in_double = false;
+	bool in_single = false;
+	bool escaped = false;
+	for (uint i = 0; i < line.length(); i++) {
+		string c = line[i];
+		if (in_double) {
+			if (escaped) {
+				escaped = false;
+			} else if (c == "\\") {
+				escaped = true;
+			} else if (c == "\"") {
+				in_double = false;
+			}
+		} else if (in_single) {
+			if (c == "'") in_single = false;
+		} else {
+			if (c == "\"") in_double = true;
+			else if (c == "'") in_single = true;
+			else if (c == "#") return line.substr(0, i);
+		}
+	}
+	return line;
+}
+
+int toml_find_equals(const string&in line) {
+	bool in_double = false;
+	bool in_single = false;
+	bool escaped = false;
+	for (uint i = 0; i < line.length(); i++) {
+		string c = line[i];
+		if (in_double) {
+			if (escaped) escaped = false;
+			else if (c == "\\") escaped = true;
+			else if (c == "\"") in_double = false;
+		} else if (in_single) {
+			if (c == "'") in_single = false;
+		} else {
+			if (c == "\"") in_double = true;
+			else if (c == "'") in_single = true;
+			else if (c == "=") return int(i);
+		}
+	}
+	return -1;
+}
+
+bool toml_brackets_balanced(const string&in s) {
+	bool in_double = false;
+	bool in_single = false;
+	bool escaped = false;
+	int depth = 0;
+	for (uint i = 0; i < s.length(); i++) {
+		string c = s[i];
+		if (in_double) {
+			if (escaped) escaped = false;
+			else if (c == "\\") escaped = true;
+			else if (c == "\"") in_double = false;
+		} else if (in_single) {
+			if (c == "'") in_single = false;
+		} else {
+			if (c == "\"") in_double = true;
+			else if (c == "'") in_single = true;
+			else if (c == "[") depth++;
+			else if (c == "]") depth--;
+		}
+	}
+	return depth <= 0 && !in_double && !in_single;
+}
+
+string toml_unescape_basic_string(const string&in s) {
+	string out_str = "";
+	for (uint i = 0; i < s.length(); i++) {
+		string c = s[i];
+		if (c == "\\" && i + 1 < s.length()) {
+			i++;
+			string n = s[i];
+			if (n == "n") out_str += "\n";
+			else if (n == "r") out_str += "\r";
+			else if (n == "t") out_str += "\t";
+			else if (n == "b") out_str += "\x08";
+			else if (n == "f") out_str += "\x0c";
+			else if (n == "\"") out_str += "\"";
+			else if (n == "\\") out_str += "\\";
+			else out_str += "\\" + n;
+		} else {
+			out_str += c;
+		}
+	}
+	return out_str;
+}
+
+string toml_escape_basic_string(const string&in s) {
+	string out_str = "";
+	for (uint i = 0; i < s.length(); i++) {
+		string c = s[i];
+		if (c == "\\") out_str += "\\\\";
+		else if (c == "\"") out_str += "\\\"";
+		else if (c == "\n") out_str += "\\n";
+		else if (c == "\r") out_str += "\\r";
+		else if (c == "\t") out_str += "\\t";
+		else if (c == "\x08") out_str += "\\b";
+		else if (c == "\x0c") out_str += "\\f";
+		else out_str += c;
+	}
+	return out_str;
+}
+
+bool toml_is_digit(const string&in c) {
+	return c == "0" || c == "1" || c == "2" || c == "3" || c == "4" || c == "5" || c == "6" || c == "7" || c == "8" || c == "9";
+}
+
+bool toml_is_integer_literal(const string&in raw, string&out clean) {
+	clean = raw.replace("_", "");
+	if (clean.is_empty()) return false;
+	uint start = 0;
+	if (clean[0] == "+" || clean[0] == "-") start = 1;
+	if (start >= clean.length()) return false;
+	for (uint i = start; i < clean.length(); i++) {
+		if (!toml_is_digit(clean[i])) return false;
+	}
+	return true;
+}
+
+bool toml_is_float_literal(const string&in raw, string&out clean) {
+	clean = raw.replace("_", "");
+	if (clean.is_empty()) return false;
+	uint start = 0;
+	if (clean[0] == "+" || clean[0] == "-") start = 1;
+	if (start >= clean.length()) return false;
+	bool saw_dot = false;
+	bool saw_exp = false;
+	bool saw_digit = false;
+	for (uint i = start; i < clean.length(); i++) {
+		string c = clean[i];
+		if (toml_is_digit(c)) {
+			saw_digit = true;
+		} else if (c == "." && !saw_dot && !saw_exp) {
+			saw_dot = true;
+		} else if ((c == "e" || c == "E") && saw_digit && !saw_exp) {
+			saw_exp = true;
+			saw_digit = false;
+			if (i + 1 < clean.length() && (clean[i + 1] == "+" || clean[i + 1] == "-")) i++;
+		} else {
+			return false;
+		}
+	}
+	return saw_digit && (saw_dot || saw_exp);
+}
+
+string[] toml_split_array_items(const string&in inner) {
+	string[] items;
+	bool in_double = false;
+	bool in_single = false;
+	bool escaped = false;
+	int depth = 0;
+	uint start = 0;
+	for (uint i = 0; i < inner.length(); i++) {
+		string c = inner[i];
+		if (in_double) {
+			if (escaped) escaped = false;
+			else if (c == "\\") escaped = true;
+			else if (c == "\"") in_double = false;
+		} else if (in_single) {
+			if (c == "'") in_single = false;
+		} else {
+			if (c == "\"") in_double = true;
+			else if (c == "'") in_single = true;
+			else if (c == "[") depth++;
+			else if (c == "]") depth--;
+			else if (c == "," && depth == 0) {
+				string part = inner.substr(start, i - start).trim_whitespace();
+				if (!part.is_empty()) items.insert_last(part);
+				start = i + 1;
+			}
+		}
+	}
+	string tail = inner.substr(start).trim_whitespace();
+	if (!tail.is_empty()) items.insert_last(tail);
+	return items;
+}
+
+var@ toml_parse_value(const string&in raw) {
+	string value = raw.trim_whitespace();
+	if (value.is_empty()) return null;
+	if (value.length() >= 2 && value.starts_with("\"") && value.ends_with("\"")) {
+		return var(toml_unescape_basic_string(value.substr(1, value.length() - 2)));
+	}
+	if (value.length() >= 2 && value.starts_with("'") && value.ends_with("'")) {
+		return var(value.substr(1, value.length() - 2));
+	}
+	if (value.length() >= 2 && value.starts_with("[") && value.ends_with("]")) {
+		json_array arr;
+		string inner = value.substr(1, value.length() - 2).trim_whitespace();
+		if (!inner.is_empty()) {
+			string[] parts = toml_split_array_items(inner);
+			for (uint i = 0; i < parts.length(); i++) {
+				var@ elem = toml_parse_value(parts[i]);
+				if (@elem != null) arr.add(elem);
+			}
+		}
+		return var(arr);
+	}
+	string low = value.lower();
+	if (low == "true") return var(true);
+	if (low == "false") return var(false);
+	string clean;
+	if (toml_is_integer_literal(value, clean)) return var(parse_int(clean));
+	if (toml_is_float_literal(value, clean)) return var(parse_double(clean));
+	return null;
+}
+
+string toml_format_value(var@ v) {
+	if (@v is null || v.empty) return "\"\"";
+	if (v.is_string) return "\"" + toml_escape_basic_string(string(v)) + "\"";
+	if (v.is_boolean) return bool(v) ? "true" : "false";
+	if (v.is_integer) return "" + int64(v);
+	if (v.is_numeric) return "" + double(v);
+	json_array@ arr = null;
+	try {
+		@arr = v;
+	} catch {}
+	if (@arr != null) {
+		string[] parts;
+		for (uint i = 0; i < arr.length(); i++) {
+			var@ elem = arr[i];
+			parts.insert_last(toml_format_value(elem));
+		}
+		return "[" + join(parts, ", ") + "]";
+	}
+	return "\"" + toml_escape_basic_string(string(v)) + "\"";
+}
