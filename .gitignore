@@ -36,6 +36,7 @@ iosdev
 lindev
 macosdev
 windev
+windev_arm64
 deps
 venv
 vcpkg/vcpkg_installed

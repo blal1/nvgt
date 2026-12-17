@@ -6,6 +6,7 @@
 import os
 import hashlib
 import json
+import platform
 from pathlib import Path
 import re
 import shutil
@@ -47,7 +48,9 @@ def bootstrap_vcpkg():
 def build(triplet = "", do_archive = False, out_dir = ""):
 	if not triplet:
 		# Try to determine, logic probably could be improved
-		if sys.platform == "win32": triplet = "x64-windows"
+		if sys.platform == "win32":
+			machine = platform.machine().lower()
+			triplet = "arm64-windows" if machine in ("arm64", "aarch64") else "x64-windows"
 		elif sys.platform == "darwin": triplet = "arm64-osx"
 		elif sys.platform == "linux":
                     if(os.uname().machine.__contains__("x86")):
@@ -61,7 +64,8 @@ def build(triplet = "", do_archive = False, out_dir = ""):
 	try: subprocess.run([vcpkg_path, "install", "--triplet", triplet, "--x-manifest-root", vcpkg_path.parents[1]], check=True)
 	except subprocess.CalledProcessError as cpe: sys.exit(f"Building packages for {triplet} failed with error code {cpe.returncode}.")
 	dev_basename = ""
-	if "-windows" in triplet: dev_basename = "windev"
+	if triplet == "arm64-windows": dev_basename = "windev_arm64"
+	elif "-windows" in triplet: dev_basename = "windev"
 	elif "-osx" in triplet: dev_basename = "macosdev"
 	elif "-linux" in triplet: dev_basename = "lindev"
 	elif "-android" in triplet: dev_basename = "droidev"
@@ -76,7 +80,7 @@ def build(triplet = "", do_archive = False, out_dir = ""):
 	shutil.copytree(vcpkg_installed_path / triplet / "lib", out_dir / "lib", dirs_exist_ok = True)
 	fix_debug(out_dir)
 	if triplet == "arm64-osx": macos_fat_binaries(out_dir)
-	elif triplet == "x64-windows": windows_lib_rename(out_dir)
+	elif triplet.endswith("-windows"): windows_lib_rename(out_dir)
 	if triplet.endswith("osx") or triplet.endswith("linux"): remove_duplicates(out_dir)
 	try:
 		shutil.rmtree(out_dir / "lib" / "cmake")

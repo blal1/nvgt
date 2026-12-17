@@ -974,7 +974,7 @@ protected:
 };
 nvgt_compilation_output* nvgt_init_compilation(const string& input_file, bool auto_prepare) {
 	nvgt_compilation_output* output;
-	if (g_platform == "windows") output = new nvgt_compilation_output_windows(input_file);
+	if (g_platform == "windows" || g_platform == "windows_arm64") output = new nvgt_compilation_output_windows(input_file);
 	else if (g_platform == "mac") output = new nvgt_compilation_output_mac(input_file);
 	else if (g_platform == "linux") output = new nvgt_compilation_output_linux(input_file);
 	else if (g_platform == "android") output = new nvgt_compilation_output_android(input_file);

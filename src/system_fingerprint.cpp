@@ -56,6 +56,15 @@ unsigned short getVolumeHash() {
 }
 
 unsigned short getCpuHash() {
+#if defined(_M_ARM64) || defined(__aarch64__) || defined(_M_ARM) || defined(__arm__)
+	SYSTEM_INFO si = {};
+	GetNativeSystemInfo(&si);
+	unsigned short hash = static_cast<unsigned short>(si.wProcessorArchitecture);
+	hash = static_cast<unsigned short>(hash + si.wProcessorLevel);
+	hash = static_cast<unsigned short>(hash + si.wProcessorRevision);
+	hash = static_cast<unsigned short>(hash + static_cast<unsigned short>(SDL_GetNumLogicalCPUCores() + SDL_GetCPUCacheLineSize()));
+	return hash;
+#else
 	int cpuinfo[4] =
 	{0, 0, 0, 0};
 	__cpuid(cpuinfo, 0);
@@ -64,6 +73,7 @@ unsigned short getCpuHash() {
 	for (unsigned int i = 0; i < 8; i++)
 		hash += ptr[i];
 	return hash;
+#endif
 }
 
 const char* getMachineName() {
@@ -225,7 +235,7 @@ static void getCpuid(unsigned int* eax, unsigned int* ebx, unsigned int* ecx, un
 	#ifdef __ANDROID__
 		return;
 	#else
-	#ifdef __arm__
+	#if defined(__arm__) || defined(__aarch64__)
 	*eax = 0xFD;
 	*ebx = 0xC1;
 	*ecx = 0x72;
