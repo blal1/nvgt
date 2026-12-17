@@ -1,0 +1,106 @@
+#include "json.nvgt"
+
+void test_json_include() {
+	// 1. Default construction, set/get, types, operators
+	json j;
+	assert(j.size() == 0);
+	assert(j.set("name", "NVGT"));
+	assert(j.set("version", 1));
+	assert(j.set("pi", 3.14));
+	assert(j.set("enabled", true));
+	assert(j.exists("name"));
+	assert(string(j.get("name")) == "NVGT");
+	assert(string(j["name"]) == "NVGT");
+	assert(string(j.get("missing", "fallback")) == "fallback");
+	j["added"] = "via_index";
+	assert(string(j["added"]) == "via_index");
+	assert(j.size() == 5);
+	assert(j.remove("added"));
+	assert(!j.remove("added"));
+	assert(!j.exists("added"));
+
+	// 2. Nested json_object and nested json wrapper + opCall queries + keys_recursive
+	json_object addr;
+	addr.set("city", "Paris");
+	json_object loc;
+	loc.set("lat", 48.85);
+	loc.set("lon", 2.35);
+	addr.set("loc", loc);
+	assert(j.set("address", addr));
+	assert(j.is_object("address"));
+	assert(!j.is_array("address"));
+
+	json owner;
+	owner.set("handle", "sam");
+	assert(j.set("owner", owner));
+	json@ null_owner = null;
+	assert(!j.set("null_owner", @null_owner));
+
+	// Top-level key containing a dot must not cause infinite recursion in keys_recursive.
+	json dotted;
+	dotted.set("a", "1");
+	json sub;
+	sub.set("b", "2");
+	dotted.set("sub", sub);
+	dotted.set("sub.b", "top_dotted");
+	string[] dk = dotted.keys_recursive;
+	assert(dk.length() >= 3);
+
+	assert(string(j("address.city")) == "Paris");
+	assert(string(j("owner.handle")) == "sam");
+	assert(string(j("address.missing", "none")) == "none");
+
+	string[] top_keys = j.keys;
+	assert(top_keys.length() == 6);
+	string[] rec_keys = j.keys_recursive;
+	assert(rec_keys.find("address.city") >= 0);
+	assert(rec_keys.find("address.loc.lat") >= 0);
+	assert(rec_keys.find("owner.handle") >= 0);
+
+	// 3. loads() error handling (invalid JSON and non-object JSON array)
+	json parsed;
+	assert(!parsed.loads("{invalid json"));
+	assert(!parsed.loads("[1, 2, 3]"));
+	assert(parsed.loads("""{"arr":[1,2],"nil":null,"obj":{"x":42}}"""));
+	assert(parsed.is_array("arr"));
+	assert(parsed.is_null("nil"));
+	assert(parsed.is_object("obj"));
+	assert(int(parsed("obj.x")) == 42);
+
+	// 4. json(var@) constructor safety
+	json from_null(null);
+	assert(from_null.size() == 0);
+	json from_obj(parsed.get("obj"));
+	assert(int(from_obj["x"]) == 42);
+
+	// 5. loadds() from datastream (active, null, closed)
+	datastream ds("""{"streamed":true}""");
+	json from_ds;
+	assert(!from_ds.loadds(null));
+	assert(from_ds.loadds(ds));
+	assert(bool(from_ds["streamed"]) == true);
+	ds.close();
+	assert(!from_ds.loadds(ds));
+
+	// 6. save() / loadf() and empty save safety (must not create or truncate file)
+	string dir = "tmp/json_include_test";
+	if (directory_exists(dir)) directory_delete(dir);
+	assert(directory_create(dir));
+	string empty_path = dir + "/should_not_exist.json";
+	json empty_j;
+	assert(!empty_j.save(empty_path));
+	assert(!file_exists(empty_path), "save() on empty json must not create an empty file");
+
+	string saved_path = dir + "/config.json";
+	assert(j.save(saved_path, 2));
+	assert(file_exists(saved_path));
+	json reloaded;
+	assert(!reloaded.loadf(dir + "/missing.json"));
+	assert(reloaded.loadf(saved_path));
+	assert(string(reloaded("address.city")) == "Paris");
+	assert(string(reloaded["name"]) == "NVGT");
+
+	reloaded.clear();
+	assert(reloaded.size() == 0);
+	assert(directory_delete(dir));
+}

@@ -1,0 +1,18 @@
+/**
+	Get or set a value in the JSON object with index syntax, for example `o["key"]`.
+	var@ json::get_opIndex(const string&in key) const property;
+	void json::set_opIndex(const string&in key, const var&in value) property;
+	## Arguments:
+		* const string&in key: The key of the entry to read or write.
+	## Returns:
+		var@: A handle to the value, or null if not found.
+*/
+
+// Example:
+#include "json.nvgt"
+void main() {
+	string data = """{"name": "Jon", "age": 30}""";
+	json o;
+	o.loads(data);
+	alert("Info", string(o["name"]) + " is " + string(o["age"]));
+}
