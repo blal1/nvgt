@@ -1,6 +1,9 @@
 /**
-	Accesses the complex number in imaginary-real order.
+	Accesses the complex number with r and i swapped, returning complex(i, r).
 	complex complex::ir [property];
+	## Remarks:
+		This property returns a new complex number where the real and imaginary parts are swapped. For a complex number (r, i), accessing `.ir` returns complex(i, r). This is useful for certain mathematical transformations and conversions.
+		The property can also be set, which assigns the swapped values back to the original complex number.
 */
 
 // Example:
@@ -10,6 +13,8 @@ string to_string(const complex&in c) {
 }
 
 void main() {
-	complex c(1, 2);
-	alert("Imaginary-Real =", to_string(c.ir));
+	complex c(3, 7);  // c.r = 3, c.i = 7
+	complex swapped = c.ir;  // swapped.r = 7, swapped.i = 3
+	alert("Original", to_string(c));        // (3, 7)
+	alert("Swapped (ir)", to_string(swapped)); // (7, 3)
 }

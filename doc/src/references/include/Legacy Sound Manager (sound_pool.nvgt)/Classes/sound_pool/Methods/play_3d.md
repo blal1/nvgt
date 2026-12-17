@@ -25,5 +25,37 @@ Play a sound in 3 dimensions and return a slot.
 ## Returns:
 int: the index of the sound which can be modified later, or -1 if error. This method may return -2 if the sound is out of earshot.
 
-## Remarks:
+## Remarks
 If the looping parameter is set to true and the sound object is inactive, the sound is still considered to be active as this just means that we are currently out of earshot. A non-looping sound that has finished playing is considered to be dead, and will be cleaned up if it is not set to be persistent.
+
+## Example
+```nvgt
+#include "sound_pool.nvgt"
+
+void main() {
+	show_window("3D Sound Demo");
+	sound_pool pool;
+	pool.max_distance = 100;
+
+	float px = 0, py = 0, pz = 0;
+	double rotation = 0;
+
+	// Place an ambient sound at coordinates (20, 30, 0)
+	int ambient = pool.play_3d("campfire.ogg", null, px, py, pz, 20, 30, 0, rotation, true);
+
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		if (key_down(KEY_LEFT)) rotation -= 1;
+		if (key_down(KEY_RIGHT)) rotation += 1;
+		if (key_down(KEY_UP)) {
+			px += cos(rotation * 3.14159 / 180);
+			py += sin(rotation * 3.14159 / 180);
+		}
+		if (key_down(KEY_DOWN)) {
+			px -= cos(rotation * 3.14159 / 180);
+			py -= sin(rotation * 3.14159 / 180);
+		}
+		pool.update_listener_3d(px, py, pz, rotation);
+	}
+}
+```

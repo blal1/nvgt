@@ -10,17 +10,23 @@
 	## Remarks:
 		Integer return values are stored as int64 and floats as double, so retrieve them into variables of those types. Arguments are converted to the parameter types where possible, and handles and objects must be of the parameter's class or derive from it.
 		Calling a script_function directly, as in `func(args)`, does the same as call().
+		The call method now supports primitive reference parameters (`&in`, `&out`, `&inout`). For `&out` and `&inout` parameters, pass initial values in the args dictionary with keys "1", "2", etc. After the call completes successfully, the result dictionary contains the updated values under the same keys. For example, if the function has `int&out b` as parameter 2, `result.get("2", value)` retrieves the output value.
 */
 
 // Example:
 void main() {
 	script_module@ mod = script_get_module("example", 2);
-	mod.add_section("example", "string greet(const string&in name, int times) { string r; for (int i = 0; i < times; i++) r += \"Hello \" + name + \"! \"; return r; }\nvoid crash() { int[] a; a[5] = 1; }");
+	mod.add_section("example", "string greet(const string&in name, int times) { string r; for (int i = 0; i < times; i++) r += \"Hello \" + name + \"! \"; return r; }\nvoid crash() { int[] a; a[5] = 1; }\nint double_it(int x, int&out doubled) { doubled = x * 2; return x + 1; }");
 	mod.build();
 	dictionary@ r = mod.get_function_by_name("greet").call({{"1", "Sam"}, {"2", 2}});
 	string greeting;
 	r.get("0", greeting);
+	// Demonstrate &out parameter support
+	@r = mod.get_function_by_name("double_it").call({{"1", 5}, {"2", 0}});
+	int64 result, doubled;
+	r.get("0", result);  // Returns 6
+	r.get("2", doubled); // &out param now contains 10
 	string[] errors;
 	mod.get_function_by_name("crash").call(null, errors);
-	alert("Results", greeting + "\n" + errors[0]);
+	alert("Results", greeting + "\nResult: " + result + ", Doubled: " + doubled + "\n" + errors[0]);
 }

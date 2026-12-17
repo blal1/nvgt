@@ -9,3 +9,18 @@ The sound class is derived from mixer, which is in turn derived from audio_node.
 A sound created with `sound()` belongs to the default audio engine and goes into `sound_default_mixer` if one is set, use `audio_engine::sound()` to create one in another engine. Load audio into it with `load()` or one of the other loading methods, and then play it.
 
 In a game where several sounds come from the same object, such as a character's footsteps and voice, put them into a mixer for that object and position the mixer rather than each sound, which is cheaper and moves all of them together. See the remarks of the mixer class.
+
+## Example:
+```nvgt
+void main() {
+	sound s;
+	if (!s.load("C:/Windows/media/ding.wav")) {
+		alert("Error", "Could not load sound.");
+		return;
+	}
+	s.play();
+	// Wait for the sound to finish.
+	while (s.playing) wait(5);
+	alert("Done", "The sound played for " + s.length_in_milliseconds + " ms.");
+}
+```
