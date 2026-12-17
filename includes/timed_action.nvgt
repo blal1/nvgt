@@ -1,0 +1,35 @@
+class timed_action {
+	timer t;
+	int64 interval;
+
+	timed_action(int64 interval) {
+		this.interval = interval;
+	}
+
+	void restart() {
+		t.restart();
+	}
+
+	bool trigger() {
+		if (t.elapsed >= interval) {
+			restart();
+			return true;
+		}
+		return false;
+	}
+
+	bool check() {
+		return t.elapsed >= interval;
+	}
+
+	void set_interval(int64 i, bool restart_timer = true) {
+		interval = i;
+		if (restart_timer) {
+			restart();
+		}
+	}
+
+	int64 get_elapsed() {
+		return t.elapsed;
+	}
+}
