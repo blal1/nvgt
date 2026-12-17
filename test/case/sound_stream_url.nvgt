@@ -92,3 +92,67 @@ void test_sound_stream_url_timeout() {
 	assert(!ok, "stream_url to unreachable host should fail");
 	assert(elapsed < 2500, "stream_url should fail within bounded timeout, took " + elapsed + " ms");
 }
+
+string build_pcm_wav(uint sample_rate, uint seconds) {
+	uint total_samples = sample_rate * seconds;
+	uint data_bytes = total_samples * 2; // mono 16-bit PCM
+	datastream ds;
+	ds.binary = true;
+	ds.write("RIFF");
+	ds.write_uint(36 + data_bytes);
+	ds.write("WAVEfmt ");
+	ds.write_uint(16); // PCM fmt chunk size
+	ds.write_uint16(1); // PCM format
+	ds.write_uint16(1); // mono
+	ds.write_uint(sample_rate);
+	ds.write_uint(sample_rate * 2); // byte rate
+	ds.write_uint16(2); // block align
+	ds.write_uint16(16); // bits per sample
+	ds.write("data");
+	ds.write_uint(data_bytes);
+	// Constant +8192 (0x2000 little-endian -> 0x00, 0x20) chunk repeated for fast generation.
+	string chunk = hex_to_string("0020");
+	while (chunk.length() < 4096) chunk += chunk;
+	uint remaining = data_bytes;
+	while (remaining > 0) {
+		uint n = remaining < chunk.length() ? remaining : chunk.length();
+		ds.write(n == chunk.length() ? chunk : chunk.substr(0, n));
+		remaining -= n;
+	}
+	return ds.str();
+}
+
+void test_sound_stream_url_readahead() {
+	uint orig_buf = sound_netstream_buffer_size;
+	assert(orig_buf == 512 * 1024, "default sound_netstream_buffer_size should be 512 KiB, got " + orig_buf);
+	sound_netstream_buffer_size = 256 * 1024;
+	assert(sound_netstream_buffer_size == 256 * 1024);
+
+	assert(directory_create("tmp/stream_url_readahead"));
+	string path = "tmp/stream_url_readahead/ten_sec.wav";
+	file f;
+	assert(f.open(path, "wb"));
+	// 10 seconds of 44.1 kHz mono 16-bit PCM (~882 KB): well past miniaudio's initial ~2s stream buffer so the background reader fills the 256 KiB ring ahead of playback.
+	f.write(build_pcm_wav(44100, 10));
+	f.close();
+
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+	sound@ s = e.sound();
+	assert(s.stream_url(path_to_file_uri(path)), "stream_url should open readahead test WAV");
+	timer t;
+	while (sound_netstream_buffered < 64 * 1024 && t.elapsed < 1000) wait(5);
+	uint buffered = sound_netstream_buffered;
+	assert(buffered >= 64 * 1024, "background reader should prefill netstream ring buffer, got " + buffered);
+	assert(buffered <= 256 * 1024, "netstream ring buffer should not exceed sound_netstream_buffer_size, got " + buffered);
+	assert(s.play());
+	double energy = 0;
+	for (int b = 0; b < 4; b++) {
+		float[]@ samples = e.read(1024);
+		for (uint j = 0; j < samples.length(); j++) energy += samples[j] * samples[j];
+	}
+	s.close();
+	sound_netstream_buffer_size = orig_buf;
+	assert(sound_netstream_buffered == 0, "closing sole netstream should reset sound_netstream_buffered to 0, got " + sound_netstream_buffered);
+	assert(energy > 10.0, "streamed WAV with read-ahead should decode audio cleanly, got energy " + energy);
+	assert(directory_delete("tmp/stream_url_readahead"));
+}

@@ -1,0 +1,20 @@
+/**
+	The read-ahead ring buffer capacity, in bytes, used by audio streams opened with `sound::stream_url`.
+	uint sound_netstream_buffer_size;
+	## Remarks:
+		When `sound::stream_url` opens a network audio stream, a background reader thread continuously pulls compressed data ahead of playback into an in-memory ring buffer so brief network hiccups do not cause audio dropouts.
+		This property sets the capacity of that ring buffer for streams opened after the property is modified. It defaults to `524288` (512 KiB) and is clamped internally to a minimum of `8192` bytes (8 KiB).
+		Inspect `sound_netstream_buffered` while streaming before increasing this setting: live streams paced in real time can only buffer as much ahead as the server sends early.
+*/
+
+// Example:
+void main() {
+	sound_netstream_buffer_size = 1024 * 1024; // 1 MiB read-ahead buffer.
+	sound s;
+	if (s.stream_url("https://example.com/music.ogg")) {
+		s.play();
+		while (s.playing) {
+			wait(50);
+		}
+	}
+}
