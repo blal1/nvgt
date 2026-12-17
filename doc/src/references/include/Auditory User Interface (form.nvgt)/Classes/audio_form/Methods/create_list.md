@@ -11,3 +11,30 @@ Creates a new list control and adds it to the audio form.
 
 ## Returns:
 int: the control index of the new list, or -1 if there was an error. To get error information, look at `audio_form::get_last_error();`.
+
+## Example
+```nvgt
+#include "form.nvgt"
+
+void main() {
+	audio_form f;
+	f.create_window("Select Level");
+	int level_list = f.create_list("Available Levels:", 0, false, true);
+	f.add_list_item(level_list, "Tutorial");
+	f.add_list_item(level_list, "Forest");
+	f.add_list_item(level_list, "Castle");
+	f.add_list_item(level_list, "Final Boss");
+	int play_btn = f.create_button("Play", true);
+
+	while (true) {
+		wait(5);
+		f.monitor();
+		if (f.is_pressed(play_btn)) {
+			int pos = f.get_list_position(level_list);
+			string level = f.get_list_item(level_list, pos);
+			alert("Selected", "Playing: " + level);
+			break;
+		}
+	}
+}
+```
