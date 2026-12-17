@@ -12,6 +12,9 @@
 
 #include <atomic>
 #include <string>
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
 #include <obfuscate.h>
 #include <Poco/Format.h>
 #include <Poco/NullStream.h>
@@ -24,7 +27,7 @@
 #include <Poco/URI.h>
 #include <Poco/URIStreamOpener.h>
 #include <Poco/UUIDGenerator.h>
-#include <Poco/Net/AcceptCertificateHandler.h>
+#include <Poco/Net/InvalidCertificateHandler.h>
 #include <Poco/Net/Context.h>
 #include <Poco/Net/DNS.h>
 #include <Poco/Net/FTPClientSession.h>
@@ -834,12 +837,30 @@ string url_request(const string& method, const string& url, const string& data, 
 string url_get(const string& url, HTTPResponse* resp) { return url_request(HTTPRequest::HTTP_GET, url, "", resp); }
 string url_post(const string& url, const string& data, HTTPResponse* resp) { return url_request(HTTPRequest::HTTP_POST, url, data, resp); }
 
+// Server certificate verification for all Poco NetSSL client connections. Enabled by default on desktop platforms; disabled by default on Android/iOS where OpenSSL has no standard system CA path.
+#if defined(__ANDROID__) || (defined(__APPLE__) && defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
+static std::atomic<bool> g_ssl_verify_certificates(false);
+#else
+static std::atomic<bool> g_ssl_verify_certificates(true);
+#endif
+class nvgt_certificate_handler : public InvalidCertificateHandler {
+public:
+	nvgt_certificate_handler() : InvalidCertificateHandler(false) {}
+	void onInvalidCertificate(const void*, VerificationErrorArgs& args) override {
+		args.setIgnoreError(!g_ssl_verify_certificates.load(std::memory_order_relaxed));
+	}
+};
+static bool get_ssl_verify_certificates() { return g_ssl_verify_certificates.load(std::memory_order_relaxed); }
+static void set_ssl_verify_certificates(bool verify) { g_ssl_verify_certificates.store(verify, std::memory_order_relaxed); }
+
 void RegisterInternet(asIScriptEngine* engine) {
-	Context::Ptr client_context = new Context(Context::TLS_CLIENT_USE, "");
 	#ifdef _WIN32
+		Context::Ptr client_context = new Context(Context::TLS_CLIENT_USE, "");
 		client_context->disableProtocols(Context::PROTO_TLSV1_3); // Poco 1.15.4's NetSSL_Win completes TLS 1.3 handshakes but then reads nothing from some servers such as letsencrypt.org and mastodon.social (pocoproject/poco#5452). Its main branch has the fixes, so turn TLS 1.3 back on once a Poco release includes them.
+	#else
+		Context::Ptr client_context = new Context(Context::TLS_CLIENT_USE, "", Context::VERIFY_RELAXED, 9, true);
 	#endif
-	SSLManager::instance().initializeClient(NULL, new AcceptCertificateHandler(false), client_context);
+	SSLManager::instance().initializeClient(NULL, new nvgt_certificate_handler(), client_context);
 	FTPStreamFactory::registerFactory();
 	HTTPStreamFactory::registerFactory();
 	HTTPSStreamFactory::registerFactory();
@@ -900,4 +921,6 @@ void RegisterInternet(asIScriptEngine* engine) {
 	engine->RegisterGlobalFunction("string url_request(const string&in method, const string&in url, const string&in data = \"\", http_response&out response = void)", asFUNCTION(url_request), asCALL_CDECL);
 	engine->RegisterGlobalFunction("string url_get(const string&in url, http_response&out response = void)", asFUNCTION(url_get), asCALL_CDECL);
 	engine->RegisterGlobalFunction("string url_post(const string&in url, const string&in data, http_response&out response = void)", asFUNCTION(url_post), asCALL_CDECL);
+	engine->RegisterGlobalFunction("bool get_ssl_verify_certificates() property", asFUNCTION(get_ssl_verify_certificates), asCALL_CDECL);
+	engine->RegisterGlobalFunction("void set_ssl_verify_certificates(bool verify) property", asFUNCTION(set_ssl_verify_certificates), asCALL_CDECL);
 }
