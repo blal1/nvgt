@@ -1,0 +1,22 @@
+void profiler_noop_helper() {}
+
+void test_profiler_zero_duration() {
+	start_profiling();
+	profiler_noop_helper();
+	string report = generate_profile(true);
+	stop_profiling();
+	assert(report.find("total functions called:") >= 0, "expected profiler header, got: " + report);
+	string lower = report.lower();
+	assert(lower.find("nan") < 0 and lower.find("inf") < 0, "profiler output must not contain NaN/Inf when total_ms == 0: " + report);
+	assert(report.find("(0.000%)") >= 0, "expected (0.000%) percentage when total_ms == 0, got: " + report);
+
+	// Also verify timed profiling produces a valid report without NaN/Inf.
+	start_profiling();
+	wait(15);
+	profiler_noop_helper();
+	string timed = generate_profile(true);
+	stop_profiling();
+	assert(timed.find("total execution time:") >= 0, "expected execution time header");
+	string timed_lower = timed.lower();
+	assert(timed_lower.find("nan") < 0 and timed_lower.find("inf") < 0, "timed profiler output must not contain NaN/Inf: " + timed);
+}
