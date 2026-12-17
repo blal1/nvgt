@@ -1,0 +1,23 @@
+// Tests the Windows 11 modern File Explorer context menu COM shell extension (issue #409).
+void test_win11_shell_ext() {
+	#if windows
+	string exe_dir = spec::path(SCRIPT_EXECUTABLE).make_parent().to_string();
+	string dll_path = spec::path(exe_dir).append("nvgt_shell.dll").to_string();
+	assert(file_exists(dll_path), "nvgt_shell.dll should be published alongside nvgt.exe at " + dll_path);
+
+	library l;
+	assert(l.load(dll_path), "nvgt_shell.dll should load cleanly via library");
+	library_function@ can_unload = l.get("int DllCanUnloadNow()");
+	library_function@ get_class_obj = l.get("int DllGetClassObject(void*, void*, void*)");
+	library_function@ reg_srv = l.get("int DllRegisterServer()");
+	library_function@ unreg_srv = l.get("int DllUnregisterServer()");
+	assert(@can_unload != null && can_unload.valid, "DllCanUnloadNow export must exist");
+	assert(@get_class_obj != null && get_class_obj.valid, "DllGetClassObject export must exist");
+	assert(@reg_srv != null && reg_srv.valid, "DllRegisterServer export must exist");
+	assert(@unreg_srv != null && unreg_srv.valid, "DllUnregisterServer export must exist");
+
+	int hr = int(can_unload());
+	assert(hr == 0, "DllCanUnloadNow should return S_OK (0) with no active COM objects, got " + hr);
+	assert(l.unload(), "nvgt_shell.dll should unload cleanly");
+	#endif
+}

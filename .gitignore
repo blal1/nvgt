@@ -1,6 +1,7 @@
 # build/binary artifacts
 *.exe
 *.dll
+*.msix
 *.bin
 *.obj
 *.pdb

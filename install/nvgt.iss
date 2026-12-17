@@ -86,6 +86,13 @@
 	; Core
 	Source: "release\nvgt.exe"; DestDir: "{app}"
 	Source: "release\nvgtw.exe"; DestDir: "{app}"
+	#ifdef have_win11_shell
+		Source: "release\nvgt_shell.dll"; DestDir: "{app}"; components: associate
+	#endif
+	#ifdef have_win11_msix
+		Source: "release\nvgt_shell.msix"; DestDir: "{app}"; components: associate
+	#endif
+	Source: "install\register_win11_menu.ps1"; DestDir: "{app}"; components: associate
 	source: "release\lib\*.dll"; DestDir: "{app}\lib"
 	; Plugins: curl
 	source: "release\lib\nvgt_curl.dll"; DestDir: "{app}\lib"; components: plugins\curl
@@ -180,7 +187,11 @@
 	type: files; name: "{app}\nvgt.chm"
 	type: filesandordirs; name: "{app}"
 
+[UninstallRun]
+	Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\register_win11_menu.ps1"" -Uninstall"; Flags: runhidden waituntilterminated runasoriginaluser; MinVersion: 10.0.22000; RunOnceId: "UnregisterNVGTWin11Menu"
+
 [Run]
+	filename: "powershell.exe"; parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\register_win11_menu.ps1"" -InstallDir ""{app}"""; flags: runhidden waituntilterminated runasoriginaluser; components: associate; MinVersion: 10.0.22000
 	filename: "{app}\nvgtw.exe"; description: "Run NVGT Compiler"; flags: postinstall nowait runasoriginaluser unchecked
 	filename: "{app}\nvgt.chm"; description: "View documentation"; verb: "open"; flags: postinstall shellexec nowait runasoriginaluser unchecked
 	filename: "https://nvgt.dev"; description: "View NVGT website"; verb: "open"; flags: postinstall shellexec nowait runasoriginaluser unchecked

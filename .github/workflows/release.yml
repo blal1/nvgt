@@ -380,6 +380,25 @@ jobs:
         cp linux_release/stub/* release/stub
         cp -r mac_release/lib release/lib_mac
         cp mac_release/stub/* release/stub
+        python3 install/build_shell_package.py --arch x64 --publisher "${{ vars.AZURE_SIGNING_PUBLISHER || 'CN=Sam Tupy Productions' }}" --output release/nvgt_shell.msix
+    - name: sign_windows_shell
+      if: github.event.repository.fork == false
+      uses: Azure/artifact-signing-action@v1
+      with:
+        azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+        azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+        azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+        endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+        signing-account-name: ${{ vars.AZURE_SIGNING_NAME }}
+        certificate-profile-name: ${{ vars.AZURE_SIGNING_CERT_NAME }}
+        timestamp-rfc3161: 'http://timestamp.acs.microsoft.com'
+        timestamp-digest: 'SHA256'
+        files-folder: ${{ github.workspace }}\release
+        files-folder-filter: msix,dll
+        description: NonVisual Gaming Toolkit
+        description-url: https://nvgt.dev
+    - name: build_installer
+      run: |
         cd install
         iscc nvgt.iss
         cd ..
