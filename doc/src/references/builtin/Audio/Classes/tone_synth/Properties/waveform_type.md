@@ -1,0 +1,15 @@
+# waveform_type
+The type of waveform used for subsequently generated notes.
+
+`int waveform_type;`
+
+## Remarks:
+The waveform type determines the timbre of the generated tones:
+* 1 = sawtooth
+* 2 = square
+* 3 = sine
+* 4 = triangle
+
+The default waveform type is 1 (sawtooth).
+
+Each waveform has a distinct sound character. Sine waves are pure and smooth, square waves are harsh and buzzy, sawtooth waves are bright and cutting, and triangle waves are soft and mellow.
