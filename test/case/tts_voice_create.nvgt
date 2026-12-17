@@ -4,3 +4,42 @@ void test_tts_voice_create() {
 	tts_voice@ h = tts_voice();
 	assert(@h != null);
 }
+
+void test_tts_voice_refresh_and_language_filter() {
+	tts_voice v;
+	int initial_count = v.voice_count;
+	if (initial_count <= 0) return; // No voices installed on this host.
+	assert(v.voice >= 0 and v.voice < initial_count, "initial voice index out of range: " + v.voice);
+	string initial_name = v.get_voice_name(v.voice);
+	// Refresh must preserve the currently selected voice by name.
+	assert(v.refresh());
+	assert(v.voice >= 0 and v.voice < v.voice_count);
+	assert(v.get_voice_name(v.voice) == initial_name, "refresh changed selected voice from " + initial_name + " to " + v.get_voice_name(v.voice));
+
+	// Filtering to a language that matches no voices must clear current voice index to -1 rather than leaving it stale.
+	assert(!v.set_language("zz-invalid-lang-999"));
+	assert(v.voice_count == 0);
+	assert(v.voice == -1, "expected voice == -1 when language filter yields no voices, got " + v.voice);
+
+	// Clearing the language filter restores voices and selects a valid index.
+	assert(v.set_language(""));
+	assert(v.voice_count == initial_count);
+	assert(v.voice >= 0 and v.voice < v.voice_count, "voice index invalid after clearing language filter: " + v.voice);
+
+	// If at least two distinct languages exist, switching language filter must keep v.voice valid and matching the filter.
+	string first_lang = v.get_voice_language(v.voice);
+	string other_lang = "";
+	for (int i = 0; i < v.voice_count; i++) {
+		string l = v.get_voice_language(i);
+		if (!l.empty() and l != first_lang) {
+			other_lang = l;
+			break;
+		}
+	}
+	if (!other_lang.empty()) {
+		assert(v.set_language(other_lang));
+		assert(v.voice >= 0 and v.voice < v.voice_count, "stale voice index after set_language(" + other_lang + "): " + v.voice + " / " + v.voice_count);
+		assert(v.get_voice_language(v.voice) == other_lang, "selected voice language mismatch: " + v.get_voice_language(v.voice));
+		assert(v.set_language(""));
+	}
+}
