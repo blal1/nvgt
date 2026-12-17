@@ -1,0 +1,36 @@
+# string_deflate
+Compress a string using the zlib deflate algorithm.
+
+`string string_deflate(const string&in data, int compression_level = 9);`
+
+## Arguments:
+* const string&in data: the data to compress.
+* int compression_level: the compression level from 0 (no compression) to 9 (maximum compression). Default is 9.
+
+## Returns:
+string: the compressed data, or an empty string on error.
+
+## Remarks:
+This function uses the zlib DEFLATE compression algorithm to reduce the size of the input data. The compressed output can be decompressed using `string_inflate()`.
+
+Higher compression levels produce smaller output but take longer to compress. Level 1 is fastest with less compression, level 9 is slowest with best compression, and level 0 performs no compression at all (useful for already-compressed data).
+
+The compressed data is binary and may contain any byte values, so it should be encoded (e.g., with base64) before transmission over text-only protocols.
+
+## Example:
+```NVGT
+void main() {
+	string original = "This is some text that will be compressed. ";
+	// Repeat to make compression more effective
+	for (int i = 0; i < 10; i++) original += original;
+	
+	string compressed = string_deflate(original);
+	
+	alert("Original size", original.length() + " bytes");
+	alert("Compressed size", compressed.length() + " bytes");
+	
+	// Decompress and verify
+	string decompressed = string_inflate(compressed);
+	alert("Decompressed matches original", original == decompressed ? "yes" : "no");
+}
+```

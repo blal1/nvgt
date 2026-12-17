@@ -1,11 +1,26 @@
 # Upgrading From BGT
+
 Since for a while this is where most people who have heard of NVGT will likely start, we will begin by describing the relationship between NVGT and BGT, and more importantly the steps required to upgrade a BGT project to an NVGT one. If you have not heard of BGT or are completely new to game development and are wondering how NVGT can help you, you can probably skip this and move to the fresh start topic.
 
 BGT stands for the Blastbay Gaming Toolkit, and is what initially inspired NVGT to be created after BGT was made into abandonware.
 
 It is important to note that NVGT is not officially endorsed by BGT's developers and contributors, and NVGT is not in any way derived from BGT's source code. The only shared assets between NVGT and BGT are some of BGT's include files such as the audio_form and sound_pool used by many bgt games, which are released under a zlib license.
 
-our goal is to make the transition as seamless as possible from BGT to NVGT, but here are some things you should know when porting an existing BGT game.
+Our goal is to make the transition as seamless as possible from BGT to NVGT, but here are some things you should know when porting an existing BGT game.
+
+## Quick Start Migration Checklist
+
+If you are porting a BGT game, here is a quick checklist of the most common changes:
+
+1. Change file extension from `.bgt` to `.nvgt`
+2. Add `#include "bgt_compat.nvgt"` at the top for maximum compatibility, or manually update function names
+3. Update key constants (KEY_PRIOR to KEY_PAGEUP, KEY_LCONTROL to KEY_LCTRL, etc.)
+4. Change `array.length` to `array.length()`
+5. Update any `tts_voice` method calls to match NVGT's API
+6. Replace `set_sound_storage()` with `sound_default_pack` or `sound_pool.pack_file`
+7. Replace registry-based `settings` with the new file-based settings.nvgt include
+8. Update `#include "pack.dat"` to `#pragma embed pack.dat`
+9. Test thoroughly, especially timing-sensitive code
 
 ## Missing features
 NVGT currently has some missing features compared with BGT. These may be added in the future, or have already been replaced with more flexible options.
@@ -32,9 +47,12 @@ Some functions which have the same name as those in BGT work slightly differentl
 * Encrypting/decrypting sounds is done with the `asset_encryptor`/`asset_decryptor` datastreams, rather than with `file_encrypt`/`file_decrypt` functions. You can play encrypted sounds by setting the `sound_default_decryption_key` property.
 
 ### Nominal
-The names of many functions have changed in NVGT. Some have even been moved into the objects they are linked to.
 
-Below is a list starting with the BGT function and the NVGT equivalent:
+The names of many functions have changed in NVGT. Some have been renamed for clarity, some have been moved into the objects they are linked to, and some have been replaced with more modern alternatives.
+
+#### Global Functions
+
+Below is a comprehensive list of BGT functions and their NVGT equivalents:
 * clipboard_copy_text: clipboard_set_text
 * clipboard_read_text: clipboard_get_text
 * generate_computer_id: generate_system_fingerprint
@@ -73,6 +91,36 @@ Below is a list starting with the BGT function and the NVGT equivalent:
 * string_to_upper_case: string.upper
 * The five substring functions string_left, string_mid, string_right, string_trim_left, string_trim_right, have been replaced with just two methods: string.substr and string.slice.
 
+#### Additional Function Changes
+
+**File Operations:**
+* file_copy: Use `file_copy()` (unchanged, but verify parameters)
+* file_delete: Use `file_delete()` (unchanged)
+* file_exists: Use `file_exists()` (unchanged)
+* file_get_contents: Use `file` class with `open()` and `read()` methods
+* file_put_contents: Use `file` class with `open()` and `write()` methods
+
+**Audio:**
+* sound::stream: Use `sound::load()` (stream is now an alias)
+* set_sound_storage: Use `sound_default_pack` global property or `sound_pool.pack_file`
+* The `sound` class interface is largely the same, but some internal behaviors differ
+
+**Window/Display:**
+* show_game_window: Use `show_window()`
+* hide_game_window: Use `hide_window()`
+* is_game_window_active: Use `is_window_active()`
+* set_game_window_title: Use the `window` class methods
+
+**Serialization:**
+* serialize: Use `dictionary.serialize()` method
+* deserialize: Use `deserialize()` global function (returns dictionary handle)
+
+**Date/Time:**
+* DATE_DAY, DATE_MONTH, DATE_YEAR, etc.: Use the `datetime` class
+* get_date: Use `datetime` class methods
+
+#### Key Constants
+
 The following key constants are also different:
 * KEY_PRIOR: KEY_PAGEUP
 * KEY_NEXT: KEY_PAGEDOWN
@@ -88,8 +136,138 @@ The following key constants are also different:
 * KEY_DASH: KEY_MINUS
 
 ### BGT compatibility helper
+
 You can `#include "bgt_compat.nvgt"`, which implements a lot of aliases to BGT-compatible functions and classes. However when doing this, please be aware of the following limitations:
 * Using built-in functions may improve performance so this is more or less a stop-gap to get you up and running quickly; however if you wish for your code to just run, bgt_compat will certainly be of use.
 * Please note you will not be able to use this script if you have disabled global variables.
 * Since the screen reader internal functions no longer require you to specify a screen reader, the reader parameter is ignored.
 * The hardware_only parameter of generate_computer_id is ignored.
+
+## NVGT Improvements Over BGT
+
+While porting your game, consider taking advantage of NVGT's new features and improvements:
+
+### Cross-Platform Support
+
+NVGT can compile games for Windows, macOS, Linux, Android, and iOS from a single codebase. BGT was Windows-only.
+
+### Modern Audio Engine
+
+NVGT uses the Bass audio library with built-in support for:
+* 3D positional audio
+* Audio effects (reverb, filters, etc.)
+* More audio formats
+* Better streaming and preloading
+
+### Enhanced AngelScript
+
+NVGT uses a newer version of AngelScript with features like:
+* Mixins for code reuse
+* Better template support
+* More math functions
+* Improved string handling
+
+### New Built-in Features
+
+* **Physics:** Box2D physics integration
+* **Networking:** Modern networking with UDP support
+* **Pathfinding:** Built-in A* pathfinder with 3D support
+* **Profiling:** Built-in performance profiler
+* **JSON/INI:** Native JSON and INI file support
+* **Encryption:** Modern AES encryption
+* **Compression:** Built-in compression support
+
+### Better Compilation
+
+* Faster compilation times
+* Better error messages
+* Asset bundling and encryption
+* Multiple pack file support
+
+## Common Migration Issues
+
+### Timing Differences
+
+NVGT may run faster than BGT on modern hardware. If your game has timing-sensitive code (animations, game loops), you may need to adjust delays or use delta-time calculations:
+
+```NVGT
+// Instead of fixed waits
+wait(16);  // May feel different in NVGT
+
+// Use delta time for consistent behavior
+timer frame_timer;
+while (game_running) {
+    float delta = frame_timer.elapsed / 1000.0;
+    frame_timer.restart();
+    
+    update_game(delta);
+    wait(5);
+}
+```
+
+### Array Length Syntax
+
+This is the most common syntax error when porting:
+
+```NVGT
+// BGT style (will not compile)
+int count = my_array.length;
+
+// NVGT style
+int count = my_array.length();
+```
+
+### Handle vs Value Types
+
+Some types that were reference types in BGT are value types in NVGT:
+
+```NVGT
+// NVGT value types (no @ handle)
+vector pos(1, 2, 3);     // Not vector@
+quaternion rot;          // Not quaternion@
+```
+
+### Registry Settings
+
+BGT's settings object wrote to the Windows registry. NVGT's replacement writes to configuration files:
+
+```NVGT
+#include "settings.nvgt"
+
+// Works similarly to BGT, but writes to files
+settings config;
+config.write_string("player", "name", "John");
+string name = config.read_string("player", "name", "Guest");
+```
+
+### Include File Changes
+
+Some BGT includes have been renamed or reorganized:
+
+| BGT Include | NVGT Include |
+|-------------|--------------|
+| dynamic_menu.bgt | bgt_dynamic_menu.nvgt |
+| (new) | menu.nvgt |
+| (new) | form.nvgt |
+| (new) | settings.nvgt |
+
+## Testing Your Port
+
+After porting, thoroughly test:
+
+1. **All input:** Keyboard, joystick, special keys
+2. **All sounds:** Loading, streaming, 3D positioning
+3. **Game logic:** Timing, collisions, scoring
+4. **Save/load:** File operations, serialization
+5. **Network:** If applicable, test multiplayer
+6. **Edge cases:** Error handling, boundary conditions
+
+Consider running the NVGT profiler to identify any performance issues:
+
+```NVGT
+start_profiling();
+// ... run your game ...
+stop_profiling();
+string results = generate_profile();
+// Save or display results
+```
