@@ -92,6 +92,7 @@ The double dash (`--`) separates NVGT options from arguments passed to your scri
 | `-I <dir>` | `--include-directory=<dir>` | Add include search directory (repeatable) |
 | `-s <name=value>` | `--set=<name=value>` | Set a configuration property (repeatable) |
 | `-S <path>` | `--settings=<path>` | Load configuration from file (repeatable) |
+| `-P [path]` | `--generate-predefined[=path]` | Generate an `as.predefined` file for IDE / VS Code code completion |
 | `-V` | `--version` | Print version information and exit |
 | `-h` | `--help` | Display help and exit |
 

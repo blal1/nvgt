@@ -37,6 +37,7 @@
 #include "filesystem.h"
 #include "scriptarray.h"
 #include "nvgt_angelscript.h" // nvgt's angelscript implementation
+#include "as_predefined.h"
 #include "bundling.h"
 #include "input.h"
 #include "misc_functions.h" // ChDir
@@ -64,11 +65,13 @@ class nvgt_application : public Poco::Util::Application {
 	enum run_mode {
 		NVGT_RUN,
 		NVGT_COMPILE,
+		NVGT_GENERATE_PREDEFINED,
 		NVGT_HELP,
 		NVGT_VERSIONINFO,
 		NVGT_EXIT
 	};
 	run_mode mode;
+	std::string predefined_path;
 
 public:
 	nvgt_application() : mode(NVGT_RUN) {
@@ -150,6 +153,7 @@ protected:
 		options.addOption(Option("include-directory", "I", "add an aditional directory to the search path for included scripts", false, "directory", true).repeatable(true));
 		options.addOption(Option("set", "s", "set a configuration property", false, "name=value", true).repeatable(true));
 		options.addOption(Option("settings", "S", "set additional configuration properties from a file", false, "path", true).repeatable(true));
+		options.addOption(Option("generate-predefined", "P", "generate an as.predefined file for IDE/VS Code code completion", false, "path", false));
 		options.addOption(Option("version", "V", "print version information and exit"));
 		options.addOption(Option("help", "h", "display available command line options"));
 	}
@@ -178,6 +182,10 @@ protected:
 			loadConfiguration(value);
 		else if (name == "platform")
 			g_platform = value;
+		else if (name == "generate-predefined") {
+			mode = NVGT_GENERATE_PREDEFINED;
+			predefined_path = value.empty() ? "as.predefined" : value;
+		}
 	}
 	void defineSetting(const std::string &def) {
 		// Originally from Poco SampleApp.
@@ -267,6 +275,19 @@ protected:
 				message(ver, "version information");
 			else
 				cout << ver << endl;
+			return Application::EXIT_OK;
+		} else if (mode == NVGT_GENERATE_PREDEFINED) {
+			if (ConfigureEngine(g_ScriptEngine) < 0 || !GenerateScriptPredefined(g_ScriptEngine, predefined_path)) {
+				message("Failed to write " + predefined_path, "error");
+				return Application::EXIT_CANTCREAT;
+			}
+			if (!config().hasOption("application.quiet") && !config().hasOption("application.QUIET")) {
+				string msg = "Generated " + predefined_path;
+				if (config().hasOption("application.gui"))
+					message(msg, "as.predefined");
+				else
+					cout << msg << endl;
+			}
 			return Application::EXIT_OK;
 		} else if (scriptfile.empty()) {
 			message("error, no input files.\nType " + commandName() + " --help for usage instructions\n", commandName());

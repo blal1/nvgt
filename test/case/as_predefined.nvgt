@@ -1,0 +1,23 @@
+// Tests --generate-predefined for IDE / VS Code AngelScript code completion (issue #162 / PR #166).
+void test_as_predefined() {
+	if (SCRIPT_COMPILED) return;
+	string dir = "tmp/as_predefined_test";
+	if (directory_exists(dir)) directory_delete(dir);
+	assert(directory_create(dir));
+	string out_path = dir + "/as.predefined";
+	process@ p = run({SCRIPT_EXECUTABLE, "--generate-predefined=" + out_path}, PROCESS_CAPTURE);
+	assert(@p != null && p.wait() == 0, "nvgt --generate-predefined failed");
+	assert(file_exists(out_path), "as.predefined file was not created");
+	string content = file_get_contents(out_path);
+	assert(content.length() > 10000, "as.predefined looks too small: " + content.length() + " bytes");
+	assert(content.find("enum audio_error_state") >= 0, "missing enum audio_error_state");
+	assert(content.find("class sound") >= 0, "missing class sound");
+	assert(content.find("class audio_delay_node") >= 0, "missing class audio_delay_node");
+	assert(content.find("class array<T>") >= 0, "missing template class array<T>");
+	assert(content.find("<, ") < 0, "malformed leading comma in template parameter list");
+	assert(content.find("void wait(int ms);") >= 0, "missing global function wait");
+	assert(content.find("funcdef ") >= 0, "missing global funcdef declarations");
+	assert(content.find("namespace spec") >= 0, "missing namespaced declarations");
+	assert(content.find("sound_netstream_timeout") >= 0, "missing global property sound_netstream_timeout");
+	assert(directory_delete(dir));
+}

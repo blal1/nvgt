@@ -27,6 +27,7 @@ The following is a list of all available command line arguments, though note tha
 * -wlevel, --warnings=level: select how script warnings should be handled (0 ignore (default), 1 print, 2 treat as error)
 * -iscript, --include=script: include an additional script similar to the #include directive
 * -Idirectory, --include-directory=directory: add an additional directory to the search path for included scripts
+* -P[path], --generate-predefined[=path]: generate an `as.predefined` file (defaults to `as.predefined`) for IDE / VS Code AngelScript code completion
 * -V, --version: print version information and exit
 * -h, --help: display available command line options
 
