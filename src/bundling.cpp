@@ -331,17 +331,29 @@ protected:
 			File(Path(g.filesystem_path).makeAbsolute(Path(get_input_file()).makeParent()).toString()).copyTo(p.toString());
 		}
 	}
+	bool is_shared_library_excluded(const string& library_path) const {
+		string excludes_raw = config.getString("build.shared_library_excludes", "");
+		if (excludes_raw.empty()) return false;
+		StringTokenizer tokens(excludes_raw, " ,;\t", StringTokenizer::TOK_TRIM | StringTokenizer::TOK_IGNORE_EMPTY);
+		Path p(library_path);
+		string base_lower = toLower(p.getBaseName());
+		string file_lower = toLower(p.getFileName());
+		for (const string& tok : tokens) {
+			string ex = toLower(tok);
+			if (base_lower.find(ex) != string::npos || file_lower.find(ex) != string::npos) return true;
+		}
+		return false;
+	}
 	void copy_shared_libraries(const Path& libpath) {
 		// Copy any needed shared libraries to the output package, handling excludes and already existent files.
 		set_status("copying libraries...");
 		File libpathF(libpath);
+		if (libpathF.exists() && config.hasOption("build.shared_library_recopy")) libpathF.remove(true);
 		if (g_bundle_libraries.empty()) return; // No libraries need bundling.
-		// Determine whether to create, replace, or update shared libraries.
-		if (!libpathF.exists()) libpathF.createDirectories();
-		else if(config.hasOption("build.shared_library_recopy")) libpathF.remove(true);
 		string source = get_nvgt_lib_directory(g_platform);
 		set<string> libs;
 		Glob::glob(Path(source).append("*").toString(), libs, Glob::GLOB_DOT_SPECIAL | Glob::GLOB_FOLLOW_SYMLINKS | Glob::GLOB_CASELESS);
+		vector<string> to_copy;
 		for (const string& library : libs) {
 			// First check if we wish to include this library.
 			bool included = false;
@@ -350,7 +362,12 @@ protected:
 				included = true;
 				break;
 			}
-			if (!included) continue;
+			if (!included || is_shared_library_excluded(library)) continue;
+			to_copy.push_back(library);
+		}
+		if (to_copy.empty()) return;
+		if (!libpathF.exists()) libpathF.createDirectories();
+		for (const string& library : to_copy) {
 			// Now check if the same or a newer version of this library has already been copied and skip it if so, in order to save time.
 			File lib = library;
 			File destF = Path(libpath).append(Path(library).getFileName()).toString();
@@ -911,7 +928,7 @@ protected:
 		plugin_dest.makeDirectory();
 		for (const string& lib : g_bundle_libraries) {
 			Path src = Path(plugin_src).append(lib + ".so");
-			if (File(src).exists()) {
+			if (!is_shared_library_excluded(src.toString()) && File(src).exists()) {
 				File(src).copyTo(plugin_dest.toString());
 			}
 		}
