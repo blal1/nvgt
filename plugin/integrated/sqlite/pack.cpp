@@ -156,20 +156,20 @@ static int64_t insert_blob_memory(sqlite3* db, const string& pack_filename, cons
 
 // --- pack ---
 
-pack::pack() : db(nullptr), created_from_copy(false), mutable_origin(nullptr) {
+pack::pack() : db(nullptr), mutable_origin(nullptr) {
 	call_once(SQLITE3MC_INITIALIZER, []() {
 		sqlite3_initialize();
 		CScriptArray::SetMemoryFunctions(std::malloc, std::free);
 	});
 }
 
-pack::pack(const pack& other) : db(nullptr), created_from_copy(false), mutable_origin(&other) {
+pack::pack(const pack& other) : db(nullptr), mutable_origin(nullptr) {
 	const auto dbptr = other.get_db_ptr();
 	const auto filename = sqlite3_filename_database(sqlite3_db_filename(dbptr, "main"));
 	if (!filename) throw runtime_error("Cannot create a read-only copy of an in-memory or temporary pack!");
 	if (!open(string(filename), SQLITE_OPEN_READONLY, other.get_key())) throw runtime_error("Could not open pack in R/O mode!");
+	mutable_origin = &other;
 	other.duplicate();
-	created_from_copy = true;
 }
 
 void pack::load_entry_cache() const {
@@ -184,18 +184,36 @@ void pack::load_entry_cache() const {
 }
 
 bool pack::open(const string& filename, int mode, const string& key) {
-	if (mode & SQLITE_OPEN_READONLY) {
-		if (const auto rc = sqlite3_open_v2(filename.c_str(), &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_EXRESCODE, nullptr); rc != SQLITE_OK)
-			return false;
-		setup_db_read(db, key);
-	} else {
-		if (const auto rc = sqlite3_open_v2(filename.data(), &db, mode | SQLITE_OPEN_EXRESCODE, nullptr); rc != SQLITE_OK)
-			return false;
-		setup_db_write(db, key);
+	if (db) {
+		sqlite3_close_v2(db);
+		db = nullptr;
+		entry_cache.clear();
+		pack_name.clear();
+		pack_key.clear();
 	}
-	if (!key.empty()) set_key(key);
-	pack_name = filesystem::canonical(filename).string();
-	load_entry_cache();
+	sqlite3* new_db = nullptr;
+	const int flags = (mode & SQLITE_OPEN_READONLY)
+		? (SQLITE_OPEN_READONLY | SQLITE_OPEN_EXRESCODE)
+		: (mode | SQLITE_OPEN_EXRESCODE);
+	if (sqlite3_open_v2(filename.c_str(), &new_db, flags, nullptr) != SQLITE_OK) {
+		if (new_db) sqlite3_close_v2(new_db);
+		return false;
+	}
+	try {
+		if (mode & SQLITE_OPEN_READONLY) setup_db_read(new_db, key);
+		else setup_db_write(new_db, key);
+		db = new_db;
+		set_key(key);
+		pack_name = filesystem::canonical(filename).string();
+		load_entry_cache();
+	} catch (...) {
+		db = nullptr;
+		entry_cache.clear();
+		pack_name.clear();
+		pack_key.clear();
+		sqlite3_close_v2(new_db);
+		throw;
+	}
 	return true;
 }
 
@@ -208,13 +226,18 @@ bool pack::open(const string& filename, const string& key, bool rw) {
 }
 
 pack::~pack() {
-	if (db && !created_from_copy) {
-		sqlite3_close(db);
+	if (db) {
+		sqlite3_close_v2(db);
 		db = nullptr;
+	}
+	if (mutable_origin) {
+		mutable_origin->release();
+		mutable_origin = nullptr;
 	}
 }
 
 bool pack::rekey(const string& key) {
+	if (!db) return false;
 	if (const auto rc = sqlite3_rekey_v2(db, "main", key.data(), key.size()); rc != SQLITE_OK)
 		return false;
 	set_key(key);
@@ -222,7 +245,13 @@ bool pack::rekey(const string& key) {
 }
 
 bool pack::close() {
-	return sqlite3_close(db) == SQLITE_OK;
+	if (!db) return false;
+	if (sqlite3_close(db) != SQLITE_OK) return false;
+	db = nullptr;
+	entry_cache.clear();
+	pack_name.clear();
+	pack_key.clear();
+	return true;
 }
 
 bool pack::add_file(const string& disk_filename, const string& pack_filename, bool allow_replace) {
