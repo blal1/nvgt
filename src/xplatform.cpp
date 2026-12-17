@@ -13,16 +13,25 @@
 */
 
 #include <SDL3/SDL.h>
-#ifndef _WIN32
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#else
 #include <dlfcn.h>
 #endif
+#include <filesystem>
 #include <string>
+#include <vector>
 #include <Poco/Clock.h>
 #include <Poco/Environment.h>
 #include <Poco/File.h>
 #include <Poco/Path.h>
 #include <Poco/String.h>
 #include <Poco/Thread.h>
+#include <Poco/UnicodeConverter.h>
 #include <Poco/Util/Application.h>
 #include <obfuscate.h>
 #include <angelscript.h>
@@ -137,13 +146,197 @@ void lost_window_focus_platform() {}
 void regained_window_focus_platform() {}
 #endif
 
+static bool has_font_extension(const std::string& path) {
+	if (path.size() < 4) return false;
+	std::string ext = Poco::toLower(path.substr(path.size() - 4));
+	return ext == ".ttf" || ext == ".otf" || ext == ".ttc";
+}
+
+#ifdef _WIN32
+static std::string strip_win_font_suffix(const std::string& reg_name) {
+	std::string s = Poco::trim(reg_name);
+	if (!s.empty() && s.back() == ')') {
+		std::size_t lp = s.rfind(" (");
+		if (lp != std::string::npos) s = Poco::trim(s.substr(0, lp));
+	}
+	return s;
+}
+
+static bool match_win_font_name(const std::string& stripped, const std::string& query, bool allow_regular_suffix) {
+	if (Poco::icompare(stripped, query) == 0) return true;
+	if (allow_regular_suffix && Poco::icompare(stripped, query + " Regular") == 0) return true;
+	// Font collections (.ttc) are registered as "Cambria & Cambria Math (TrueType)".
+	std::size_t start = 0;
+	while (start < stripped.size()) {
+		std::size_t amp = stripped.find(" & ", start);
+		std::string part = Poco::trim(amp == std::string::npos ? stripped.substr(start) : stripped.substr(start, amp - start));
+		if (Poco::icompare(part, query) == 0) return true;
+		if (allow_regular_suffix && Poco::icompare(part, query + " Regular") == 0) return true;
+		if (amp == std::string::npos) break;
+		start = amp + 3;
+	}
+	return false;
+}
+
+static std::string resolve_win_font_file(const std::string& value, const std::string& base_dir) {
+	if (value.empty()) return "";
+	if (Path(value).isAbsolute()) return File(value).exists() ? value : "";
+	std::string candidate = base_dir + value;
+	if (File(candidate).exists()) return candidate;
+	std::string win_fonts = Poco::Environment::get("WINDIR", "C:\\Windows") + "\\Fonts\\" + value;
+	if (File(win_fonts).exists()) return win_fonts;
+	return "";
+}
+
+static std::string find_win_font_in_hive(HKEY hive, const std::string& base_dir, const std::string& query) {
+	HKEY key = nullptr;
+	if (RegOpenKeyExW(hive, L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts", 0, KEY_READ, &key) != ERROR_SUCCESS) return "";
+	std::string exact_match;
+	std::string regular_match;
+	DWORD index = 0;
+	wchar_t name_buf[512];
+	BYTE data_buf[1024];
+	while (true) {
+		DWORD name_len = static_cast<DWORD>(std::size(name_buf));
+		DWORD data_len = sizeof(data_buf);
+		DWORD type = 0;
+		LONG rc = RegEnumValueW(key, index++, name_buf, &name_len, nullptr, &type, data_buf, &data_len);
+		if (rc == ERROR_NO_MORE_ITEMS) break;
+		if (rc != ERROR_SUCCESS || (type != REG_SZ && type != REG_EXPAND_SZ)) continue;
+		std::wstring wname(name_buf, name_len);
+		std::wstring wdata(reinterpret_cast<const wchar_t*>(data_buf), data_len / sizeof(wchar_t));
+		while (!wdata.empty() && wdata.back() == L'\0') wdata.pop_back();
+		std::string utf8_name, utf8_data;
+		Poco::UnicodeConverter::toUTF8(wname, utf8_name);
+		Poco::UnicodeConverter::toUTF8(wdata, utf8_data);
+		std::string stripped = strip_win_font_suffix(utf8_name);
+		if (match_win_font_name(stripped, query, false)) {
+			std::string resolved = resolve_win_font_file(utf8_data, base_dir);
+			if (!resolved.empty()) {
+				exact_match = resolved;
+				break;
+			}
+		} else if (regular_match.empty() && match_win_font_name(stripped, query, true)) {
+			std::string resolved = resolve_win_font_file(utf8_data, base_dir);
+			if (!resolved.empty()) regular_match = resolved;
+		}
+	}
+	RegCloseKey(key);
+	return !exact_match.empty() ? exact_match : regular_match;
+}
+
+static std::string platform_find_font(const std::string& name) {
+	std::string local_app = Poco::Environment::get("LOCALAPPDATA", "");
+	if (!local_app.empty()) {
+		std::string user_hit = find_win_font_in_hive(HKEY_CURRENT_USER, local_app + "\\Microsoft\\Windows\\Fonts\\", name);
+		if (!user_hit.empty()) return user_hit;
+	}
+	std::string win_dir = Poco::Environment::get("WINDIR", "C:\\Windows");
+	return find_win_font_in_hive(HKEY_LOCAL_MACHINE, win_dir + "\\Fonts\\", name);
+}
+#elif defined(__linux__) && !defined(__ANDROID__)
+static std::string find_font_via_fontconfig(const std::string& name) {
+	struct FcPattern;
+	struct FcConfig;
+	using FcNameParseFn = FcPattern* (*)(const unsigned char*);
+	using FcConfigSubstituteFn = int (*)(FcConfig*, FcPattern*, int);
+	using FcDefaultSubstituteFn = void (*)(FcPattern*);
+	using FcFontMatchFn = FcPattern* (*)(FcConfig*, FcPattern*, int*);
+	using FcPatternGetStringFn = int (*)(const FcPattern*, const char*, int, unsigned char**);
+	using FcPatternDestroyFn = void (*)(FcPattern*);
+
+	static void* lib = dlopen("libfontconfig.so.1", RTLD_LAZY);
+	if (!lib) return "";
+	static auto fn_parse = reinterpret_cast<FcNameParseFn>(dlsym(lib, "FcNameParse"));
+	static auto fn_cfg_sub = reinterpret_cast<FcConfigSubstituteFn>(dlsym(lib, "FcConfigSubstitute"));
+	static auto fn_def_sub = reinterpret_cast<FcDefaultSubstituteFn>(dlsym(lib, "FcDefaultSubstitute"));
+	static auto fn_match = reinterpret_cast<FcFontMatchFn>(dlsym(lib, "FcFontMatch"));
+	static auto fn_get_str = reinterpret_cast<FcPatternGetStringFn>(dlsym(lib, "FcPatternGetString"));
+	static auto fn_destroy = reinterpret_cast<FcPatternDestroyFn>(dlsym(lib, "FcPatternDestroy"));
+	if (!fn_parse || !fn_cfg_sub || !fn_def_sub || !fn_match || !fn_get_str || !fn_destroy) return "";
+
+	FcPattern* pat = fn_parse(reinterpret_cast<const unsigned char*>(name.c_str()));
+	if (!pat) return "";
+	fn_cfg_sub(nullptr, pat, 0); // FcMatchPattern = 0
+	fn_def_sub(pat);
+	int res = 0;
+	FcPattern* match = fn_match(nullptr, pat, &res);
+	fn_destroy(pat);
+	if (!match) return "";
+
+	std::string result_path;
+	unsigned char* file = nullptr;
+	unsigned char* family = nullptr;
+	if (fn_get_str(match, "file", 0, &file) == 0 && file) {
+		bool is_generic = Poco::icompare(name, "sans") == 0 || Poco::icompare(name, "sans-serif") == 0 || Poco::icompare(name, "serif") == 0 || Poco::icompare(name, "monospace") == 0;
+		bool family_matches = is_generic;
+		if (!family_matches) {
+			for (int i = 0; fn_get_str(match, "family", i, &family) == 0 && family; i++) {
+				if (Poco::icompare(reinterpret_cast<const char*>(family), name) == 0) {
+					family_matches = true;
+					break;
+				}
+			}
+		}
+		if (family_matches) {
+			std::string candidate(reinterpret_cast<const char*>(file));
+			if (File(candidate).exists()) result_path = candidate;
+		}
+	}
+	fn_destroy(match);
+	return result_path;
+}
+
+static std::string platform_find_font(const std::string& name) {
+	std::string fc_path = find_font_via_fontconfig(name);
+	if (!fc_path.empty()) return fc_path;
+	std::vector<std::string> roots = {"/usr/share/fonts", "/usr/local/share/fonts"};
+	std::string home = Poco::Environment::get("HOME", "");
+	if (!home.empty()) roots.push_back(home + "/.local/share/fonts");
+	for (const std::string& root : roots) {
+		std::error_code ec;
+		if (!std::filesystem::exists(root, ec)) continue;
+		for (auto it = std::filesystem::recursive_directory_iterator(root, std::filesystem::directory_options::skip_permission_denied, ec); !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec)) {
+			if (!it->is_regular_file(ec)) continue;
+			const auto& p = it->path();
+			std::string s = p.string();
+			if (has_font_extension(s) && Poco::icompare(p.stem().string(), name) == 0) return s;
+		}
+	}
+	return "";
+}
+#elif defined(__APPLE__)
+static std::string platform_find_font(const std::string& name) {
+	std::vector<std::string> roots = {"/Library/Fonts", "/System/Library/Fonts"};
+	std::string home = Poco::Environment::get("HOME", "");
+	if (!home.empty()) roots.insert(roots.begin(), home + "/Library/Fonts");
+	for (const std::string& root : roots) {
+		std::error_code ec;
+		if (!std::filesystem::exists(root, ec)) continue;
+		for (auto it = std::filesystem::recursive_directory_iterator(root, std::filesystem::directory_options::skip_permission_denied, ec); !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec)) {
+			if (!it->is_regular_file(ec)) continue;
+			const auto& p = it->path();
+			std::string s = p.string();
+			if (has_font_extension(s) && Poco::icompare(p.stem().string(), name) == 0) return s;
+		}
+	}
+	return "";
+}
+#else
+static std::string platform_find_font(const std::string& name) {
+	return "";
+}
+#endif
+
 std::string get_font_path(const std::string& name) {
-	// If the name already ends in .ttf, treat it as a path directly.
-	if (name.size() >= 4 && name.substr(name.size() - 4) == ".ttf") return name;
-	// See if name+".ttf" already exists as a relative or absolute path.
+	if (name.empty()) return "";
+	// If the name already ends in a known font extension (.ttf, .otf, .ttc), treat it as a path directly.
+	if (has_font_extension(name)) return name;
+	// See if name or name+".ttf" already exists as a relative or absolute path.
+	if (File(name).exists() && !File(name).isDirectory()) return name;
 	std::string with_ext = name + ".ttf";
 	if (File(with_ext).exists()) return with_ext;
-	// Search platform system font directories.
+	// Search platform system font directories by filename first (preserves direct stem lookups like "arial").
 	static const char* font_dirs[] = {
 		#ifdef _WIN32
 		"C:/Windows/Fonts/",
@@ -161,10 +354,16 @@ std::string get_font_path(const std::string& name) {
 		#endif
 		nullptr
 	};
+	static const char* exts[] = {".ttf", ".otf", ".ttc", nullptr};
 	for (int i = 0; font_dirs[i]; i++) {
-		std::string candidate = std::string(font_dirs[i]) + name + ".ttf";
-		if (File(candidate).exists()) return candidate;
+		for (int j = 0; exts[j]; j++) {
+			std::string candidate = std::string(font_dirs[i]) + name + exts[j];
+			if (File(candidate).exists()) return candidate;
+		}
 	}
+	// Resolve by installed font family/display name via platform lookup (Windows Registry, Linux fontconfig, etc.).
+	std::string resolved = platform_find_font(name);
+	if (!resolved.empty()) return resolved;
 	// Couldn't resolve — return name+".ttf" and let the caller handle the error.
 	return with_ext;
 }
