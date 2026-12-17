@@ -1,0 +1,28 @@
+// Tests wait() accuracy after converting from Poco::Thread::sleep to SDL_DelayPrecise (issue #261).
+void test_wait_accuracy() {
+	// Zero and negative durations must return immediately without hanging.
+	timer t0(0, 1); // microsecond accuracy
+	wait(0);
+	wait(-5);
+	assert(t0.elapsed < 10000, "wait(0) and wait(-5) should return quickly, took " + t0.elapsed + " us");
+
+	// 20 consecutive wait(5) calls should take ~100 ms (Poco::Thread::sleep overshoots to ~112-312 ms on Windows).
+	timer t5(0, 1);
+	for (int i = 0; i < 20; i++) wait(5);
+	int64 elapsed5_us = t5.elapsed;
+	assert(elapsed5_us >= 96000, "20 x wait(5) must not finish early, got " + elapsed5_us + " us");
+	assert(elapsed5_us < 110000, "20 x wait(5) should stay accurate (~100ms expected), got " + elapsed5_us + " us");
+
+	// 10 consecutive wait(1) calls should stay far below the 15.6 ms OS tick floor (~156 ms).
+	timer t1(0, 1);
+	for (int i = 0; i < 10; i++) wait(1);
+	int64 elapsed1_us = t1.elapsed;
+	assert(elapsed1_us >= 9000, "10 x wait(1) must not finish early, got " + elapsed1_us + " us");
+	assert(elapsed1_us < 25000, "10 x wait(1) should stay well below OS tick granularity, got " + elapsed1_us + " us");
+
+	// Single 50 ms wait should be close to 50 ms.
+	timer t50(0, 1);
+	wait(50);
+	int64 elapsed50_us = t50.elapsed;
+	assert(elapsed50_us >= 48000 && elapsed50_us < 62000, "wait(50) should sleep ~50ms, got " + elapsed50_us + " us");
+}

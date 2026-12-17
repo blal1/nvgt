@@ -498,18 +498,23 @@ void wait(int ms) {
 	anticheat_check();
 	thread_id_t current_thread = thread_current_thread_id();
 	if (!(g_window && g_WindowThreadId == current_thread) && !(g_tray_count > 0 && g_tray_thread_id == current_thread)) {
-		Poco::Thread::sleep(ms);
+		if (ms > 0) SDL_DelayPrecise(SDL_MS_TO_NS(ms));
 		return;
 	}
-	while (ms >= 0) {
-		int MS = (ms > 25 ? 25 : ms);
+	const Uint64 deadline = ms > 0 ? SDL_GetTicksNS() + SDL_MS_TO_NS(ms) : 0;
+	const Uint64 max_slice_ns = SDL_MS_TO_NS(25);
+	do {
 		if (g_GCMode == 2)
 			garbage_collect_action();
-		Poco::Thread::sleep(MS);
+		if (ms > 0) {
+			const Uint64 now = SDL_GetTicksNS();
+			if (now < deadline) {
+				const Uint64 remaining = deadline - now;
+				SDL_DelayPrecise(remaining > max_slice_ns ? max_slice_ns : remaining);
+			}
+		}
 		SDL_PumpEvents();
-		ms -= MS;
-		if (ms < 1) break;
-	}
+	} while (ms > 0 && SDL_GetTicksNS() < deadline);
 	refresh_window();
 }
 
