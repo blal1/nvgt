@@ -456,10 +456,27 @@ void* get_window_os_handle() {
 	return g_window ? reinterpret_cast<void*>(g_window->get_native_window()) : nullptr;
 }
 game_window* get_window() { return g_window.get(); }
+bool g_app_callback_mode = false;
 void handle_sdl_event(SDL_Event* evt) {
 	if (InputEvent(evt)) return;
 	else if (evt->type == SDL_EVENT_WINDOW_FOCUS_LOST) lost_window_focus();
 	else if (evt->type == SDL_EVENT_WINDOW_FOCUS_GAINED) regained_window_focus();
+}
+void nvgt_callback_frame_begin() {
+	anticheat_check();
+	#ifdef _WIN32
+	process_keyhook_commands();
+	#endif
+	update_joysticks();
+}
+void nvgt_callback_frame_present() {
+	if (g_window && !(g_window->get_flags() & SDL_WINDOW_HIDDEN)) {
+		graphics_renderer* renderer = g_window->get_renderer();
+		if (renderer && renderer->is_valid()) {
+			if (!renderer->has_presented() && !renderer->has_pending_frame()) g_window->clear(0, 0, 0);
+			renderer->present_if_dirty();
+		}
+	}
 }
 void refresh_window() {
 	anticheat_check();
@@ -836,6 +853,11 @@ void RegisterUI(asIScriptEngine* engine) {
 	engine->RegisterGlobalFunction("void wait(int ms)", asFUNCTIONPR(wait, (int), void), asCALL_CDECL);
 	engine->RegisterGlobalFunction("uint64 idle_ticks()", asFUNCTION(idle_ticks), asCALL_CDECL);
 	engine->RegisterGlobalFunction("bool is_console_available()", asFUNCTION(is_console_available), asCALL_CDECL);
+	engine->RegisterEnum("app_result");
+	engine->RegisterEnumValue("app_result", "APP_CONTINUE", SDL_APP_CONTINUE);
+	engine->RegisterEnumValue("app_result", "APP_SUCCESS", SDL_APP_SUCCESS);
+	engine->RegisterEnumValue("app_result", "APP_FAILURE", SDL_APP_FAILURE);
+	engine->RegisterGlobalProperty("const bool APP_CALLBACK_MODE", &g_app_callback_mode);
 	// system_tray / system_tray_menu / system_tray_menu_item
 	engine->RegisterEnum("system_tray_menu_item_type");
 	engine->RegisterEnumValue("system_tray_menu_item_type", "SYSTEM_TRAY_ITEM", SYSTEM_TRAY_ITEM);

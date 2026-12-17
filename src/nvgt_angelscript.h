@@ -23,6 +23,7 @@ extern CScriptArray* g_command_line_args;
 extern std::string g_CommandLine;
 extern std::vector<std::string> g_IncludeDirs;
 extern std::vector<std::string> g_IncludeScripts;
+extern int g_callback_mode_cli; // -1 = auto/config, 0 = force legacy main(), 1 = force SDL callbacks
 std::string get_system_namespace(const std::string& system);
 
 void ShowAngelscriptMessages();

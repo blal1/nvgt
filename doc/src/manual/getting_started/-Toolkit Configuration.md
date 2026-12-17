@@ -28,6 +28,8 @@ The following is a list of all available command line arguments, though note tha
 * -iscript, --include=script: include an additional script similar to the #include directive
 * -Idirectory, --include-directory=directory: add an additional directory to the search path for included scripts
 * -P[path], --generate-predefined[=path]: generate an `as.predefined` file (defaults to `as.predefined`) for IDE / VS Code AngelScript code completion
+* --callbacks: run the script in modern SDL3 callback mode (`app_init`, `app_iterate`, `app_event`, `app_quit`)
+* --legacy: run the script in legacy mode (`void main()` / `int main()`)
 * -V, --version: print version information and exit
 * -h, --help: display available command line options
 

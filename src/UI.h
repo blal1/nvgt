@@ -53,6 +53,10 @@ bool ClipboardSetText(const std::string& text);
 std::string simple_file_open_dialog(const std::string& filters = "All files:*", const std::string& default_location = "");
 bool urlopen(const std::string& url);
 bool is_console_available();
+extern bool g_app_callback_mode;
+void handle_sdl_event(SDL_Event* evt);
+void nvgt_callback_frame_begin();
+void nvgt_callback_frame_present();
 
 class game_window {
 	SDL_Window* _window;

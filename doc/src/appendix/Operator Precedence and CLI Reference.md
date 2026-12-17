@@ -93,6 +93,8 @@ The double dash (`--`) separates NVGT options from arguments passed to your scri
 | `-s <name=value>` | `--set=<name=value>` | Set a configuration property (repeatable) |
 | `-S <path>` | `--settings=<path>` | Load configuration from file (repeatable) |
 | `-P [path]` | `--generate-predefined[=path]` | Generate an `as.predefined` file for IDE / VS Code code completion |
+| | `--callbacks` | Run script in modern SDL3 callback mode (`app_init`/`app_iterate`/`app_event`/`app_quit`) |
+| | `--legacy` | Run script in legacy `main()` mode |
 | `-V` | `--version` | Print version information and exit |
 | `-h` | `--help` | Display help and exit |
 

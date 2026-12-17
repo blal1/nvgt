@@ -90,10 +90,13 @@ void InputInit() {
 	g_KeysDown = SDL_GetKeyboardState(&g_KeysDownArrayLen);
 }
 void InputDestroy() {
-	if (SDL_WasInit(0) == 0) return;
 	#ifdef _WIN32
 	uninstall_keyhook();
 	#endif
+	if (SDL_WasInit(0) == 0) {
+		g_KeysDown = NULL;
+		return;
+	}
 	SDL_Quit();
 	g_KeysDown = NULL;
 }
