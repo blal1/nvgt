@@ -147,3 +147,5 @@ public:
 	virtual const std::string get_suffix(const directive_t &directive) const;
 	static const protocol *get_instance();
 };
+unsigned int get_sound_netstream_timeout();
+void set_sound_netstream_timeout(unsigned int timeout_ms);

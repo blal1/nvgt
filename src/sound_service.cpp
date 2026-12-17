@@ -12,7 +12,16 @@
  */
 
 #include "sound_service.h"
+#include <Poco/URI.h>
 #include <Poco/URIStreamOpener.h>
+#include <Poco/Timespan.h>
+#include <Poco/Net/HTTPClientSession.h>
+#include <Poco/Net/HTTPCredentials.h>
+#include <Poco/Net/HTTPMessage.h>
+#include <Poco/Net/HTTPRequest.h>
+#include <Poco/Net/HTTPResponse.h>
+#include <Poco/Net/HTTPSClientSession.h>
+#include <atomic>
 #include <vector>
 #include <cassert>
 #include <miniaudio.h>
@@ -20,6 +29,7 @@
 #include "datastreams.h" // sdl_file_stream, prebuffer_istream
 #include "misc_functions.h" // is_valid_utf8
 #include "pack.h"
+#include "version.h"
 #include <Poco/StringTokenizer.h>
 #include <Poco/NumberFormatter.h>
 #include <Poco/MemoryStream.h>
@@ -467,12 +477,139 @@ const sound_service::protocol *pack_protocol::get_instance() {
 	return &instance;
 }
 
-// internet stream sound service protocol, combining Poco::UriStreamOpener with our prebuffer_istream.
+// internet stream sound service protocol, combining bounded HTTP/HTTPS client sessions (or Poco::URIStreamOpener for other schemes) with our prebuffer_istream.
+static std::atomic<unsigned int> g_sound_netstream_timeout{10000};
+unsigned int get_sound_netstream_timeout() { return g_sound_netstream_timeout.load(std::memory_order_relaxed); }
+void set_sound_netstream_timeout(unsigned int timeout_ms) { g_sound_netstream_timeout.store(timeout_ms, std::memory_order_relaxed); }
+
+namespace {
+class http_session_streambuf : public std::streambuf {
+	std::unique_ptr<Poco::Net::HTTPClientSession> _session;
+	std::istream& _istr;
+	bool _failed = false;
+	char _ch = 0;
+public:
+	http_session_streambuf(std::istream& istr, std::unique_ptr<Poco::Net::HTTPClientSession> session)
+		: _session(std::move(session)), _istr(istr) {}
+protected:
+	std::streamsize xsgetn(char* s, std::streamsize n) override {
+		if (_failed || n <= 0) return 0;
+		std::streamsize total = 0;
+		if (gptr() < egptr()) {
+			*s++ = *gptr();
+			gbump(1);
+			n--;
+			total++;
+		}
+		if (n > 0) {
+			try {
+				_istr.read(s, n);
+				std::streamsize got = _istr.gcount();
+				total += got;
+				if (got == 0 || _istr.bad()) _failed = true;
+			} catch (const std::exception&) {
+				_failed = true;
+			}
+		}
+		return total;
+	}
+	int_type underflow() override {
+		if (gptr() < egptr()) return traits_type::to_int_type(*gptr());
+		if (_failed) return traits_type::eof();
+		try {
+			_istr.read(&_ch, 1);
+			if (_istr.gcount() == 1) {
+				setg(&_ch, &_ch, &_ch + 1);
+				return traits_type::to_int_type(_ch);
+			}
+		} catch (const std::exception&) {
+		}
+		_failed = true;
+		return traits_type::eof();
+	}
+};
+
+class http_session_ios : public virtual std::ios {
+protected:
+	http_session_streambuf _buf;
+public:
+	http_session_ios(std::istream& istr, std::unique_ptr<Poco::Net::HTTPClientSession> session)
+		: _buf(istr, std::move(session)) {
+		init(&_buf);
+	}
+};
+
+class http_session_istream : public http_session_ios, public std::istream {
+public:
+	http_session_istream(std::istream& istr, std::unique_ptr<Poco::Net::HTTPClientSession> session)
+		: http_session_ios(istr, std::move(session)), std::istream(&_buf) {}
+};
+
+std::istream* open_http_netstream(Poco::URI uri, unsigned int timeout_ms) {
+	static constexpr int MAX_REDIRECTS = 10;
+	Poco::Net::HTTPCredentials creds;
+	Poco::Net::HTTPResponse auth_response;
+	bool authorized = false;
+	for (int redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
+		const std::string& scheme = uri.getScheme();
+		if (scheme != "http" && scheme != "https") return nullptr;
+		if (!uri.getUserInfo().empty() && creds.empty()) creds.fromURI(uri);
+		std::unique_ptr<Poco::Net::HTTPClientSession> session = (scheme == "https")
+			? std::make_unique<Poco::Net::HTTPSClientSession>(uri.getHost(), uri.getPort())
+			: std::make_unique<Poco::Net::HTTPClientSession>(uri.getHost(), uri.getPort());
+		session->setKeepAlive(false);
+		if (timeout_ms > 0) {
+			Poco::Timespan ts(static_cast<Poco::Timespan::TimeDiff>(timeout_ms) * 1000);
+			session->setTimeout(ts, ts, ts);
+		}
+		std::string path = uri.getPathAndQuery();
+		if (path.empty()) path = "/";
+		Poco::Net::HTTPRequest req(Poco::Net::HTTPRequest::HTTP_GET, path, Poco::Net::HTTPMessage::HTTP_1_1);
+		req.set("User-Agent", "nvgt " + NVGT_VERSION);
+		if (authorized && !creds.empty()) creds.authenticate(req, auth_response);
+		session->sendRequest(req);
+		Poco::Net::HTTPResponse response;
+		std::istream& rs = session->receiveResponse(response);
+		auto status = response.getStatus();
+		if (status == Poco::Net::HTTPResponse::HTTP_MOVED_PERMANENTLY ||
+			status == Poco::Net::HTTPResponse::HTTP_FOUND ||
+			status == Poco::Net::HTTPResponse::HTTP_SEE_OTHER ||
+			status == Poco::Net::HTTPResponse::HTTP_TEMPORARY_REDIRECT ||
+			status == Poco::Net::HTTPResponse::HTTP_PERMANENT_REDIRECT) {
+			if (!response.has("Location")) return nullptr;
+			uri.resolve(response.get("Location"));
+			authorized = false;
+			creds.clear();
+			continue;
+		}
+		if (status == Poco::Net::HTTPResponse::HTTP_UNAUTHORIZED && !authorized && !creds.empty()) {
+			auth_response = response;
+			authorized = true;
+			continue;
+		}
+		if (status < 200 || status >= 300) return nullptr;
+		return new http_session_istream(rs, std::move(session));
+	}
+	return nullptr;
+}
+} // namespace
+
 std::istream *netstream_protocol::open_uri(const char *uri, const directive_t directive) const {
 	try {
-		std::istream *stream = Poco::URIStreamOpener::defaultOpener().open(uri);
-		if (!stream) return nullptr; // Likely invalid URI. Figure out how to provide info about this to user?
-		return &(new prebuffer_istream(*stream))->own_source();
+		std::istream *stream = nullptr;
+		Poco::URI parsed_uri(uri);
+		const std::string& scheme = parsed_uri.getScheme();
+		if (scheme == "http" || scheme == "https") {
+			stream = open_http_netstream(parsed_uri, g_sound_netstream_timeout.load(std::memory_order_relaxed));
+		} else {
+			stream = Poco::URIStreamOpener::defaultOpener().open(uri);
+		}
+		if (!stream) return nullptr;
+		std::unique_ptr<std::istream> owned(stream);
+		auto *prebuf = new prebuffer_istream(*owned);
+		prebuf->own_source(true);
+		owned.release();
+		return prebuf;
 	} catch(std::exception&) {} // Again figure out how to let user see exception details.
 	return nullptr;
 }
