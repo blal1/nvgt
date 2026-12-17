@@ -1,0 +1,68 @@
+#include "form.nvgt"
+
+string form_cb_translate(const string&in text) {
+	if (text == "Blank") return "Vide";
+	if (text.ends_with(" characters")) return text.replace(" characters", " caracteres", false);
+	return "[TRANSLATED:" + text + "]";
+}
+
+void test_form_speak_line_callback() {
+	bool prev_use_sr = use_sr;
+	text_processing_callback@ prev_cb = @tts_default_text_processing_callback;
+	use_sr = false;
+	@tts_default_text_processing_callback = form_cb_translate;
+
+	// 1. Single-line empty input: pressing Down (next_line) must translate "Blank" via tts_default_text_processing_callback (Issue #418).
+	control c;
+	c.type = ct_input;
+	c.multiline = false;
+	c.text = "";
+	c.cursor = 0;
+	c.next_line();
+	assert(speechbuff == "Blank", "raw speechbuff stores original text");
+	// Check what was actually processed by wrapping a capture callback.
+	string last_processed = "";
+	// Use a dedicated global capture helper below.
+	@tts_default_text_processing_callback = form_cb_capture;
+	form_cb_last = "";
+	c.next_line();
+	assert(form_cb_last == "Vide", "next_line on empty single-line input skipped callback, got: [" + form_cb_last + "]");
+
+	// 2. Multiline input with an empty second line: next_line onto empty line must invoke callback for "Blank".
+	c.multiline = true;
+	c.text = "hello\n\nworld";
+	c.cursor = 0;
+	form_cb_last = "";
+	c.next_line();
+	assert(form_cb_last == "Vide", "next_line onto blank multiline line skipped callback, got: [" + form_cb_last + "]");
+
+	// 3. Moving onto a line with user-typed text must NOT pass user text through the UI translation callback.
+	form_cb_last = "";
+	c.next_line();
+	assert(form_cb_last == "", "user-typed text should not be translated by UI callback, got: [" + form_cb_last + "]");
+	assert(speechbuff == "world", "expected speechbuff == 'world', got: [" + speechbuff + "]");
+
+	// 4. Moving back up onto the empty middle line must translate "Blank".
+	form_cb_last = "";
+	c.previous_line();
+	assert(form_cb_last == "Vide", "previous_line onto blank line skipped callback, got: [" + form_cb_last + "]");
+
+	// 5. Password-masked single-line input: next_line announces "N characters" through the UI callback.
+	c.multiline = false;
+	c.password_mask = "*";
+	c.text = "secret";
+	c.cursor = 0;
+	form_cb_last = "";
+	c.next_line();
+	assert(form_cb_last == "6 caracteres", "password-masked line skipped callback, got: [" + form_cb_last + "]");
+
+	stop_speech();
+	@tts_default_text_processing_callback = @prev_cb;
+	use_sr = prev_use_sr;
+}
+
+string form_cb_last = "";
+string form_cb_capture(const string&in text) {
+	form_cb_last = form_cb_translate(text);
+	return form_cb_last;
+}
