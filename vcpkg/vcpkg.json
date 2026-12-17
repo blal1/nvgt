@@ -85,15 +85,15 @@
     },
     {
       "name": "bass",
-      "platform": "!ios"
+      "platform": "!ios & !(windows & arm64)"
     },
     {
       "name": "bass-fx",
-      "platform": "!ios"
+      "platform": "!ios & !(windows & arm64)"
     },
     {
       "name": "bassmix",
-      "platform": "!ios"
+      "platform": "!ios & !(windows & arm64)"
     },
     {
       "name": "libmysofa",

@@ -340,9 +340,77 @@ jobs:
         name: windows_release
         path: 'release'
 
+  windows_arm64_build:
+    runs-on: windows-11-arm
+    needs: generate_config
+    steps:
+    - uses: actions/checkout@v5
+      with:
+        submodules: true
+    - uses: actions/download-artifact@v8
+      with:
+        name: nvgt_config_enc
+    - name: decrypt config
+      shell: bash
+      run: |
+        mkdir -p user
+        PASS="${{ secrets.NVGT_CONFIG_TRANSFER_KEY }}"
+        [ -z "$PASS" ] && PASS="nvgt_fork_build_passphrase"
+        openssl enc -d -aes-256-cbc -pbkdf2 -pass pass:"$PASS" -in nvgt_config.h.enc -out user/nvgt_config.h
+    - uses: jwlawson/actions-setup-cmake@v2
+      with:
+        cmake-version: '4.0.1'
+    - uses: actions/cache/restore@v4
+      with:
+        path: windev_arm64
+        key: windev_arm64-${{ hashFiles('vcpkg/ports/**', 'vcpkg/triplets/**', 'vcpkg/*.json', '.git/modules/vcpkg/bin/HEAD') }}
+      id: cache
+    - id: vcpkg_archives
+      if: ${{ steps.cache.outputs.cache-hit != 'true' }}
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ runner.temp }}/vcpkg_archives
+        key: vcpkg-archives-windows-arm64-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: vcpkg-archives-windows-arm64-
+    - name: build dependencies
+      id: deps
+      if: ${{ steps.cache.outputs.cache-hit != 'true' }}
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+        VCPKG_DEFAULT_BINARY_CACHE: ${{ runner.temp }}/vcpkg_archives
+      run: python3 vcpkg/build_dependencies.py arm64-windows --archive
+    - uses: actions/cache/save@v4
+      if: ${{ steps.cache.outputs.cache-hit != 'true' }}
+      with:
+        path: windev_arm64
+        key: ${{ steps.cache.outputs.cache-primary-key }}
+    - name: save partial vcpkg packages
+      if: ${{ failure() && steps.deps.outcome == 'failure' }}
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ runner.temp }}/vcpkg_archives
+        key: vcpkg-archives-windows-arm64-${{ github.run_id }}-${{ github.run_attempt }}
+    - name: publish dependencies
+      if: ${{ steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' && github.event.repository.fork == false }}
+      run: |
+        curl -u "${{secrets.CIFTP}}" -s -T windev_arm64.zip ftp://nvgt.dev
+        curl -H "X-Auth: ${{secrets.CIPHP}}" -s "https://nvgt.dev/ci/devlibs_update.php"
+    - uses: ilammy/msvc-dev-cmd@v1
+      with:
+        arch: arm64
+    - name: build
+      run: |
+        choco install -y ninja
+        cmake --preset windows-arm64
+        cmake --build --preset windows-arm64
+    - uses: actions/upload-artifact@v7
+      with:
+        name: windows_arm64_release
+        path: 'release'
+
   cleanup_config:
     runs-on: ubuntu-latest
-    needs: [generate_config, mac_build, linux_build, android_build, windows_build]
+    needs: [generate_config, mac_build, linux_build, android_build, windows_build, windows_arm64_build]
     if: always() && needs.generate_config.outputs.artifact-id != ''
     permissions:
       actions: write
@@ -354,7 +422,7 @@ jobs:
 
   windows_package:
     runs-on: windows-2022
-    needs: ["android_build", "linux_build", "mac_build", "windows_build"]
+    needs: ["android_build", "linux_build", "mac_build", "windows_build", "windows_arm64_build"]
     steps:
     - uses: actions/checkout@v5
     - uses: actions/download-artifact@v8
@@ -380,6 +448,8 @@ jobs:
         cp linux_release/stub/* release/stub
         cp -r mac_release/lib release/lib_mac
         cp mac_release/stub/* release/stub
+        cp -r windows_arm64_release/lib release/lib_windows_arm64
+        cp windows_arm64_release/stub/* release/stub
         python3 install/build_shell_package.py --arch x64 --publisher "${{ vars.AZURE_SIGNING_PUBLISHER || 'CN=Sam Tupy Productions' }}" --output release/nvgt_shell.msix
     - name: sign_windows_shell
       if: github.event.repository.fork == false
@@ -423,9 +493,84 @@ jobs:
         name: windows_package
         path: 'install/nvgt_${{env.nvgt_version}}.exe'
 
+  windows_arm64_package:
+    runs-on: windows-2022
+    needs: ["android_build", "linux_build", "mac_build", "windows_build", "windows_arm64_build"]
+    steps:
+    - uses: actions/checkout@v5
+    - uses: actions/download-artifact@v8
+      with:
+        pattern: '*_release'
+    - name: set_version
+      run: |
+        python3 build/ci_set_version.py
+    - name: package
+      run: |
+        rm -r release
+        mv windows_arm64_release release
+        cd doc
+        pip3 install -r requirements.txt
+        cd OSL
+        python3 make_osl_document.py
+        cd ..
+        python3 docgen.py
+        cd ..
+        cp -r android_release/lib_android release
+        cp android_release/stub/* release/stub
+        cp -r linux_release/lib release/lib_linux
+        cp linux_release/stub/* release/stub
+        cp -r mac_release/lib release/lib_mac
+        cp mac_release/stub/* release/stub
+        cp -r windows_release/lib release/lib_windows
+        cp windows_release/stub/* release/stub
+        python3 install/build_shell_package.py --arch arm64 --publisher "${{ vars.AZURE_SIGNING_PUBLISHER || 'CN=Sam Tupy Productions' }}" --output release/nvgt_shell.msix
+    - name: sign_windows_shell
+      if: github.event.repository.fork == false
+      uses: Azure/artifact-signing-action@v1
+      with:
+        azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+        azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+        azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+        endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+        signing-account-name: ${{ vars.AZURE_SIGNING_NAME }}
+        certificate-profile-name: ${{ vars.AZURE_SIGNING_CERT_NAME }}
+        timestamp-rfc3161: 'http://timestamp.acs.microsoft.com'
+        timestamp-digest: 'SHA256'
+        files-folder: ${{ github.workspace }}\release
+        files-folder-filter: msix,dll
+        description: NonVisual Gaming Toolkit
+        description-url: https://nvgt.dev
+    - name: build_installer
+      env:
+        NVGT_INSTALLER_ARCH: arm64
+      run: |
+        cd install
+        iscc nvgt.iss
+        cd ..
+    - name: sign_windows
+      if: github.event.repository.fork == false
+      uses: Azure/artifact-signing-action@v1
+      with:
+        azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+        azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+        azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+        endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+        signing-account-name: ${{ vars.AZURE_SIGNING_NAME }}
+        certificate-profile-name: ${{ vars.AZURE_SIGNING_CERT_NAME }}
+        timestamp-rfc3161: 'http://timestamp.acs.microsoft.com'
+        timestamp-digest: 'SHA256'
+        files-folder: ${{ github.workspace }}\install
+        files-folder-filter: exe
+        description: NonVisual Gaming Toolkit
+        description-url: https://nvgt.dev
+    - uses: actions/upload-artifact@v7
+      with:
+        name: windows_arm64_package
+        path: 'install/nvgt_${{env.nvgt_version}}_arm64.exe'
+
   mac_package:
     runs-on: macos-26
-    needs: ["android_build", "linux_build", "mac_build", "windows_build"]
+    needs: ["android_build", "linux_build", "mac_build", "windows_build", "windows_arm64_build"]
     steps:
     - uses: actions/checkout@v5
     - uses: actions/download-artifact@v8
@@ -457,6 +602,8 @@ jobs:
         cp linux_release/stub/* release/stub
         cp -r windows_release/lib release/lib_windows
         cp windows_release/stub/* release/stub
+        cp -r windows_arm64_release/lib release/lib_windows_arm64
+        cp windows_arm64_release/stub/* release/stub
         cd install
         python3 make_macos_app.py ../release no_dmg
         cd ..
@@ -483,7 +630,7 @@ jobs:
 
   linux_package:
     runs-on: ubuntu-latest
-    needs: ["android_build", "linux_build", "mac_build", "windows_build"]
+    needs: ["android_build", "linux_build", "mac_build", "windows_build", "windows_arm64_build"]
     steps:
     - uses: actions/checkout@v5
     - uses: actions/download-artifact@v8
@@ -512,6 +659,8 @@ jobs:
         cp mac_release/stub/* release/stub
         cp -r windows_release/lib release/lib_windows
         cp windows_release/stub/* release/stub
+        cp -r windows_arm64_release/lib release/lib_windows_arm64
+        cp windows_arm64_release/stub/* release/stub
         cd release
         tar -czf "../nvgt_$nvgt_version.tar.gz" *
         cd ..
@@ -522,7 +671,7 @@ jobs:
 
   publish_latest:
     runs-on: ubuntu-latest
-    needs: ["windows_package", "mac_package", "linux_package"]
+    needs: ["windows_package", "windows_arm64_package", "mac_package", "linux_package"]
     if: ( github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fallback' ) && github.event.repository.fork == false
     permissions:
       contents: write
@@ -552,7 +701,7 @@ jobs:
 
   publish_release:
     runs-on: ubuntu-latest
-    needs: ["windows_package", "mac_package", "linux_package"]
+    needs: ["windows_package", "windows_arm64_package", "mac_package", "linux_package"]
     if: github.ref_type == 'tag' && github.event.repository.fork == false
     permissions:
       contents: write
@@ -576,6 +725,7 @@ jobs:
         curl -u "${{secrets.CIFTP}}" -s -T "linux_package/nvgt_$nvgt_version.tar.gz" ftp://nvgt.dev
         curl -u "${{secrets.CIFTP}}" -s -T "mac_package/nvgt_$nvgt_version.dmg" ftp://nvgt.dev
         curl -u "${{secrets.CIFTP}}" -s -T "windows_package/nvgt_$nvgt_version.exe" ftp://nvgt.dev
+        curl -u "${{secrets.CIFTP}}" -s -T "windows_arm64_package/nvgt_${nvgt_version}_arm64.exe" ftp://nvgt.dev
         curl -H "X-Auth: ${{secrets.CIPHP}}" -s "https://nvgt.dev/ci/release_complete.php?ver=$nvgt_version"
     - uses: ghalactic/github-release-from-tag@v5
       with:

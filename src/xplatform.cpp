@@ -51,7 +51,11 @@ bool running_on_mobile() {
 void determine_compile_platform() {
 	if (g_platform != "auto") return;
 	#ifdef _WIN32
-	g_platform = "windows";
+		#if defined(_M_ARM64) || defined(__aarch64__)
+		g_platform = "windows_arm64";
+		#else
+		g_platform = "windows";
+		#endif
 	#elif defined(__linux__)
 	g_platform = "linux";
 	#elif defined(__APPLE__)
@@ -70,8 +74,19 @@ std::string get_nvgt_lib_directory(const std::string& platform) {
 	// The directory containing the libraries for the NVGT currently running is usually just called lib, while all other directories are lib_platform. In any case try to return an absolute path to the libraries given a platform.
 	std::string dir;
 	bool apple_bundle = File(Path(Path::self()).makeParent().makeParent().pushDirectory("Frameworks").toString()).exists();
-	if (platform == "windows") dir = Poco::Environment::isWindows()? "lib" : "lib_windows";
-	else if (platform == "mac") dir = Environment::os() == POCO_OS_MAC_OS_X? (apple_bundle? "Frameworks" : "lib") : "lib_mac";
+	if (platform == "windows") {
+		#if defined(_WIN32) && !defined(_M_ARM64) && !defined(__aarch64__)
+		dir = "lib";
+		#else
+		dir = "lib_windows";
+		#endif
+	} else if (platform == "windows_arm64") {
+		#if defined(_WIN32) && (defined(_M_ARM64) || defined(__aarch64__))
+		dir = "lib";
+		#else
+		dir = "lib_windows_arm64";
+		#endif
+	} else if (platform == "mac") dir = Environment::os() == POCO_OS_MAC_OS_X? (apple_bundle? "Frameworks" : "lib") : "lib_mac";
 	else if (platform == "linux") dir = Poco::Environment::os() == POCO_OS_LINUX? "lib" : "lib_linux";
 	else if (platform == "android") dir = "lib_android";
 	else return ""; // libs not applicable for this platform.

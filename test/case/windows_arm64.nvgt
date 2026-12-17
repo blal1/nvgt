@@ -1,0 +1,112 @@
+// Tests Windows ARM64 target platform (-pwindows_arm64), preprocessor defines, and PE32+ ARM64 stub bundling (issue #119).
+string build_synthetic_arm64_pe_stub() {
+	// Minimal 256-byte PE32+ ARM64 stub with "NV" stamped at offset 0 (like NvgtStampStub.cmake).
+	datastream ds;
+	ds.binary = true;
+	ds.write("NV"); // stamped MZ header
+	for (uint i = 2; i < 60; i++) ds.write_uint8(0);
+	ds.write_uint(64); // e_lfanew at offset 60 -> PE header at offset 64
+	// Offset 64: PE signature + COFF File Header (20 bytes)
+	ds.write("PE");
+	ds.write_uint16(0);
+	ds.write_uint16(0xAA64); // IMAGE_FILE_MACHINE_ARM64
+	for (uint i = 0; i < 18; i++) ds.write_uint8(0);
+	// Offset 88: Optional Header (PE32+ magic = 0x020B, Subsystem at PE+92 = offset 156)
+	ds.write_uint16(0x020B);
+	for (uint i = 90; i < 156; i++) ds.write_uint8(0);
+	ds.write_uint16(2); // IMAGE_SUBSYSTEM_WINDOWS_GUI
+	for (uint i = 158; i < 256; i++) ds.write_uint8(0);
+	return ds.str();
+}
+
+void test_windows_arm64() {
+	if (SCRIPT_COMPILED) return;
+	string dir = "tmp/windows_arm64_test";
+	if (directory_exists(dir)) directory_delete(dir);
+	assert(directory_create(dir));
+
+	// 1. Verify -pwindows_arm64 is accepted and defines windows_arm64, windows, arm64, desktop (not mobile).
+	string check_script = dir + "/check_defines.nvgt";
+	string out_file = spec::path(dir + "/defines.txt").make_absolute().to_string();
+	file f;
+	assert(f.open(check_script, "wb"));
+	f.write(
+		"void main() {\n"
+		"	string res = \"\";\n"
+		"	#if windows_arm64\n"
+		"	res += \"windows_arm64;\";\n"
+		"	#endif\n"
+		"	#if windows\n"
+		"	res += \"windows;\";\n"
+		"	#endif\n"
+		"	#if arm64\n"
+		"	res += \"arm64;\";\n"
+		"	#endif\n"
+		"	#if desktop\n"
+		"	res += \"desktop;\";\n"
+		"	#endif\n"
+		"	#if mobile\n"
+		"	res += \"mobile;\";\n"
+		"	#endif\n"
+		"	file outf;\n"
+		"	outf.open(\"" + out_file.replace("\\", "/") + "\", \"wb\");\n"
+		"	outf.write(res);\n"
+		"	outf.close();\n"
+		"}\n"
+	);
+	f.close();
+
+	process@ p1 = run({SCRIPT_EXECUTABLE, "-pwindows_arm64", check_script}, PROCESS_CAPTURE);
+	assert(@p1 != null && p1.wait() == 0, "nvgt -pwindows_arm64 should accept windows_arm64 platform");
+	assert(f.open(out_file, "rb"), "defines output file should be written");
+	string defs = f.read();
+	f.close();
+	assert(defs == "windows_arm64;windows;arm64;desktop;", "unexpected defines for -pwindows_arm64: " + defs);
+
+	// 2. Verify cross-compilation bundling for -pwindows_arm64 using a PE32+ ARM64 stub.
+	string exe_dir = spec::path(SCRIPT_EXECUTABLE).make_parent().to_string();
+	string stub_dir = spec::path(exe_dir).append("stub").to_string();
+	string arm64_stub = spec::path(stub_dir).append("nvgt_windows_arm64.bin").to_string();
+	bool created_stub = false;
+	if (!file_exists(arm64_stub)) {
+		if (!directory_exists(stub_dir)) directory_create(stub_dir);
+		assert(f.open(arm64_stub, "wb"));
+		f.write(build_synthetic_arm64_pe_stub());
+		f.close();
+		created_stub = true;
+	}
+
+	string app_script = dir + "/arm64_app.nvgt";
+	string app_props = dir + "/arm64_app.properties";
+	assert(f.open(app_script, "wb"));
+	f.write("#pragma console\nvoid main() {}\n");
+	f.close();
+	assert(f.open(app_props, "wb"));
+	f.write("build.windows_bundle = 1\n");
+	f.close();
+
+	process@ p2 = run({SCRIPT_EXECUTABLE, "-pwindows_arm64", "-C", "-q", app_script}, PROCESS_CAPTURE);
+	int rc2 = @p2 != null ? p2.wait() : -1;
+	if (created_stub && file_exists(arm64_stub)) file_delete(arm64_stub);
+	assert(rc2 == 0, "compiling for -pwindows_arm64 failed with rc=" + rc2);
+
+	string out_exe = dir + "/arm64_app/arm64_app.exe";
+	assert(file_exists(out_exe), "expected Windows ARM64 executable at " + out_exe);
+	assert(f.open(out_exe, "rb"));
+	string exe_bytes = f.read(256);
+	f.close();
+	assert(exe_bytes.length() >= 160, "output exe too short");
+	assert(exe_bytes.substr(0, 2) == "MZ", "MZ header must be restored in compiled Windows ARM64 exe");
+	datastream rd(exe_bytes);
+	rd.binary = true;
+	rd.seek(60);
+	uint pe_off = rd.read_uint();
+	rd.seek(pe_off + 4);
+	uint16 machine = rd.read_uint16();
+	assert(machine == 0xAA64, "output exe should preserve ARM64 machine type 0xAA64, got " + machine);
+	rd.seek(pe_off + 92);
+	uint16 subsys = rd.read_uint16();
+	assert(subsys == 3, "#pragma console should patch PE32+ ARM64 subsystem to 3 (CUI), got " + subsys);
+
+	assert(directory_delete(dir));
+}

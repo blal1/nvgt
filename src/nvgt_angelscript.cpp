@@ -633,6 +633,10 @@ int CompileScript(asIScriptEngine *engine, const string &scriptFile) {
 	if (builder.StartNewModule(engine, "nvgt_game") < 0)
 		return -1;
 	if (g_platform != "auto") builder.DefineWord(g_platform.c_str());
+	if (g_platform == "windows_arm64") {
+		builder.DefineWord("windows");
+		builder.DefineWord("arm64");
+	}
 	if (g_platform == "ios" || g_platform == "android") builder.DefineWord("mobile");
 	else builder.DefineWord("desktop");
 	asIScriptModule *mod = builder.GetModule();

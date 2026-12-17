@@ -22,8 +22,13 @@
 	AppMutex = NVGTApplication
 	AppName = NVGT
 	AppVersion = {#NVGTVer}
-	ArchitecturesAllowed = x64compatible
-	ArchitecturesInstallIn64BitMode = x64compatible
+	#ifdef nvgt_arch_arm64
+		ArchitecturesAllowed = arm64
+		ArchitecturesInstallIn64BitMode = arm64
+	#else
+		ArchitecturesAllowed = x64compatible
+		ArchitecturesInstallIn64BitMode = x64compatible
+	#endif
 	ChangesAssociations = yes
 	ChangesEnvironment = yes
 	Compression = lzma2/ultra64
@@ -33,7 +38,11 @@
 	DisableStartupPrompt = yes
 	DisableWelcomePage = no
 	LicenseFile = install\license.txt
-	OutputBaseFilename = NVGT_{#NVGTVerFilenameString}
+	#ifdef nvgt_arch_arm64
+		OutputBaseFilename = NVGT_{#NVGTVerFilenameString}_arm64
+	#else
+		OutputBaseFilename = NVGT_{#NVGTVerFilenameString}
+	#endif
 	OutputDir = install
 	PrivilegesRequired = admin
 	SourceDir = ..
@@ -57,7 +66,10 @@
 	name: "plugins\systemd_notify"; description: "systemd-notify"; types: custom
 	name: "stubs"; description: "Stubs"; types: custom
 	#ifdef have_windows_stubs
-		name: "stubs\windows"; description: "Windows binary stub"; types: custom
+		name: "stubs\windows"; description: "Windows (x64) binary stub"; types: custom
+	#endif
+	#ifdef have_windows_arm64_stubs
+		name: "stubs\windows_arm64"; description: "Windows (ARM64) binary stub"; types: custom
 	#endif
 	#ifdef have_macos_stubs
 		name: "stubs\macos"; description: "MacOS binary stub"; types: custom
@@ -105,7 +117,19 @@
 	source: "release\lib\systemd_notify.dll"; DestDir: "{app}\lib"; components: plugins\systemd_notify
 	; Stubs
 	#ifdef have_windows_stubs
-		source: "release\stub\nvgt_windows*.bin"; DestDir: "{app}\stub"; components: stubs\windows
+		source: "release\stub\nvgt_windows.bin"; DestDir: "{app}\stub"; components: stubs\windows; Flags: skipifsourcedoesntexist
+		source: "release\stub\nvgt_windows_nc.bin"; DestDir: "{app}\stub"; components: stubs\windows; Flags: skipifsourcedoesntexist
+		source: "release\stub\nvgt_windows_upx.bin"; DestDir: "{app}\stub"; components: stubs\windows; Flags: skipifsourcedoesntexist
+		source: "release\stub\nvgt_windows_nc_upx.bin"; DestDir: "{app}\stub"; components: stubs\windows; Flags: skipifsourcedoesntexist
+		#ifdef have_windows_x64_libs
+			source: "release\lib_windows\*"; DestDir: "{app}\lib_windows"; components: stubs\windows
+		#endif
+	#endif
+	#ifdef have_windows_arm64_stubs
+		source: "release\stub\nvgt_windows_arm64*.bin"; DestDir: "{app}\stub"; components: stubs\windows_arm64
+		#ifdef have_windows_arm64_libs
+			source: "release\lib_windows_arm64\*"; DestDir: "{app}\lib_windows_arm64"; components: stubs\windows_arm64
+		#endif
 	#endif
 	#ifdef have_macos_stubs
 		source: "release\stub\nvgt_mac*.bin"; DestDir: "{app}\stub"; components: stubs\macos
@@ -140,6 +164,12 @@
 		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\windows_debug\command"; ValueType: string; ValueName: ""; ValueData: "{app}\nvgtw.exe -pwindows -C ""%L"""; components: associate
 		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\windows_release"; ValueType: string; ValueName: ""; ValueData: "Windows (Release)"; components: associate
 		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\windows_release\command"; ValueType: string; ValueName: ""; ValueData: "{app}\nvgtw.exe -pwindows -c ""%L"""; components: associate
+	#endif
+	#ifdef have_windows_arm64_stubs
+		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\windows_arm64_debug"; ValueType: string; ValueName: ""; ValueData: "Windows ARM64 (Debug)"; components: associate
+		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\windows_arm64_debug\command"; ValueType: string; ValueName: ""; ValueData: "{app}\nvgtw.exe -pwindows_arm64 -C ""%L"""; components: associate
+		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\windows_arm64_release"; ValueType: string; ValueName: ""; ValueData: "Windows ARM64 (Release)"; components: associate
+		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\windows_arm64_release\command"; ValueType: string; ValueName: ""; ValueData: "{app}\nvgtw.exe -pwindows_arm64 -c ""%L"""; components: associate
 	#endif
 	#ifdef have_macos_stubs
 		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\mac_debug"; ValueType: string; ValueName: ""; ValueData: "MacOS (Debug)"; components: associate
@@ -182,6 +212,8 @@
 	type: filesandordirs; name: "{app}\android-tools"
 	type: filesandordirs; name: "{app}\lib_mac"
 	type: filesandordirs; name: "{app}\lib_linux"
+	type: filesandordirs; name: "{app}\lib_windows"
+	type: filesandordirs; name: "{app}\lib_windows_arm64"
 	type: filesandordirs; name: "{app}\lib"
 	type: filesandordirs; name: "{app}\stub"
 	type: files; name: "{app}\nvgt.chm"
