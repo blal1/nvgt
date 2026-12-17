@@ -1,0 +1,61 @@
+#include "form.nvgt"
+
+void test_form_link_url() {
+	control c;
+	string[] valid_urls = {
+		"https://nvgt.dev",
+		"http://nvgt.dev/downloads",
+		"https://nvgt.dev/search?q=audio&page=1#top",
+		"https://example.com/caf\xc3\xa9/guide.html",
+		"http://localhost:8080",
+		"http://127.0.0.1:8080/status",
+		"http://[::1]:8080/api",
+		"file:///C:/game/readme.html",
+		"mailto:support@nvgt.dev",
+		"steam://run/123",
+		"discord://invite/nvgt",
+		"ftp://files.example.org/pub",
+		"nvgt.dev",
+		"www.nvgt.dev/downloads",
+		"sub.domain.example.co.uk:8443/path?x=1#frag",
+		"localhost",
+		"localhost:8080/admin",
+		"127.0.0.1:8080",
+		"[::1]:8080/api",
+		"user:pass@example.com/resource"
+	};
+	for (uint i = 0; i < valid_urls.length(); i++) {
+		assert(c.is_valid_link_url(valid_urls[i]), "expected valid URL: " + valid_urls[i]);
+	}
+
+	string[] invalid_urls = {
+		"",
+		"not a url",
+		"nvgt",
+		"://x",
+		"http:",
+		"123://example.com",
+		"https://example.com/has space",
+		"nvgt.dev/has space",
+		"   "
+	};
+	for (uint i = 0; i < invalid_urls.length(); i++) {
+		assert(!c.is_valid_link_url(invalid_urls[i]), "expected invalid URL: " + invalid_urls[i]);
+	}
+
+	// Verify ct_link refuses invalid and empty URLs via control::check() without opening anything.
+	bool prev_use_sr = use_sr;
+	use_sr = false;
+	audio_form f;
+	c.type = ct_link;
+	c.link_url = "";
+	c.pressed = true;
+	c.check(@f, 0);
+	assert(speechbuff == "Error, link url is empty!", "unexpected empty link speech: " + speechbuff);
+	c.link_url = "not a url";
+	c.pressed = true;
+	c.check(@f, 0);
+	assert(speechbuff == "Invalid url (not a url)", "unexpected invalid link speech: " + speechbuff);
+	stop_speech();
+	use_sr = prev_use_sr;
+}
