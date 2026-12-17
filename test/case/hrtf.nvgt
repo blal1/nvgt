@@ -152,3 +152,60 @@ void test_fdn_reverb_node() {
 	double[]@ after = hrtf_test_render(e, 10);
 	assert(after[0] + after[1] < 0.001, "reset should silence the tail, energy " + (after[0] + after[1]));
 }
+void test_hrtf_smooth_attenuation_and_close() { // Issue #276: smooth click-free distance transitions, silent start beyond max_distance, and safe rapid close.
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+	float[] dc(4410 * 2, 0.5f);
+
+	// 1. A sound spawned beyond max_distance must be silent from sample 0 (no initial full-volume spike).
+	sound@ far = e.sound();
+	assert(far.load_pcm(dc, 44100, 2));
+	hrtf_test_wait(far);
+	far.hrtf = true;
+	e.set_listener_position(0, 0, 0, 0);
+	far.set_position_3d(0, 60, 0);
+	far.play_looped();
+	float[]@ far_blk = e.read(512);
+	float far_peak = 0;
+	for (uint i = 0; i < far_blk.length(); i++) {
+		if (abs(far_blk[i]) > far_peak) far_peak = abs(far_blk[i]);
+	}
+	assert(far_peak < 0.0001f, "sound beyond max_distance must be silent on first block, got " + far_peak);
+	far.close();
+
+	// 2. Rapidly moving a DC sound from distance 1 to distance 45 must smooth the gain transition (no single-sample step click).
+	sound@ s = e.sound();
+	assert(s.load_pcm(dc, 44100, 2));
+	hrtf_test_wait(s);
+	s.hrtf = true;
+	s.set_3d_panner(audio_panner_basic);
+	s.set_position_3d(0, 1, 0);
+	s.play_looped();
+	float[]@ near_blk = e.read(512);
+	float prev = near_blk[near_blk.length() - 2];
+	assert(prev > 0.35f, "near DC sample should be strong, got " + prev);
+	s.set_position_3d(0, 45, 0);
+	float[]@ trans_blk = e.read(512);
+	float max_step = 0;
+	for (uint i = 0; i < trans_blk.length(); i += 2) {
+		float step = abs(trans_blk[i] - prev);
+		if (step > max_step) max_step = step;
+		prev = trans_blk[i];
+	}
+	assert(max_step < 0.05f, "attenuation step should be smoothed across samples instead of jumping in 1 frame, max_step=" + max_step);
+	s.close();
+
+	// 3. Repeated create/position/play/close cycles with HRTF must remain finite and stable.
+	for (int iter = 0; iter < 10; iter++) {
+		sound@ tmp = e.sound();
+		assert(tmp.load_pcm(dc, 44100, 2));
+		hrtf_test_wait(tmp);
+		tmp.hrtf = true;
+		tmp.set_position_3d(float(iter * 6), float(iter * 4), 0);
+		tmp.play_looped();
+		float[]@ blk = e.read(512);
+		for (uint i = 0; i < blk.length(); i++) {
+			assert(blk[i] == blk[i] && abs(blk[i]) <= 2.0f, "HRTF sample must stay finite and bounded");
+		}
+		tmp.close();
+	}
+}

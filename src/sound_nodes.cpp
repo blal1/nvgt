@@ -1087,9 +1087,12 @@ spatializer_component_node* hrtf_panner::create(audio_spatializer* spatializer, 
 // An attenuator applying a distance curve, which is also registered so that others can attenuate a sound over other distances the same way.
 template <class base, spatializer_attenuation_function curve> class curve_attenuator_impl : public spatializer_component_node_impl, public virtual base {
 	ma_gainer gainer;
+	bool initialized = false;
+	float last_gain = -1.0f;
 public:
 	curve_attenuator_impl(audio_spatializer* spatializer, audio_engine* e) : spatializer_component_node_impl(spatializer, e) {
-		ma_gainer_config gainer_config = ma_gainer_config_init(e->get_channels(), 1.0f);
+		const ma_uint32 smooth_frames = std::max<ma_uint32>(1, e->get_sample_rate() / 200); // ~5 ms smoothing to prevent clicks on rapid movement.
+		ma_gainer_config gainer_config = ma_gainer_config_init(e->get_channels(), smooth_frames);
 		if (ma_gainer_init(&gainer_config, nullptr, &gainer) != MA_SUCCESS) throw std::runtime_error("Failed to initialize gainer");
 	}
 	~curve_attenuator_impl() {
@@ -1100,10 +1103,23 @@ public:
 		ma_uint32 frameCount = min(*frame_count_out, *frame_count_in);
 		audio_spatialization_parameters params;
 		if (!spatializer || !spatializer->get_parameters(params)) {
-			ma_copy_pcm_frames(frames_out[0], frames_in[0], *frame_count_in, ma_format_f32, get_engine()->get_channels());
+			ma_copy_pcm_frames(frames_out[0], frames_in[0], frameCount, ma_format_f32, get_engine()->get_channels());
 			return;
 		}
-		ma_gainer_set_master_volume(&gainer, curve(params, params.listener_distance));
+		const float target_gain = curve(params, params.listener_distance);
+		if (!initialized) {
+			// Snap to the initial distance gain on the very first block so sounds spawned far away never pop at full volume.
+			for (ma_uint32 c = 0; c < gainer.config.channels; c++) {
+				gainer.pOldGains[c] = target_gain;
+				gainer.pNewGains[c] = target_gain;
+			}
+			gainer.t = gainer.config.smoothTimeInFrames;
+			last_gain = target_gain;
+			initialized = true;
+		} else if (target_gain != last_gain) {
+			ma_gainer_set_gain(&gainer, target_gain);
+			last_gain = target_gain;
+		}
 		ma_gainer_process_pcm_frames(&gainer, frames_out[0], frames_in[0], frameCount);
 	}
 };
