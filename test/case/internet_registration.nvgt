@@ -56,3 +56,35 @@ void test_http_status_reason() {
 	assert(http_status_reason(HTTP_INTERNAL_SERVER_ERROR) == "Internal Server Error", "HTTP_INTERNAL_SERVER_ERROR returned [" + http_status_reason(HTTP_INTERNAL_SERVER_ERROR) + "]");
 	assert(http_status_reason(http_status(999)) == "???", "unknown status returned [" + http_status_reason(http_status(999)) + "]");
 }
+void test_ssl_verify_certificates_property() {
+	bool initial = ssl_verify_certificates;
+	if (PLATFORM != "Android" and PLATFORM != "iOS") {
+		assert(initial, "ssl_verify_certificates should default to true on desktop platforms");
+	}
+	ssl_verify_certificates = false;
+	assert(!ssl_verify_certificates, "ssl_verify_certificates should read back false");
+	ssl_verify_certificates = initial;
+	assert(ssl_verify_certificates == initial, "ssl_verify_certificates should restore cleanly");
+}
+const int test_https_certificate_verification_level = 3; // Requires live internet access to badssl.com.
+void test_https_certificate_verification() {
+	bool prev = ssl_verify_certificates;
+	ssl_verify_certificates = true;
+	http_response r_ok;
+	string ok_body = url_get("https://badssl.com/", r_ok);
+	assert(r_ok.status == HTTP_OK and !ok_body.empty(), "valid HTTPS host should succeed, got status=" + r_ok.status);
+
+	http_response r_exp;
+	assert(url_get("https://expired.badssl.com/", r_exp).empty() and r_exp.status == 0, "expired certificate must be rejected");
+	http_response r_self;
+	assert(url_get("https://self-signed.badssl.com/", r_self).empty() and r_self.status == 0, "self-signed certificate must be rejected");
+	http_response r_untrusted;
+	assert(url_get("https://untrusted-root.badssl.com/", r_untrusted).empty() and r_untrusted.status == 0, "untrusted root certificate must be rejected");
+
+	// Turning verification off allows self-signed hosts (e.g. local dev servers).
+	ssl_verify_certificates = false;
+	http_response r_self_allowed;
+	string allowed_body = url_get("https://self-signed.badssl.com/", r_self_allowed);
+	ssl_verify_certificates = prev;
+	assert(r_self_allowed.status == HTTP_OK and !allowed_body.empty(), "self-signed host should succeed when ssl_verify_certificates is false, got status=" + r_self_allowed.status);
+}
