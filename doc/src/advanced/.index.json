@@ -1,0 +1,10 @@
+[
+	["advanced+.md", "Advanced Topics for C++ Developers"],
+	["Building NVGT for Windows.md", "Building NVGT for Windows"],
+	["Building NVGT For Linux.md", "Building NVGT for Linux"],
+	["Building NVGT for MacOS.md", "Building NVGT for macOS"],
+	["Building NVGT for Android.md", "Building NVGT for Android"],
+	["Plugin Creation.md", "Plugin Creation"],
+	["Debugging Scripts.md", "Debugging Scripts"],
+	["docgen+.md", "Documentation Generator Notes"]
+]

@@ -1,0 +1,43 @@
+# NVGT Documentation
+
+This folder contains all editable documentation sources and the generator for the **NonVisual Gaming Toolkit (NVGT)**.
+
+## Directory Layout
+
+### Tracked Source Files
+- **`src/`** — Canonical documentation source tree consumed by `docgen.py`:
+  - `Introduction.md` — Landing page overview.
+  - `manual/` — User Manual & Tutorials, organized into 4 logical sections:
+    - `getting_started/` — Getting Started, Fresh Start, BGT Upgrading, Toolkit Configuration.
+    - `language_and_core/` — Game Development Tutorial, AngelScript Language Reference, Memory Management, Concurrency, Subscripting, Performance Optimization.
+    - `engine_tutorials/` — Audio & 3D Spatialization, UI & Accessibility, Physics (Jolt), Pathfinder, Networking & Multiplayer, Serialization, Pack Files & Security.
+    - `projects_and_distribution/` — Game Programming in Practice, Official Samples Walkthrough, Compiling for Distribution.
+  - `references/` — Complete API Reference:
+    - `builtin/` — All built-in C++ engine classes, methods, properties, operators, enums, functions, and constants.
+    - `include/` — All bundled AngelScript includes (`release/include/*.nvgt` and `nvgt_extra/includes/*.nvgt`).
+    - `plugin/` — Official plugins (`nvgt_phonon`, `nvgt_sqlite`, `git2nvgt`, `nvgt_curl`, `redis`, `unicode`, `legacy_sound`, `systemd_notify`).
+  - `advanced/` — C++ developer guides (building NVGT on Windows/Linux/macOS/Android, plugin creation, debugging, `docgen.py` rules).
+  - `appendix/` — Key codes & constants, operator precedence & CLI reference, changelog, contributors, license, to-do list.
+- **`OSL/`** — Third-party Open Source License files and attribution generator (`make_osl_document.py`).
+- **`docgen.py`**, **`pyproject.toml`**, **`requirements.txt`**, **`uv.lock`** — Documentation build script and Python dependencies (`mistune`).
+
+### Generated Output (gitignored)
+Running `docgen.py` generates these local outputs inside `doc/` (all ignored by `doc/.gitignore`):
+- `html/` — Multi-page HTML documentation (open `html/index.html`).
+- `md/` — Compiled multi-page Markdown documentation.
+- `nvgt.txt` — Single-file plain-text documentation.
+- `chm/` (and `nvgt.chm` when Microsoft HTML Help Workshop `hhc.exe` is installed) — Compiled HTML Help sources.
+
+## Building the Documentation
+
+From the `doc/` directory:
+
+```bash
+uv run docgen.py
+```
+
+Or with Python directly (requires `mistune`):
+
+```bash
+python docgen.py
+```
