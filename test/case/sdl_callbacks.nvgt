@@ -1,0 +1,83 @@
+// Tests dual-mode legacy main() and modern SDL3 callback entry points (issue #260).
+void test_sdl_callbacks() {
+	// Inside tests.nvgt (standard void main), legacy mode must be active.
+	assert(!APP_CALLBACK_MODE, "standard void main() should have APP_CALLBACK_MODE == false");
+	assert(APP_CONTINUE == 0 && APP_SUCCESS == 1 && APP_FAILURE == 2);
+	if (SCRIPT_COMPILED) return;
+
+	string dir = cwdir().replace("\\", "/", true);
+	if (!dir.ends_with("/")) dir += "/";
+	dir += "tmp/sdl_callbacks_test";
+	if (directory_exists(dir)) directory_delete(dir);
+	assert(directory_create(dir));
+
+	// 1. Pure modern SDL callback script (no main(), auto-detected).
+	string modern_script = dir + "/modern.nvgt";
+	string modern_out = dir + "/modern_out.txt";
+	assert(file_put_contents(modern_script,
+		"int iter_count = 0;\n"
+		"string trace_log = \"\";\n"
+		"app_result app_init() {\n"
+		"    trace_log += \"init:\" + (APP_CALLBACK_MODE ? \"1\" : \"0\") + \";\";\n"
+		"    return APP_CONTINUE;\n"
+		"}\n"
+		"app_result app_iterate() {\n"
+		"    iter_count++;\n"
+		"    trace_log += \"iter\" + iter_count + \";\";\n"
+		"    return iter_count >= 3 ? APP_SUCCESS : APP_CONTINUE;\n"
+		"}\n"
+		"void app_quit(app_result res) {\n"
+		"    trace_log += \"quit:\" + int(res);\n"
+		"    file_put_contents(\"" + modern_out + "\", trace_log);\n"
+		"}\n"
+	));
+	process@ p1 = run({SCRIPT_EXECUTABLE, modern_script}, PROCESS_CAPTURE);
+	assert(@p1 != null && p1.wait() == 0, "modern SDL callback script failed: " + p1.read());
+	assert(file_get_contents(modern_out) == "init:1;iter1;iter2;iter3;quit:1", "unexpected modern log: " + file_get_contents(modern_out));
+
+	// 2. Dual-mode script (defines BOTH main() and app_iterate()), toggled via --legacy / --callbacks / properties.
+	string dual_script = dir + "/dual.nvgt";
+	string dual_props = dir + "/dual.properties";
+	string dual_out = dir + "/dual_out.txt";
+	assert(file_put_contents(dual_script,
+		"void main() {\n"
+		"    file_put_contents(\"" + dual_out + "\", \"legacy:\" + (APP_CALLBACK_MODE ? \"1\" : \"0\"));\n"
+		"}\n"
+		"app_result app_iterate() {\n"
+		"    file_put_contents(\"" + dual_out + "\", \"callbacks:\" + (APP_CALLBACK_MODE ? \"1\" : \"0\"));\n"
+		"    return APP_SUCCESS;\n"
+		"}\n"
+	));
+	// Default: legacy main() wins when both exist.
+	process@ p2 = run({SCRIPT_EXECUTABLE, dual_script}, PROCESS_CAPTURE);
+	assert(@p2 != null && p2.wait() == 0, "dual script default failed");
+	assert(file_get_contents(dual_out) == "legacy:0", "expected legacy mode by default, got " + file_get_contents(dual_out));
+
+	// --callbacks toggle runs modern SDL callback path.
+	process@ p3 = run({SCRIPT_EXECUTABLE, "--callbacks", dual_script}, PROCESS_CAPTURE);
+	assert(@p3 != null && p3.wait() == 0, "dual script --callbacks failed");
+	assert(file_get_contents(dual_out) == "callbacks:1", "expected callback mode with --callbacks, got " + file_get_contents(dual_out));
+
+	// Properties toggle app.callback_mode = true, overridden back by --legacy.
+	assert(file_put_contents(dual_props, "app.callback_mode = true\n"));
+	process@ p4 = run({SCRIPT_EXECUTABLE, dual_script}, PROCESS_CAPTURE);
+	assert(@p4 != null && p4.wait() == 0, "dual script with app.callback_mode=true failed");
+	assert(file_get_contents(dual_out) == "callbacks:1", "expected callback mode from .properties, got " + file_get_contents(dual_out));
+
+	process@ p5 = run({SCRIPT_EXECUTABLE, "--legacy", dual_script}, PROCESS_CAPTURE);
+	assert(@p5 != null && p5.wait() == 0, "dual script with --legacy override failed");
+	assert(file_get_contents(dual_out) == "legacy:0", "expected --legacy to override .properties, got " + file_get_contents(dual_out));
+
+	// 3. APP_FAILURE triggers app_quit(APP_FAILURE) and returns non-zero exit code.
+	string fail_script = dir + "/fail.nvgt";
+	string fail_out = dir + "/fail_out.txt";
+	assert(file_put_contents(fail_script,
+		"app_result app_iterate() { return APP_FAILURE; }\n"
+		"void app_quit(app_result res) { file_put_contents(\"" + fail_out + "\", \"q=\" + int(res)); }\n"
+	));
+	process@ p6 = run({SCRIPT_EXECUTABLE, fail_script}, PROCESS_CAPTURE);
+	assert(@p6 != null && p6.wait() != 0, "APP_FAILURE should yield non-zero exit code");
+	assert(file_get_contents(fail_out) == "q=2", "expected app_quit(APP_FAILURE), got " + file_get_contents(fail_out));
+
+	assert(directory_delete(dir));
+}

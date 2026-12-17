@@ -4,6 +4,7 @@ sound@ stereo_width_test_sound(audio_engine@ e) { // A looped sound that is only
 	for (uint i = 0; i < pcm.length(); i += 2) pcm[i] = 0.5;
 	sound@ s = e.sound();
 	assert(s.load_pcm(pcm, 44100, 2), "loading the test sound");
+	while (!s.load_complete) wait(1);
 	return s;
 }
 bool stereo_width_close(float a, float b) { return abs(a - b) < 0.001; }
@@ -55,6 +56,7 @@ void test_audio_stereo_width_node_mono_passthrough() {
 	for (uint i = 0; i < pcm.length(); i++) pcm[i] = 0.5;
 	sound@ s = e.sound();
 	assert(s.load_pcm(pcm, 44100, 1));
+	while (!s.load_complete) wait(1);
 	audio_stereo_width_node w(0, e);
 	assert(s.effects_chain.add_node(w));
 	s.play_looped();

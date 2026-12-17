@@ -154,6 +154,8 @@ protected:
 		options.addOption(Option("set", "s", "set a configuration property", false, "name=value", true).repeatable(true));
 		options.addOption(Option("settings", "S", "set additional configuration properties from a file", false, "path", true).repeatable(true));
 		options.addOption(Option("generate-predefined", "P", "generate an as.predefined file for IDE/VS Code code completion", false, "path", false));
+		options.addOption(Option("callbacks", "", "run script in modern SDL callback mode (app_init/app_iterate/app_event/app_quit)").group("entrymode"));
+		options.addOption(Option("legacy", "", "run script in legacy mode (void main / int main)").group("entrymode"));
 		options.addOption(Option("version", "V", "print version information and exit"));
 		options.addOption(Option("help", "h", "display available command line options"));
 	}
@@ -185,7 +187,10 @@ protected:
 		else if (name == "generate-predefined") {
 			mode = NVGT_GENERATE_PREDEFINED;
 			predefined_path = value.empty() ? "as.predefined" : value;
-		}
+		} else if (name == "callbacks")
+			g_callback_mode_cli = 1;
+		else if (name == "legacy")
+			g_callback_mode_cli = 0;
 	}
 	void defineSetting(const std::string &def) {
 		// Originally from Poco SampleApp.

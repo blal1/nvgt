@@ -34,7 +34,9 @@
 #include <Poco/UnbufferedStreamBuf.h>
 #include <zlib.h>
 #include <Poco/Util/Application.h>
+#define SDL_MAIN_HANDLED
 #include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
 #include "nvgt_angelscript.h"
 #include "bundling.h"
 #include "compression.h"
@@ -662,9 +664,12 @@ int CompileScript(asIScriptEngine *engine, const string &scriptFile) {
 		asIScriptFunction *func = mod->GetFunctionByDecl("int main()");
 		if (!func)
 			func = mod->GetFunctionByDecl("void main()");
-		if (!func) {
+		asIScriptFunction *iter_func = mod->GetFunctionByDecl("app_result app_iterate()");
+		if (!iter_func)
+			iter_func = mod->GetFunctionByDecl("bool app_iterate()");
+		if (!func && !iter_func) {
 			g_scriptMessagesInfo = "";
-			engine->WriteMessage(scriptFile.c_str(), 0, 0, asMSGTYPE_ERROR, "No entry point found (either 'int main()' or 'void main()'.)");
+			engine->WriteMessage(scriptFile.c_str(), 0, 0, asMSGTYPE_ERROR, "No entry point found (expected 'int main()', 'void main()', 'app_result app_iterate()', or 'bool app_iterate()'.)");
 			return -1;
 		}
 	} catch (Exception &e) {
@@ -838,20 +843,185 @@ int LoadCompiledExecutable(asIScriptEngine *engine) {
 	return r;
 }
 #endif
+int g_callback_mode_cli = -1;
+
+namespace {
+struct nvgt_entry_points {
+	asIScriptFunction* main_func = nullptr;
+	asIScriptFunction* init_func = nullptr;
+	asIScriptFunction* iter_func = nullptr;
+	asIScriptFunction* event_func = nullptr;
+	asIScriptFunction* quit_func = nullptr;
+	bool use_callbacks = false;
+};
+
+bool resolve_entry_points(asIScriptModule* mod, nvgt_entry_points& ep, string& err) {
+	ep.main_func = mod->GetFunctionByDecl("int main()");
+	if (!ep.main_func) ep.main_func = mod->GetFunctionByDecl("void main()");
+	ep.iter_func = mod->GetFunctionByDecl("app_result app_iterate()");
+	if (!ep.iter_func) ep.iter_func = mod->GetFunctionByDecl("bool app_iterate()");
+	ep.init_func = mod->GetFunctionByDecl("app_result app_init()");
+	if (!ep.init_func) ep.init_func = mod->GetFunctionByDecl("bool app_init()");
+	if (!ep.init_func) ep.init_func = mod->GetFunctionByDecl("void app_init()");
+	ep.event_func = mod->GetFunctionByDecl("app_result app_event(uint32)");
+	if (!ep.event_func) ep.event_func = mod->GetFunctionByDecl("void app_event(uint32)");
+	ep.quit_func = mod->GetFunctionByDecl("void app_quit(app_result)");
+	if (!ep.quit_func) ep.quit_func = mod->GetFunctionByDecl("void app_quit()");
+
+	int mode_pref = g_callback_mode_cli;
+	if (mode_pref < 0) {
+		LayeredConfiguration& cfg = Util::Application::instance().config();
+		if (cfg.has("app.callback_mode")) mode_pref = cfg.getBool("app.callback_mode", false) ? 1 : 0;
+	}
+	if (mode_pref == 1) {
+		if (!ep.iter_func) {
+			err = "Callback mode enabled, but no 'app_result app_iterate()' or 'bool app_iterate()' entry point was found.";
+			return false;
+		}
+		ep.use_callbacks = true;
+		return true;
+	}
+	if (mode_pref == 0) {
+		if (!ep.main_func) {
+			err = "Legacy mode enabled, but no 'int main()' or 'void main()' entry point was found.";
+			return false;
+		}
+		ep.use_callbacks = false;
+		return true;
+	}
+	// Auto mode: prefer legacy main() if defined (backwards compatibility), otherwise use SDL callback mode.
+	if (ep.main_func) {
+		ep.use_callbacks = false;
+		return true;
+	}
+	if (ep.iter_func) {
+		ep.use_callbacks = true;
+		return true;
+	}
+	err = "No entry point found (expected 'int main()', 'void main()', 'app_result app_iterate()', or 'bool app_iterate()'.)";
+	return false;
+}
+
+struct nvgt_sdl_callback_state {
+	asIScriptEngine* engine = nullptr;
+	nvgt_entry_points ep;
+	int retcode = 0;
+};
+
+nvgt_sdl_callback_state* g_active_callback_state = nullptr;
+
+void report_script_runtime_failure(asIScriptContext* ctx, int r, int& retcode) {
+	bool console = is_console_available(), silent = Util::Application::instance().config().hasOption("application.QUIET");
+	if (r == asEXECUTION_EXCEPTION) {
+		string exc = GetExceptionInfo(ctx, true);
+		if (console) {
+			if (!silent) fprintf(stderr, "unhandled exception\n%s\n", exc.c_str());
+		} else if (question("unhandled exception", exc + "\r\nCopy to clipboard?", false, SDL_MESSAGEBOX_ERROR) == 1) ClipboardSetText(exc);
+		retcode = -1;
+	} else if (r == asEXECUTION_ABORTED) {
+		retcode = g_retcode;
+	} else {
+		if (console) {
+			if (!silent) fputs("script terminated unexpectedly\n", stderr);
+		} else alert("script terminated", "script terminated unexpectedly");
+		retcode = -1;
+	}
+}
+
+SDL_AppResult invoke_callback_result(nvgt_sdl_callback_state* state, asIScriptFunction* fn, bool has_u32_arg = false, uint32_t u32_arg = 0) {
+	if (!fn) return SDL_APP_CONTINUE;
+	asIScriptContext* ctx = state->engine->RequestContext();
+	if (!ctx) {
+		state->retcode = -1;
+		return SDL_APP_FAILURE;
+	}
+	if (ctx->Prepare(fn) < 0) {
+		state->engine->ReturnContext(ctx);
+		state->retcode = -1;
+		return SDL_APP_FAILURE;
+	}
+	if (has_u32_arg) ctx->SetArgDWord(0, u32_arg);
+	int r = ctx->Execute();
+	SDL_AppResult app_res = SDL_APP_CONTINUE;
+	if (r != asEXECUTION_FINISHED) {
+		report_script_runtime_failure(ctx, r, state->retcode);
+		app_res = (r == asEXECUTION_ABORTED && state->retcode == 0) ? SDL_APP_SUCCESS : SDL_APP_FAILURE;
+	} else {
+		int ret_id = fn->GetReturnTypeId();
+		if (ret_id == asTYPEID_VOID) {
+			app_res = SDL_APP_CONTINUE;
+		} else if (ret_id == asTYPEID_BOOL) {
+			app_res = ctx->GetReturnByte() ? SDL_APP_CONTINUE : SDL_APP_SUCCESS;
+		} else {
+			asDWORD val = ctx->GetReturnDWord();
+			if (val == SDL_APP_SUCCESS) app_res = SDL_APP_SUCCESS;
+			else if (val == SDL_APP_FAILURE) {
+				app_res = SDL_APP_FAILURE;
+				state->retcode = 1;
+			} else app_res = SDL_APP_CONTINUE;
+		}
+	}
+	state->engine->ReturnContext(ctx);
+	return app_res;
+}
+
+SDL_AppResult SDLCALL nvgt_sdl_app_init(void** appstate, int argc, char* argv[]) {
+	*appstate = g_active_callback_state;
+	nvgt_sdl_callback_state* state = g_active_callback_state;
+	if (!state) return SDL_APP_FAILURE;
+	return invoke_callback_result(state, state->ep.init_func);
+}
+
+SDL_AppResult SDLCALL nvgt_sdl_app_event(void* appstate, SDL_Event* event) {
+	nvgt_sdl_callback_state* state = static_cast<nvgt_sdl_callback_state*>(appstate);
+	if (!state || !event) return SDL_APP_CONTINUE;
+	handle_sdl_event(event);
+	if (state->ep.event_func) {
+		return invoke_callback_result(state, state->ep.event_func, true, static_cast<uint32_t>(event->type));
+	}
+	if (event->type == SDL_EVENT_QUIT) return SDL_APP_SUCCESS;
+	return SDL_APP_CONTINUE;
+}
+
+SDL_AppResult SDLCALL nvgt_sdl_app_iterate(void* appstate) {
+	nvgt_sdl_callback_state* state = static_cast<nvgt_sdl_callback_state*>(appstate);
+	if (!state) return SDL_APP_FAILURE;
+	nvgt_callback_frame_begin();
+	if (g_GCMode == 2) garbage_collect_action();
+	if (g_ctxMgr) g_ctxMgr->ExecuteScripts();
+	SDL_AppResult res = invoke_callback_result(state, state->ep.iter_func);
+	nvgt_callback_frame_present();
+	return res;
+}
+
+void SDLCALL nvgt_sdl_app_quit(void* appstate, SDL_AppResult result) {
+	nvgt_sdl_callback_state* state = static_cast<nvgt_sdl_callback_state*>(appstate);
+	if (!state || !state->ep.quit_func) return;
+	asIScriptContext* ctx = state->engine->RequestContext();
+	if (!ctx) return;
+	if (ctx->Prepare(state->ep.quit_func) >= 0) {
+		if (state->ep.quit_func->GetParamCount() == 1) ctx->SetArgDWord(0, static_cast<asDWORD>(result));
+		int r = ctx->Execute();
+		if (r != asEXECUTION_FINISHED) report_script_runtime_failure(ctx, r, state->retcode);
+	}
+	state->engine->ReturnContext(ctx);
+}
+} // namespace
+
 int ExecuteScript(asIScriptEngine *engine, const string &scriptFile) {
 	auto_chdir();
 	asIScriptModule *mod = engine->GetModule("nvgt_game", asGM_ONLY_IF_EXISTS);
 	if (!mod)
 		return -1;
 	mod->SetAccessMask(NVGT_SUBSYSTEM_EVERYTHING);
-	asIScriptFunction *func = mod->GetFunctionByDecl("int main()");
-	if (!func)
-		func = mod->GetFunctionByDecl("void main()");
-	if (!func) {
+	nvgt_entry_points ep;
+	string entry_err;
+	if (!resolve_entry_points(mod, ep, entry_err)) {
 		g_scriptMessagesInfo = "";
-		engine->WriteMessage(scriptFile.c_str(), 0, 0, asMSGTYPE_ERROR, "No entry point found (either 'int main()' or 'void main()'.)");
+		engine->WriteMessage(scriptFile.c_str(), 0, 0, asMSGTYPE_ERROR, entry_err.c_str());
 		return -1;
 	}
+	g_app_callback_mode = ep.use_callbacks;
 	asIScriptFunction *prefunc = mod->GetFunctionByDecl("bool preglobals()");
 	asIScriptContext *ctx = engine->RequestContext();
 	if (!ctx)
@@ -866,6 +1036,8 @@ int ExecuteScript(asIScriptEngine *engine, const string &scriptFile) {
 			return 0;
 		}
 		engine->ReturnContext(ctx);
+	} else {
+		engine->ReturnContext(ctx);
 	}
 	if (mod->ResetGlobalVars(0) < 0) {
 		// In this case any extra information is printed as an info message, we usually filter those out.
@@ -874,41 +1046,38 @@ int ExecuteScript(asIScriptEngine *engine, const string &scriptFile) {
 	}
 	ShowAngelscriptMessages(); // Display any warnings or extra info if the user has asked for it.
 	g_initialising_globals = false;
-	ctx = g_ctxMgr->AddContext(engine, func, true);
-	#ifndef NVGT_STUB
-	if (g_dbg) {
-		cout << "Debugging, waiting for commands. Type 'h' for help." << endl;
-		g_dbg->TakeCommands(ctx);
-	}
-	#endif
-	while (g_ctxMgr->ExecuteScripts())
-		;
-	int r = ctx->GetState();
 	int retcode = 0;
-	if (r != asEXECUTION_FINISHED) {
-		// Runtime errors go to stderr when there is a console to show them, such as when running nvgt.exe or the binary inside a macOS app bundle from a terminal, so automated runs aren't left waiting on a message box. nvgtw, a windowed game or an app opened from Finder still shows one.
-		bool console = is_console_available(), silent = Util::Application::instance().config().hasOption("application.QUIET");
-		if (r == asEXECUTION_EXCEPTION) {
-			string exc = GetExceptionInfo(ctx, true);
-			if (console) {
-				if (!silent) fprintf(stderr, "unhandled exception\n%s\n", exc.c_str());
-			} else if (question("unhandled exception", exc + "\r\nCopy to clipboard?", false, SDL_MESSAGEBOX_ERROR) == 1) ClipboardSetText(exc);
-			retcode = -1;
-		} else if (r == asEXECUTION_ABORTED)
-			retcode = g_retcode;
-		else {
-			if (console) {
-				if (!silent) fputs("script terminated unexpectedly\n", stderr);
-			} else alert("script terminated", "script terminated unexpectedly");
-			retcode = -1;
-		}
-		if (r != asEXECUTION_ABORTED)
-			g_ctxMgr->DoneWithContext(ctx);
+	if (ep.use_callbacks) {
+		nvgt_sdl_callback_state state;
+		state.engine = engine;
+		state.ep = ep;
+		state.retcode = 0;
+		g_active_callback_state = &state;
+		SDL_EnterAppMainCallbacks(0, nullptr, nvgt_sdl_app_init, nvgt_sdl_app_iterate, nvgt_sdl_app_event, nvgt_sdl_app_quit);
+		g_active_callback_state = nullptr;
+		retcode = state.retcode;
 	} else {
-		if (func->GetReturnTypeId() == asTYPEID_INT32)
-			retcode = *(int*)ctx->GetAddressOfReturnValue();
-		else
-			retcode = 0;
+		asIScriptFunction *func = ep.main_func;
+		ctx = g_ctxMgr->AddContext(engine, func, true);
+		#ifndef NVGT_STUB
+		if (g_dbg) {
+			cout << "Debugging, waiting for commands. Type 'h' for help." << endl;
+			g_dbg->TakeCommands(ctx);
+		}
+		#endif
+		while (g_ctxMgr->ExecuteScripts())
+			;
+		int r = ctx->GetState();
+		if (r != asEXECUTION_FINISHED) {
+			report_script_runtime_failure(ctx, r, retcode);
+			if (r != asEXECUTION_ABORTED)
+				g_ctxMgr->DoneWithContext(ctx);
+		} else {
+			if (func->GetReturnTypeId() == asTYPEID_INT32)
+				retcode = *(int*)ctx->GetAddressOfReturnValue();
+			else
+				retcode = 0;
+		}
 	}
 	asIScriptFunction *outfunc = mod->GetFunctionByDecl("void on_exit()");
 	if (outfunc) {
