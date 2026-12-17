@@ -132,8 +132,9 @@ void profiler_callback(asIScriptContext* ctx, void* obj) {
 }
 void reset_profiler() {
 	profiler_cache.clear();
-	profiler_ticks = std::chrono::high_resolution_clock::now();
-	profiler_start = std::chrono::high_resolution_clock::now();
+	auto now = std::chrono::high_resolution_clock::now();
+	profiler_ticks = now;
+	profiler_start = now;
 	profiler_last_func = NULL;
 	prepare_profiler();
 }
@@ -177,7 +178,7 @@ std::string generate_profile(bool reset = true) {
 		if (!results[i]) continue;
 		const char* decl = results[i]->GetDeclaration(true, true, true);
 		float ms = std::chrono::duration_cast<std::chrono::milliseconds>(profiler_cache[results[i]] - profiler_start).count();
-		float p = (ms / total_ms) * 100.0;
+		float p = total_ms > 0 ? (ms / total_ms) * 100.0f : 0.0f;
 		snprintf(text, 4096, "%s: %.0fms (%.3f%%)\r\n", decl, ms, p);
 		output += text;
 	}
