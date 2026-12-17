@@ -1,5 +1,8 @@
 [
-	["Game Programming in Practice.md", "Game Programming in Practice"],
+	["Game Programming in Practice Part I - Memory Train.md", "Game Programming in Practice Part I: Memory Train"],
+	["Game Programming in Practice Part II - Windows Attack.md", "Game Programming in Practice Part II: Windows Attack"],
+	["Game Programming in Practice Part III - The Amulet of Quang.md", "Game Programming in Practice Part III: The Amulet of Quang"],
+	["Game Programming in Practice.md", "3D Audio Game Project: Sound Survivor"],
 	["Official Samples Walkthrough.md", "Official Samples Walkthrough"],
 	["compiling your project for distribution.md", "Compiling Your Project for Distribution"]
 ]
