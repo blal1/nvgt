@@ -14,6 +14,7 @@
 
 #include <atomic>
 #include <condition_variable>
+#include <functional>
 #include <mutex>
 #include <sstream>
 #include <thread>
@@ -106,12 +107,14 @@ class prebuffer_istreambuf : public Poco::BasicBufferedStreamBuf<char, std::char
 	std::thread reader;
 	bool stopping, source_done;
 	bool owns_source;
+	std::function<void()> cancel_cb;
 	void reader_loop();
 	std::size_t take(char* out, std::size_t n);
 public:
 	prebuffer_istreambuf(std::istream& source, std::size_t prebuffer_size = WINDOW_CAP);
 	~prebuffer_istreambuf();
 	void own_source(bool owns);
+	void set_cancel_callback(std::function<void()> cb);
 	std::size_t buffered() const;
 	virtual std::streamsize readFromDevice(char* buffer, std::streamsize length);
 	virtual std::streampos seekoff(std::streamoff off, std::ios_base::seekdir dir, std::ios_base::openmode which = std::ios_base::in);
@@ -122,6 +125,7 @@ public:
 	prebuffer_istream(std::istream& source, std::size_t prebuffer_size = 256 * 1024);
 	~prebuffer_istream();
 	std::istream& own_source(bool owns = true);
+	std::istream& set_cancel_callback(std::function<void()> cb);
 };
 
 // The base datastream class. This wraps either an iostream or an istream/ostream into a Poco BinaryReader/Writer. This Poco class has functionality extremely similar to Angelscript's scriptfile addon accept that it works on streams, meaning that it can work on much more than files. We also wrap some other basics of std streams.

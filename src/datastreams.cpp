@@ -167,12 +167,20 @@ prebuffer_istreambuf::prebuffer_istreambuf(std::istream& source, std::size_t pre
 	reader = std::thread(&prebuffer_istreambuf::reader_loop, this);
 }
 prebuffer_istreambuf::~prebuffer_istreambuf() {
+	std::function<void()> cancel;
 	{
 		std::lock_guard<std::mutex> lock(mtx);
 		stopping = true;
+		cancel = cancel_cb;
 	}
 	drained.notify_all();
 	filled.notify_all();
+	if (cancel) {
+		try {
+			cancel();
+		} catch (...) {
+		}
+	}
 	if (reader.joinable()) reader.join();
 	std::size_t remaining = 0;
 	{
@@ -183,6 +191,10 @@ prebuffer_istreambuf::~prebuffer_istreambuf() {
 	if (owns_source) delete source;
 }
 void prebuffer_istreambuf::own_source(bool owns) { owns_source = owns; }
+void prebuffer_istreambuf::set_cancel_callback(std::function<void()> cb) {
+	std::lock_guard<std::mutex> lock(mtx);
+	cancel_cb = std::move(cb);
+}
 std::size_t prebuffer_istreambuf::buffered() const {
 	std::lock_guard<std::mutex> lock(mtx);
 	return ring_count;
@@ -330,6 +342,11 @@ prebuffer_istream::~prebuffer_istream() { delete rdbuf(); }
 std::istream& prebuffer_istream::own_source(bool owns) {
 	prebuffer_istreambuf* buf = static_cast<prebuffer_istreambuf*>(rdbuf());
 	if (buf != nullptr) buf->own_source(owns);
+	return *this;
+}
+std::istream& prebuffer_istream::set_cancel_callback(std::function<void()> cb) {
+	prebuffer_istreambuf* buf = static_cast<prebuffer_istreambuf*>(rdbuf());
+	if (buf != nullptr) buf->set_cancel_callback(std::move(cb));
 	return *this;
 }
 

@@ -486,14 +486,21 @@ namespace {
 class http_session_streambuf : public std::streambuf {
 	std::unique_ptr<Poco::Net::HTTPClientSession> _session;
 	std::istream& _istr;
-	bool _failed = false;
+	std::atomic<bool> _failed{false};
 	char _ch = 0;
 public:
 	http_session_streambuf(std::istream& istr, std::unique_ptr<Poco::Net::HTTPClientSession> session)
 		: _session(std::move(session)), _istr(istr) {}
+	void abort() {
+		_failed.store(true, std::memory_order_release);
+		try {
+			if (_session) _session->abort();
+		} catch (const std::exception&) {
+		}
+	}
 protected:
 	std::streamsize xsgetn(char* s, std::streamsize n) override {
-		if (_failed || n <= 0) return 0;
+		if (_failed.load(std::memory_order_acquire) || n <= 0) return 0;
 		std::streamsize total = 0;
 		if (gptr() < egptr()) {
 			*s++ = *gptr();
@@ -506,16 +513,16 @@ protected:
 				_istr.read(s, n);
 				std::streamsize got = _istr.gcount();
 				total += got;
-				if (got == 0 || _istr.bad()) _failed = true;
+				if (got == 0 || _istr.bad()) _failed.store(true, std::memory_order_release);
 			} catch (const std::exception&) {
-				_failed = true;
+				_failed.store(true, std::memory_order_release);
 			}
 		}
 		return total;
 	}
 	int_type underflow() override {
 		if (gptr() < egptr()) return traits_type::to_int_type(*gptr());
-		if (_failed) return traits_type::eof();
+		if (_failed.load(std::memory_order_acquire)) return traits_type::eof();
 		try {
 			_istr.read(&_ch, 1);
 			if (_istr.gcount() == 1) {
@@ -524,7 +531,7 @@ protected:
 			}
 		} catch (const std::exception&) {
 		}
-		_failed = true;
+		_failed.store(true, std::memory_order_release);
 		return traits_type::eof();
 	}
 };
@@ -537,6 +544,7 @@ public:
 		: _buf(istr, std::move(session)) {
 		init(&_buf);
 	}
+	void abort() { _buf.abort(); }
 };
 
 class http_session_istream : public http_session_ios, public std::istream {
@@ -608,6 +616,9 @@ std::istream *netstream_protocol::open_uri(const char *uri, const directive_t di
 		std::unique_ptr<std::istream> owned(stream);
 		auto *prebuf = new prebuffer_istream(*owned);
 		prebuf->own_source(true);
+		if (auto *http_stream = dynamic_cast<http_session_istream*>(owned.get())) {
+			prebuf->set_cancel_callback([http_stream]() { http_stream->abort(); });
+		}
 		owned.release();
 		return prebuf;
 	} catch(std::exception&) {} // Again figure out how to let user see exception details.
