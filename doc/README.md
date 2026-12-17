@@ -22,11 +22,11 @@ This folder contains all editable documentation sources and the generator for th
 - **`docgen.py`**, **`pyproject.toml`**, **`requirements.txt`**, **`uv.lock`** — Documentation build script and Python dependencies (`mistune`).
 
 ### Generated Output (gitignored)
-Running `docgen.py` generates these local outputs inside `doc/` (all ignored by `doc/.gitignore`):
-- `html/` — Multi-page HTML documentation (open `html/index.html`).
-- `md/` — Compiled multi-page Markdown documentation.
+Running `docgen.py` cleanly regenerates these local outputs inside `doc/` (all ignored by `doc/.gitignore`), each mirroring `src/`'s folder hierarchy (`manual/`, `references/builtin/`, `references/include/`, `references/plugin/`, `advanced`, `appendix`):
+- `html/` — Multi-page HTML documentation structured like `src/` (open `html/index.html`).
+- `md/` — Compiled multi-page Markdown documentation structured like `src/` (open `md/index.md`).
+- `chm/` (and `nvgt.chm` when Microsoft HTML Help Workshop `hhc.exe` is installed) — Compiled HTML Help sources organized in nested subfolders mirroring `src/`.
 - `nvgt.txt` — Single-file plain-text documentation.
-- `chm/` (and `nvgt.chm` when Microsoft HTML Help Workshop `hhc.exe` is installed) — Compiled HTML Help sources.
 
 ## Building the Documentation
 

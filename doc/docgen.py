@@ -78,22 +78,38 @@ def make_topic_map():
 		else: list_topics_via_walk(tree, root, dirs, files)
 	return tree
 
+def slugify_segment(segment):
+	"""Sanitize a single path component (directory or filename stem) into a URL/filesystem-safe slug."""
+	s = segment.replace(" ", "_").replace("+", "").replace("(", "").replace(")", "").replace(".", "_").replace("!", "").replace("@", "").replace("-", "")
+	while "__" in s:
+		s = s.replace("__", "_")
+	return s.strip("_")
+
 def make_slug(path):
-	"""Used for html and markdown filenames, returns a filename safe slug derived from the given path which is expected to be valid."""
-	# Todo: Should we use something like python-slugify? In the end I'm not sure are topic names require that.
-	return os.path.splitext(path)[0].replace(os.path.sep, "_").replace(" ", "_").replace("+", "").replace("(", "").replace(")", "").replace(".", "_").replace("!", "").replace("@", "").replace("-", "")
+	"""Legacy helper returning a single-segment slug derived from a path."""
+	return slugify_segment(os.path.splitext(path)[0].replace(os.path.sep, "_"))
+
+def make_nested_relpath(path, ext, lowercase = True):
+	"""Convert a doc/src path into a nested relative output path mirroring doc/src's directory hierarchy."""
+	if path == "src":
+		return f"index.{ext}"
+	rel = os.path.relpath(path, "src")
+	if os.path.isfile(path) or rel.endswith(".md") or rel.endswith(".nvgt"):
+		rel = os.path.splitext(rel)[0]
+	parts = [slugify_segment(p) for p in rel.split(os.path.sep) if p]
+	if lowercase:
+		parts = [p.lower() for p in parts]
+	return os.path.join(*parts) + "." + ext
 
 def make_chm_filename(path):
-	"""Derive a temporary html filename from a topic path for the creation of a .chm file. Path is expected to be valid."""
-	return make_slug(os.path.splitext(path)[0][4:]) + ".htm"
+	"""Derive a nested html filename mirroring doc/src for the creation of a .chm file. Path is expected to be valid."""
+	return make_nested_relpath(path, "htm", lowercase = False)
 
 def create_markdown_document(path):
-	"""Given a path to a markdown root, creates the markdown document and returns the file object used to create the document for writing. The markdown directory is expected to exist by the time this is called, path is expected to be valid, and this function shouldn't be called more than once per path."""
-	filename = ""
-	if filename.lower().endswith("@.md"): filename = filename[:-4]
-	if path == "src": # edgecase (rootmost document)
-		filename = os.path.join("md", "nvgt.md")
-	else: filename = os.path.join("md", make_slug("nvgt_" + path[4:]) + ".md")
+	"""Given a path to a markdown root, creates the markdown document mirroring doc/src and returns the open file object."""
+	rel = make_nested_relpath(path, "md", lowercase = True)
+	filename = os.path.join("md", rel)
+	os.makedirs(os.path.dirname(filename), exist_ok = True)
 	return open(filename, "w", encoding = "utf8")
 
 def get_markdown_document(tree, path):
@@ -165,8 +181,10 @@ def process_topic(tree, path, indent):
 	# Print the html which will be used for the .chm file.
 	chm = make_chm_filename(path)
 	if chm:
+		chm_full = os.path.join("chm", chm)
+		os.makedirs(os.path.dirname(chm_full), exist_ok = True)
 		try: #Todo: cleanup next line, particularly figure out how to get rid of the <pre><code> replacements.
-			open(os.path.join("chm", chm), "w", encoding = "UTF8").write(html_base.format(title = tree[path]["name"], body = mistune.html(markdown).replace("<p><code>", "<pre><code>").replace("</code></p>", "</code></pre>").replace("!!!", "#")))
+			open(chm_full, "w", encoding = "UTF8").write(html_base.format(title = tree[path]["name"], body = mistune.html(markdown).replace("<p><code>", "<pre><code>").replace("</code></p>", "</code></pre>").replace("!!!", "#")))
 		except Exception as e: print(f"Error creating {chm}, {e}\n")
 	# output the markdown of the topic.
 	md_file, heading_indent = get_markdown_document(tree, path)
@@ -224,17 +242,21 @@ def output_documentation_section(tree, path, txt_output_file, hhc_output_file, h
 				if md_next_root:
 					# If the element before or after this one is also a link, prepend "* " to the links to make a markdown list.
 					if idx > 0 and "markdown" in tree[tree[path]["topics"][idx -1]] or idx < len(tree[path]["topics"]) -1 and "markdown" in tree[tree[path]["topics"][idx+1]]: md_output_file.write("* ");
-					md_output_file.write(md_nav_link.format(url = os.path.split(md_next_root.name.lower())[1], text = tree[t]["name"]) + "\n")
-			if os.path.isfile(os.path.join("chm", make_chm_filename(t))):
-				hhc_output_file.write(hhk_base.format(name = tree[t]["name"], path = make_chm_filename(t))) # hhk_base string template should work here.
-				hhk_output_file.write(hhk_base.format(name = tree[t]["name"], path = make_chm_filename(t)))
+					rel_url = os.path.relpath(md_next_root.name, os.path.dirname(md_output_file.name)).replace(os.path.sep, "/")
+					md_output_file.write(md_nav_link.format(url = rel_url, text = tree[t]["name"]) + "\n")
+			chm_rel = make_chm_filename(t)
+			if os.path.isfile(os.path.join("chm", chm_rel)):
+				chm_local = chm_rel.replace(os.path.sep, "/")
+				hhc_output_file.write(hhk_base.format(name = tree[t]["name"], path = chm_local)) # hhk_base string template should work here.
+				hhk_output_file.write(hhk_base.format(name = tree[t]["name"], path = chm_local))
 		elif "topics" in tree[t]:
 			if "markdown" in tree[t]: # Markdown root document, print a navigation link.
 				if md_nav_last_was_subsection: md_output_file.write(("#" * heading_indent) + "# " + tree[t]["name"] + "\n")
 				md_next_root, next_indent = get_markdown_document(tree, t)
 				if md_next_root:
 					if idx > 0 and "markdown" in tree[tree[path]["topics"][idx -1]] or idx < len(tree[path]["topics"]) -1 and "markdown" in tree[tree[path]["topics"][idx+1]]: md_output_file.write("* ");
-					md_output_file.write(md_nav_link.format(url = os.path.split(md_next_root.name.lower())[1], text = tree[t]["name"]) + "\n")
+					rel_url = os.path.relpath(md_next_root.name, os.path.dirname(md_output_file.name)).replace(os.path.sep, "/")
+					md_output_file.write(md_nav_link.format(url = rel_url, text = tree[t]["name"]) + "\n")
 				md_nav_last_was_subsection = False
 			elif md_next_root: # end of nav block, in this case md_next_root was set by the previous iteration of this loop where as the subsection we are dealing with doesn't contain one.
 				md_extra_newline = True
@@ -245,24 +267,23 @@ def output_documentation_section(tree, path, txt_output_file, hhc_output_file, h
 	md_output_file.write("\n")
 
 def output_html_section(md_path, title):
-	"""Given a path to a completed markdown document, outputs the html version of it, including some replacements in regards to navigation links."""
-	f = open(md_path, "r", encoding = "utf8")
-	md = f.read()
-	f.close()
-	# Todo: A bit hacky and not cross project compatible here, sorry.
-	md = md.replace("](nvgt_", "](").replace(".md)", ".html)")
-	md_path = os.path.split(md_path)[1]
-	if md_path == "nvgt.md": md_path = "index.html"
-	elif md_path.startswith("nvgt_"): md_path = md_path[5:]
-	if md_path.endswith(".md"): md_path = md_path[:-3] + ".html"
+	"""Given a path to a completed markdown document, outputs the html version of it mirroring doc/src."""
+	with open(md_path, "r", encoding = "utf8") as f:
+		md = f.read()
+	md = md.replace(".md)", ".html)")
+	rel_md = os.path.relpath(md_path, "md")
+	html_rel = os.path.splitext(rel_md)[0] + ".html"
+	html_full = os.path.join("html", html_rel)
+	os.makedirs(os.path.dirname(html_full), exist_ok = True)
 	html_body = mistune.html(md)
-	md_path = md_path.lower()
-	with open(os.path.join("html", md_path), "w", encoding = "utf8") as f:
+	with open(html_full, "w", encoding = "utf8") as f:
 		f.write(html_base.format(title = title, body = html_body))
 	# The NVGT website is built using cobalt (a tiny static site generator that uses liquid templates), and an html version of the docs are hosted on that website. We want this version of the docs to use the liquid layout that the static site uses, so we simply create very basic .liquid files in the nvgt repo's web directory, if that exists.
-	liquid_path = md_path[:-5] + ".liquid"
+	liquid_rel = os.path.splitext(rel_md)[0] + ".liquid"
 	if os.path.isdir(os.path.join("..", "web", "src", "docs")):
-		with open(os.path.join("..", "web", "src", "docs", liquid_path), "w", encoding = "utf8") as f:
+		liquid_full = os.path.join("..", "web", "src", "docs", liquid_rel)
+		os.makedirs(os.path.dirname(liquid_full), exist_ok = True)
+		with open(liquid_full, "w", encoding = "utf8") as f:
 			f.write(liquid_base.format(title = title, body = html_body.replace("{{", "\\{\\{").replace("}}", "\\}\\}")))
 
 
@@ -270,9 +291,9 @@ def main():
 	"""NVGT Documentation Generator."""
 	tree = make_topic_map()
 	# json.dump(tree, open("docgen.json", "w"), indent = 1) # Uncomment if needed for debugging.
-	if not os.path.exists("chm"): os.mkdir("chm")
-	if not os.path.exists("html"): os.mkdir("html")
-	if not os.path.exists("md"): os.mkdir("md")
+	for out_dir in ("chm", "html", "md"):
+		if os.path.exists(out_dir): shutil.rmtree(out_dir)
+		os.mkdir(out_dir)
 	website_exists = False
 	if os.path.exists(os.path.join("..", "web")):
 		if not os.path.exists(os.path.join("..", "web", "src", "docs")): os.makedirs(os.path.join("..", "web", "src", "docs"))
@@ -297,8 +318,11 @@ def main():
 	hhk_output.close()
 	hhp_output=open(os.path.join("chm", "nvgt.hhp"), "w")
 	hhp_output.write("[OPTIONS]\nContents file=nvgt.hhc\nIndex file=nvgt.hhk\nDefault topic=Introduction.htm\nTitle=NVGT Documentation\n\n[FILES]\n")
-	for f in os.listdir("chm"):
-		if f.endswith(".htm"): hhp_output.write(f + "\n")
+	for walk_root, walk_dirs, walk_files in os.walk("chm"):
+		walk_dirs.sort(key = str.casefold)
+		for fn in sorted(walk_files, key = str.casefold):
+			if fn.endswith(".htm"):
+				hhp_output.write(os.path.relpath(os.path.join(walk_root, fn), "chm") + "\n")
 	hhp_output.close()
 	# Todo: Make the following more generic, for example if someone doesn't have windows installed on the C drive.
 	if os.path.isfile("C:\\Program Files (x86)\\HTML Help Workshop\\hhc.exe"):
