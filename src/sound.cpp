@@ -1801,6 +1801,7 @@ public:
 		if (!snd) return false;
 		// It's possible that this sound could still be loading in a job thread when we try to destroy it. Unfortunately there isn't a way to cancel this, so we have to just wait.
 		if (!load_completed.test()) ma_fence_wait(&fence);
+		ma_sound_stop(&*snd);
 		if (spatializer) {
 			unique_lock<mutex> lock(spatialization_params_mutex);
 			node_chain->remove_node(spatializer);
