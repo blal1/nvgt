@@ -11,7 +11,7 @@ This folder contains all editable documentation sources and the generator for th
     - `getting_started/` — Getting Started, Fresh Start, BGT Upgrading, Toolkit Configuration.
     - `language_and_core/` — Game Development Tutorial, AngelScript Language Reference, Memory Management, Concurrency, Subscripting, Performance Optimization.
     - `engine_tutorials/` — Audio & 3D Spatialization, UI & Accessibility, Physics (Jolt), Pathfinder, Networking & Multiplayer, Serialization, Pack Files & Security.
-    - `projects_and_distribution/` — Game Programming in Practice, Official Samples Walkthrough, Compiling for Distribution.
+    - `projects_and_distribution/` — Game Programming in Practice Parts I–III (Memory Train, Windows Attack, The Amulet of Quang), 3D Audio Game Project (Sound Survivor), Official Samples Walkthrough, Compiling for Distribution.
   - `references/` — Complete API Reference:
     - `builtin/` — All built-in C++ engine classes, methods, properties, operators, enums, functions, and constants.
     - `include/` — All bundled AngelScript includes (`release/include/*.nvgt` and `nvgt_extra/includes/*.nvgt`).
