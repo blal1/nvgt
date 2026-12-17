@@ -2757,7 +2757,7 @@ class control {
 					else
 						speak(highlight_selection_speech_text + " " + text.substr(sel_start, sel_end - sel_start + 1), false);
 				} else
-					speak(read_line(current_line_start_position()), false);
+					speak_line(current_line_start_position(), false);
 			} else
 				speak("Blank", false);
 		}
@@ -3162,7 +3162,7 @@ class control {
 		cursor = pos;
 		sel_start = -1;
 		sel_end = -1;
-		if (!silent) speak(read_line(current_line_start_position()), false);
+		if (!silent) speak_line(current_line_start_position(), false);
 		return true;
 	}
 	bool search(const string& in text, int dir = 1, bool silent = false) {
@@ -3214,7 +3214,7 @@ class control {
 			sel_end = -1;
 			if (!silent) {
 				if (wrapped != "") speak(wrapped);
-				speak(read_line(current_line_start_position()), wrapped == "");
+				speak_line(current_line_start_position(), wrapped == "");
 			}
 			return true;
 		} else
@@ -3274,7 +3274,7 @@ class control {
 		sel_end = -1;
 		if (!multiline) {
 			cursor = text.length();
-			speak(read_line(0), true, null);
+			speak_line(0);
 			return;
 		}
 		int line_start = current_line_start_position();
@@ -3288,10 +3288,10 @@ class control {
 			if (text[counter] != "\n")
 				continue;
 			cursor = counter + 1;
-			speak(read_line(cursor), true, null);
+			speak_line(cursor);
 			return;
 		}
-		speak(read_line(line_start), true, null);
+		speak_line(line_start);
 		cursor = text.length();
 	}
 	void previous_line() {
@@ -3303,14 +3303,14 @@ class control {
 			if (text == "")
 				speak("Blank");
 			else
-				speak(read_line(0), true, null);
+				speak_line(0);
 			return;
 		}
 		cursor = line_start - 1;
 		cursor = current_line_start_position();
 		if (cursor < 0)
 			cursor = 0;
-		speak(read_line(cursor), true, null);
+		speak_line(cursor);
 	}
 	void highlight_all() {
 		if (text == "") {
@@ -3779,6 +3779,21 @@ class control {
 			return temp.length() + " characters";
 		return temp;
 	}
+	private void speak_line(int position, bool interrupt = true) {
+		string temp = "";
+		for (int counter = position; counter < int(text.length()); counter++) {
+			if (text[counter] != "\n")
+				temp += text[counter];
+			else
+				break;
+		}
+		if (temp == "")
+			speak("Blank", interrupt);
+		else if (password_mask != "")
+			speak(temp.length() + " characters", interrupt);
+		else
+			speak(temp, interrupt, null);
+	}
 	void line_start() {
 		if (cursor == 0) {
 			if (text != "")
@@ -3900,7 +3915,7 @@ class control {
 			speak("Blank", true);
 			return;
 		}
-		speak(read_line(0), true, null);
+		speak_line(0);
 	}
 	void field_end() {
 		sel_start = -1;
@@ -3911,7 +3926,7 @@ class control {
 		}
 		cursor = text.length();
 		int line_start = current_line_start_position();
-		speak(read_line(line_start), true, null);
+		speak_line(line_start);
 	}
 	string read_word_from_position(int position) {
 		if (text == "")
