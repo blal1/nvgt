@@ -1,0 +1,59 @@
+// Tests build.shared_library_excludes in .properties during bundling (issue #373).
+void test_shared_library_excludes() {
+	if (SCRIPT_COMPILED) return;
+	string dir = "tmp/shared_lib_excludes_test";
+	if (directory_exists(dir)) directory_delete(dir);
+	assert(directory_create(dir));
+	string script_path = dir + "/app.nvgt";
+	string props_path = dir + "/app.properties";
+	file f;
+	assert(f.open(script_path, "wb"));
+	f.write("#pragma plugin nvgt_sqlite\n#pragma plugin unicode\nvoid main() {}\n");
+	f.close();
+
+	// 1. Without excludes: both nvgt_sqlite and unicode libraries are bundled.
+	assert(f.open(props_path, "wb"));
+	f.write("build.windows_bundle = 1\nbuild.linux_bundle = 1\nbuild.mac_bundle = 1\nbuild.shared_library_recopy = true\n");
+	f.close();
+	process@ p1 = run({SCRIPT_EXECUTABLE, "-c", "-q", script_path}, PROCESS_CAPTURE);
+	assert(@p1 != null && p1.wait() == 0, "compiling test script without excludes failed");
+	string lib_dir = dir + "/app/lib";
+	#if mac
+		lib_dir = dir + "/app.app/Contents/Frameworks";
+	#endif
+	string[]@ libs1 = find_files(lib_dir + "/*");
+	bool has_sqlite1 = false, has_unicode1 = false;
+	for (uint i = 0; i < libs1.length(); i++) {
+		string low = libs1[i].lower();
+		if (low.find("sqlite") >= 0) has_sqlite1 = true;
+		if (low.find("unicode") >= 0) has_unicode1 = true;
+	}
+	assert(has_sqlite1 && has_unicode1, "expected both sqlite and unicode libraries without excludes");
+
+	// 2. Exclude sqlite (case-insensitive partial match): unicode stays, sqlite is excluded.
+	assert(f.open(props_path, "wb"));
+	f.write("build.windows_bundle = 1\nbuild.linux_bundle = 1\nbuild.mac_bundle = 1\nbuild.shared_library_recopy = true\nbuild.shared_library_excludes = SQLITE\n");
+	f.close();
+	process@ p2 = run({SCRIPT_EXECUTABLE, "-c", "-q", script_path}, PROCESS_CAPTURE);
+	assert(@p2 != null && p2.wait() == 0, "compiling test script with sqlite exclude failed");
+	string[]@ libs2 = find_files(lib_dir + "/*");
+	bool has_sqlite2 = false, has_unicode2 = false;
+	for (uint i = 0; i < libs2.length(); i++) {
+		string low = libs2[i].lower();
+		if (low.find("sqlite") >= 0) has_sqlite2 = true;
+		if (low.find("unicode") >= 0) has_unicode2 = true;
+	}
+	assert(!has_sqlite2, "sqlite library must be excluded by build.shared_library_excludes");
+	assert(has_unicode2, "unicode library must still be bundled");
+
+	// 3. Exclude both sqlite and unicode: no libraries remain.
+	assert(f.open(props_path, "wb"));
+	f.write("build.windows_bundle = 1\nbuild.linux_bundle = 1\nbuild.mac_bundle = 1\nbuild.shared_library_recopy = true\nbuild.shared_library_excludes = sqlite, unicode\n");
+	f.close();
+	process@ p3 = run({SCRIPT_EXECUTABLE, "-c", "-q", script_path}, PROCESS_CAPTURE);
+	assert(@p3 != null && p3.wait() == 0, "compiling test script excluding all libs failed");
+	string[]@ libs3 = directory_exists(lib_dir) ? find_files(lib_dir + "/*") : array<string>();
+	assert(libs3.length() == 0, "all libraries should be excluded, found " + libs3.length());
+
+	assert(directory_delete(dir));
+}
