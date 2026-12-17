@@ -1,0 +1,101 @@
+// Tests audio_delay_node independent dry/wet mix and runtime delay_in_frames changes (issue #279).
+int find_peak_frame(const float[]@ buf, uint start_frame, uint end_frame, float&out peak_val) {
+	int best = -1;
+	peak_val = 0.0f;
+	for (uint f = start_frame; f < end_frame; f++) {
+		float v = abs(buf[f * 2]);
+		if (v > peak_val) {
+			peak_val = v;
+			best = int(f);
+		}
+	}
+	return best;
+}
+
+void test_audio_delay_node() {
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+	const uint D = 128;
+	audio_delay_node@ delay = audio_delay_node(D, 0.5f, e);
+	assert(delay.delay_in_frames == D);
+	assert(abs(delay.wet - 1.0f) < 0.001f);
+	assert(abs(delay.dry - 1.0f) < 0.001f);
+	assert(abs(delay.decay - 0.5f) < 0.001f);
+	assert(delay.attach_output_bus(0, e.endpoint, 0));
+
+	// Single stereo impulse (1.0 on frame 0, then silence).
+	// Read counts are multiples of 512 frames so miniaudio's internal 512-frame node cache stays aligned between sub-cases.
+	float[] impulse(16 * 2, 0.0f);
+	impulse[0] = 1.0f;
+	impulse[1] = 1.0f;
+
+	// 1. Dry-only (dry = 1, wet = 0): dry impulse passes through, echo region is completely silent.
+	delay.dry = 1.0f;
+	delay.wet = 0.0f;
+	delay.decay = 0.5f;
+	sound@ s0 = e.sound();
+	assert(s0.load_pcm(impulse, 44100, 2));
+	while (!s0.load_complete) wait(1);
+	assert(s0.attach_output_bus(0, delay, 0));
+	assert(s0.play());
+	float[]@ out0 = e.read(512);
+	s0.close();
+	float peak0 = 0.0f;
+	int base_frame = find_peak_frame(out0, 0, 16, peak0);
+	assert(base_frame >= 0 && abs(peak0 - 1.0f) < 0.01f, "dry-only should pass dry impulse with gain 1.0, got " + peak0);
+	float echo0 = 0.0f;
+	find_peak_frame(out0, D, 512, echo0);
+	assert(echo0 < 0.001f, "dry-only should suppress wet echoes completely, got " + echo0);
+
+	// 2. Wet-only (dry = 0, wet = 1): dry region is silent; echo 1 at base+D (1.0), echo 2 at base+2*D (0.5).
+	delay.reset();
+	delay.dry = 0.0f;
+	delay.wet = 1.0f;
+	delay.decay = 0.5f;
+	sound@ s1 = e.sound();
+	assert(s1.load_pcm(impulse, 44100, 2));
+	while (!s1.load_complete) wait(1);
+	assert(s1.attach_output_bus(0, delay, 0));
+	assert(s1.play());
+	float[]@ out1 = e.read(512);
+	s1.close();
+	float dry1 = 0.0f;
+	find_peak_frame(out1, 0, D, dry1);
+	assert(dry1 < 0.001f, "wet-only should suppress dry impulse, got " + dry1);
+	assert(abs(out1[(uint(base_frame) + D) * 2] - 1.0f) < 0.01f, "wet-only echo 1 at base+D should be 1.0, got " + out1[(uint(base_frame) + D) * 2]);
+	assert(abs(out1[(uint(base_frame) + D * 2) * 2] - 0.5f) < 0.01f, "wet-only echo 2 at base+2*D should be 0.5, got " + out1[(uint(base_frame) + D * 2) * 2]);
+
+	// 3. Runtime delay_in_frames resize without rebuilding graph connections.
+	const uint D2 = 256;
+	delay.delay_in_frames = D2;
+	assert(delay.delay_in_frames == D2);
+	delay.dry = 0.5f;
+	delay.wet = 0.8f;
+	delay.decay = 0.5f;
+	sound@ s2 = e.sound();
+	assert(s2.load_pcm(impulse, 44100, 2));
+	while (!s2.load_complete) wait(1);
+	assert(s2.attach_output_bus(0, delay, 0));
+	assert(s2.play());
+	float[]@ out2 = e.read(1024);
+	s2.close();
+	assert(abs(out2[uint(base_frame) * 2] - 0.5f) < 0.01f, "dry gain 0.5 at base_frame, got " + out2[uint(base_frame) * 2]);
+	assert(abs(out2[(uint(base_frame) + D) * 2]) < 0.001f, "old delay position base+D should be silent after resize, got " + out2[(uint(base_frame) + D) * 2]);
+	assert(abs(out2[(uint(base_frame) + D2) * 2] - 0.8f) < 0.01f, "new delay position base+D2 should emit wet gain 0.8, got " + out2[(uint(base_frame) + D2) * 2]);
+	assert(abs(out2[(uint(base_frame) + D2 * 2) * 2] - 0.4f) < 0.01f, "second echo at base+2*D2 should be 0.4, got " + out2[(uint(base_frame) + D2 * 2) * 2]);
+
+	// 4. Zero delay_in_frames safety & non-finite parameter rejection.
+	delay.delay_in_frames = 0;
+	assert(delay.delay_in_frames == 0);
+	delay.dry = 1.0f;
+	delay.wet = 1.0f;
+	delay.wet = bytes_to_float(hex_to_string("0000c07f")); // NaN ignored
+	assert(abs(delay.wet - 1.0f) < 0.001f);
+	sound@ s3 = e.sound();
+	assert(s3.load_pcm(impulse, 44100, 2));
+	while (!s3.load_complete) wait(1);
+	assert(s3.attach_output_bus(0, delay, 0));
+	assert(s3.play());
+	float[]@ out3 = e.read(512);
+	s3.close();
+	assert(abs(out3[uint(base_frame) * 2] - 1.0f) < 0.01f, "zero delay should still pass dry signal cleanly, got " + out3[uint(base_frame) * 2]);
+}

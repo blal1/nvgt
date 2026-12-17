@@ -195,6 +195,9 @@ public:
 	virtual float get_dry() const = 0;
 	virtual void set_decay(float decay) = 0;
 	virtual float get_decay() const = 0;
+	virtual void set_delay_in_frames(unsigned int delay_in_frames) = 0;
+	virtual unsigned int get_delay_in_frames() const = 0;
+	virtual void reset() = 0;
 	static delay_node* create(unsigned int delay_in_frames, float decay, audio_engine* engine);
 };
 // A feedback delay network reverb from microsynthiser (Synthizer's reverb), with a smooth tail and a 3 band decay.

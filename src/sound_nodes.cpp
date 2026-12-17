@@ -383,23 +383,73 @@ class high_shelf_filter_node_impl : public audio_node_impl, public virtual high_
 };
 high_shelf_filter_node* high_shelf_filter_node::create(double frequency, double gain_db, double q, audio_engine* engine) { return new high_shelf_filter_node_impl(gain_db, q, frequency, engine); }
 
-class delay_node_impl : public audio_node_impl, public virtual delay_node {
-	unique_ptr<ma_delay_node> dn;
+class delay_node_impl : public effect_node_impl, public virtual delay_node {
+	mutable std::mutex mtx;
+	std::vector<float> buffer;
+	unsigned int delay_frames;
+	unsigned int cursor;
+	std::atomic<float> wet;
+	std::atomic<float> dry;
+	std::atomic<float> decay;
 	public:
-	delay_node_impl(unsigned int delay_in_frames, float decay, audio_engine* e) : dn(make_unique<ma_delay_node>()), audio_node_impl(nullptr, e) {
-		ma_delay_node_config cfg = ma_delay_node_config_init(get_engine()->get_channels(), get_engine()->get_sample_rate(), delay_in_frames, decay);
-		if ((g_soundsystem_last_error = ma_delay_node_init(ma_engine_get_node_graph(get_engine()->get_ma_engine()), &cfg, nullptr, &*dn)) != MA_SUCCESS) throw std::runtime_error("ma_delay_node was not initialized");
-		node = (ma_node_base*)&*dn;
+	delay_node_impl(unsigned int delay_in_frames, float decay_val, audio_engine* e)
+		: effect_node_impl(e ? e : g_audio_engine, 0, 0, 1, 1, MA_NODE_FLAG_CONTINUOUS_PROCESSING | MA_NODE_FLAG_ALLOW_NULL_INPUT),
+		  delay_frames(0), cursor(0), wet(1.0f), dry(1.0f), decay(std::isfinite(decay_val) ? decay_val : 0.0f) {
+		set_delay_in_frames(delay_in_frames);
 	}
-	~delay_node_impl() {
-		if (dn) ma_delay_node_uninit(&*dn, nullptr);
+	~delay_node_impl() { destroy_node(); }
+	void process(const float** frames_in, unsigned int* frame_count_in, float** frames_out, unsigned int* frame_count_out) override {
+		const unsigned int frames = *frame_count_out, channels = get_engine()->get_channels();
+		const float* in = (frames_in && frames_in[0] && frame_count_in && *frame_count_in > 0) ? frames_in[0] : nullptr;
+		const unsigned int in_frames = in ? std::min(*frame_count_in, frames) : 0;
+		float* out = frames_out[0];
+		const float cur_wet = wet.load(std::memory_order_relaxed);
+		const float cur_dry = dry.load(std::memory_order_relaxed);
+		const float cur_decay = decay.load(std::memory_order_relaxed);
+		std::lock_guard<std::mutex> lock(mtx);
+		if (delay_frames == 0 || buffer.empty()) {
+			const size_t in_samples = static_cast<size_t>(in_frames) * channels;
+			const size_t total_samples = static_cast<size_t>(frames) * channels;
+			for (size_t i = 0; i < in_samples; i++) out[i] = in[i] * cur_dry;
+			if (total_samples > in_samples) std::memset(out + in_samples, 0, (total_samples - in_samples) * sizeof(float));
+			return;
+		}
+		for (unsigned int f = 0; f < frames; f++) {
+			const size_t frame_base = static_cast<size_t>(f) * channels;
+			const size_t buf_base = static_cast<size_t>(cursor) * channels;
+			const bool has_in = f < in_frames;
+			for (unsigned int c = 0; c < channels; c++) {
+				const float x = has_in ? in[frame_base + c] : 0.0f;
+				const float delayed = buffer[buf_base + c];
+				out[frame_base + c] = x * cur_dry + delayed * cur_wet;
+				buffer[buf_base + c] = x + delayed * cur_decay;
+			}
+			cursor = (cursor + 1) % delay_frames;
+		}
 	}
-	void set_wet(float wet) override { ma_delay_node_set_wet(&*dn, wet); }
-	float get_wet() const override { return ma_delay_node_get_wet(&*dn); }
-	void set_dry(float dry) override { ma_delay_node_set_dry(&*dn, dry); }
-	float get_dry() const override { return ma_delay_node_get_dry(&*dn); }
-	void set_decay(float decay) override { ma_delay_node_set_decay(&*dn, decay); }
-	float get_decay() const override { return ma_delay_node_get_decay(&*dn); }
+	void set_wet(float value) override { if (std::isfinite(value)) wet.store(value, std::memory_order_relaxed); }
+	float get_wet() const override { return wet.load(std::memory_order_relaxed); }
+	void set_dry(float value) override { if (std::isfinite(value)) dry.store(value, std::memory_order_relaxed); }
+	float get_dry() const override { return dry.load(std::memory_order_relaxed); }
+	void set_decay(float value) override { if (std::isfinite(value)) decay.store(value, std::memory_order_relaxed); }
+	float get_decay() const override { return decay.load(std::memory_order_relaxed); }
+	void set_delay_in_frames(unsigned int new_delay_in_frames) override {
+		const unsigned int channels = get_engine()->get_channels();
+		std::vector<float> new_buffer(static_cast<size_t>(new_delay_in_frames) * channels, 0.0f);
+		std::lock_guard<std::mutex> lock(mtx);
+		buffer.swap(new_buffer);
+		delay_frames = new_delay_in_frames;
+		cursor = 0;
+	}
+	unsigned int get_delay_in_frames() const override {
+		std::lock_guard<std::mutex> lock(mtx);
+		return delay_frames;
+	}
+	void reset() override {
+		std::lock_guard<std::mutex> lock(mtx);
+		std::fill(buffer.begin(), buffer.end(), 0.0f);
+		cursor = 0;
+	}
 };
 delay_node* delay_node::create(unsigned int delay_in_frames, float decay, audio_engine* engine) { return new delay_node_impl(delay_in_frames, decay, engine); }
 
