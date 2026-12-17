@@ -1,0 +1,39 @@
+/**
+	Dump all loaded data into a JSON string.
+	string json::dump(int indent = 0, int step = -1) const;
+	## Arguments:
+		* int indent = 0: Specifies how many spaces to use to indent the JSON. If 0, no indentation or formatting is performed.
+		* int step = -1: The outwards indentation step. `-1` (the default) uses the default step.
+	## Returns:
+		string: The JSON object serialized as a string.
+*/
+
+// Example:
+#include "json.nvgt"
+void main() {
+	json t;
+	t.set("main_key", "Hello, world!");
+	t.set("int_key", 23);
+	t.set("float_key", 10.5);
+	t.set("boolean_key", false);
+	t.set("boolean_key2", true);
+	json_object author;
+	author.set("name", "Jon");
+	author.set("email", "jon@gmail.com");
+	author.set("age", 30);
+	json_object address;
+	address.set("city", "Yangon");
+	address.set("country", "Myanmar");
+	json_object loc;
+	loc.set("lat", 16.18);
+	loc.set("lon", 38.14);
+	address.set("location", loc);
+	author.set("address", address);
+	t.set("author", author);
+	json other;
+	other.set("name", "Harry");
+	other.set("info", "JSON Wrapper");
+	t.set("owner", other);
+	alert("Keys", join(t.keys_recursive, ", "));
+	alert("Info", "\n\n" + t.dump(2));
+}

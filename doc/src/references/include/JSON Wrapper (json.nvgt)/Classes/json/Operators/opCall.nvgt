@@ -1,0 +1,19 @@
+/**
+	Get a value out of a JSON object using a dot-separated query path.
+	var@ json::opCall(const string&in path, var@ def = null) const;
+	## Arguments:
+		* const string&in path: The JSON query path (for example `first_field.subfield.leaf`).
+		* var@ def = null: The default value returned if the path is not found.
+	## Returns:
+		var@: A handle to the resolved value, or the default value if not found.
+*/
+
+// Example:
+#include "json.nvgt"
+void main() {
+	string data = """{"countries":{"us":["Colorado", "Kansas", "Minnesota"]}}""";
+	json o;
+	o.loads(data);
+	string locations = o("countries.us", "Oops? Not found");
+	alert("My favorite states are", locations);
+}
