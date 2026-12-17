@@ -12,7 +12,11 @@
 
 #pragma once
 
+#include <atomic>
+#include <condition_variable>
+#include <mutex>
 #include <sstream>
+#include <thread>
 #include <vector>
 #include <angelscript.h>
 #include <Poco/BinaryReader.h>
@@ -79,27 +83,43 @@ public:
 	sdl_file_stream(SDL_IOStream* io, std::ios::openmode mode); // wrap an externally-owned process stdio stream
 };
 
-// Prebuffered input stream for unseekable sources like internet radio; keeps a rewind window alive up to WINDOW_CAP so ma_decoder_init can probe formats on a socket that cannot itself rewind.
+// How deep a netstream reads ahead of what is being played, in bytes, and how much is currently buffered.
+extern std::atomic<std::size_t> g_netstream_buffer_size;
+extern std::atomic<std::size_t> g_netstream_buffered;
+
+// Prebuffered input stream for unseekable sources like internet radio.
+// Separates the detection/rewind window (up to detect_window bytes, supporting format probing and forward seeks) from a background read-ahead ring buffer so transient network stalls do not starve playback.
 class prebuffer_istreambuf : public Poco::BasicBufferedStreamBuf<char, std::char_traits<char>> {
 	static const std::size_t WINDOW_CAP = 256 * 1024;
+	static const std::size_t READ_CHUNK = 4096; // also bounds how long destruction can wait on a blocked read
 	std::istream* source;
-	std::vector<char> window;   // every byte handed out so far, until WINDOW_CAP
-	std::size_t initial_fill;   // pulled up front, both to prime the connection and to seed the window
-	std::size_t window_pos;     // logical read position, which is where the reader believes it is
-	bool window_closed;         // outgrew WINDOW_CAP, so rewinding is no longer possible
+	// Detection window: holds every byte served from offset 0 until detect_window is exceeded.
+	std::vector<char> window;
+	std::size_t detect_window;
+	std::size_t window_pos;
+	bool window_closed;
+	// Read-ahead ring buffer, populated by reader_loop() and drained via take().
+	std::vector<char> ring;
+	std::size_t ring_head, ring_tail, ring_count;
+	mutable std::mutex mtx;
+	std::condition_variable filled, drained;
+	std::thread reader;
+	bool stopping, source_done;
 	bool owns_source;
-	bool fill_window();
+	void reader_loop();
+	std::size_t take(char* out, std::size_t n);
 public:
-	prebuffer_istreambuf(std::istream& source, std::size_t prebuffer_size = 1024);
+	prebuffer_istreambuf(std::istream& source, std::size_t prebuffer_size = WINDOW_CAP);
 	~prebuffer_istreambuf();
 	void own_source(bool owns);
+	std::size_t buffered() const;
 	virtual std::streamsize readFromDevice(char* buffer, std::streamsize length);
 	virtual std::streampos seekoff(std::streamoff off, std::ios_base::seekdir dir, std::ios_base::openmode which = std::ios_base::in);
 	virtual std::streampos seekpos(std::streampos pos, std::ios_base::openmode which = std::ios_base::in);
 };
 class prebuffer_istream : public std::istream {
 public:
-	prebuffer_istream(std::istream& source, std::size_t prebuffer_size = 16384);
+	prebuffer_istream(std::istream& source, std::size_t prebuffer_size = 256 * 1024);
 	~prebuffer_istream();
 	std::istream& own_source(bool owns = true);
 };

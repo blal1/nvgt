@@ -8,6 +8,7 @@
 	## Remarks:
 		The audio is downloaded and decoded a little at a time as it plays. Live streams such as radio stations have no known length, so their `length` is 0 and they can't be seeked.
 		Note that HTTP and HTTPS connections block until the server responds or `sound_netstream_timeout` (10000 ms by default) elapses, after which `stream_url` fails and returns `false`.
+		A background reader thread buffers compressed audio ahead of playback up to `sound_netstream_buffer_size` bytes (512 KiB by default); you can inspect the current read-ahead level with `sound_netstream_buffered`.
 		This method supports streaming various audio formats including FLAC files with large embedded metadata blocks (such as album art over 64KB or even 256KB). The streaming system handles forward-seeking across such metadata automatically.
 */
 

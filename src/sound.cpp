@@ -2641,6 +2641,10 @@ void RegisterSoundsystemShapes(asIScriptEngine* engine) {
 	engine->RegisterObjectProperty("sound_aabb_shape", "float lower_range", asOFFSET(sound_aabb_shape, lower_range));
 	engine->RegisterObjectProperty("sound_aabb_shape", "float upper_range", asOFFSET(sound_aabb_shape, upper_range));
 }
+static void set_netstream_buffer_size(unsigned int bytes) { g_netstream_buffer_size.store(bytes, std::memory_order_relaxed); }
+static unsigned int get_netstream_buffer_size() { return static_cast<unsigned int>(g_netstream_buffer_size.load(std::memory_order_relaxed)); }
+static unsigned int get_netstream_buffered() { return static_cast<unsigned int>(g_netstream_buffered.load(std::memory_order_relaxed)); }
+
 void RegisterSoundsystem(asIScriptEngine *engine) {
 	engine->RegisterEnum("audio_error_state");
 	engine->RegisterEnumValue("audio_error_state", "AUDIO_ERROR_STATE_SUCCESS", MA_SUCCESS);
@@ -2833,6 +2837,9 @@ void RegisterSoundsystem(asIScriptEngine *engine) {
 	engine->RegisterGlobalFunction("float get_sound_master_volume() property", asFUNCTION(get_sound_master_volume), asCALL_CDECL);
 	engine->RegisterGlobalFunction("uint get_sound_netstream_timeout() property", asFUNCTION(get_sound_netstream_timeout), asCALL_CDECL);
 	engine->RegisterGlobalFunction("void set_sound_netstream_timeout(uint timeout_ms) property", asFUNCTION(set_sound_netstream_timeout), asCALL_CDECL);
+	engine->RegisterGlobalFunction("void set_sound_netstream_buffer_size(uint bytes) property", asFUNCTION(set_netstream_buffer_size), asCALL_CDECL);
+	engine->RegisterGlobalFunction("uint get_sound_netstream_buffer_size() property", asFUNCTION(get_netstream_buffer_size), asCALL_CDECL);
+	engine->RegisterGlobalFunction("uint get_sound_netstream_buffered() property", asFUNCTION(get_netstream_buffered), asCALL_CDECL);
 	engine->RegisterGlobalFunction("audio_error_state get_SOUNDSYSTEM_LAST_ERROR() property", asFUNCTION(get_soundsystem_last_error), asCALL_CDECL);
 	engine->RegisterGlobalFunction("string get_SOUNDSYSTEM_LAST_ERROR_TEXT() property", asFUNCTION(get_soundsystem_last_error_text), asCALL_CDECL);
 	engine->RegisterGlobalFunction("void set_sound_default_3d_panner(int panner_id)", asFUNCTION(sound_set_default_3d_panner), asCALL_CDECL);

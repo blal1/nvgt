@@ -1,0 +1,17 @@
+/**
+	The number of bytes currently held in the read-ahead buffer of the most recently active network audio stream.
+	const uint sound_netstream_buffered;
+	## Remarks:
+		This read-only gauge reports how many unread bytes are currently queued in the background read-ahead ring buffer created by `sound::stream_url`.
+		It is intended for diagnostics and tuning `sound_netstream_buffer_size`: if `sound_netstream_buffered` stays near zero on a live stream, the server is pacing data in real time and raising `sound_netstream_buffer_size` will not add headroom.
+*/
+
+// Example:
+void main() {
+	sound s;
+	if (s.stream_url("https://example.com/stream.ogg")) {
+		s.play();
+		wait(200);
+		alert("Buffer status", "Buffered bytes ahead of playback: " + sound_netstream_buffered);
+	}
+}

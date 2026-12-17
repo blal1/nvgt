@@ -155,24 +155,92 @@ sdl_file_stream::sdl_file_stream(const std::string& path, const std::string& mod
 sdl_file_stream::sdl_file_stream(SDL_IOStream* io, std::ios::openmode mode) : std::iostream(&_buf) { attach(io, mode); }
 
 // Prebuffered input stream implementation
-prebuffer_istreambuf::prebuffer_istreambuf(std::istream& source, std::size_t prebuffer_size) : BasicBufferedStreamBuf(4096, std::ios_base::in), source(&source), initial_fill(prebuffer_size), window_pos(0), window_closed(false), owns_source(false) {
+std::atomic<std::size_t> g_netstream_buffer_size{512 * 1024};
+std::atomic<std::size_t> g_netstream_buffered{0};
+
+prebuffer_istreambuf::prebuffer_istreambuf(std::istream& source, std::size_t prebuffer_size) : BasicBufferedStreamBuf(4096, std::ios_base::in), source(&source), detect_window(prebuffer_size > 0 ? prebuffer_size : WINDOW_CAP), window_pos(0), window_closed(false), ring_head(0), ring_tail(0), ring_count(0), stopping(false), source_done(false), owns_source(false) {
 	if (!source.good()) throw std::invalid_argument("Source stream is invalid.");
-	window.reserve(WINDOW_CAP); // once, so that appending never reallocates while audio is being served
+	window.reserve(detect_window); // once, so that appending never reallocates while audio is being served
+	std::size_t cap = g_netstream_buffer_size.load(std::memory_order_relaxed);
+	if (cap < READ_CHUNK * 2) cap = READ_CHUNK * 2; // a ring smaller than two reads cannot hold anything useful
+	ring.resize(cap);
+	reader = std::thread(&prebuffer_istreambuf::reader_loop, this);
 }
-prebuffer_istreambuf::~prebuffer_istreambuf() { if (owns_source) delete source; }
+prebuffer_istreambuf::~prebuffer_istreambuf() {
+	{
+		std::lock_guard<std::mutex> lock(mtx);
+		stopping = true;
+	}
+	drained.notify_all();
+	filled.notify_all();
+	if (reader.joinable()) reader.join();
+	std::size_t remaining = 0;
+	{
+		std::lock_guard<std::mutex> lock(mtx);
+		remaining = ring_count;
+	}
+	g_netstream_buffered.compare_exchange_strong(remaining, 0, std::memory_order_relaxed);
+	if (owns_source) delete source;
+}
 void prebuffer_istreambuf::own_source(bool owns) { owns_source = owns; }
-bool prebuffer_istreambuf::fill_window() {
-	if (!window.empty() || window_closed) return true;
-	std::size_t to_read = std::min(initial_fill, WINDOW_CAP);
-	window.resize(to_read);
-	source->read(window.data(), static_cast<std::streamsize>(to_read));
-	window.resize(static_cast<std::size_t>(source->gcount()));
-	return !window.empty();
+std::size_t prebuffer_istreambuf::buffered() const {
+	std::lock_guard<std::mutex> lock(mtx);
+	return ring_count;
+}
+void prebuffer_istreambuf::reader_loop() {
+	std::vector<char> chunk(READ_CHUNK);
+	while (true) {
+		{
+			std::unique_lock<std::mutex> lock(mtx);
+			drained.wait(lock, [this] { return stopping || ring_count + READ_CHUNK <= ring.size(); });
+			if (stopping) return;
+		}
+		// Read outside the lock so network I/O never stalls the consumer draining the ring.
+		std::size_t got = 0;
+		try {
+			source->read(chunk.data(), static_cast<std::streamsize>(READ_CHUNK));
+			got = static_cast<std::size_t>(source->gcount());
+		} catch (const std::exception&) {
+			got = 0;
+		}
+		std::lock_guard<std::mutex> lock(mtx);
+		if (stopping) return;
+		if (got > 0) {
+			std::size_t first = std::min(got, ring.size() - ring_head);
+			std::memcpy(ring.data() + ring_head, chunk.data(), first);
+			if (got > first) std::memcpy(ring.data(), chunk.data() + first, got - first);
+			ring_head = (ring_head + got) % ring.size();
+			ring_count += got;
+			g_netstream_buffered.store(ring_count, std::memory_order_relaxed);
+		}
+		if (got == 0) { // EOF or unrecoverable read error; stop waking up to poll the source
+			source_done = true;
+			filled.notify_all();
+			return;
+		}
+		filled.notify_all();
+	}
+}
+std::size_t prebuffer_istreambuf::take(char* out, std::size_t n) {
+	if (n == 0) return 0;
+	std::unique_lock<std::mutex> lock(mtx);
+	filled.wait(lock, [this] { return ring_count > 0 || source_done || stopping; });
+	std::size_t give = std::min(n, ring_count);
+	if (give > 0) {
+		std::size_t first = std::min(give, ring.size() - ring_tail);
+		std::memcpy(out, ring.data() + ring_tail, first);
+		if (give > first) std::memcpy(out + first, ring.data(), give - first);
+		ring_tail = (ring_tail + give) % ring.size();
+		ring_count -= give;
+		g_netstream_buffered.store(ring_count, std::memory_order_relaxed);
+	}
+	lock.unlock();
+	drained.notify_all();
+	return give;
 }
 std::streamsize prebuffer_istreambuf::readFromDevice(char* buffer, std::streamsize length) {
 	if (length <= 0) return 0;
 	std::streamsize bytes_read = 0;
-	if (window.empty() && !window_closed) fill_window();
 	// Anything still inside the window is replayed from memory rather than pulled again.
 	if (window_pos < window.size()) {
 		std::size_t to_copy = std::min(static_cast<std::size_t>(length), window.size() - window_pos);
@@ -180,25 +248,24 @@ std::streamsize prebuffer_istreambuf::readFromDevice(char* buffer, std::streamsi
 		window_pos += to_copy;
 		buffer += to_copy;
 		length -= to_copy;
-		bytes_read += to_copy;
+		bytes_read += static_cast<std::streamsize>(to_copy);
 	}
 	if (length > 0) {
-		source->read(buffer, length);
-		std::streamsize got = source->gcount();
+		std::size_t got = take(buffer, static_cast<std::size_t>(length));
 		if (!window_closed && got > 0) {
-			// Keeps every byte read so far so the window's end tracks the source's real position; once it hits WINDOW_CAP it's of no further use, so it's freed immediately rather than held for no reason.
-			std::size_t room = WINDOW_CAP - window.size();
-			window.insert(window.end(), buffer, buffer + std::min(static_cast<std::size_t>(got), room));
-			if (window.size() >= WINDOW_CAP) {
+			// Keeps every byte read so far so the window's end tracks the consumer's real position; once it outgrows detect_window it's freed immediately.
+			if (got <= detect_window - window.size()) {
+				window.insert(window.end(), buffer, buffer + got);
+			} else {
 				window.clear();
 				window.shrink_to_fit();
 				window_closed = true;
 			}
 		}
 		window_pos += got;
-		bytes_read += got;
+		bytes_read += static_cast<std::streamsize>(got);
 	}
-	return static_cast<int>(bytes_read);
+	return bytes_read;
 }
 std::streampos prebuffer_istreambuf::seekoff(std::streamoff off, std::ios_base::seekdir dir, std::ios_base::openmode which) {
 	// Where the reader actually is: the base class reads ahead of it, so those bytes have to come back off window_pos.
@@ -213,52 +280,48 @@ std::streampos prebuffer_istreambuf::seekpos(std::streampos pos, std::ios_base::
 	if (target_off < 0) return -1;
 	std::size_t target = static_cast<std::size_t>(target_off);
 	if (!window_closed) {
-		if (window.empty()) fill_window();
 		if (target <= window.size()) {
 			window_pos = target;
 			setg(nullptr, nullptr, nullptr); // drop what the base class had buffered, so it reads through us again
 			return pos;
 		}
-		// Forward seek past what has been read so far: pull ahead from source into the window up to WINDOW_CAP so rewinding stays possible while under the cap.
-		std::size_t window_goal = std::min(target, WINDOW_CAP);
-		while (window.size() < window_goal) {
-			std::size_t old_size = window.size();
-			std::size_t want = std::min<std::size_t>(4096, window_goal - old_size);
-			window.resize(old_size + want);
-			source->read(window.data() + old_size, static_cast<std::streamsize>(want));
-			std::streamsize got = source->gcount();
-			window.resize(old_size + static_cast<std::size_t>(got));
-			if (got <= 0) return -1;
-		}
-		if (window.size() >= WINDOW_CAP) {
-			std::size_t reached = window.size();
-			window.clear();
-			window.shrink_to_fit();
-			window_closed = true;
-			window_pos = reached;
-			setg(nullptr, nullptr, nullptr);
-		} else {
+		if (target <= detect_window) {
+			// Forward seek within detect_window: pull ahead from the ring into the window so rewinding stays possible.
+			while (window.size() < target) {
+				std::size_t old_size = window.size();
+				std::size_t want = std::min<std::size_t>(READ_CHUNK, target - old_size);
+				window.resize(old_size + want);
+				std::size_t got = take(window.data() + old_size, want);
+				window.resize(old_size + got);
+				if (got == 0) return -1;
+			}
 			window_pos = target;
 			setg(nullptr, nullptr, nullptr);
 			return pos;
 		}
+		// Forward seek past detect_window: close the rewind window and fall through to discard up to target.
+		std::size_t reached = window.size();
+		window.clear();
+		window.shrink_to_fit();
+		window_closed = true;
+		window_pos = reached;
+		setg(nullptr, nullptr, nullptr);
 	}
 	// Window is closed: rewinding is impossible, but seeking to or ahead of the reader's current position can still be satisfied by advancing/discarding.
-	std::size_t buffered = static_cast<std::size_t>(egptr() - gptr());
-	std::size_t consumed = window_pos - buffered;
+	std::size_t buffered_in_base = static_cast<std::size_t>(egptr() - gptr());
+	std::size_t consumed = window_pos - buffered_in_base;
 	if (target < consumed) return -1;
 	if (target <= window_pos) {
 		if (target > consumed) gbump(static_cast<int>(target - consumed));
 		return pos;
 	}
 	setg(nullptr, nullptr, nullptr);
-	char discard[4096];
+	char discard[READ_CHUNK];
 	while (window_pos < target) {
 		std::size_t want = std::min(sizeof(discard), target - window_pos);
-		source->read(discard, static_cast<std::streamsize>(want));
-		std::streamsize got = source->gcount();
-		if (got <= 0) return -1;
-		window_pos += static_cast<std::size_t>(got);
+		std::size_t got = take(discard, want);
+		if (got == 0) return -1;
+		window_pos += got;
 	}
 	return pos;
 }
