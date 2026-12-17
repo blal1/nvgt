@@ -76,3 +76,19 @@ void test_sound_stream_url_flac_large_metadata() {
 	verify_streamed_flac(e, "tmp/stream_url_flac/pad_multi.flac", multi_blocks, "multi=280000+100+10000");
 	assert(directory_delete("tmp/stream_url_flac"));
 }
+
+void test_sound_stream_url_timeout() {
+	uint original_timeout = sound_netstream_timeout;
+	assert(original_timeout == 10000, "default sound_netstream_timeout should be 10000 ms, got " + original_timeout);
+	sound_netstream_timeout = 350;
+	assert(sound_netstream_timeout == 350);
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+	sound@ s = e.sound();
+	timer t;
+	// RFC 5737 TEST-NET-1: non-routable address that would stall for 20-60s without a bounded connect timeout.
+	bool ok = s.stream_url("http://192.0.2.1:81/unreachable.ogg");
+	int64 elapsed = t.elapsed;
+	sound_netstream_timeout = original_timeout;
+	assert(!ok, "stream_url to unreachable host should fail");
+	assert(elapsed < 2500, "stream_url should fail within bounded timeout, took " + elapsed + " ms");
+}

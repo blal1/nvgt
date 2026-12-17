@@ -1,0 +1,17 @@
+/**
+	The timeout in milliseconds for HTTP and HTTPS audio streams opened with `sound::stream_url`.
+	uint sound_netstream_timeout;
+	## Remarks:
+		This property controls the connection, send, and receive timeout applied to HTTP and HTTPS URLs opened by `sound::stream_url`. It defaults to `10000` (10 seconds).
+		If a server does not respond or stops sending audio data within this duration, `sound::stream_url` aborts the connection and returns `false` rather than blocking indefinitely.
+		Setting this property to `0` disables the custom timeout and falls back to the underlying HTTP client's default timeout.
+*/
+
+// Example:
+void main() {
+	sound_netstream_timeout = 5000;
+	sound s;
+	if (!s.stream_url("https://example.com/my_sound.ogg")) {
+		alert("Timeout or error", "Could not open the audio stream within " + sound_netstream_timeout + " ms.");
+	}
+}
