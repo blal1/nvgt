@@ -1,0 +1,19 @@
+/**
+	Retrieve an existing TOML section by name, optionally creating it if absent.
+	toml_section@ toml::initialize_section(const string&in name = "", bool create = false);
+	## Arguments:
+		* const string&in name = "": Section name (`""` for the root section).
+		* bool create = false: If true, creates the section when it does not exist.
+	## Returns:
+		toml_section@: A handle to the section, or null if not found and `create` is false.
+*/
+
+// Example:
+#include "toml.nvgt"
+void main() {
+	toml t;
+	toml_section@ sec = t.initialize_section("server", true);
+	sec.set("host", "127.0.0.1");
+	sec.set("port", 8080);
+	alert("TOML", t.dump());
+}

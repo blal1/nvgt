@@ -1,0 +1,109 @@
+#include "toml.nvgt"
+
+void test_toml_include() {
+	// 1. Parse basic types, negative numbers, floats, underscores, booleans, comments, and # inside strings.
+	string sample =
+		"# Top comment\n"
+		"title = \"NVGT \\\"TOML\\\"\\nLine2\"\n"
+		"color = \"#FF00AA\" # inline comment after string with hash\n"
+		"literal_path = 'C:\\nvgt\\test.nvgt' # literal string\n"
+		"port = 8080 # port comment\n"
+		"offset = -42\n"
+		"big = 1_000_000\n"
+		"ratio = -3.14\n"
+		"enabled = true\n"
+		"disabled = false # comment\n"
+		"tags = [\"audio\", \"3d\", \"#tag\"] # inline array\n"
+		"nums = [1, -2, 3]\n"
+		"\n"
+		"[author]\n"
+		"\tname = \"Harry Min Khant\"\n"
+		"\thomepage = \"https://example.com/#top\"\n"
+		"[author.contact]\n"
+		"\temail = \"test@example.com\"\n";
+
+	toml t;
+	assert(t.loads(sample), "loads() should parse valid TOML");
+	assert(string(t.get("", "title")) == "NVGT \"TOML\"\nLine2", "escaped quotes and newline should unescape");
+	assert(string(t.get("", "color")) == "#FF00AA", "# inside quotes must not be treated as comment");
+	assert(string(t.get("", "literal_path")) == "C:\\nvgt\\test.nvgt", "literal single-quoted string should preserve backslashes");
+	assert(int64(t.get("", "port")) == 8080);
+	assert(int64(t.get("", "offset")) == -42, "negative integer should parse");
+	assert(int64(t.get("", "big")) == 1000000, "TOML underscore integer should parse");
+	double ratio = double(t.get("", "ratio"));
+	assert(ratio < -3.13 && ratio > -3.15, "negative float should parse, got " + ratio);
+	assert(bool(t.get("", "enabled")) == true);
+	assert(bool(t.get("", "disabled")) == false);
+
+	// Inline arrays
+	json_array@ tags = t.get("", "tags");
+	assert(@tags != null && tags.length() == 3, "inline string array should parse");
+	assert(string(tags[0]) == "audio" && string(tags[1]) == "3d" && string(tags[2]) == "#tag");
+	json_array@ nums = t.get("", "nums");
+	assert(@nums != null && nums.length() == 3, "inline int array should parse");
+	assert(int64(nums[0]) == 1 && int64(nums[1]) == -2 && int64(nums[2]) == 3);
+
+	// Sections & subsections & defaults
+	assert(string(t.get("author", "name")) == "Harry Min Khant");
+	assert(string(t.get("author", "homepage")) == "https://example.com/#top");
+	assert(string(t.get("author.contact", "email")) == "test@example.com");
+	assert(string(t.get("author", "missing", "defval")) == "defval");
+	assert(string(t.get("nonexistent", "key", "def2")) == "def2");
+
+	// 2. get_keys() (must actually return keys, not empty array!)
+	string[] author_keys = t.get_keys("author");
+	assert(author_keys.length() == 2, "get_keys('author') should return 2 keys, got " + author_keys.length());
+	assert(author_keys[0] == "name" && author_keys[1] == "homepage");
+	string[] all_keys = t.get_keys("", true);
+	assert(all_keys.length() >= 14, "get_keys('', true) should return all keys across sections");
+
+	// 3. dump() -> reload round-trip (preserving escapes, negative numbers, arrays, sections)
+	string dumped = t.dump();
+	toml rt;
+	assert(rt.loads(dumped), "round-trip loads(dump()) should succeed");
+	assert(string(rt.get("", "title")) == "NVGT \"TOML\"\nLine2");
+	assert(string(rt.get("", "color")) == "#FF00AA");
+	assert(int64(rt.get("", "offset")) == -42);
+	assert(bool(rt.get("", "enabled")) == true);
+	assert(string(rt.get("author.contact", "email")) == "test@example.com");
+	json_array@ rt_tags = rt.get("", "tags");
+	assert(@rt_tags != null && rt_tags.length() == 3 && string(rt_tags[2]) == "#tag");
+
+	// 4. set(), remove() key, remove() section (including removing "" section safely!)
+	assert(t.set("author", "age", 30));
+	assert(int64(t.get("author", "age")) == 30);
+	assert(t.remove("author", "age"));
+	assert(t.get("author", "age", null) is null);
+	assert(t.remove("author"));
+	assert(t.section_index["author"] < 0);
+	assert(!t.remove("does.not.exist"));
+	assert(t.remove(""));
+	assert(t.initialize_section("", false) is null, "after removing root section, initialize_section('', false) must return null, not another section");
+
+	// 5. save(), load(filename), load(datastream@)
+	string dir = "tmp/toml_include_test";
+	if (directory_exists(dir)) directory_delete(dir);
+	assert(directory_create(dir));
+	string path = dir + "/config.toml";
+	toml out_t;
+	assert(out_t.set("", "app", "NVGT"));
+	assert(out_t.set("audio", "volume", -3.5));
+	assert(out_t.set("audio", "hrtf", true));
+	assert(out_t.save(path));
+
+	toml from_file;
+	assert(!from_file.load(dir + "/missing.toml"));
+	assert(from_file.load(path));
+	assert(string(from_file.get("", "app")) == "NVGT");
+	assert(bool(from_file.get("audio", "hrtf")) == true);
+
+	datastream ds("k = \"from_stream\"\n");
+	toml from_ds;
+	assert(!from_ds.load(cast<datastream@>(null)));
+	assert(from_ds.load(ds));
+	assert(string(from_ds.get("", "k")) == "from_stream");
+	ds.close();
+	assert(!from_ds.load(ds));
+
+	assert(directory_delete(dir));
+}
