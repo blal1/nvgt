@@ -25,16 +25,24 @@ bool speak(string text, bool interrupt = tts_default_interrupt, text_processing_
 	if (@processing_callback != null) text = processing_callback(text);
 	if (braille) screen_reader_braille(text);
 	if (text.length() > 10000) {
-		string tmp = text;
-		while (tmp.length() > 0) {
-			uint pos = 4096;
-			while (pos > 2048 and pos < tmp.length() and tmp[pos] != " ") pos--;
-			raw_speak(tmp.substr(0, pos), interrupt and tmp.length() == text.length());
-			tmp = tmp.substr(pos);
-		}
+		string[]@ pieces = speech_split(text);
+		for (uint i = 0; i < pieces.length(); i++) raw_speak(pieces[i], interrupt and i == 0);
 	} else
 		raw_speak(text, interrupt);
 	return true;
+}
+// Splits very long text into pieces of up to 4096 bytes, at spaces where possible and never in the middle of a character.
+string[]@ speech_split(string text) {
+	string[] pieces;
+	while (text.length() > 0) {
+		uint pos = 4096;
+		while (pos > 2048 and pos < text.length() and text[pos] != " ") pos--;
+		while (pos > 0 and pos < text.length() and character_to_ascii(text[pos]) & 0xc0 == 0x80) pos--;
+		if (pos == 0) pos = 2048; // This isn't valid UTF-8.
+		pieces.insert_last(text.substr(0, pos));
+		text = text.substr(pos);
+	}
+	return pieces;
 }
 void raw_speak(string text, bool interrupt) {
 	if (interrupt and tts.speaking) tts.stop();
