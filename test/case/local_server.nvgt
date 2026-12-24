@@ -4,10 +4,10 @@ class local_test_server {
 	private library lib;
 	private int listener = -1, connection = -1;
 	private uint64 buffer;
-	private bool windows = PLATFORM == "Windows";
+	private bool windows = system_is_windows;
 	local_test_server() {
 		buffer = memory_allocate_units(1, 4096);
-		bool mac = PLATFORM != "Windows" and PLATFORM != "Linux";
+		bool mac = !windows and PLATFORM != "Linux";
 		assert(lib.load(windows ? "ws2_32" : mac ? "libSystem.B.dylib" : "libc.so.6"), "can't load the system's socket functions");
 		if (windows) assert(int(lib.call("int WSAStartup(uint16, void*)", 0x202, buffer)) == 0);
 		listener = int(lib.call("int socket(int, int, int)", 2, 1, 0)); // AF_INET, SOCK_STREAM
@@ -19,7 +19,7 @@ class local_test_server {
 		size.write_int(16);
 		assert(int(lib.call("int getsockname(uint64, void*, void*)", listener, buffer, buffer + 32)) == 0);
 		string bound = string_create_from_pointer(buffer, 16);
-		port = uint8(bound[2]) * 256 + uint8(bound[3]);
+		port = character_to_ascii(bound.substr(2, 1)) * 256 + character_to_ascii(bound.substr(3, 1));
 	}
 	~local_test_server() {
 		disconnect();
