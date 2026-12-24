@@ -1,0 +1,45 @@
+// NonVisual Gaming Toolkit (NVGT)
+// Copyright (C) 2022-2026 Sam Tupy
+// License: zlib (see license.md in the root of the NVGT distribution)
+
+// Plays the microphone back through Opus packets, as voice chat would. Use headphones to avoid feedback. Up and down change how many packets are lost, space switches between error correction, concealment and leaving gaps.
+void main() {
+	show_window("Opus packet loopback");
+	uint rate = sound_default_engine.sample_rate, channels = sound_default_engine.channels;
+	microphone mic;
+	opus_packet_encoder enc(rate, channels);
+	enc.fec = true;
+	enc.packet_loss_percent = 30;
+	opus_packet_decoder dec(rate, channels);
+	audio_ring_buffer output(channels, rate);
+	output.write(float[](rate / 10 * channels)); // A tenth of a second of silence, so that uneven timing doesn't run the buffer dry.
+	mixer m;
+	output.attach_output_bus(0, m, 0);
+	string[] modes = {"error correction", "concealment", "gaps"};
+	uint mode = 0;
+	int loss = 0;
+	int lost = 0;
+	screen_reader_speak("Speak into the microphone", false);
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		if (key_pressed(KEY_UP) and loss < 90) screen_reader_speak((loss += 10) + " percent lost");
+		if (key_pressed(KEY_DOWN) and loss > 0) screen_reader_speak((loss -= 10) + " percent lost");
+		if (key_pressed(KEY_SPACE)) {
+			mode = (mode + 1) % modes.length();
+			screen_reader_speak(modes[mode]);
+		}
+		string[]@ packets = enc.encode(mic.read());
+		for (uint i = 0; i < packets.length(); i++) {
+			if (random(1, 100) <= loss) {
+				lost++;
+				continue;
+			}
+			for (; lost > 0; lost--) { // Fill the place of the packets that never arrived, of which only the last has a copy in this one.
+				if (mode == 0 and lost == 1) output.write(dec.decode_fec(packets[i]));
+				else if (mode < 2) output.write(dec.conceal());
+				else output.write(float[](uint(rate * enc.frame_duration / 1000) * channels));
+			}
+			output.write(dec.decode(packets[i]));
+		}
+	}
+}
