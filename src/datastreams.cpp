@@ -750,6 +750,16 @@ inline bool connect_stream_fail(datastream* ds_connect) {
 	ds_connect->release();
 	return false;
 }
+// Some streams throw in their constructor, for example if data can't be decrypted with the given key. The connected stream must be released then too, or its file would stay open.
+template <class T, class Source, typename... Args>
+T* connect_stream_new(datastream* ds_connect, Source& source, Args&... args) {
+	try {
+		return new T(source, args...);
+	} catch (...) {
+		ds_connect->release();
+		throw;
+	}
+}
 template <class T, class S>
 bool connect_stream_open_argless(datastream* ds, datastream* ds_connect, f_streamargs) {
 	if (!ds_connect)
@@ -758,21 +768,21 @@ bool connect_stream_open_argless(datastream* ds, datastream* ds_connect, f_strea
 	if constexpr(std::is_same<S, std::istream>::value) {
 		if (!ds_connect->get_istr())
 			return connect_stream_fail(ds_connect);
-		stream = new T(*ds_connect->get_istr());
+		stream = connect_stream_new<T>(ds_connect, *ds_connect->get_istr());
 		if (!ds->open(stream, nullptr, p_streamargs, ds_connect))
 			return connect_stream_fail(ds_connect);
 		return true;
 	} else if constexpr(std::is_same<S, std::ostream>::value) {
 		if (!ds_connect->get_ostr())
 			return connect_stream_fail(ds_connect);
-		stream = new T(*ds_connect->get_ostr());
+		stream = connect_stream_new<T>(ds_connect, *ds_connect->get_ostr());
 		if (!ds->open(nullptr, stream, p_streamargs, ds_connect))
 			return connect_stream_fail(ds_connect);
 		return true;
 	} else if constexpr(std::is_same<S, std::iostream>::value) {
 		if (!ds_connect->get_iostr())
 			return connect_stream_fail(ds_connect);
-		stream = new T(*ds_connect->get_iostr());
+		stream = connect_stream_new<T>(ds_connect, *ds_connect->get_iostr());
 		if (!ds->open(stream, stream, p_streamargs, ds_connect))
 			return connect_stream_fail(ds_connect);
 		return true;
@@ -782,7 +792,14 @@ bool connect_stream_open_argless(datastream* ds, datastream* ds_connect, f_strea
 template <class T, class S>
 datastream* connect_stream_factory_argless(datastream* ds_connect, f_streamargs) {
 	datastream* ds = new datastream();
-	if (!connect_stream_open_argless<T, S>(ds, ds_connect, p_streamargs)) {
+	bool success;
+	try {
+		success = connect_stream_open_argless<T, S>(ds, ds_connect, p_streamargs);
+	} catch (...) {
+		ds->release();
+		throw;
+	}
+	if (!success) {
 		ds->release();
 		throw InvalidArgumentException("Unable to attach given stream");
 	}
@@ -802,21 +819,21 @@ bool connect_stream_open(datastream* ds, datastream* ds_connect, Args... args, f
 	if constexpr(std::is_same<S, std::istream>::value) {
 		if (!ds_connect->get_istr())
 			return connect_stream_fail(ds_connect);
-		stream = new T(*ds_connect->get_istr(), args...);
+		stream = connect_stream_new<T>(ds_connect, *ds_connect->get_istr(), args...);
 		if (!ds->open(stream, nullptr, p_streamargs, ds_connect))
 			return connect_stream_fail(ds_connect);
 		return true;
 	} else if constexpr(std::is_same<S, std::ostream>::value) {
 		if (!ds_connect->get_ostr())
 			return connect_stream_fail(ds_connect);
-		stream = new T(*ds_connect->get_ostr(), args...);
+		stream = connect_stream_new<T>(ds_connect, *ds_connect->get_ostr(), args...);
 		if (!ds->open(nullptr, stream, p_streamargs, ds_connect))
 			return connect_stream_fail(ds_connect);
 		return true;
 	} else if constexpr(std::is_same<S, std::iostream>::value) {
 		if (!ds_connect->get_iostr())
 			return connect_stream_fail(ds_connect);
-		stream = new T(*ds_connect->get_iostr(), args...);
+		stream = connect_stream_new<T>(ds_connect, *ds_connect->get_iostr(), args...);
 		if (!ds->open(stream, stream, p_streamargs, ds_connect))
 			return connect_stream_fail(ds_connect);
 		return true;
@@ -826,7 +843,14 @@ bool connect_stream_open(datastream* ds, datastream* ds_connect, Args... args, f
 template <class T, class S, typename... Args>
 datastream* connect_stream_factory(datastream* ds_connect, Args... args, f_streamargs) {
 	datastream* ds = new datastream();
-	if (!connect_stream_open<T, S, Args...>(ds, ds_connect, args..., p_streamargs)) {
+	bool success;
+	try {
+		success = connect_stream_open<T, S, Args...>(ds, ds_connect, args..., p_streamargs);
+	} catch (...) {
+		ds->release();
+		throw;
+	}
+	if (!success) {
 		ds->release();
 		throw InvalidArgumentException("Unable to attach given stream");
 	}

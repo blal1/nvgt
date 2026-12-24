@@ -64,3 +64,16 @@ void test_process_read_line() {
 	p.wait();
 	assert(p.stdout.read_line().trim_whitespace() == "apple" and p.stdout.read_line().trim_whitespace() == "pear");
 }
+void test_datastream_failed_connection() {
+	// If a stream can't be connected because of its data, the file it was meant for must not stay open.
+	string filename = DIRECTORY_TEMP + "nvgt_test_failed_connection.txt";
+	assert(file_put_contents(filename, "This is not encrypted."));
+	bool caught = false;
+	try {
+		asset_decryptor d(file(filename, "rb"), "key");
+	} catch {
+		caught = true;
+	}
+	assert(caught);
+	assert(file_delete(filename)); // Fails on Windows while the file is open.
+}
