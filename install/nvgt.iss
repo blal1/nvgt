@@ -220,7 +220,7 @@
 	type: filesandordirs; name: "{app}"
 
 [UninstallRun]
-	Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\register_win11_menu.ps1"" -Uninstall"; Flags: runhidden waituntilterminated runasoriginaluser; MinVersion: 10.0.22000; RunOnceId: "UnregisterNVGTWin11Menu"
+	Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\register_win11_menu.ps1"" -Uninstall"; Flags: runhidden waituntilterminated; MinVersion: 10.0.22000; RunOnceId: "UnregisterNVGTWin11Menu"
 
 [Run]
 	filename: "powershell.exe"; parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\register_win11_menu.ps1"" -InstallDir ""{app}"""; flags: runhidden waituntilterminated runasoriginaluser; components: associate; MinVersion: 10.0.22000
