@@ -109,6 +109,7 @@ shared abstract class basic_character_controller {
 	void update(const float delta_time) final {
 		handle_rotation(delta_time);
 		handle_vertical_movement(delta_time);
+		update_running_state();
 		handle_horizontal_movement(delta_time);
 		old_position = position;
 		position += velocity * delta_time;
@@ -125,7 +126,6 @@ shared abstract class basic_character_controller {
 		float snapped = snap ? float(round(double(temp_yaw / step), 0)) * step : temp_yaw;
 		if (snapped < 0.0) snapped += 360.0;
 		target_yaw = fmod(snapped, 360.0);
-		update_running_state();
 	}
 
 	void rotate_right_by(const float degree, const float step = 2.8125, const bool snap = false) final {
@@ -133,13 +133,11 @@ shared abstract class basic_character_controller {
 		float snapped = snap ? float(round(double(temp_yaw / step), 0)) * step : temp_yaw;
 		if (snapped < 0.0) snapped += 360.0;
 		target_yaw = fmod(snapped, 360.0);
-		update_running_state();
 	}
 
 	void turn_around() final {
 		target_yaw = yaw + 180.0;
 		if (target_yaw >= 360.0) target_yaw -= 360.0;
-		update_running_state();
 	}
 
 	void realign_to_nearest_degree(const float step=2.8125) final {
@@ -193,18 +191,20 @@ shared abstract class basic_character_controller {
 	protected void handle_vertical_movement(const float dt) final {
 		old_velocity = velocity;
 		velocity.y -= gravity * dt;
-		if (jump && is_grounded) {
+		const bool jumped = jump && is_grounded;
+		if (jumped) {
 			velocity.y = jump_force;
 			is_grounded = false;
 		}
 		if (!on_vertical_movement()) {
 			velocity = old_velocity;
-			if (jump && !is_grounded) is_grounded = true; // Should we do this or not?
+			if (jumped) is_grounded = true;
 		}
 	}
 
 	protected void handle_horizontal_movement(const float dt) final {
 		old_velocity = velocity;
+		const float old_speed = current_speed;
 		vector direction;
 		if (move_forward)
 			direction += forward;
@@ -226,6 +226,7 @@ shared abstract class basic_character_controller {
 		}
 		if (!on_horizontal_movement()) {
 			velocity = old_velocity;
+			current_speed = old_speed;
 			if (move_forward) move_forward = false;
 			if (move_backward) move_backward = false;
 			if (strafe_left) strafe_left = false;
@@ -243,6 +244,7 @@ shared abstract class basic_character_controller {
 
 	protected void apply_friction(const float dt) final {
 		old_velocity = velocity;
+		const float old_speed = current_speed;
 		const bool no_horizontal_movement = !(move_forward || move_backward || strafe_left || strafe_right);
 		if (no_horizontal_movement && current_speed > 0.0) {
 			const float effective_friction = is_grounded ? ground_friction : air_friction;
@@ -251,8 +253,10 @@ shared abstract class basic_character_controller {
 				current_speed = 0.0;
 				velocity.x = 0;
 				velocity.z = 0;
-				if (!on_friction_applied())
-					old_velocity = velocity;
+				if (!on_friction_applied()) {
+					velocity = old_velocity;
+					current_speed = old_speed;
+				}
 			} else {
 				const float vx = velocity.x;
 				const float vz = velocity.z;
@@ -260,8 +264,10 @@ shared abstract class basic_character_controller {
 				if (length > 0.0001f) {
 					velocity.x = (vx / length) * current_speed;
 					velocity.z = (vz / length) * current_speed;
-					if (!on_friction_applied())
+					if (!on_friction_applied()) {
 						velocity = old_velocity;
+						current_speed = old_speed;
+					}
 				}
 			}
 		}
@@ -312,7 +318,7 @@ shared abstract class basic_character_controller {
 	protected bool on_horizontal_movement() { return true; }
 	protected bool on_friction_applied() { return true; }
 	protected void on_step_cycle() { }
-	protected bool should_run() { return false; }
+	protected bool should_run() { return is_running; } // Unless overridden, is_running keeps the value that the subclass gives it.
 }
 
 shared string translate_yaw_to_direction(const float yaw) {

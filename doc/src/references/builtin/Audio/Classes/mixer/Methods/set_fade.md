@@ -9,7 +9,7 @@ Fade the volume of the mixer from one level to another over time.
 * uint64 length: how long the fade takes, in milliseconds unless the engine was created with AUDIO_ENGINE_DURATIONS_IN_FRAMES, in which case it is in PCM frames.
 
 ## Remarks:
-The fade is applied on top of `volume`, so it doesn't change that property, and its current level can be read with `current_fade_volume`. The volume stays at `end_volume` after the fade ends. In the default engine the volumes are in decibels, so 0 is full volume and -100 is silence, and in an engine you create they are linear gains from 0 to 1.
+The fade is applied on top of `volume`, so it doesn't change that property, and its current level can be read with `current_fade_volume`. The volume stays at `end_volume` after the fade ends. In the default engine the volumes are in decibels, so 0 is full volume and -100 is silence, and in an engine you create without AUDIO_ENGINE_PERCENTAGE_ATTRIBUTES they are linear gains from 0 to 1. This differs from `sound::set_timed_fade()`, which schedules a fade for later and always takes linear gains.
 
 This returns straight away and the fade happens in the background. The sound keeps playing, silently, after it has faded out, so stop it yourself or use `sound::pause_fade()`.
 

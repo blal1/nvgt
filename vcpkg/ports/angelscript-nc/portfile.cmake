@@ -10,6 +10,7 @@ vcpkg_from_github(
         fix-dependency.patch
         fix-double-literal-precision.patch
         keep-parameters-in-catch.patch
+        skip-destructor-of-incomplete-objects.patch
 )
 
 vcpkg_cmake_configure(

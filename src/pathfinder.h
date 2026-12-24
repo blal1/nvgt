@@ -56,6 +56,8 @@ class pathfinder : public micropather::Graph {
 	bool gc_flag;
 	bool cache; // Because Micropather doesn't expose a method to determine if path caching is enabled, and disabling of cache should disable our local cache too.
 	callback_modes callback_mode;
+	bool last_allow_diagonals; // The settings that MicroPather's cache was filled with.
+	int last_search_range;
 
 public:
 	bool solving;

@@ -1,0 +1,95 @@
+// AI generated tests for the mail_message class, and for what smtp_client sends to a pretend server on this computer. All addresses are invented.
+void test_mail_message_content() {
+	mail_message m;
+	assert(m.content.empty());
+	assert(m.add_attachment_string("notes.txt", "attached", "text/plain"));
+	assert(m.content.empty(), "an attachment isn't the content");
+	m.set_content("abc");
+	assert(m.content == "abc" and m.content == "abc", "got " + m.content);
+	mail_message html;
+	html.set_html_content("<p>hi</p>", "hi");
+	assert(html.content == "hi");
+	html.set_content("<b>first</b>", "text/html; charset=utf-8");
+	assert(html.content == "<b>first</b>");
+}
+void test_mail_message_properties() {
+	mail_message m;
+	m.sender = "Sam <sam@example.com>";
+	m.subject = "Scores";
+	m.priority = MAIL_PRIORITY_HIGH;
+	assert(m.sender == "Sam <sam@example.com>" and m.subject == "Scores" and m.priority == 2 and m.get_header("Importance") == "High");
+	m.set_sender("kim@example.com");
+	m.set_subject("Other");
+	m.set_priority(MAIL_PRIORITY_LOW);
+	assert(m.sender == "kim@example.com" and m.subject == "Other" and m.priority == MAIL_PRIORITY_LOW);
+	ftp_client f;
+	assert(f.file_type == FTP_FILE_TYPE_BINARY); // Changing it needs a server.
+}
+void test_mail_message_parse() {
+	const string headers = "From: sam@example.com\r\nTo: kim@example.com\r\nSubject: Scores\r\n";
+	mail_message@ m = parse_email_message(headers + "\r\nI reached level 5!");
+	assert(m.sender == "sam@example.com" and m.subject == "Scores" and m.content == "I reached level 5!", "got " + m.content);
+	@m = parse_email_message(headers + "Content-Type: text/plain\r\nContent-Transfer-Encoding: base64\r\n\r\naGVsbG8=\r\n");
+	assert(m.content == "hello", "got " + m.content);
+	const string alternative = "--in\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\ncaf=C3=A9\r\n--in\r\nContent-Type: text/html\r\n\r\n<p>no</p>\r\n--in--\r\n";
+	@m = parse_email_message(headers + "Content-Type: multipart/alternative; boundary=\"in\"\r\n\r\n" + alternative);
+	assert(m.content == "caf\xC3\xA9", "got " + m.content);
+	@m = parse_email_message(headers + "Content-Type: multipart/mixed; boundary=\"out\"\r\n\r\n--out\r\nContent-Type: text/plain; name=\"a.txt\"\r\nContent-Disposition: attachment; filename=\"a.txt\"\r\n\r\nattached\r\n--out\r\nContent-Type: multipart/alternative; boundary=\"in\"\r\n\r\n" + alternative + "\r\n--out--\r\n");
+	assert(m.content == "caf\xC3\xA9", "got " + m.content);
+	assert(parse_email_message(headers + "Content-Type: multipart/mixed\r\n\r\nno boundary").content.empty());
+}
+bool[] mail_test_results;
+smtp_client@ mail_test_client;
+void mail_test_send(mail_message@ m) {
+	mail_test_results.resize(0);
+	mail_test_results.insert_last(mail_test_client.connect());
+	for (int i = 0; i < 2; i++) mail_test_results.insert_last(mail_test_client.send_message(m));
+	mail_test_client.close();
+}
+funcdef void mail_test_call(mail_message@ m);
+// Sends the message twice and returns what arrived.
+string[]@ mail_test_deliver(mail_message@ m) {
+	local_test_server server;
+	smtp_client c;
+	c.host = "127.0.0.1";
+	c.port = server.port;
+	c.timeout = 5000;
+	@mail_test_client = c;
+	string[] mails;
+	async<void> running(mail_test_send, @m);
+	assert(server.accept());
+	server.send("220 invented\r\n");
+	while (true) {
+		const string command = server.receive("\r\n");
+		if (command.empty()) break;
+		if (command.starts_with("DATA")) {
+			server.send("354 go on\r\n");
+			mails.insert_last(server.receive("\r\n.\r\n"));
+		}
+		server.send("250 ok\r\n");
+		if (command.starts_with("QUIT")) break;
+	}
+	running.wait();
+	@mail_test_client = null;
+	assert(mail_test_results.length() == 3 and mail_test_results[0] and mail_test_results[1] and mail_test_results[2], c.last_error);
+	assert(mails.length() == 2);
+	return mails;
+}
+void test_mail_message_sent() {
+	mail_message m;
+	m.sender = "sam@example.com";
+	m.add_recipient("kim@example.com");
+	m.set_content("invented text");
+	assert(m.add_attachment_string("a.txt", "attached", "text/plain"));
+	assert(m.content == "invented text"); // Reading it must not use it up.
+	string[]@ mails = mail_test_deliver(m);
+	for (uint i = 0; i < mails.length(); i++) { // The second time, all parts used to be empty.
+		assert(mails[i].find("\r\n\r\ninvented text\r\n") > 0, "mail " + i + ": " + mails[i]);
+		assert(mails[i].find(string_base64_encode("attached")) > 0, "mail " + i + ": " + mails[i]);
+	}
+	assert(mails[0] == mails[1] and m.content == "invented text");
+	mail_message@ parsed = parse_email_message("From: sam@example.com\r\nContent-Type: multipart/alternative; boundary=in\r\n\r\n--in\r\nContent-Type: text/plain\r\n\r\nplain part\r\n--in\r\nContent-Type: text/html\r\n\r\n<p>html part</p>\r\n--in--\r\n");
+	parsed.add_recipient("kim@example.com");
+	@mails = mail_test_deliver(parsed);
+	assert(mails[1].find("multipart/alternative; boundary=") > 0 and mails[1].find("\r\nplain part\r\n") > 0 and mails[1].find("\r\n<p>html part</p>\r\n") > 0, "got " + mails[1]);
+}

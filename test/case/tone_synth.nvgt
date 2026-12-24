@@ -28,12 +28,15 @@ void test_tone_synth_seeking() { // The length in beats was once compared with a
 }
 void test_tone_synth_waveform_type() {
 	tone_synth t;
+	assert(t.waveform_type == 1, "a new object uses sawtooth like in BGT, got " + t.waveform_type);
 	for (int i = 1; i <= 4; i++) {
 		t.waveform_type = i;
 		assert(t.waveform_type == i, "waveform " + i + " reads back as " + t.waveform_type);
 	}
 	t.waveform_type = 5;
 	assert(t.waveform_type == 4, "an invalid waveform is ignored");
+	t.reset();
+	assert(t.waveform_type == 1 and t.allow_silent_output, "reset should make it like a new object");
 }
 void test_tone_synth_instant_bend() { // This once divided by 0 and filled the rest of the note with full scale samples.
 	tone_synth t;

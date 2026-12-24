@@ -16,4 +16,4 @@ The signatures are:
 ## Remarks:
 Callbacks that take the parent tile, pathfinder_callback_ex and pathfinder_callback_legacy, can't be used with caching, and an exception is thrown if the pathfinder was created with cache set to true. The legacy callback is for code ported from BGT, used with the 2D find().
 
-In current versions, the answer of a callback that takes the parent tile is still remembered for each tile during a single search, whatever tile it was entered from. If a tile may be entered from one side but not from another, the pathfinder may thus miss a way that exists. Rules such as a one-way door work reliably only if there is a single way to reach the tile.
+Such a callback is asked about every step from one tile to a neighboring one, rather than once for each tile, because the answer may be different each time. In an open area this makes several times as many calls, so use the simple callback if you don't need the parent.

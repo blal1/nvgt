@@ -15,7 +15,7 @@ Add an area to the map.
 * const string&in data1: a string to store with the area, such as the name of its surface or sound.
 * const string&in data2: another string to store with the area.
 * const string&in data3: another string to store with the area.
-* int priority: the priority of the area. Where areas overlap, get_area() returns the one with the highest priority. Areas with a priority lower than -1 are never found.
+* int priority: the priority of the area. Where areas overlap, get_area() returns the one with the highest priority. It can be negative, but see the priority argument of get_area().
 * int64 flags = 0: bits of your choosing that searches can require or exclude, such as one bit for solid areas and another for water.
 
 ## Returns:

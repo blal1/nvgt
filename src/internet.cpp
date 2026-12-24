@@ -10,6 +10,7 @@
  * 3. This notice may not be removed or altered from any source distribution.
 */
 
+#include <algorithm>
 #include <atomic>
 #include <string>
 #ifdef __APPLE__
@@ -66,12 +67,18 @@ string html_entities_decode(const string& input) {
 
 string url_encode(const string& url, const string& reserved) {
 	string result;
-	URI::encode(url, reserved, result);
+	URI::encode(url, reserved + "+", result); // A plus sign that is left alone means a space to whoever decodes it.
 	return result;
 }
 string url_decode(const string& url, bool plus_as_space) {
-	string result;
-	URI::decode(url, result, plus_as_space);
+	string result, encoded = url;
+	if (plus_as_space) {
+		// In the path of a URL a plus sign is only a plus sign. Poco takes a value on its own for such a path, so this can't be left to it.
+		size_t start = 0;
+		if (url.starts_with("/") || url.substr(0, url.find('?')).find("://") != string::npos) start = std::min(url.find('?'), url.size());
+		std::replace(encoded.begin() + start, encoded.end(), '+', ' ');
+	}
+	URI::decode(encoded, result, false);
 	return result;
 }
 
@@ -317,7 +324,7 @@ template <class T> void RegisterFTPClientSession(asIScriptEngine* engine, const 
 	engine->RegisterObjectMethod(type.c_str(), "void logout()", asMETHOD(T, logout), asCALL_THISCALL);
 	engine->RegisterObjectMethod(type.c_str(), "void close()", asMETHOD(T, close), asCALL_THISCALL);
 	engine->RegisterObjectMethod(type.c_str(), "string system_type()", asMETHOD(T, systemType), asCALL_THISCALL);
-	engine->RegisterObjectMethod(type.c_str(), "void set_file_type(ftp_file_type type)", asMETHOD(T, setFileType), asCALL_THISCALL);
+	engine->RegisterObjectMethod(type.c_str(), "void set_file_type(ftp_file_type type) property", asMETHOD(T, setFileType), asCALL_THISCALL);
 	engine->RegisterObjectMethod(type.c_str(), "ftp_file_type get_file_type() const property", asMETHOD(T, getFileType), asCALL_THISCALL);
 	engine->RegisterObjectMethod(type.c_str(), "void set_working_directory(const string&in path)", asMETHOD(T, setWorkingDirectory), asCALL_THISCALL);
 	engine->RegisterObjectMethod(type.c_str(), "string get_working_directory()", asMETHOD(T, getWorkingDirectory), asCALL_THISCALL);

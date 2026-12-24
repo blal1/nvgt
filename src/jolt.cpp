@@ -593,7 +593,7 @@ public:
 // -- Physics world wrapper --
 struct jolt_physics_world : public nvgt_raycast_provider {
 	atomic<int> refcount = 1; // Atomic as acoustic simulation threads may hold references through the raycast provider interface.
-	TempAllocatorImpl* temp_alloc;
+	TempAllocatorImplWithMallocFallback* temp_alloc; // A plain TempAllocatorImpl ends the process when it is full, as it was for worlds allowing more than about 20000 contact constraints.
 	JobSystemThreadPool* job_system;
 	JoltBPLayerInterface bp_layer_iface;
 	JoltObjVsBPFilter obj_vs_bp_filter;
@@ -609,7 +609,7 @@ struct jolt_physics_world : public nvgt_raycast_provider {
 
 	jolt_physics_world(uint max_bodies, uint max_body_pairs, uint max_contact_constraints) {
 		const uint temp_alloc_size = 10 * 1024 * 1024;
-		temp_alloc = new TempAllocatorImpl(temp_alloc_size);
+		temp_alloc = new TempAllocatorImplWithMallocFallback(temp_alloc_size);
 		int num_threads = max(1, (int)thread::hardware_concurrency() - 1);
 		job_system = new JobSystemThreadPool(cMaxPhysicsJobs, cMaxPhysicsBarriers, num_threads);
 		system.Init(max_bodies, 0, max_body_pairs, max_contact_constraints, bp_layer_iface, obj_vs_bp_filter, obj_layer_pair_filter);
@@ -634,6 +634,10 @@ struct jolt_physics_world : public nvgt_raycast_provider {
 };
 
 static jolt_physics_world* jolt_world_factory(uint max_bodies, uint max_body_pairs, uint max_contact_constraints) {
+	if (max_bodies < 1 || max_bodies > PhysicsSystem::cMaxBodiesLimit) {
+		if (asIScriptContext* ctx = asGetActiveContext()) ctx->SetException(("max_bodies must be between 1 and " + to_string(PhysicsSystem::cMaxBodiesLimit)).c_str());
+		return nullptr;
+	}
 	return new jolt_physics_world(max_bodies, max_body_pairs, max_contact_constraints);
 }
 
@@ -658,7 +662,7 @@ static void dispatch_contact_event(asIScriptFunction* cb, const jolt_contact_eve
 
 static void jolt_characters_post_simulation(jolt_physics_world* w);
 static void jolt_world_update(jolt_physics_world* w, float delta_time, int steps) {
-	w->system.Update(delta_time, steps, w->temp_alloc, w->job_system);
+	w->system.Update(delta_time, max(steps, 1), w->temp_alloc, w->job_system);
 	jolt_characters_post_simulation(w);
 	// Dispatch queued contact events on the main thread
 	vector<jolt_contact_event> events;
@@ -688,6 +692,7 @@ static BodyID jolt_world_create_and_add_body(jolt_physics_world* w, jolt_shape_r
 		settings.mFriction = static_cast<const nvgt_physics_material*>(material)->friction;
 		settings.mRestitution = static_cast<const nvgt_physics_material*>(material)->restitution;
 	}
+	settings.mAllowDynamicOrKinematic = !shape->shape->MustBeStatic(); // Otherwise a static body has no motion properties, which set_motion_type needs to make it move later.
 	return w->system.GetBodyInterface().CreateAndAddBody(settings, (EActivation)activation);
 }
 
@@ -695,8 +700,16 @@ static void jolt_world_remove_body(jolt_physics_world* w, const BodyID& id) {
 	w->system.GetBodyInterface().RemoveBody(id);
 }
 
+static bool jolt_character_owns_body(jolt_physics_world* w, const BodyID& id);
+static void jolt_world_set_user_data(jolt_physics_world* w, const BodyID& id, CScriptAny* any);
 static void jolt_world_destroy_body(jolt_physics_world* w, const BodyID& id) {
-	{ lock_guard<mutex> lk(w->user_data_mutex); auto it = w->user_data.find(id.GetIndexAndSequenceNumber()); if (it != w->user_data.end()) { if (it->second) it->second->Release(); w->user_data.erase(it); } }
+	{
+		BodyLockRead lock(w->system.GetBodyLockInterface(), id);
+		if (!lock.Succeeded()) return; // Jolt doesn't check whether the body exists here, and would access invalid memory.
+	}
+	if (jolt_character_owns_body(w, id)) return; // The character destroys it when it is released.
+	jolt_world_set_user_data(w, id, nullptr);
+	w->system.GetBodyInterface().RemoveBody(id); // Does nothing if the body was removed already. Destroying a body that is still in the world would leave a dangling pointer to it.
 	w->system.GetBodyInterface().DestroyBody(id);
 }
 
@@ -732,37 +745,50 @@ static Vec3* jolt_world_get_angular_velocity(jolt_physics_world* w, const BodyID
 static void jolt_world_set_angular_velocity(jolt_physics_world* w, const BodyID& id, const Vec3& v) { w->system.GetBodyInterface().SetAngularVelocity(id, v); }
 static void jolt_world_add_linear_velocity(jolt_physics_world* w, const BodyID& id, const Vec3& v) { w->system.GetBodyInterface().AddLinearVelocity(id, v); }
 
-// Forces / impulses
-static void jolt_world_add_force(jolt_physics_world* w, const BodyID& id, const Vec3& force) { w->system.GetBodyInterface().AddForce(id, force); }
-static void jolt_world_add_force_at(jolt_physics_world* w, const BodyID& id, const Vec3& force, const Vec3& point) { w->system.GetBodyInterface().AddForce(id, force, point); }
-static void jolt_world_add_torque(jolt_physics_world* w, const BodyID& id, const Vec3& torque) { w->system.GetBodyInterface().AddTorque(id, torque); }
-static void jolt_world_add_impulse(jolt_physics_world* w, const BodyID& id, const Vec3& impulse) { w->system.GetBodyInterface().AddImpulse(id, impulse); }
-static void jolt_world_add_impulse_at(jolt_physics_world* w, const BodyID& id, const Vec3& impulse, const Vec3& point) { w->system.GetBodyInterface().AddImpulse(id, impulse, point); }
-static void jolt_world_add_angular_impulse(jolt_physics_world* w, const BodyID& id, const Vec3& impulse) { w->system.GetBodyInterface().AddAngularImpulse(id, impulse); }
+// Forces / impulses. These and activation are skipped for bodies that were removed from the world, which Jolt would otherwise activate, and then crash in the next update.
+static bool jolt_world_is_added(jolt_physics_world* w, const BodyID& id) { return w->system.GetBodyInterface().IsAdded(id); }
+static void jolt_world_add_force(jolt_physics_world* w, const BodyID& id, const Vec3& force) { if (jolt_world_is_added(w, id)) w->system.GetBodyInterface().AddForce(id, force); }
+static void jolt_world_add_force_at(jolt_physics_world* w, const BodyID& id, const Vec3& force, const Vec3& point) { if (jolt_world_is_added(w, id)) w->system.GetBodyInterface().AddForce(id, force, point); }
+static void jolt_world_add_torque(jolt_physics_world* w, const BodyID& id, const Vec3& torque) { if (jolt_world_is_added(w, id)) w->system.GetBodyInterface().AddTorque(id, torque); }
+static void jolt_world_add_impulse(jolt_physics_world* w, const BodyID& id, const Vec3& impulse) { if (jolt_world_is_added(w, id)) w->system.GetBodyInterface().AddImpulse(id, impulse); }
+static void jolt_world_add_impulse_at(jolt_physics_world* w, const BodyID& id, const Vec3& impulse, const Vec3& point) { if (jolt_world_is_added(w, id)) w->system.GetBodyInterface().AddImpulse(id, impulse, point); }
+static void jolt_world_add_angular_impulse(jolt_physics_world* w, const BodyID& id, const Vec3& impulse) { if (jolt_world_is_added(w, id)) w->system.GetBodyInterface().AddAngularImpulse(id, impulse); }
 
 // Activation
-static void jolt_world_activate_body(jolt_physics_world* w, const BodyID& id) { w->system.GetBodyInterface().ActivateBody(id); }
+static void jolt_world_activate_body(jolt_physics_world* w, const BodyID& id) { if (jolt_world_is_added(w, id)) w->system.GetBodyInterface().ActivateBody(id); }
 static void jolt_world_deactivate_body(jolt_physics_world* w, const BodyID& id) { w->system.GetBodyInterface().DeactivateBody(id); }
 static bool jolt_world_is_active(jolt_physics_world* w, const BodyID& id) { return w->system.GetBodyInterface().IsActive(id); }
-static bool jolt_world_is_added(jolt_physics_world* w, const BodyID& id) { return w->system.GetBodyInterface().IsAdded(id); }
 
 // Motion type
-static void jolt_world_set_motion_type(jolt_physics_world* w, const BodyID& id, int motion_type, int activation) { w->system.GetBodyInterface().SetMotionType(id, (EMotionType)motion_type, (EActivation)activation); }
+static void jolt_world_set_motion_type(jolt_physics_world* w, const BodyID& id, int motion_type, int activation) {
+	{
+		BodyLockRead lock(w->system.GetBodyLockInterface(), id);
+		if (!lock.Succeeded()) return;
+		const Body& body = lock.GetBody();
+		if (motion_type != (int)EMotionType::Static && !body.GetMotionPropertiesUnchecked() || motion_type == (int)EMotionType::Dynamic && body.GetShape()->MustBeStatic()) return; // Such as a plane, for which Jolt would use a null pointer or a mass of 0.
+	}
+	w->system.GetBodyInterface().SetMotionType(id, (EMotionType)motion_type, (EActivation)activation);
+}
 static int jolt_world_get_motion_type(jolt_physics_world* w, const BodyID& id) { return (int)w->system.GetBodyInterface().GetMotionType(id); }
 
 // Shape
 static void jolt_world_set_shape(jolt_physics_world* w, const BodyID& id, jolt_shape_ref* shape, bool update_mass, int activation) {
 	if (!shape || !shape->shape) return;
+	if (shape->shape->MustBeStatic() && w->system.GetBodyInterface().GetMotionType(id) == EMotionType::Dynamic) return; // As in create_and_add_body.
 	w->system.GetBodyInterface().SetShape(id, shape->shape.GetPtr(), update_mass, (EActivation)activation);
 }
 
 // User data
 static void jolt_world_set_user_data(jolt_physics_world* w, const BodyID& id, CScriptAny* any) {
-	lock_guard<mutex> lk(w->user_data_mutex);
-	uint32 key = id.GetIndexAndSequenceNumber();
-	auto it = w->user_data.find(key);
-	if (it != w->user_data.end() && it->second) it->second->Release();
-	if (any) { any->AddRef(); w->user_data[key] = any; } else { w->user_data.erase(key); }
+	CScriptAny* previous = nullptr;
+	{
+		lock_guard<mutex> lk(w->user_data_mutex);
+		uint32 key = id.GetIndexAndSequenceNumber();
+		auto it = w->user_data.find(key);
+		if (it != w->user_data.end()) previous = it->second;
+		if (any) { any->AddRef(); w->user_data[key] = any; } else { w->user_data.erase(key); }
+	}
+	if (previous) previous->Release(); // Not while the mutex is locked, as this can run a script destructor that uses the user data of this world.
 }
 static CScriptAny* jolt_world_get_user_data(jolt_physics_world* w, const BodyID& id) {
 	lock_guard<mutex> lk(w->user_data_mutex);
@@ -774,6 +800,7 @@ static CScriptAny* jolt_world_get_user_data(jolt_physics_world* w, const BodyID&
 
 // Kinematic move
 static void jolt_world_move_kinematic(jolt_physics_world* w, const BodyID& id, const Vec3& target_pos, const Quat& target_rot, float delta_time) {
+	if (w->system.GetBodyInterface().GetMotionType(id) == EMotionType::Static) return; // A static body may have no motion properties, which Jolt doesn't check.
 	w->system.GetBodyInterface().MoveKinematic(id, target_pos, target_rot, delta_time);
 }
 
@@ -857,7 +884,7 @@ static void jolt_world_set_max_angular_velocity(jolt_physics_world* w, const Bod
 
 // -- Body interface: buoyancy --
 static bool jolt_world_apply_buoyancy_impulse(jolt_physics_world* w, const BodyID& id, const Vec3& surface_pos, const Vec3& surface_normal, float buoyancy, float linear_drag, float angular_drag, const Vec3& fluid_velocity, const Vec3& gravity, float delta_time) {
-	return w->system.GetBodyInterface().ApplyBuoyancyImpulse(id, surface_pos, surface_normal, buoyancy, linear_drag, angular_drag, fluid_velocity, gravity, delta_time);
+	return jolt_world_is_added(w, id) && w->system.GetBodyInterface().ApplyBuoyancyImpulse(id, surface_pos, surface_normal, buoyancy, linear_drag, angular_drag, fluid_velocity, gravity, delta_time);
 }
 
 // -- Global Jolt initialization (called once) --
@@ -1079,16 +1106,22 @@ struct jolt_character {
 static void jolt_characters_post_simulation(jolt_physics_world* w) {
 	for (jolt_character* c : w->characters) c->character->PostSimulation(c->max_separation_distance);
 }
+static bool jolt_character_owns_body(jolt_physics_world* w, const BodyID& id) {
+	for (jolt_character* c : w->characters) {
+		if (c->character->GetBodyID() == id) return true;
+	}
+	return false;
+}
 static Vec3 jolt_world_up(jolt_physics_world* w) {
 	Vec3 g = w->system.GetGravity();
 	return g.IsNearZero() ? Vec3::sAxisY() : -g.Normalized();
 }
 static jolt_character* jolt_character_create(jolt_physics_world* w, jolt_shape_ref* shape, const Vec3& position, const Quat& rotation, float mass, float friction, uint16 layer) {
-	if (!w || !shape) return nullptr;
+	if (!w || !shape || shape->shape->MustBeStatic() || w->system.GetNumBodies() >= w->system.GetMaxBodies()) return nullptr; // Jolt crashes when destroying a character for whose body there was no room.
 	return new jolt_character(w, shape->shape.GetPtr(), jolt_world_up(w), position, rotation, mass, friction, layer);
 }
 static jolt_character* jolt_character_create_capsule(jolt_physics_world* w, float height, float radius, const Vec3& position, float mass, float friction, uint16 layer) { // A capsule standing on the character's position along its up axis, which is derived from the world's gravity.
-	if (!w || radius <= 0.0f || height < radius * 2.0f) return nullptr;
+	if (!w || radius <= 0.0f || height < radius * 2.0f || w->system.GetNumBodies() >= w->system.GetMaxBodies()) return nullptr;
 	Vec3 up = jolt_world_up(w);
 	float half_height = height * 0.5f - radius;
 	RefConst<Shape> capsule = half_height > 0.0f ? (const Shape*)new CapsuleShape(half_height, radius) : (const Shape*)new SphereShape(radius);
@@ -1142,13 +1175,13 @@ static Vec3* jolt_character_get_center_of_mass_position(const jolt_character* c)
 static Vec3* jolt_character_get_linear_velocity(const jolt_character* c) { return new_vec3(c->character->GetLinearVelocity()); }
 static void jolt_character_set_linear_velocity(jolt_character* c, const Vec3& v) { c->character->SetLinearVelocity(v); }
 static void jolt_character_add_linear_velocity(jolt_character* c, const Vec3& v) { c->character->AddLinearVelocity(v); }
-static void jolt_character_add_impulse(jolt_character* c, const Vec3& v) { c->character->AddImpulse(v); }
-static void jolt_character_activate(jolt_character* c) { c->character->Activate(); }
+static void jolt_character_add_impulse(jolt_character* c, const Vec3& v) { jolt_world_add_impulse(c->world, c->character->GetBodyID(), v); }
+static void jolt_character_activate(jolt_character* c) { jolt_world_activate_body(c->world, c->character->GetBodyID()); }
 static bool jolt_character_get_acoustically_transparent(const jolt_character* c) { return jolt_body_get_acoustically_transparent(c->world, c->character->GetBodyID()); }
 static void jolt_character_set_acoustically_transparent(jolt_character* c, bool transparent) { jolt_body_set_acoustically_transparent(c->world, c->character->GetBodyID(), transparent); }
 static uint16 jolt_character_get_layer(const jolt_character* c) { return c->character->GetLayer(); }
 static void jolt_character_set_layer(jolt_character* c, uint16 layer) { c->character->SetLayer(layer); }
-static bool jolt_character_set_shape(jolt_character* c, jolt_shape_ref* shape, float max_penetration_depth) { return shape && c->character->SetShape(shape->shape.GetPtr(), max_penetration_depth); }
+static bool jolt_character_set_shape(jolt_character* c, jolt_shape_ref* shape, float max_penetration_depth) { return shape && !shape->shape->MustBeStatic() && c->character->SetShape(shape->shape.GetPtr(), max_penetration_depth); }
 static jolt_physics_world* jolt_character_get_world(const jolt_character* c) { c->world->AddRef(); return c->world; }
 
 // -- Registration --
@@ -1177,7 +1210,7 @@ static void RegisterJoltMaterial(asIScriptEngine* engine) {
 	engine->RegisterGlobalFunction("physics_material@ physics_material_create(float friction = 0.2f, float restitution = 0.0f, const string&in name = \"\")", asFUNCTION(physics_material_create), asCALL_CDECL);
 	engine->RegisterGlobalFunction("void physics_material_define_acoustics(const string&in name, float abs_low, float abs_mid, float abs_high, float scattering, float trans_low, float trans_mid, float trans_high)", asFUNCTION(physics_material_define_acoustics), asCALL_CDECL);
 	engine->RegisterGlobalFunction("physics_material@ physics_material_get(const string&in name)", asFUNCTION(physics_material_get), asCALL_CDECL);
-	engine->RegisterGlobalFunction("bool physics_material_register(physics_material@ material)", asFUNCTION(physics_material_register), asCALL_CDECL);
+	engine->RegisterGlobalFunction("bool physics_material_register(physics_material@+ material)", asFUNCTION(physics_material_register), asCALL_CDECL);
 	engine->RegisterGlobalFunction("string[]@ physics_material_list()", asFUNCTION(physics_material_list), asCALL_CDECL);
 }
 
@@ -1496,13 +1529,13 @@ static void RegisterJoltShape(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("physics_plane_shape", "physics_material@ get_material() const property", asFUNCTION(jolt_shape_get_material), asCALL_CDECL_OBJFIRST);
 
 	// Factory functions return specific typed shapes
-	engine->RegisterGlobalFunction("physics_sphere_shape@ physics_sphere_shape_create(float radius, physics_material@ mat = null)", asFUNCTION(jolt_sphere_shape_create), asCALL_CDECL);
-	engine->RegisterGlobalFunction("physics_box_shape@ physics_box_shape_create(const vector&in half_extents, float convex_radius = 0.05f, physics_material@ mat = null)", asFUNCTION(jolt_box_shape_create), asCALL_CDECL);
-	engine->RegisterGlobalFunction("physics_capsule_shape@ physics_capsule_shape_create(float half_height, float radius, physics_material@ mat = null)", asFUNCTION(jolt_capsule_shape_create), asCALL_CDECL);
-	engine->RegisterGlobalFunction("physics_cylinder_shape@ physics_cylinder_shape_create(float half_height, float radius, float convex_radius = 0.05f, physics_material@ mat = null)", asFUNCTION(jolt_cylinder_shape_create), asCALL_CDECL);
-	engine->RegisterGlobalFunction("physics_tapered_capsule_shape@ physics_tapered_capsule_shape_create(float half_height, float top_radius, float bottom_radius, physics_material@ mat = null)", asFUNCTION(jolt_tapered_capsule_shape_create), asCALL_CDECL);
-	engine->RegisterGlobalFunction("physics_tapered_cylinder_shape@ physics_tapered_cylinder_shape_create(float half_height, float top_radius, float bottom_radius, float convex_radius = 0.05f, physics_material@ mat = null)", asFUNCTION(jolt_tapered_cylinder_shape_create), asCALL_CDECL);
-	engine->RegisterGlobalFunction("physics_plane_shape@ physics_plane_shape_create(const plane&in plane, float half_extent = 1000.0f, physics_material@ mat = null)", asFUNCTION(jolt_plane_shape_create), asCALL_CDECL);
+	engine->RegisterGlobalFunction("physics_sphere_shape@ physics_sphere_shape_create(float radius, physics_material@+ mat = null)", asFUNCTION(jolt_sphere_shape_create), asCALL_CDECL);
+	engine->RegisterGlobalFunction("physics_box_shape@ physics_box_shape_create(const vector&in half_extents, float convex_radius = 0.05f, physics_material@+ mat = null)", asFUNCTION(jolt_box_shape_create), asCALL_CDECL);
+	engine->RegisterGlobalFunction("physics_capsule_shape@ physics_capsule_shape_create(float half_height, float radius, physics_material@+ mat = null)", asFUNCTION(jolt_capsule_shape_create), asCALL_CDECL);
+	engine->RegisterGlobalFunction("physics_cylinder_shape@ physics_cylinder_shape_create(float half_height, float radius, float convex_radius = 0.05f, physics_material@+ mat = null)", asFUNCTION(jolt_cylinder_shape_create), asCALL_CDECL);
+	engine->RegisterGlobalFunction("physics_tapered_capsule_shape@ physics_tapered_capsule_shape_create(float half_height, float top_radius, float bottom_radius, physics_material@+ mat = null)", asFUNCTION(jolt_tapered_capsule_shape_create), asCALL_CDECL);
+	engine->RegisterGlobalFunction("physics_tapered_cylinder_shape@ physics_tapered_cylinder_shape_create(float half_height, float top_radius, float bottom_radius, float convex_radius = 0.05f, physics_material@+ mat = null)", asFUNCTION(jolt_tapered_cylinder_shape_create), asCALL_CDECL);
+	engine->RegisterGlobalFunction("physics_plane_shape@ physics_plane_shape_create(const plane&in plane, float half_extent = 1000.0f, physics_material@+ mat = null)", asFUNCTION(jolt_plane_shape_create), asCALL_CDECL);
 }
 
 // A physics_shape given to mixer::set_shape, which the mixer then fills, being heard from the point of the shape closest to the listener. The shape is placed at the mixer's position, unrotated, with points relative to its origin as in physics_shape::contains_point.
@@ -1529,8 +1562,8 @@ static void RegisterJoltCharacter(asIScriptEngine* engine) {
 	engine->RegisterEnumValue("physics_ground_state", "PHYSICS_GROUND_STATE_NOT_SUPPORTED", (int)CharacterBase::EGroundState::NotSupported);
 	engine->RegisterEnumValue("physics_ground_state", "PHYSICS_GROUND_STATE_IN_AIR", (int)CharacterBase::EGroundState::InAir);
 	engine->RegisterObjectType("physics_character", 0, asOBJ_REF);
-	engine->RegisterObjectBehaviour("physics_character", asBEHAVE_FACTORY, "physics_character@ f(physics_world@ world, physics_shape@ shape, const vector&in position, const quaternion&in rotation = IDENTITY_QUATERNION, float mass = 80.0f, float friction = 0.2f, uint16 layer = PHYSICS_LAYER_MOVING)", asFUNCTION(jolt_character_create), asCALL_CDECL);
-	engine->RegisterObjectBehaviour("physics_character", asBEHAVE_FACTORY, "physics_character@ f(physics_world@ world, float height, float radius, const vector&in position, float mass = 80.0f, float friction = 0.2f, uint16 layer = PHYSICS_LAYER_MOVING)", asFUNCTION(jolt_character_create_capsule), asCALL_CDECL);
+	engine->RegisterObjectBehaviour("physics_character", asBEHAVE_FACTORY, "physics_character@ f(physics_world@+ world, physics_shape@+ shape, const vector&in position, const quaternion&in rotation = IDENTITY_QUATERNION, float mass = 80.0f, float friction = 0.2f, uint16 layer = PHYSICS_LAYER_MOVING)", asFUNCTION(jolt_character_create), asCALL_CDECL);
+	engine->RegisterObjectBehaviour("physics_character", asBEHAVE_FACTORY, "physics_character@ f(physics_world@+ world, float height, float radius, const vector&in position, float mass = 80.0f, float friction = 0.2f, uint16 layer = PHYSICS_LAYER_MOVING)", asFUNCTION(jolt_character_create_capsule), asCALL_CDECL);
 	engine->RegisterObjectBehaviour("physics_character", asBEHAVE_ADDREF, "void f()", asMETHOD(jolt_character, AddRef), asCALL_THISCALL);
 	engine->RegisterObjectBehaviour("physics_character", asBEHAVE_RELEASE, "void f()", asMETHOD(jolt_character, Release), asCALL_THISCALL);
 	jolt_register_character_base<jolt_character>(engine, "physics_character");
@@ -1550,7 +1583,7 @@ static void RegisterJoltCharacter(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("physics_character", "void set_acoustically_transparent(bool transparent) property", asFUNCTION(jolt_character_set_acoustically_transparent), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("physics_character", "uint16 get_layer() const property", asFUNCTION(jolt_character_get_layer), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("physics_character", "void set_layer(uint16 layer) property", asFUNCTION(jolt_character_set_layer), asCALL_CDECL_OBJFIRST);
-	engine->RegisterObjectMethod("physics_character", "bool set_shape(physics_shape@ shape, float max_penetration_depth = FLOAT_MAX)", asFUNCTION(jolt_character_set_shape), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_character", "bool set_shape(physics_shape@+ shape, float max_penetration_depth = FLOAT_MAX)", asFUNCTION(jolt_character_set_shape), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectProperty("physics_character", "float max_separation_distance", asOFFSET(jolt_character, max_separation_distance));
 }
 
@@ -1577,7 +1610,7 @@ static void RegisterJoltWorld(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("physics_world", "uint get_num_active_bodies() const property", asFUNCTION(jolt_world_get_num_active_bodies), asCALL_CDECL_OBJFIRST);
 
 	// Body lifecycle
-	engine->RegisterObjectMethod("physics_world", "physics_body_id create_and_add_body(physics_shape@ shape, const vector&in position, const quaternion&in rotation, physics_body_type motion_type, uint16 layer = PHYSICS_LAYER_MOVING, physics_activation activation = PHYSICS_ACTIVATE)", asFUNCTION(jolt_world_create_and_add_body), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_world", "physics_body_id create_and_add_body(physics_shape@+ shape, const vector&in position, const quaternion&in rotation, physics_body_type motion_type, uint16 layer = PHYSICS_LAYER_MOVING, physics_activation activation = PHYSICS_ACTIVATE)", asFUNCTION(jolt_world_create_and_add_body), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("physics_world", "void remove_body(const physics_body_id&in id)", asFUNCTION(jolt_world_remove_body), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("physics_world", "void destroy_body(const physics_body_id&in id)", asFUNCTION(jolt_world_destroy_body), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("physics_world", "void remove_and_destroy_body(const physics_body_id&in id)", asFUNCTION(jolt_world_remove_and_destroy_body), asCALL_CDECL_OBJFIRST);
@@ -1617,7 +1650,7 @@ static void RegisterJoltWorld(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("physics_world", "physics_body_type get_motion_type(const physics_body_id&in id) const", asFUNCTION(jolt_world_get_motion_type), asCALL_CDECL_OBJFIRST);
 
 	// Shape
-	engine->RegisterObjectMethod("physics_world", "void set_shape(const physics_body_id&in id, physics_shape@ shape, bool update_mass = true, physics_activation activation = PHYSICS_ACTIVATE)", asFUNCTION(jolt_world_set_shape), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_world", "void set_shape(const physics_body_id&in id, physics_shape@+ shape, bool update_mass = true, physics_activation activation = PHYSICS_ACTIVATE)", asFUNCTION(jolt_world_set_shape), asCALL_CDECL_OBJFIRST);
 
 	// Material properties
 	engine->RegisterObjectMethod("physics_world", "float get_friction(const physics_body_id&in id) const", asFUNCTION(jolt_world_get_friction), asCALL_CDECL_OBJFIRST);
@@ -1650,7 +1683,7 @@ static void RegisterJoltWorld(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("physics_world", "bool cast_ray(const vector&in origin, const vector&in direction, physics_body_id&out hit_body, float&out hit_fraction) const", asFUNCTION(jolt_world_cast_ray), asCALL_CDECL_OBJFIRST);
 
 	// User data
-	engine->RegisterObjectMethod("physics_world", "void set_user_data(const physics_body_id&in id, any@ data)", asFUNCTION(jolt_world_set_user_data), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_world", "void set_user_data(const physics_body_id&in id, any@+ data)", asFUNCTION(jolt_world_set_user_data), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("physics_world", "any@ get_user_data(const physics_body_id&in id) const", asFUNCTION(jolt_world_get_user_data), asCALL_CDECL_OBJFIRST);
 
 	// Contact listener

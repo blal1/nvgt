@@ -9,4 +9,6 @@ Change whether a body is static, kinematic or dynamic.
 * physics_activation activation = PHYSICS_ACTIVATE: whether to wake the body up.
 
 ## Remarks:
-Changing a body to static freezes it where it is, and changing it back to dynamic lets it fall again, which is how you could make an object pick up-able. Remember that static bodies should be in the non moving layer, so a body that will ever be moved should be created in the moving layer.
+Changing a body to static freezes it where it is, and changing it back to dynamic lets it fall again, which is how you could make an object pick up-able. Remember that static bodies should be in the non moving layer, so a body that will ever be moved should be created in the moving layer. This also works for a body that was created as static.
+
+Nothing happens if the body's shape must be static, such as a plane, and the new type is PHYSICS_BODY_DYNAMIC, or the body was created as static with such a shape.
