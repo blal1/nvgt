@@ -49,7 +49,7 @@ The maximum recursion depth and strict key mode are not altered by this method, 
 ### push
 Feed more data to the decoder.
 ```nvgt
-bool push(string data);
+bool push(const string&in data);
 ```
 
 #### Arguments

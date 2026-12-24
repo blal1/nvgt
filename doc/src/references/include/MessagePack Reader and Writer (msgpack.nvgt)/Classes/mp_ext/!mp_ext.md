@@ -4,7 +4,7 @@ An mp_ext object is used to represent msgpack extension types, which are a tuple
 ## Constructor
 Construct an ext object with the given type code and data. Note that the msgpack spec itself reserves type codes -128..-1, so only 0..127 should be used for application-specific types.
 ```nvgt
-mp_ext(int8 type, string data);
+mp_ext(int8 type, const string&in data);
 ```
 
 ## Properties
