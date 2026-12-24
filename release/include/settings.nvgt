@@ -204,7 +204,7 @@ class ini_settings_helper: settings_helper {
 	}
 	bool close(bool save = true) {
 		if (save and !this.dump()) return false;
-		this.config.reset();
+		@this.config = null; // Writing to a closed object would replace the saved data.
 		return true;
 	}
 }
@@ -283,7 +283,7 @@ class json_settings_helper: settings_helper {
 	}
 	bool close(bool save = true) {
 		if (save and !this.dump()) return false;
-		this.config.clear();
+		@this.config = null;
 		return true;
 	}
 }
@@ -379,7 +379,7 @@ class nvgt_settings_helper: settings_helper {
 	}
 	bool close(bool save = true) {
 		if (save and !this.dump()) return false;
-		this.config.delete_all();
+		@this.config = null;
 		return true;
 	}
 }
@@ -447,21 +447,21 @@ class settings {
 		if (!this.exists(key)) return default_value;
 		return this.data_helper.read_bool(key);
 	}
+	private spec::path get_product_path() {
+		return spec::path(this.data_helper.get_data_path()).make_parent();
+	}
 	bool has_other_products() {
 		if (!this.active) return false;
-		string[]@ path = this.data_helper.get_data_path().split("/");
-		path.remove_range(path.length() - 2, path.length() - 1);
-		string final_path = join(path, "/");
-		return find_directories(final_path + "/*").length() > 1;
+		return find_directories(this.get_product_path().parent.to_string() + "*").length() > 1;
 	}
 	bool remove_product() {
 		if (!this.active) return false;
 		string file_path = this.data_helper.get_data_path();
 		if (!file_delete(file_path)) return false;
-		string[]@ path = file_path.split("/\\", false);
-		path.remove_at(path.length() - 1);
-		if (this.has_other_products()) path.remove_at(path.length() - 1);
-		return directory_delete(join(path, "/"));
+		spec::path path = this.get_product_path();
+		if (!directory_delete(path.to_string())) return false;
+		if (!this.company_name.empty()) directory_delete(path.parent.to_string(), false); // Not recursive, so this does nothing if the company has other products or files.
+		return true;
 	}
 	bool clear(bool completely = true) {
 		if (!this.active) return false;

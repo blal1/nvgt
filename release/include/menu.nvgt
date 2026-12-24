@@ -61,6 +61,7 @@ class menu {
 			allow_escape = true;
 			repeat_boundary_items = false;
 			intro_interrupt = true;
+			first_letter_nav = true;
 			_allow_go_to_index = true;
 			_allow_search = true;
 			@pack_file = null;
@@ -79,6 +80,7 @@ class menu {
 			set_allow_escape(get_allow_escape());
 			set_allow_search(get_allow_search());
 			set_allow_go_to_index(get_allow_go_to_index());
+			if (!first_letter_nav) set_first_letter_navigation(false);
 		}
 	}
 	// Item IDs are entirely optional.
@@ -261,6 +263,7 @@ void learn_game_sounds_menu(const name_value_collection&in sfx, const string&in 
 	m.select_sound = "";
 	for (uint i = 0; i < sfx.size(); i++) m.add_item(sfx.name_at(i));
 	m.add_item(go_back);
+	m.automatic_intro = false; // Or monitor would repeat the intro.
 	m.intro();
 	while (true) {
 		wait(5);

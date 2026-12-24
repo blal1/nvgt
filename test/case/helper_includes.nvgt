@@ -1,0 +1,86 @@
+// Tests small helper functions of the bgt_compat, rotation, size, character controller, menu and input form includes. AI-generated.
+#include "basic_character_controller.nvgt"
+#include "bgt_compat.nvgt"
+#include "input_forms.nvgt"
+#include "menu.nvgt"
+#include "rotation.nvgt"
+#include "size.nvgt"
+
+void test_bgt_compat_strings() {
+	assert(string_trim_right("ab", 0) == "ab");
+	assert(string_trim_right("ab", 1) == "a");
+	assert(string_trim_right("ab", 2) == "");
+	assert(string_trim_right("ab", 5) == "");
+	assert(string_trim_right("Hello, I am a string!", 16) == "Hello");
+	assert(string_to_number("+4") == 4);
+	assert(string_to_number("  +.5 seconds") == 0.5);
+	assert(string_to_number("-35.6") == -35.6);
+	assert(string_to_number("+-3") == 0);
+	assert(string_to_number("+") == 0);
+}
+void test_bgt_compat_screen_reader() {
+	string running = screen_reader_detect();
+	assert(screen_reader_is_running(SYSTEM_ACCESS) == (running == "SystemAccess"));
+	assert(screen_reader_is_running(NVDA) == (running == "NVDA"));
+}
+void test_rotation_limits() {
+	assert(degree_limit(359.5) == 359.5);
+	assert(degree_limit(360) == 0);
+	assert(degree_limit(-0.5) == 359.5);
+	for (int i = -355; i < 360; i += 5) {
+		int positive = i < 0 ? i + 360 : i;
+		assert(dir_to_string(i) == dir_to_string(positive));
+		assert(dir_to_string(i, false) == dir_to_string(positive, false));
+	}
+	assert(dir_to_string(-10) == "north - northwest");
+	assert(dir_to_string(-90) == "west");
+}
+void test_size_to_string() {
+	assert(size_to_string(0) == "0B");
+	assert(size_to_string(1) == "1B");
+	assert(size_to_string(1536) == "1.5KB");
+}
+class snap_test_controller : basic_character_controller {
+	snap_test_controller() { super(); }
+}
+void test_character_controller_snapping() {
+	assert(nearest_compass_point(44, 45) == 45);
+	assert(nearest_compass_point(22, 45) == 0);
+	assert(nearest_compass_point(359, 45) == 0);
+	snap_test_controller c;
+	c.rotate_right_by(40, 45, true);
+	assert(c.target_yaw == 45);
+	c.rotate_left_by(40, 45, true);
+	assert(c.target_yaw == 315);
+	// Rotations are only snapped on request.
+	c.rotate_right_by(1);
+	assert(c.target_yaw == 1);
+}
+string helper_include_speech;
+void test_menu_and_input_form_intro() {
+	bool prev_use_sr = use_sr;
+	int prev_volume = tts.volume;
+	text_processing_callback@ prev_callback = @tts_default_text_processing_callback;
+	use_sr = false;
+	tts.set_volume(0);
+	@tts_default_text_processing_callback = function(text) { helper_include_speech += text + "\n"; return ""; };
+	helper_include_speech = "";
+	input_form form("title");
+	form.description = "description";
+	form.add_text_field("name", "label");
+	assert(helper_include_speech == ""); // The title used to be spoken here and then again by monitor.
+	form.monitor();
+	form.monitor();
+	string form_speech = helper_include_speech;
+	menu m;
+	m.first_letter_navigation = false;
+	m.reset();
+	m.add_item("a");
+	m.reset(true);
+	tts.stop();
+	tts.set_volume(prev_volume);
+	use_sr = prev_use_sr;
+	@tts_default_text_processing_callback = @prev_callback;
+	assert(form_speech.starts_with("title Dialog\ndescription\nlabel Edit\n"));
+	assert(m.first_letter_navigation);
+}

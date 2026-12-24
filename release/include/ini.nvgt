@@ -473,7 +473,7 @@ shared class ini {
 			if (i < value.length() - 1)
 				raw_list += sep;
 		}
-		tmp.set_string(key, raw_list);
+		tmp.set_string(key, raw_list, true); // The items were escaped above, escaping the separators would join them.
 		return true;
 	}
 
@@ -487,7 +487,10 @@ shared class ini {
 		string raw = tmp.get_string(key, true) + ","; // We add a cama here to avoid extra annoying code during parsing.
 		int last_item_start_pos = 0;
 		for (uint c = 0; c < raw.length(); c++) {
-			if ((raw[c] == "," or raw[c] == ":") and (c < 1 or raw[c - 1] != "\\") or c == raw.length() - 1) {
+			// A separator is escaped by an odd number of backslashes, as an item can end with an escaped backslash itself.
+			int item_end = c;
+			while (item_end > 0 and raw[item_end - 1] == "\\") item_end--;
+			if ((raw[c] == "," or raw[c] == ":") and (c - item_end) % 2 == 0 or c == raw.length() - 1) {
 				int item_len = c - last_item_start_pos;
 				string val = INI_UNESCAPE_STRING(raw.substr(last_item_start_pos, item_len));
 				if (val != "")
@@ -509,7 +512,7 @@ shared class ini {
 			if (i < value.length() - 1)
 				raw_list += sep;
 		}
-		tmp.set_string(key, raw_list);
+		tmp.set_string(key, raw_list, true);
 		return true;
 	}
 
@@ -542,7 +545,7 @@ shared class ini {
 			if (i < value.length() - 1)
 				raw_list += sep;
 		}
-		tmp.set_string(key, raw_list);
+		tmp.set_string(key, raw_list, true);
 		return true;
 	}
 
@@ -585,7 +588,7 @@ shared class ini_section {
 		if (!this.keys.exists(key_name))
 			this.key_names.insert_last(key_name);
 		if (!raw)
-			this.keys.set(key_name, INI_ESCAPE_STRING(value));
+			this.keys.set(key_name, INI_SURVIVES_UNESCAPED(value) ? value : INI_ESCAPE_STRING(value));
 		else
 			this.keys.set(key_name, value);
 	}
@@ -617,7 +620,7 @@ shared class ini_section {
 	string dump(bool indent = false) {
 		string output = this.name != "" ? "[" + this.name + "]\r\n" : "";
 		for (uint i = 0; i < key_names.length(); i++)
-			output += (indent and this.name != "" ? "\t" : "") + key_names[i] + "=" + this.get_string(key_names[i]) + "\r\n";
+			output += (indent and this.name != "" ? "\t" : "") + key_names[i] + "=" + this.get_string(key_names[i], true) + "\r\n";
 		return output;
 	}
 
@@ -641,6 +644,11 @@ shared string INI_ESCAPE_STRING(const string&in value) {
 	result.replace_this(":", "\\:", true);
 	result.replace_this(";", "\\;", true);
 	return result;
+}
+
+// Returns true if a value can be written to a file as it is and still be the same when loaded. Only values that would be damaged are escaped, so that files stay as readable as possible.
+shared bool INI_SURVIVES_UNESCAPED(const string&in value) {
+	return value.find(";") < 0 and value.find("\\ ") < 0 and !value.ends_with("\\") and INI_UNESCAPE_STRING(value) == value;
 }
 
 // Unescape backslash, cama, colon and semicolon

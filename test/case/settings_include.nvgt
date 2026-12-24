@@ -37,3 +37,30 @@ void test_settings_include() {
 	evaluate_format("nvgt");
 	evaluate_format("nvgt", s);
 }
+
+void test_settings_close_and_products() {
+	directory_delete("NVGTTesting");
+	string[] formats = {"ini", "json", "nvgt"};
+	foreach (string format : formats) {
+		settings s, other;
+		assert(s.setup("NVGTTesting", "first", true, format));
+		assert(s.write_string("key", "one; two"));
+		assert(!s.has_other_products());
+		assert(s.close());
+		// Writing to a closed object used to replace everything that was saved.
+		assert(!s.active);
+		assert(!s.write_string("key2", "value"));
+		assert(!s.close());
+		assert(s.setup("NVGTTesting", "first", true, format));
+		assert(s.read_string("key") == "one; two");
+		assert(other.setup("NVGTTesting", "second", true, format));
+		assert(other.write_string("key", "value"));
+		assert(s.has_other_products());
+		assert(s.remove_product());
+		assert(!directory_exists("NVGTTesting/first"));
+		assert(file_exists("NVGTTesting/second/" + other.filename + (format == "nvgt" ? ".dat" : "." + format)));
+		assert(!other.has_other_products());
+		assert(other.remove_product());
+		assert(!directory_exists("NVGTTesting"));
+	}
+}
