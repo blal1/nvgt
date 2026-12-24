@@ -29,8 +29,7 @@ All property types support:
 * `bool retrieve()`: reads the value from the database again, replacing the one in the object. Returns false if the row can't be found or there is another error, which `_last_query_error` of the object then describes. This is called for you when you first use a property.
 * `string text()`: the value as a string.
 
-There are other forms of `retrieve`, and a method `bind`, with which `database_object` passes values from and to a statement. You only need them to write a property type of your own: derive a class from `database_property` and override `string get_type() property`, `bool bind(sqlite3statement@ s, int idx)`, `bool retrieve(sqlite3statement@ s, int idx, sqlite3@ db)` and `string text()`.
-
+There are other forms, `bool retrieve(sqlite3statement@ s, int idx)` and `bool retrieve(sqlite3statement@ s, int idx, database_object@ p)`, and a method `bind`, with which `database_object` passes values from and to a statement. You only need them to write a property type of your own: derive a class from `database_property` and override `string get_type() property`, `bool bind(sqlite3statement@ s, int idx)`, `bool retrieve(sqlite3statement@ s, int idx, sqlite3@ db)` and `string text()`. The constructor of your class must call `super(column_name)`, that is `database_property(const string&in column_name)`, which adds the property to the object that is being created.
 Every property type can also be created as a copy of another, as in `database_int copy(user.score);`. The copy has the value but isn't registered as a column of any object.
 
 Set `type_extra` in the constructor of your class, before postconstruct() and before you use the schema.

@@ -20,7 +20,7 @@ Further properties and methods, which you'll rarely need:
 * bool is_dialog = true: should the word dialog be spoken after the title?
 * int ok_btn and int cancel_btn: the indexes of the two buttons on `main_form`.
 * string char_disallowed_description: what `text_field::set_disallowed_chars` uses if it isn't given a description. Number fields copy it as they are created. The default is "you can't type this here".
-* bool setup(), bool configure() and bool fill_form(dictionary@ d): used internally to create the controls and to collect the results.
+* `bool setup()`, `bool configure()` and `bool fill_form(dictionary@ d)`: used internally to create the controls and to collect the results.
 
 ## Example
 ```NVGT

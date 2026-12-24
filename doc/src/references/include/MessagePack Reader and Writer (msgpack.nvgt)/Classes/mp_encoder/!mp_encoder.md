@@ -47,7 +47,7 @@ If any exception is thrown from this or any of the other writing functions, the 
 Serialize a value to the stream, automatically guessing what type to serialize.
 ```nvgt
 void write(? v);
-void write(const string&in v, bool is_bin);
+void write(const string&in v, bool is_bin = false);
 ```
 
 #### Arguments

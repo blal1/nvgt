@@ -17,7 +17,7 @@ When used with the "auto" modifier on the primary column, leave the property alo
 
 The value is an int64 while you use it in the script.
 
-The usual operators for integers work directly: `=`, the comparisons, `+`, `-`, `*`, `/`, `%`, `**`, `++`, `--`, the bitwise operators, and the forms that assign, such as `+=`. The ones that change the property mark it as modified.
+The usual operators for integers work directly: `=`, the comparisons such as `==` and `<`, `+`, `-`, `*`, `/`, `%`, `**`, `++`, `--`, the bitwise operators `&`, `|`, `^`, `<<`, `>>` and `>>>`, and the forms that assign, such as `+=`. The ones that change the property mark it as modified.
 
 The property converts to an int64 by itself where one is needed. Functions that accept any type, such as `println()`, need `value.get()`.
 

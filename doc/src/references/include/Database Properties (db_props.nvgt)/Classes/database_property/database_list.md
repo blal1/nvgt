@@ -36,7 +36,7 @@ The list is read from the database first if needed. These behave like the method
 * `int find(const string&in v)` and `int find(int start, const string&in v)`: the position of the first item with this text, or -1. The second form begins at a position.
 * `string text()`: the items in one string, for display. This isn't the form that is stored.
 
-The `[]` operator reads or replaces an item, `=` assigns a whole array and `==` compares with one. To use another method of arrays, get the array itself with `string[]@ items = tags;`. Changes to that array aren't noticed, so set `tags.modified = true` after making some.
+The `[]` operator reads or replaces an item, `=` assigns a whole array and `==` compares with one. To use another method of arrays, convert the property to the array itself with `string[]@ items = tags;`. Changes to that array aren't noticed, so set `tags.modified = true` after making some.
 
 ## Example:
 

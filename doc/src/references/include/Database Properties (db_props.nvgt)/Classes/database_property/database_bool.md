@@ -13,7 +13,7 @@ A database property for storing boolean values.
 ## Remarks:
 Stored as INT8 in the database, as 0 for false and 1 for true. When it is read, any number above 0 counts as true.
 
-The property can be used directly as a condition, assigned with `=` and compared with `==`.
+The property converts to a bool by itself, so it can be used directly as a condition. It can also be assigned with `=` and compared with `==`.
 
 ## Methods:
 * `bool get()`: the value.

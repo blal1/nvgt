@@ -6,6 +6,10 @@ Construct an ext object with the given type code and data. Note that the msgpack
 ```nvgt
 mp_ext(int8 type, const string&in data);
 ```
+The second form stores a vector, see below.
+```nvgt
+mp_ext(vector& v);
+```
 
 ## Properties
 ### type

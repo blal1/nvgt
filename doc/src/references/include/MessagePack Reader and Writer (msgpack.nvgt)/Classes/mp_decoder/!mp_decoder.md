@@ -5,7 +5,7 @@ Note that decoding is a multi-step process due to the fact that msgpack streams 
 ## Constructor
 Create a decoder ready for use, with optional initial data to pass right away.
 ```nvgt
-mp_decoder(string initial = "", bool fixed_length = false, bool strict_map_keys = true, uint max_recursion = 100);
+mp_decoder(const string&in initial = "", bool fixed_length = false, bool strict_map_keys = true, uint max_recursion = 100);
 ```
 
 ### Arguments
@@ -30,7 +30,7 @@ The maximum recursion level and strict key mode can only be set during object cr
 ### reset
 Reset the decoder state and clear all internal buffers, preparing it as new.
 ```nvgt
-void reset(string initial = "", bool fixed_length = false);
+void reset(const string&in initial = "", bool fixed_length = false);
 ```
 
 #### Arguments
