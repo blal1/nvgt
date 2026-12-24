@@ -560,7 +560,7 @@ public:
 		: http_session_ios(istr, std::move(session)), std::istream(&_buf) {}
 };
 
-std::istream* open_http_netstream(Poco::URI uri, unsigned int timeout_ms) {
+std::istream* open_http_netstream(Poco::URI uri, unsigned int timeout_ms, bool& length_known) {
 	static constexpr int MAX_REDIRECTS = 10;
 	Poco::Net::HTTPCredentials creds;
 	Poco::Net::HTTPResponse auth_response;
@@ -603,29 +603,37 @@ std::istream* open_http_netstream(Poco::URI uri, unsigned int timeout_ms) {
 			continue;
 		}
 		if (status < 200 || status >= 300) return nullptr;
+		length_known = response.getContentLength64() != Poco::Net::HTTPMessage::UNKNOWN_CONTENT_LENGTH;
 		return new http_session_istream(rs, std::move(session));
 	}
 	return nullptr;
+}
+
+// Connects to a URI. cancel receives a function that wakes a thread blocked reading from the stream if that is possible, and finite whether the stream is known to end, unlike a radio station.
+std::istream* open_netstream(const std::string& uri, std::function<void()>& cancel, bool& finite) {
+	Poco::URI parsed_uri(uri);
+	const std::string& scheme = parsed_uri.getScheme();
+	finite = true;
+	if (scheme != "http" && scheme != "https") return Poco::URIStreamOpener::defaultOpener().open(uri);
+	std::istream* stream = open_http_netstream(parsed_uri, g_sound_netstream_timeout.load(std::memory_order_relaxed), finite);
+	if (auto* http_stream = dynamic_cast<http_session_istream*>(stream)) cancel = [http_stream]() { http_stream->abort(); };
+	return stream;
 }
 } // namespace
 
 std::istream *netstream_protocol::open_uri(const char *uri, const directive_t directive) const {
 	try {
-		std::istream *stream = nullptr;
-		Poco::URI parsed_uri(uri);
-		const std::string& scheme = parsed_uri.getScheme();
-		if (scheme == "http" || scheme == "https") {
-			stream = open_http_netstream(parsed_uri, g_sound_netstream_timeout.load(std::memory_order_relaxed));
-		} else {
-			stream = Poco::URIStreamOpener::defaultOpener().open(uri);
-		}
-		if (!stream) return nullptr;
-		std::unique_ptr<std::istream> owned(stream);
+		std::function<void()> cancel;
+		bool finite = false;
+		std::unique_ptr<std::istream> owned(open_netstream(uri, cancel, finite));
+		if (!owned) return nullptr;
 		auto *prebuf = new prebuffer_istream(*owned);
 		prebuf->own_source(true);
-		if (auto *http_stream = dynamic_cast<http_session_istream*>(owned.get())) {
-			prebuf->set_cancel_callback([http_stream]() { http_stream->abort(); });
-		}
+		if (cancel) prebuf->set_cancel_callback(cancel);
+		if (finite) prebuf->set_reopen_callback([address = std::string(uri)](std::function<void()>& cancel) { // So that files larger than the window can loop.
+			bool finite;
+			return open_netstream(address, cancel, finite);
+		});
 		owned.release();
 		return prebuf;
 	} catch(std::exception&) {} // Again figure out how to let user see exception details.
