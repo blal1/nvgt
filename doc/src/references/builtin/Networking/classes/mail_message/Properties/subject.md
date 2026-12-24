@@ -1,7 +1,7 @@
 # subject
 The subject of the message.
 
-`const string mail_message::subject;`
+`string mail_message::subject;`
 
 ## Remarks:
-Use set_subject() to change it.
+Assigning to it is the same as calling set_subject().
