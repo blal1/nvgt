@@ -921,6 +921,7 @@ void CDebugger::PrintCallstack(asIScriptContext *ctx)
 	int lineNbr = 0;
 	for( asUINT n = 0; n < ctx->GetCallstackSize(); n++ )
 	{
+		if (!ctx->GetFunction(n)) continue; // Separates a nested call such as a destructor from the code it interrupted.
 		lineNbr = ctx->GetLineNumber(n, 0, &file);
 		s << (file ? file : "{unnamed}") << ":" << lineNbr << "; " << ctx->GetFunction(n)->GetDeclaration() << endl;
 	}
