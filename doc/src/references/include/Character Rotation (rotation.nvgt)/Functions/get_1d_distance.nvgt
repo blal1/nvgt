@@ -1,11 +1,11 @@
 /**
-	Get the distance between two points on the x axis.
+	Get the distance between two points on one axis.
 	double get_1d_distance(double x1, double x2);
 	## Arguments:
 		* double x1: the first point.
 		* double x2: the second point.
 	## Returns:
-		double: the distance between the two points on the x axis.
+		double: the distance between the two points, which is never negative.
 */
 
 // Example:

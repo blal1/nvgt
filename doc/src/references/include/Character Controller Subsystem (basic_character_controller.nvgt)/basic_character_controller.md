@@ -83,7 +83,7 @@ When implementing callbacks or the constructor of a subclass, many fields are ma
 * `crouch_speed`: Float defining the target speed when the character is crouching.
 * `acceleration`: Float that defines the rate at which the character's velocity increases when movement input is applied.
 * `deceleration`: Float that defines the rate at which the character's velocity decreases when movement input is not applied. Currently unused internally, see `ground_friction`.
-* `air_control`: Float multiplier that scales the acceleration when the character is airborne, affecting maneuverability in the air.
+* `air_control`: Float multiplier that scales both the acceleration and the target speed when the character is airborne, affecting maneuverability in the air.
 * `rotation_speed`: Float that defines the rate of angular change (rotation) of the character's orientation, measured in radians per second.
 * `current_speed`: Float representing the current magnitude of the character's horizontal movement speed.
 * `jump_force`: Float representing the magnitude of the upward impulse applied when the character jumps.
@@ -94,7 +94,7 @@ When implementing callbacks or the constructor of a subclass, many fields are ma
 * `crouch_height`: Float defining the character's height when in a crouched state. Currently unused internally.
 * `stand_height`: Float defining the character's height when standing upright. Currently unused internally.
 * `mass`: Float representing the character's mass, in kilograms. Currently unused internally.
-* `step_distance`: Float used as an incremental measure for calculating the distance required to complete one step cycle.
+* `step_distance`: Float intended as a measure for the step cycle. Currently unused internally, see `distance_traveled`.
 * `distance_traveled`: Float accumulating the horizontal distance the character has moved since the last reset of the step cycle.
 * `step_cycle`: Float representing the progress through the current step cycle, often normalized to a value between 0 and 1.
 * `run_step_length`: Float defining the distance threshold for a single step cycle when the character is running.
