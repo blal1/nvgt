@@ -903,6 +903,14 @@ protected:
 		StreamCopier::copyToString(input_manifest, manifest);
 		input_manifest.close();
 		replaceInPlace(manifest, "%APP_LABEL%"s, product_name);
+		// Then declare any extra permissions the game asks for, such as android.permission.RECORD_AUDIO.
+		StringTokenizer permissions(config.getString("build.android_permissions", ""), " ,;\t", StringTokenizer::TOK_TRIM | StringTokenizer::TOK_IGNORE_EMPTY);
+		for (const string& permission : permissions) {
+			if (permission.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._") != string::npos) throw Exception(format("invalid Android permission name %s", permission));
+			size_t manifest_end = manifest.rfind("</manifest>");
+			if (manifest_end == string::npos) throw Exception("unable to add permissions to AndroidManifest.xml, no closing manifest tag");
+			manifest.insert(manifest_end, format("<uses-permission android:name=\"%s\" />\n", permission));
+		}
 		FileOutputStream output_manifest(Path(workplace.path()).append("AndroidManifest.xml").toString());
 		output_manifest.write(manifest.c_str(), manifest.size());
 		output_manifest.close();

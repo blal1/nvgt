@@ -3,6 +3,8 @@
     android:versionCode="1"
     android:versionName="1.0"
     android:installLocation="auto">
+    <!-- Lets scripts use the microphone class, once the user has granted this with android_request_permission. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <application android:label="NVGT"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="true"
