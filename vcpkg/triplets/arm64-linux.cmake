@@ -17,5 +17,11 @@ endif()
 
 # Prism needs C++23 headers that the default GCC on the Ubuntu 22.04 build machines lacks, and its LTO output must stay readable by the older GCC that links NVGT.
 if(PORT STREQUAL "ethindp-prism")
-	set(VCPKG_CMAKE_CONFIGURE_OPTIONS -DCMAKE_C_COMPILER=gcc-12 -DCMAKE_CXX_COMPILER=g++-12 -DPRISM_IPO=OFF)
+	# When building on another architecture, naming the compiler here means naming the cross compiler (package g++-12-aarch64-linux-gnu).
+	execute_process(COMMAND uname -m OUTPUT_VARIABLE host_arch OUTPUT_STRIP_TRAILING_WHITESPACE)
+	set(cross "")
+	if(NOT host_arch STREQUAL "aarch64")
+		set(cross "aarch64-linux-gnu-")
+	endif()
+	set(VCPKG_CMAKE_CONFIGURE_OPTIONS -DCMAKE_C_COMPILER=${cross}gcc-12 -DCMAKE_CXX_COMPILER=${cross}g++-12 -DPRISM_IPO=OFF)
 endif()
