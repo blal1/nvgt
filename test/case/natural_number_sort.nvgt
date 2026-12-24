@@ -3,4 +3,7 @@ void test_natural_number_sort() {
 	s.sort(natural_number_sort);
 	assert(join(s, ",") == ",,a2,a2,a10,b,b9,b9,b10", join(s, ","));
 	assert(!natural_number_sort("same 12", "same 12") and !natural_number_sort("", "") and natural_number_sort("", "a")); // Nothing comes before itself.
+	assert(natural_number_sort("a2", "A10") and !natural_number_sort("A10", "a2") and !natural_number_sort("a1", "A1") and !natural_number_sort("A1", "a1")); // Letters are compared without regard to case.
+	assert(natural_number_sort("v4294967296", "v99999999999999999999999") and !natural_number_sort("v99999999999999999999999", "v4294967296") and natural_number_sort("3000000000", "3000000001")); // Numbers above 2147483647 were all equal.
+	assert(natural_number_sort("007", "8") and !natural_number_sort("007", "7") and natural_number_sort("7a", "007b") and natural_number_sort("1", "a"));
 }

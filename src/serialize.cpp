@@ -358,6 +358,7 @@ static void read_value(Poco::BinaryReader& r, asIScriptModule* mod, const value_
 			if (is_null) { if (ti) { void* n = nullptr; int tid = ti->GetTypeId() | asTYPEID_OBJHANDLE; set(&n, tid); } return; }
 			std::string text = read_string(r);
 			Poco::JSON::Parser parser;
+			parser.setDepth(max_json_depth);
 			poco_json_object* obj = new poco_json_object(parser.parse(text).extract<Poco::JSON::Object::Ptr>());
 			if (ti) { void* p = obj; set(&p, ti->GetTypeId() | asTYPEID_OBJHANDLE); }
 			obj->release();
@@ -370,6 +371,7 @@ static void read_value(Poco::BinaryReader& r, asIScriptModule* mod, const value_
 			if (is_null) { if (ti) { void* n = nullptr; int tid = ti->GetTypeId() | asTYPEID_OBJHANDLE; set(&n, tid); } return; }
 			std::string text = read_string(r);
 			Poco::JSON::Parser parser;
+			parser.setDepth(max_json_depth);
 			poco_json_array* obj = new poco_json_array(parser.parse(text).extract<Poco::JSON::Array::Ptr>());
 			if (ti) { void* p = obj; set(&p, ti->GetTypeId() | asTYPEID_OBJHANDLE); }
 			obj->release();

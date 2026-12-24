@@ -356,40 +356,31 @@ std::string string_to_upper_case(std::string s) {
 	return s;
 }
 
-//Following function originally from https://stackoverflow.com/questions/642213/how-to-implement-a-natural-sort-algorithm-in-c
+// Compares sequences of digits by their value and everything else without regard to case. The numbers can have any length.
 bool natural_number_sort(const std::string& first, const std::string& second) {
-	std::string a = first, b = second;
-	while (true) {
-		if (a.empty())
-			return !b.empty();
-		if (b.empty())
-			return false;
-		if (isdigit(a[0]) && !isdigit(b[0]))
-			return true;
-		if (!isdigit(a[0]) && isdigit(b[0]))
-			return false;
-		if (!isdigit(a[0]) && !isdigit(b[0])) {
-			if (a[0] != b[0])
-				return (string_to_upper_case(a) < string_to_upper_case(b));
-			size_t i = 1;
-			while (i < a.size() && i < b.size() && !isdigit(a[i]) && a[i] == b[i]) i++;
-			a.erase(0, i);
-			b.erase(0, i);
-			continue;
+	auto is_digit = [](char c) { return c >= '0' && c <= '9'; };
+	auto number_end = [&](const std::string& s, size_t pos) {
+		while (pos < s.size() && is_digit(s[pos])) pos++;
+		return pos;
+	};
+	size_t a = 0, b = 0;
+	while (a < first.size() && b < second.size()) {
+		if (is_digit(first[a]) != is_digit(second[b])) return is_digit(first[a]);
+		if (is_digit(first[a])) {
+			const size_t a_end = number_end(first, a), b_end = number_end(second, b);
+			while (a < a_end && first[a] == '0') a++;
+			while (b < b_end && second[b] == '0') b++;
+			if (a_end - a != b_end - b) return a_end - a < b_end - b; // Without leading zeros, the longer number is the larger one.
+			const int result = first.compare(a, a_end - a, second, b, b_end - b);
+			if (result != 0) return result < 0;
+			a = a_end;
+			b = b_end;
+		} else {
+			const int ca = toupper((unsigned char)first[a++]), cb = toupper((unsigned char)second[b++]);
+			if (ca != cb) return ca < cb;
 		}
-		std::istringstream issa(a);
-		std::istringstream issb(b);
-		int ia, ib;
-		issa >> ia;
-		issb >> ib;
-		if (ia != ib)
-			return ia < ib;
-		std::string anew, bnew;
-		std::getline(issa, anew);
-		std::getline(issb, bnew);
-		a = anew;
-		b = bnew;
 	}
+	return a == first.size() && b < second.size();
 }
 
 refstring* new_refstring() {

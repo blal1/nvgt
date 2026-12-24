@@ -267,3 +267,26 @@ void test_deserialize_corrupt() {
 		assert(failed, "accepted " + i + " bytes");
 	}
 }
+void test_serialize_nested_json() { // Json nested more than 128 levels deep was written, but could never be read again.
+	json_array@ a = json_array();
+	for (int i = 1; i < 500; i++) {
+		json_array outer;
+		outer.add(a);
+		@a = outer;
+	}
+	string text = a.stringify();
+	assert(text.length() == 1000, "" + text.length());
+	assert(string(parse_json(text)) == text);
+	dictionary d;
+	d.set("json", @a);
+	dictionary@ copy = deserialize(d.serialize());
+	json_array@ result;
+	assert(copy.get("json", @result));
+	assert(result !is null and result.stringify() == text);
+	json_array deeper;
+	deeper.add(a);
+	bool failed = false;
+	try { deeper.stringify(); }
+	catch { failed = true; }
+	assert(failed);
+}

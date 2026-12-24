@@ -26,6 +26,7 @@ public:
 };
 
 class datastream;
+static const size_t max_json_depth = 500; // How deeply json data can be nested, both when it is written and when it is read.
 class poco_json_array;
 class poco_json_object : public poco_shared<Poco::JSON::Object> {
 public:

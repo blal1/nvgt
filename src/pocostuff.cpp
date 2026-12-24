@@ -396,12 +396,14 @@ std::string& poco_var_add_assign_string(std::string* var, const poco_shared<Dyna
 // Poco encapsolates json parsing in an object. If this turns out to be too slow, use tls/global objects or something.
 poco_shared<Dynamic::Var>* json_parse(const std::string& input) {
 	JSON::Parser parser;
+	parser.setDepth(max_json_depth);
 	return new poco_shared<Dynamic::Var>(new Dynamic::Var(parser.parse(input)));
 }
 poco_shared<Dynamic::Var>* json_parse_datastream(datastream* input) {
 	std::istream* istr = input ? input->get_istr() : nullptr;
 	if (!istr) throw InvalidArgumentException("parse_json got a bad datastream");
 	JSON::Parser parser;
+	parser.setDepth(max_json_depth);
 	return new poco_shared<Dynamic::Var>(new Dynamic::Var(parser.parse(*istr)));
 }
 // We make a custom json_object class for a couple reasons, mostly so that we can build in poco's json querying as well as other more easily wrapped functions. We'll do very similar for arrays below, I'm not even remotely good enough at this c++ templating thing to avoid this duplicated code and I don't want to meld it all into one class.
@@ -460,7 +462,7 @@ static void check_json_nesting(const Dynamic::Var& value, std::vector<const void
 	const void* current = object ? (const void*)object : array;
 	if (!current) return;
 	if (std::find(parents.begin(), parents.end(), current) != parents.end()) throw InvalidArgumentException("the json data contains itself");
-	if (parents.size() >= 500) throw InvalidArgumentException("the json data is nested too deeply");
+	if (parents.size() >= max_json_depth) throw InvalidArgumentException("the json data is nested too deeply");
 	parents.push_back(current);
 	if (object) for (const auto& i : *object) check_json_nesting(i.second, parents);
 	else for (const auto& i : *array) check_json_nesting(i, parents);

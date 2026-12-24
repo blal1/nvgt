@@ -9,6 +9,8 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
     * An exception that isn't caught in a thread or in the processing callback of an audio engine is now reported and ends the program, where it was once silently ignored. The exit code after an uncaught exception is 70, in compiled programs as well.
     * When the program ends, threads that still run script code are stopped first. If one of them is stuck for more than a second, files are saved and the program ends without calling the remaining destructors.
     * Functions can call each other 100000 levels deep by default, so endless recursion results in an exception soon. The scripting.max_call_stack_size setting changes this.
+    * The stack of a script is limited to 256 MB by default, which the scripting.max_stack_size setting changes.
+    * Discarding or replacing a script_module that is running throws an exception. A ref can only hold handles to reference types.
     * Functions declared in scripts can no longer have variadic parameters (`void f(int ...)`), which crashed the compiler.
     * An enum value that exists in several enums is now an error where nothing tells which one is meant, and so is a division of constants whose result is too large for the type.
     * Changing the size of an array or sorting it from within its own comparison function or a copy constructor throws an exception instead of corrupting memory.
@@ -27,6 +29,10 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
     * serialize leaves out cycles and anything nested more than 127 levels deep, and deserialize rejects impossible sizes.
     * file::open returns false for a name that the system doesn't allow instead of throwing an exception.
     * A missing or null JSON value is only equal to another one, no longer to 0 or an empty string.
+    * Writing JSON data that contains itself or is nested more than 500 levels deep throws an exception, as does an indentation above 1000. Data nested up to 500 levels deep can also be read, where the limit was 128.
+    * datetime::set and calendar::set throw an exception if the month isn't between 1 and 12.
+    * natural_number_sort compares numbers of any length correctly, and ignores the case of letters in front of a number.
+    * A var that is const can no longer be changed by assigning a json_object or json_array to it.
     * random with a range larger than 8388608 can return every number of it, so it returns other numbers for the same seed than before. Smaller ranges are unchanged.
     * string_aes_decrypt rejects invalid padding.
     * settings::remove_value saves at once.
@@ -67,6 +73,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
     * Memory errors and crashes in array, grid and any with enums of other sizes than 32 bits, or when the code they call changes them. Sorting and inserting is also much faster.
     * Crashes and wrong results of the compiler with 64 bit enums, and with an exception in the constructor of a class.
     * Very deep recursion no longer takes seconds.
+    * Arrays, dictionaries, any, grid and ref survive scripts that change or destroy them while they are used, and an iterator of a dictionary that is no longer valid throws an exception.
     * Errors in includes and pragmas name the file and line that contains them.
     * exit works while global variables are initialized, and sleep waits in functions that run in a thread.
     * Programs could crash while they ended if threads were still running, or when exit was called from a thread. Each thread now has its own last_exception_call_stack.
@@ -85,6 +92,11 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
     * A sqlite_pack that another program has locked reports an error after 5 seconds instead of waiting forever, and its key can be changed.
     * A single asterisk opens the first pack embedded with `#pragma embed`.
     * Fonts are found by family or full name, also within collections.
+    * A datastream can be closed before the ones that are connected to it, and a stream can't be connected to itself in a circle.
+    * regexp_replace no longer runs forever with a pattern that matches an empty text.
+    * format_float no longer ends the program with huge numbers.
+    * A timer_queue survives callbacks that change or destroy it.
+* User interface: renderers, textures, fonts and the menus of tray icons can still be used without a crash after their window or icon is gone.
 * legacy_sound no longer crashes with sound environments, several mixers or damaged packs.
 * The Windows installer only installs the plugins that were selected, and its context menu works if NVGT is in a folder with spaces.
 
