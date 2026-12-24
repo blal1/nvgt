@@ -667,11 +667,12 @@ class audio_form {
 				return 0;
 			if ((control_counter == 0) && (control_focus == 0))
 				return autotab;
+			int steps = 0; // The search for a visible control must also end if nothing was focused when it started.
 			if ((key_down(KEY_LSHIFT)) || (key_down(KEY_RSHIFT)) || autotab == -1) {
 				control_focus--;
 				if (control_focus < 0) {
 					if (subform) {
-						focus_silently(0);
+						if (!focus_silently(0)) control_focus = start;
 						return -1;
 					}
 					control_focus = control_counter;
@@ -680,12 +681,13 @@ class audio_form {
 					control_focus--;
 					if (control_focus < 0) {
 						if (subform) {
-							focus_silently(0);
+							if (!focus_silently(0)) control_focus = start;
 							return -1;
 						}
 						control_focus = control_counter;
 					}
-					if (control_focus == start) {
+					if (control_focus == start || ++steps > control_counter) {
+						control_focus = start;
 						form_error = form_error_no_controls_visible;
 						return -1;
 					}
@@ -696,7 +698,7 @@ class audio_form {
 				control_focus++;
 				if (control_focus > control_counter) {
 					if (subform) {
-						focus_silently(0);
+						if (!focus_silently(0)) control_focus = start;
 						return 1;
 					}
 					control_focus = 0;
@@ -705,12 +707,13 @@ class audio_form {
 					control_focus++;
 					if (control_focus > control_counter) {
 						if (subform) {
-							focus_silently(0);
+							if (!focus_silently(0)) control_focus = start;
 							return 1;
 						}
 						control_focus = 0;
 					}
-					if (control_focus == start) {
+					if (control_focus == start || ++steps > control_counter) {
+						control_focus = start;
 						form_error = form_error_no_controls_visible;
 						return 1;
 					}
@@ -1146,7 +1149,7 @@ class audio_form {
 			c_form[control_index].list.remove_at(current_delete);
 			c_form[control_index].list_length--;
 		}
-		if (reset_cursor)
+		if (reset_cursor or c_form[control_index].list.length() < 1)
 			c_form[control_index].list_position = -1;
 		else {
 			if (c_form[control_index].list_position > c_form[control_index].list_length)
@@ -2551,7 +2554,7 @@ class audio_form {
 	}
 	audio_form@ get_current_form() property {
 		int focus = get_current_focus();
-		if (focus > -1 && focus < c_form.length() && c_form[focus].type == ct_form) return c_form[focus].subform;
+		if (focus > -1 && focus < c_form.length() && c_form[focus].type == ct_form && @c_form[focus].subform != null) return c_form[focus].subform;
 		return this;
 	}
 
@@ -3171,9 +3174,11 @@ class control {
 			string[] nav_items(list.length());
 			for (int i = 0; i < list.length(); i++)
 				nav_items[i] = list[i].item;
-			bool already_on_result = nav_items[list_position].find(text) > -1;
+			bool already_on_result = list_position > -1 and nav_items[list_position].find(text) > -1;
 			string wrapped = "";
-			for (int i = list_position + dir; i != list_position; i += dir) {
+			int i = list_position;
+			for (uint checked_items = 0; checked_items < list.length(); checked_items++) { // Counted because list_position is -1 if no item is focused, which i never comes back to.
+				i += dir;
 				if (i < 0) {
 					i = list.length() - 1;
 					wrapped = "wrapped to bottom";
@@ -3759,7 +3764,7 @@ class control {
 		//beep.waveform_type = 4;
 		//beep.freq_ms(frequency,40);
 		//@bar=beep.write_wave_sound();
-		if (!bar.active) {
+		if (@bar == null || !bar.active) {
 			speak_progress(true);
 			return;
 		}
