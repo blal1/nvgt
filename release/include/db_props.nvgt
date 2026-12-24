@@ -428,12 +428,7 @@ class database_int : database_property {
 		super(column_name);
 	}
 	bool bind(sqlite3statement@ s, int idx) {
-		bool ret;
-		if (val > 0xffffffff)
-			ret = s.bind_int64(idx, val) == SQLITE_OK;
-		else
-			ret = s.bind_int(idx, val) == SQLITE_OK;
-		return ret;
+		return s.bind_int64(idx, val) == SQLITE_OK;
 	}
 	bool retrieve(sqlite3statement@ s, int idx, sqlite3@ db) {
 		val = s.column_int64(idx);
