@@ -26,7 +26,6 @@ If the finished tune is too loud, such as when many notes overlap, the whole of 
 
 ### Coming from BGT
 * Lists of notes such as `"C4, E4, G4"` are not supported and make the method return false. Call `note()` once for each note without a rest in between.
-* A new object uses a sine wave rather than sawtooth. Set `waveform_type` yourself to be sure.
 * There are no reverb properties. Play the sound through an audio_freeverb_node or audio_fdn_reverb_node instead.
 * If nothing can be written, `write_wave_sound()` returns null rather than an inactive sound.
 
