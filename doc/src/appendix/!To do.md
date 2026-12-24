@@ -102,6 +102,3 @@ Currently we are using parts of an apache2 licensed library for system fingerpri
 
 ### increased plugin security
 Currently, one can achieve mischief by replacing a game's plugin dll with a hacked or modified version which uses the plugin's access to the underlying Angelscript engine to access sensitive information within a game's loaded bytecode. In the end we cannot prevent this entirely, as it's a given downside when developing a plugin system like this that is still extensible, but what we can do is make it annoying, by adding cryptographic signatures to the plugin dlls loaded by a game which are verified by NVGT. Anyone who is extremely worried about this will need to build NVGT from source with statically linked plugins.
-
-### test cases
-NVGT has a test runner with over 300 tests, but it is not hooked up to the CI yet. Doing so would let us instantly see if something goes wrong with the engine.

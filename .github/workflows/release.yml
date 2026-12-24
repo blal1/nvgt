@@ -408,6 +408,45 @@ jobs:
         name: windows_arm64_release
         path: 'release'
 
+  test:
+    # The packages don't wait for this job, so a test that depends on the machine can't hold back a release.
+    needs: ["linux_build", "mac_build", "windows_build", "windows_arm64_build"]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - { os: windows-latest, artifact: windows_release }
+        - { os: windows-11-arm, artifact: windows_arm64_release }
+        - { os: macos-26, artifact: mac_release }
+        - { os: ubuntu-22.04, artifact: linux_release }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@v5
+    - uses: actions/download-artifact@v8
+      with:
+        name: ${{ matrix.artifact }}
+        path: release
+    - name: prepare linux
+      if: runner.os == 'Linux'
+      run: |
+        sudo apt update
+        sudo apt install -y xvfb libspeechd2 libgtk-4-1 libasound2
+    - name: run tests
+      shell: bash
+      run: |
+        cd test
+        if [ "$RUNNER_OS" = "Windows" ]; then
+          ../release/nvgt.exe tests.nvgt -- -n -v
+        else
+          chmod +x ../release/nvgt
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run -a ../release/nvgt tests.nvgt -- -n -v
+          else
+            ../release/nvgt tests.nvgt -- -n -v
+          fi
+        fi
+
   cleanup_config:
     runs-on: ubuntu-latest
     needs: [generate_config, mac_build, linux_build, android_build, windows_build, windows_arm64_build]

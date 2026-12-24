@@ -86,6 +86,7 @@ void main() {
 	if (tests_skipped > 0) outln("%0 tests skipped.".format(tests_skipped));
 	if (tests_skipped_by_level > 0) outln("%0 tests above level %1 were not run, pass -l%2 to include them.".format(tests_skipped_by_level, max_level, max_level + 1));
 	display_ui_buffer();
+	if (tests_failed > 0) exit(1); // Also with -n, so that automated runs notice.
 }
 
 void run_test(script_function@ func, const string&in filename) {
