@@ -25,7 +25,7 @@ The sound class of the legacy_sound plugin. It replaces the built-in class of th
 * `float pitch;`: in percent, from 5 to 500, where 100 is the original pitch. Values outside of this range are ignored.
 * `bool slide_volume(float volume, uint time);`, `bool slide_pan(float pan, uint time);` and `bool slide_pitch(float pitch, uint time);`: change the value gradually over a number of milliseconds.
 * `const bool sliding;`, `const bool volume_sliding;`, `const bool pan_sliding;` and `const bool pitch_sliding;`: whether such a change is in progress.
-* `const double pitch_lower_limit;`: always 0, for compatibility with BGT.
+* `const double pitch_lower_limit;`: the lowest pitch that can be set, which is 5, or 0 if no sound is loaded.
 
 ## Position, mixers and effects
 * `set_position()`: see its own page.
