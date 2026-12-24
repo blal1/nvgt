@@ -1,0 +1,31 @@
+/**
+	Makes audio higher or lower without making it faster or slower.
+	audio_pitch_shift_node(float pitch = 1, audio_engine@ engine = sound_default_engine);
+	## Arguments:
+		* float pitch = 1: the starting pitch, see the `pitch` property.
+		* audio_engine@ engine = sound_default_engine: the engine to create the node in.
+	## Remarks:
+		This is an audio_node with one input and one output bus, and has all of the methods and properties of audio_node as well as the ones listed here.
+		The `pitch` property of sounds and mixers changes the pitch and the speed together. This node changes only the pitch, so with both of them each can be chosen on its own. To change only the speed of a sound, set its pitch to the speed, and the pitch of a node in its effects chain to 1 divided by the speed. The example does this.
+		The node repeats or skips short parts of the audio at places where this is hardly noticed. It works best with voices and single instruments. Music with many instruments sounds good for changes of a few semitones, and rougher the further the pitch is moved. Drums may be heard twice.
+		Since the node needs to know some of the audio in advance, it delays it by a few hundredths of a second, see `latency_in_frames`. Therefore avoid it for sounds that must be heard the moment something happens.
+*/
+
+// Example:
+void main() {
+	show_window("Speed without pitch");
+	sound s;
+	s.load("C:/Windows/media/Ring05.wav");
+	audio_pitch_shift_node shift;
+	s.effects_chain.add_node(shift);
+	s.play_looped();
+	double speed = 1;
+	screen_reader_speak("Press the up and down arrows to change the speed, escape to exit.", true);
+	while (!key_pressed(KEY_ESCAPE)) {
+		if (key_pressed(KEY_UP) and speed < 2) speed += 0.1;
+		if (key_pressed(KEY_DOWN) and speed > 0.6) speed -= 0.1;
+		s.pitch = 100 * speed; // The default engine uses percentages.
+		shift.pitch = 1 / speed; // Undo the change of the pitch.
+		wait(5);
+	}
+}

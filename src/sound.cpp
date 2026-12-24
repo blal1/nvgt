@@ -2667,6 +2667,12 @@ void RegisterSoundsystemNodes(asIScriptEngine *engine) {
 	engine->RegisterObjectBehaviour("audio_stereo_width_node", asBEHAVE_FACTORY, "audio_stereo_width_node@ n(float width = 1, audio_engine@+ engine = sound_default_engine)", asFUNCTION(stereo_width_node::create), asCALL_CDECL);
 	engine->RegisterObjectMethod("audio_stereo_width_node", "void set_width(float width) property", asFUNCTION((virtual_call < stereo_width_node, &stereo_width_node::set_width, void, float >)), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("audio_stereo_width_node", "float get_width() const property", asFUNCTION((virtual_call < stereo_width_node, &stereo_width_node::get_width, float >)), asCALL_CDECL_OBJFIRST);
+	RegisterSoundsystemAudioNode <pitch_shift_node> (engine, "audio_pitch_shift_node");
+	engine->RegisterObjectBehaviour("audio_pitch_shift_node", asBEHAVE_FACTORY, "audio_pitch_shift_node@ n(float pitch = 1, audio_engine@+ engine = sound_default_engine)", asFUNCTION(pitch_shift_node::create), asCALL_CDECL);
+	engine->RegisterObjectMethod("audio_pitch_shift_node", "void set_pitch(float pitch) property", asFUNCTION((virtual_call < pitch_shift_node, &pitch_shift_node::set_pitch, void, float >)), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("audio_pitch_shift_node", "float get_pitch() const property", asFUNCTION((virtual_call < pitch_shift_node, &pitch_shift_node::get_pitch, float >)), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("audio_pitch_shift_node", "uint get_latency_in_frames() const property", asFUNCTION((virtual_call < pitch_shift_node, &pitch_shift_node::get_latency_in_frames, unsigned int >)), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("audio_pitch_shift_node", "void reset()", asFUNCTION((virtual_call < pitch_shift_node, &pitch_shift_node::reset, void >)), asCALL_CDECL_OBJFIRST);
 	RegisterSoundsystemAudioNode <compressor_node> (engine, "audio_compressor_node");
 	engine->RegisterObjectBehaviour("audio_compressor_node", asBEHAVE_FACTORY, "audio_compressor_node@ n(float threshold = -20, float ratio = 4, float attack = 10, float release_time = 150, audio_engine@+ engine = sound_default_engine)", asFUNCTION(compressor_node::create), asCALL_CDECL);
 	engine->RegisterObjectMethod("audio_compressor_node", "void set_threshold(float value) property", asFUNCTION((virtual_call < compressor_node, &compressor_node::set_threshold, void, float >)), asCALL_CDECL_OBJFIRST);

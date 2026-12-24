@@ -1,0 +1,86 @@
+// Tests for audio_pitch_shift_node using a device-less engine so nothing is played. AI-generated.
+const double pitch_shift_pi = 3.14159265358979;
+sound@ pitch_shift_test_sound(audio_engine@ e, double frequency) { // One second of a looped sine, the right channel half as loud.
+	float[] pcm(44100 * 2);
+	for (uint i = 0; i < 44100; i++) {
+		pcm[i * 2] = 0.5 * sin(i * frequency * 2 * pitch_shift_pi / 44100);
+		pcm[i * 2 + 1] = pcm[i * 2] / 2;
+	}
+	sound@ s = e.sound();
+	assert(s.load_pcm(pcm, 44100, 2), "loading the test sound");
+	while (!s.load_complete) wait(1);
+	s.play_looped();
+	return s;
+}
+// The part of the power of the left channel that is at a frequency, from 0 to 1.
+double pitch_shift_purity(float[]@ pcm, double frequency) {
+	double a = 0, b = 0, power = 0;
+	uint frames = pcm.length() / 2;
+	for (uint i = 0; i < frames; i++) {
+		double angle = i * frequency * 2 * pitch_shift_pi / 44100, w = 0.5 - 0.5 * cos(i * 2 * pitch_shift_pi / frames), x = pcm[i * 2] * w;
+		a += x * cos(angle);
+		b += x * sin(angle);
+		power += x * x;
+	}
+	return (a * a + b * b) / power / frames * 3; // 3 makes up for the window.
+}
+void test_audio_pitch_shift_node() {
+	double[] frequencies = {110, 440, 3000};
+	float[] pitches = {0.25, 0.5, 0.8, 1.0, 1.0594631, 1.5, 2.0, 4.0};
+	for (uint f = 0; f < frequencies.length(); f++) {
+		for (uint p = 0; p < pitches.length(); p++) {
+			audio_engine e(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+			audio_pitch_shift_node n(pitches[p], e);
+			sound@ s = pitch_shift_test_sound(e, frequencies[f]);
+			assert(s.effects_chain.add_node(n));
+			e.read(8820);
+			float[]@ res = e.read(22050);
+			double purity = pitch_shift_purity(res, frequencies[f] * pitches[p]);
+			string what = frequencies[f] + " Hz at " + pitches[p];
+			assert(purity > 0.9, what + " has only " + round(purity, 3) + " of its power where it should be");
+			float largest = 0, step = 0;
+			for (uint i = 2; i < res.length(); i += 2) {
+				if (abs(res[i]) > largest) largest = abs(res[i]);
+				if (abs(res[i] - res[i - 2]) > step) step = abs(res[i] - res[i - 2]);
+				assert(abs(res[i + 1] - res[i] / 2) < 0.001, "the channels stay together");
+			}
+			assert(largest > 0.45 and largest < 0.56, what + " reaches " + largest);
+			assert(step < 0.5 * 2 * pitch_shift_pi * frequencies[f] * pitches[p] / 44100 * 1.35 + 0.005, what + " has a click of " + step);
+		}
+	}
+}
+void test_audio_pitch_shift_node_time_stretch() {
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+	audio_pitch_shift_node n(1 / 1.5, e);
+	sound@ s = pitch_shift_test_sound(e, 440);
+	assert(s.effects_chain.add_node(n));
+	s.pitch = 1.5; // Half as fast again, but no higher.
+	e.read(8820);
+	double purity = pitch_shift_purity(e.read(22050), 440);
+	assert(purity > 0.9, "only " + purity + " of the power is at the original pitch");
+}
+void test_audio_pitch_shift_node_details() {
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+	audio_pitch_shift_node n(engine: e);
+	assert(n.pitch == 1 and n.input_bus_count == 1 and n.output_bus_count == 1);
+	n.pitch = 100;
+	assert(n.pitch == 4);
+	n.pitch = 0;
+	assert(n.pitch == 0.25);
+	n.pitch = bytes_to_float(hex_to_string("0000c07f")); // NaN
+	assert(n.pitch == 0.25, "NaN should be ignored");
+	n.pitch = 1;
+	float[] pcm(4410 * 2); // A single click, which shows the delay.
+	pcm[0] = 1;
+	sound@ s = e.sound();
+	assert(s.load_pcm(pcm, 44100, 2));
+	while (!s.load_complete) wait(1);
+	assert(s.effects_chain.add_node(n));
+	s.play();
+	float[]@ res = e.read(8820);
+	int at = -1;
+	for (uint i = 0; i < res.length(); i += 2) if (res[i] > 0.9) at = i / 2;
+	assert(at >= int(n.latency_in_frames) - 2 and at <= int(n.latency_in_frames) + 1024 and n.latency_in_frames < 44100 / 10, "the click arrived after " + at + " frames, the latency is " + n.latency_in_frames);
+	n.reset();
+	e.read(4410);
+}

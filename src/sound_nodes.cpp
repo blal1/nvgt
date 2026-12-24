@@ -632,6 +632,119 @@ public:
 	bool get_use_sidechain() const override { return use_sidechain.load(memory_order_relaxed); }
 	float get_gain_reduction() const override { return shown_reduction.load(memory_order_relaxed); }
 };
+/* The input is written to a ring buffer and read back at another speed, which changes the pitch. The reading position thereby drifts away from the writing position, and before it gets too close or too far it moves by a stretch of the audio.
+So that this isn't heard, the length of the stretch is chosen such that the audio at the new position resembles that at the old one the most, usually a whole number of periods, and the two are crossfaded. This is known as time domain harmonic scaling or WSOLA. */
+class pitch_shift_node_impl : public effect_node_impl, public virtual pitch_shift_node {
+	atomic<float> target_pitch;
+	atomic<bool> reset_requested {false};
+	// The following are only touched on the audio thread. Distances are in frames behind the writing position.
+	const unsigned int channels, fade, shortest, longest, window; // Lengths of the crossfade, of the shortest and longest stretch to skip or repeat, and of the audio that is compared to find the best one.
+	const unsigned int nearest, farthest; // The limits of the distance.
+	unsigned int size = 1; // Of the ring in frames, a power of 2.
+	vector<float> ring, mono; // The second is the sum of the channels, for the comparison.
+	unsigned int write = 0; // Always below size.
+	double distance, old_distance = 0;
+	unsigned int fading = 0, current_fade = 1; // The frames of the crossfade that remain, and of all of it.
+	float at(const vector<float>& data, unsigned int stride, unsigned int channel, unsigned int frame) const { return data[static_cast<size_t>(frame & (size - 1)) * stride + channel]; }
+	float interpolate(double behind, unsigned int channel) const { // Catmull-Rom.
+		const double position = write + size - behind;
+		const unsigned int frame = static_cast<unsigned int>(position);
+		const float t = static_cast<float>(position - frame);
+		const float a = at(ring, channels, channel, frame + size - 1), b = at(ring, channels, channel, frame), c = at(ring, channels, channel, frame + 1), d = at(ring, channels, channel, frame + 2);
+		return b + 0.5f * t * (c - a + t * (2.0f * a - 5.0f * b + 4.0f * c - d + t * (3.0f * (b - c) + d - a)));
+	}
+	// How much the audio at two distances resembles each other, from -1 to 1. The step skips frames to save time.
+	float similarity(unsigned int first, unsigned int second, unsigned int step) const {
+		float product = 0.0f, power_first = 1e-9f, power_second = 1e-9f;
+		for (unsigned int i = 0; i < window; i += step) {
+			const float a = at(mono, 1, 0, write + size * 2 - first + i), b = at(mono, 1, 0, write + size * 2 - second + i);
+			product += a * b;
+			power_first += a * a;
+			power_second += b * b;
+		}
+		return product / sqrt(power_first * power_second);
+	}
+	void jump(bool back, double drift) { // Back in time, which increases the distance, or forward.
+		current_fade = max(8u, static_cast<unsigned int>(fade / max(1.0, abs(drift))));
+		const unsigned int least = max(shortest, static_cast<unsigned int>(current_fade * abs(drift) * 1.25)); // The distance continues to drift during the crossfade, and must have gained something after it.
+		const unsigned int from = static_cast<unsigned int>(distance);
+		auto place = [&](unsigned int length) { return back ? from + length : from - length; };
+		unsigned int best = least;
+		float best_similarity = -2.0f;
+		for (unsigned int length = least; length <= longest; length += 4) {
+			const float s = similarity(from, place(length), 4);
+			if (s > best_similarity) {
+				best_similarity = s;
+				best = length;
+			}
+		}
+		const unsigned int low = max(least, best - 4), high = min(longest, best + 4);
+		best_similarity = -2.0f;
+		for (unsigned int length = low; length <= high; length++) {
+			const float s = similarity(from, place(length), 1);
+			if (s > best_similarity) {
+				best_similarity = s;
+				best = length;
+			}
+		}
+		old_distance = distance;
+		distance += back ? static_cast<double>(best) : -static_cast<double>(best);
+		fading = current_fade;
+	}
+	static unsigned int frames_of(audio_engine* e, float ms) { return max(8u, static_cast<unsigned int>(e->get_sample_rate() * ms / 1000.0f)); }
+	void clear() {
+		fill(ring.begin(), ring.end(), 0.0f);
+		fill(mono.begin(), mono.end(), 0.0f);
+		distance = (nearest + farthest) / 2;
+		fading = 0;
+	}
+public:
+	pitch_shift_node_impl(float pitch, audio_engine* e) : effect_node_impl(e ? e : g_audio_engine, 0, 0, 1, 1, MA_NODE_FLAG_CONTINUOUS_PROCESSING | MA_NODE_FLAG_ALLOW_NULL_INPUT), target_pitch(1.0f), channels(get_engine()->get_channels()), fade(frames_of(get_engine(), 8)), shortest(frames_of(get_engine(), 4)), longest(frames_of(get_engine(), 20)), window(frames_of(get_engine(), 12)), nearest(window + fade * 3 + 8), farthest(nearest + longest * 2) {
+		while (size < farthest + longest + fade * 4 + window) size *= 2;
+		ring.resize(static_cast<size_t>(size) * channels);
+		mono.resize(size);
+		clear();
+		set_pitch(pitch);
+	}
+	~pitch_shift_node_impl() { destroy_node(); }
+	void process(const float** frames_in, unsigned int* frame_count_in, float** frames_out, unsigned int* frame_count_out) override {
+		const unsigned int frames = *frame_count_out;
+		const unsigned int in_frames = frames_in && frames_in[0] && frame_count_in ? min(*frame_count_in, frames) : 0;
+		const float* in = in_frames ? frames_in[0] : nullptr;
+		float* out = frames_out[0];
+		if (reset_requested.exchange(false, memory_order_relaxed)) clear();
+		const double drift = 1.0 - target_pitch.load(memory_order_relaxed); // How much the distance grows with every frame.
+		for (unsigned int f = 0; f < frames; f++) {
+			float sum = 0.0f;
+			for (unsigned int c = 0; c < channels; c++) {
+				float x = f < in_frames ? in[f * channels + c] : 0.0f;
+				if (!isfinite(x)) x = 0.0f; // It would stay in the comparison.
+				ring[static_cast<size_t>(write) * channels + c] = x;
+				sum += x;
+			}
+			mono[write] = sum;
+			write = (write + 1) & (size - 1);
+			distance += drift;
+			old_distance += drift;
+			if (!fading) {
+				if (distance < nearest) jump(true, drift);
+				else if (distance > farthest) jump(false, drift);
+			}
+			const float old_part = fading ? static_cast<float>(fading) / current_fade : 0.0f;
+			for (unsigned int c = 0; c < channels; c++) {
+				float y = interpolate(distance, c);
+				if (fading) y += (interpolate(old_distance, c) - y) * old_part;
+				out[f * channels + c] = y;
+			}
+			if (fading) fading--;
+		}
+	}
+	void set_pitch(float pitch) override { if (isfinite(pitch)) target_pitch.store(clamp(pitch, 0.25f, 4.0f), memory_order_relaxed); }
+	float get_pitch() const override { return target_pitch.load(memory_order_relaxed); }
+	unsigned int get_latency_in_frames() const override { return (nearest + farthest) / 2; }
+	void reset() override { reset_requested.store(true, memory_order_relaxed); }
+};
+pitch_shift_node* pitch_shift_node::create(float pitch, audio_engine* e) { return new pitch_shift_node_impl(pitch, e); }
 compressor_node* compressor_node::create(float threshold, float ratio, float attack, float release_time, audio_engine* e) { return new compressor_node_impl(threshold, ratio, attack, release_time, e); }
 
 class reverb3d_impl : public passthrough_node_impl, public virtual reverb3d {

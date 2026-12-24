@@ -388,6 +388,8 @@ These effects are available:
 * `audio_delay_node` makes echoes.
 * `audio_freeverb_node` and `audio_fdn_reverb_node` add reverb.
 * `audio_stereo_width_node` narrows or widens stereo sound.
+* `audio_pitch_shift_node` changes the pitch without the speed.
+* `audio_compressor_node` makes loud parts quieter, keeps a mix from distorting, or lowers music while somebody speaks.
 
 An effect can only be in one place at a time. To use the same settings on two mixers, create two effects.
 

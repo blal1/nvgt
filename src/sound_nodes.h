@@ -250,6 +250,15 @@ class stereo_width_node : public virtual audio_node {
 	virtual float get_width() const = 0;
 	static stereo_width_node* create(float width, audio_engine* engine);
 };
+// Changes the pitch without changing the speed. Together with the pitch of a sound, which changes both, this makes the two independent.
+class pitch_shift_node : public virtual audio_node {
+	public:
+	virtual void set_pitch(float pitch) = 0;
+	virtual float get_pitch() const = 0;
+	virtual unsigned int get_latency_in_frames() const = 0;
+	virtual void reset() = 0;
+	static pitch_shift_node* create(float pitch, audio_engine* engine);
+};
 // Reduces the volume of whatever is louder than a threshold. The second input bus is a sidechain, which can decide about the volume in place of the audio itself.
 class compressor_node : public virtual audio_node {
 	public:
