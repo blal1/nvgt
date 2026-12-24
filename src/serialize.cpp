@@ -245,6 +245,10 @@ static bool write_value(Poco::BinaryWriter& w, const void* ref, int type_id) {
 // Invoked with the raw value/type produced by read_value; implemented differently by dictionary and array bodies since CScriptDictionary::Set needs an explicit type id while CScriptArray::SetValue infers it from the array's own element type.
 using value_setter = std::function<void(void*, int)>;
 
+// Sizes in damaged data can be anything, so they are compared with what is left to read before memory is reserved for them.
+static void check_remaining(Poco::BinaryReader& r, Poco::UInt32 size) {
+	if (r.stream().rdbuf()->in_avail() < (std::streamsize)size) throw std::runtime_error("corrupt serialized data");
+}
 static CScriptDictionary* read_dictionary_body(Poco::BinaryReader& r, asIScriptModule* mod);
 static void read_array_body(Poco::BinaryReader& r, asIScriptModule* mod, CScriptArray* arr);
 static void read_value(Poco::BinaryReader& r, asIScriptModule* mod, const value_setter& set) {
@@ -271,6 +275,7 @@ static void read_value(Poco::BinaryReader& r, asIScriptModule* mod, const value_
 			Poco::UInt32 size = 0;
 			r >> size;
 			std::string bytes;
+			check_remaining(r, size);
 			r.readRaw(size, bytes);
 			asITypeInfo* ti = mod ? mod->GetTypeInfoByDecl(decl.c_str()) : nullptr;
 			if (ti && decl == "vector" && size == sizeof(float) * 3) {
@@ -399,6 +404,7 @@ static CScriptDictionary* read_dictionary_body(Poco::BinaryReader& r, asIScriptM
 static void read_array_body(Poco::BinaryReader& r, asIScriptModule* mod, CScriptArray* arr) {
 	Poco::UInt32 count = 0;
 	r >> count;
+	check_remaining(r, count); // Every element takes at least a byte.
 	if (arr) arr->Resize(count);
 	for (Poco::UInt32 i = 0; i < count; i++) {
 		read_value(r, mod, [&](void* v, int t) {
