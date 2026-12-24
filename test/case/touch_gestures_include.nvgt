@@ -1,0 +1,428 @@
+// Tests touch_gestures.nvgt. Fingers and time are simulated, so no touch screen is needed.
+#include "touch_gestures.nvgt"
+
+class touch_gestures_tester {
+	touch_gesture_recognizer@ r;
+	string log;
+	touch_gesture@ last;
+	uint64 now = 10000;
+	float[] fx(4), fy(4);
+	touch_gestures_tester() { @r = touch_gesture_recognizer(touch_gesture_callback(this.receive)); }
+	void receive(touch_gesture@ g) {
+		if (g.phase == touch_gesture_changed) return;
+		string[] phases = {"+", "", "", "!"};
+		bool continuous = g.type == touch_gesture_long_press or g.type == touch_gesture_drag or g.type == touch_gesture_pinch or g.type == touch_gesture_rotate;
+		if (!log.empty()) log += " ";
+		log += phases[g.phase] + (continuous and g.phase == touch_gesture_ended ? "-" : "") + g.name;
+		@last = g;
+	}
+	void down(uint id, float x, float y) {
+		fx[id] = x;
+		fy[id] = y;
+		r.finger_down(id, x, y, now);
+	}
+	void up(uint id) { r.finger_up(id, fx[id], fy[id], now); }
+	void pass(uint ms) {
+		for (uint i = 0; i < ms; i += 10) {
+			now += 10;
+			r.update(now);
+		}
+	}
+	// Moves fingers from the first one given by the specified amount, dx2 and dy2 being for a second finger.
+	void move(uint id, float dx, float dy, uint ms, int id2 = -1, float dx2 = 0, float dy2 = 0) {
+		uint steps = ms / 10;
+		for (uint i = 0; i < steps; i++) {
+			pass(10);
+			fx[id] += dx / steps;
+			fy[id] += dy / steps;
+			r.finger_move(id, fx[id], fy[id], now);
+			if (id2 < 0) continue;
+			fx[id2] += dx2 / steps;
+			fy[id2] += dy2 / steps;
+			r.finger_move(id2, fx[id2], fy[id2], now);
+		}
+	}
+	void arc(float cx, float cy, float radius, float from, float degrees, uint ms) {
+		uint steps = ms / 10;
+		for (uint i = 1; i <= steps; i++) {
+			pass(10);
+			float a = (from + degrees * i / steps) * 3.14159265f / 180.0f;
+			fx[0] = cx + cos(a) * radius;
+			fy[0] = cy + sin(a) * radius;
+			r.finger_move(0, fx[0], fy[0], now);
+		}
+	}
+	void tap(float x = 0.5, float y = 0.5, uint fingers = 1) {
+		for (uint i = 0; i < fingers; i++) {
+			down(i, x + i * 0.1, y);
+			pass(20);
+		}
+		pass(40);
+		for (uint i = 0; i < fingers; i++) {
+			up(i);
+			pass(10);
+		}
+	}
+	void expect(const string&in wanted) {
+		pass(1000);
+		string got = log;
+		log = "";
+		if (got != wanted) throw("expected '%0', got '%1'".format(wanted, got));
+		assert(!r.touching);
+	}
+}
+
+void test_touch_gestures_taps() {
+	touch_gestures_tester t;
+	t.tap();
+	assert(t.log == ""); // Could still become a double tap.
+	t.expect("single_tap1f");
+	t.tap(); t.pass(80); t.tap();
+	t.expect("double_tap1f");
+	t.tap(); t.pass(80); t.tap(); t.pass(80); t.tap();
+	assert(t.log == "triple_tap1f"); // No need to wait.
+	t.expect("triple_tap1f");
+	t.tap(0.1); t.pass(80); t.tap(0.9);
+	t.expect("single_tap1f single_tap1f");
+	t.tap(0.3, 0.5, 2); t.pass(80); t.tap(0.3, 0.5, 2);
+	t.expect("double_tap2f");
+	t.tap(0.3, 0.5, 4);
+	t.expect("single_tap4f");
+	t.tap(); t.pass(80); t.tap(0.3, 0.5, 2);
+	t.expect("single_tap1f single_tap2f");
+	t.r.max_taps = 1;
+	t.tap();
+	assert(t.log == "single_tap1f");
+}
+
+void test_touch_gestures_holds() {
+	touch_gestures_tester t;
+	t.down(0, 0.5, 0.5); t.pass(700);
+	assert(t.log == "+long_press1f");
+	t.up(0);
+	t.expect("+long_press1f -long_press1f");
+	t.down(0, 0.3, 0.5); t.pass(20); t.down(1, 0.6, 0.5); t.pass(700); t.up(0); t.pass(700); t.up(1);
+	t.expect("+long_press2f -long_press2f");
+	t.tap(); t.pass(80); t.down(0, 0.5, 0.5); t.pass(700); t.up(0);
+	t.expect("+double_tap_hold1f -double_tap_hold1f");
+	// Jitter must not interrupt a long press.
+	t.down(0, 0.5, 0.5); t.move(0, 0.02, 0.02, 700); t.up(0);
+	t.expect("+long_press1f -long_press1f");
+}
+
+void test_touch_gestures_swipes() {
+	touch_gestures_tester t;
+	t.down(0, 0.4, 0.5); t.move(0, 0.3, 0.02, 200); t.up(0);
+	t.expect("swipe_right1f");
+	t.down(0, 0.4, 0.5); t.move(0, 0.0, -0.3, 50); t.up(0);
+	t.expect("flick_up1f");
+	t.down(0, 0.9, 0.5); t.move(0, -0.7, 0, 300); t.up(0);
+	t.expect("long_swipe_left1f");
+	t.down(0, 0.01, 0.5); t.move(0, 0.3, 0, 200); t.up(0);
+	t.expect("edge_swipe_right1f");
+	t.down(0, 0.3, 0.5); t.pass(20); t.down(1, 0.5, 0.5); t.move(0, 0, 0.3, 200, 1, 0, 0.28); t.up(0); t.pass(20); t.up(1);
+	t.expect("swipe_down2f"); // Once, not once per finger.
+	t.down(0, 0.4, 0.5); t.move(0, 0.08, 0, 100); t.up(0);
+	t.expect(""); // Too far for a tap, too short for a swipe.
+	t.down(0, 0.5, 0.5); t.move(0, 0.2, 0.2, 200); t.up(0);
+	t.pass(300);
+	assert(t.last.direction == t.last.main_direction);
+	t.log = "";
+	t.r.eight_way = true;
+	t.down(0, 0.5, 0.5); t.move(0, 0.2, 0.2, 200); t.up(0);
+	t.expect("swipe_down_right1f");
+	t.r.eight_way = false;
+	t.tap(); t.pass(50); t.down(0, 0.5, 0.5); t.move(0, 0.3, 0, 200); t.up(0);
+	t.expect("single_tap1f swipe_right1f");
+	t.r.immediate_swipes = true;
+	t.down(0, 0.4, 0.5); t.move(0, 0.2, 0, 200);
+	assert(t.log == "swipe_right1f");
+	t.up(0);
+	t.expect("swipe_right1f");
+}
+
+void test_touch_gestures_shapes() {
+	touch_gestures_tester t;
+	t.down(0, 0.3, 0.3); t.move(0, 0.3, 0, 200); t.move(0, 0, 0.3, 200); t.up(0);
+	t.expect("swipe_right_down1f");
+	t.down(0, 0.5, 0.7); t.move(0, 0, -0.3, 200); t.move(0, 0, 0.3, 200); t.move(0, 0, -0.3, 200); t.up(0);
+	t.expect("swipe_up_down_up1f");
+	t.down(0, 0.3, 0.3); t.pass(20); t.down(1, 0.5, 0.3); t.move(0, 0.3, 0, 200, 1, 0.3, 0); t.move(0, 0, 0.3, 200, 1, 0, 0.3); t.up(0); t.up(1);
+	t.expect("swipe_right_down2f");
+	t.down(0, 0.7, 0.5); t.arc(0.5, 0.5, 0.2, 0, 360, 900); t.up(0);
+	t.expect("circle_clockwise1f");
+	t.down(0, 0.7, 0.5); t.arc(0.5, 0.5, 0.2, 0, -720, 1400); t.up(0);
+	t.expect("circle_counterclockwise1f");
+	assert(t.last.turns > 1.7 and t.last.turns < 2.1);
+}
+
+void test_touch_gestures_drags() {
+	touch_gestures_tester t;
+	t.down(0, 0.2, 0.5); t.move(0, 0.6, 0, 1000);
+	assert(t.log == "+drag_right1f");
+	t.up(0);
+	t.expect("+drag_right1f -drag_right1f");
+	assert(abs(t.last.dx - 0.6) < 0.01);
+	// A finger that stops after moving is a drag even though no further events arrive.
+	t.down(0, 0.2, 0.5); t.move(0, 0.2, 0, 100); t.pass(500); t.up(0);
+	t.expect("+drag_right1f -drag_right1f");
+	t.down(0, 0.5, 0.5); t.pass(600); t.move(0, 0, 0.3, 200); t.up(0);
+	t.expect("+long_press1f +hold_drag_down1f -hold_drag_down1f -long_press1f");
+	t.tap(); t.pass(50); t.down(0, 0.5, 0.5); t.move(0, 0, 0.4, 800); t.up(0);
+	t.expect("+double_tap_drag_down1f -double_tap_drag_down1f");
+	t.down(0, 0.3, 0.2); t.pass(20); t.down(1, 0.5, 0.2); t.move(0, 0, 0.6, 900, 1, 0, 0.6); t.up(1); t.up(0);
+	t.expect("+drag_down2f -drag_down2f");
+}
+
+void test_touch_gestures_pinch_rotate() {
+	touch_gestures_tester t;
+	t.down(0, 0.45, 0.5); t.pass(20); t.down(1, 0.55, 0.5); t.move(0, -0.2, 0, 300, 1, 0.2, 0);
+	assert(t.log == "+pinch_out2f");
+	t.up(0); t.up(1);
+	t.expect("+pinch_out2f -pinch_out2f");
+	assert(abs(t.last.scale - 5) < 0.1);
+	t.down(0, 0.2, 0.5); t.pass(20); t.down(1, 0.8, 0.5); t.move(0, 0.2, 0, 300, 1, -0.2, 0); t.up(0); t.up(1);
+	t.expect("+pinch_in2f -pinch_in2f");
+	// Only one finger moves, as with a thumb that stays in place.
+	t.down(0, 0.4, 0.5); t.pass(20); t.down(1, 0.5, 0.5); t.move(1, 0.3, 0, 300); t.up(0); t.up(1);
+	t.expect("+pinch_out2f -pinch_out2f");
+	for (int sign = -1; sign <= 1; sign += 2) {
+		t.down(0, 0.7, 0.5); t.down(1, 0.3, 0.5);
+		for (int i = 1; i <= 54; i++) { // 270 degrees.
+			t.pass(10);
+			float a = sign * i * 5 * 3.14159265f / 180.0f;
+			t.fx[0] = 0.5 + cos(a) * 0.2; t.fy[0] = 0.5 + sin(a) * 0.2;
+			t.fx[1] = 0.5 - cos(a) * 0.2; t.fy[1] = 0.5 - sin(a) * 0.2;
+			t.r.finger_move(0, t.fx[0], t.fy[0], t.now);
+			t.r.finger_move(1, t.fx[1], t.fy[1], t.now);
+		}
+		t.up(0); t.up(1);
+		t.expect(sign > 0 ? "+rotate_clockwise2f -rotate_clockwise2f" : "+rotate_counterclockwise2f -rotate_counterclockwise2f");
+		assert(abs(t.last.angle - sign * 270) < 2);
+	}
+}
+
+void test_touch_gestures_anchored() {
+	touch_gestures_tester t;
+	t.down(0, 0.2, 0.5); t.pass(300); t.down(1, 0.7, 0.5); t.pass(60); t.up(1); t.pass(100);
+	assert(t.log == "split_tap1f");
+	t.down(1, 0.6, 0.5); t.move(1, 0, -0.3, 200); t.up(1); t.pass(800); t.up(0);
+	t.expect("split_tap1f anchored_swipe_up1f"); // No tap or long press for the held finger.
+	t.down(0, 0.2, 0.5); t.pass(600); t.down(1, 0.7, 0.5); t.pass(60); t.up(1); t.up(0);
+	t.expect("+long_press1f split_tap1f -long_press1f");
+	t.down(0, 0.2, 0.5); t.pass(300); t.down(1, 0.7, 0.5); t.pass(20); t.up(0); t.pass(20); t.up(1);
+	t.expect("split_tap1f"); // Lifted in the other order.
+}
+
+void test_touch_gestures_cancel_and_aspect() {
+	touch_gestures_tester t;
+	t.down(0, 0.2, 0.5); t.move(0, 0.6, 0, 1000); t.r.finger_cancel(0, t.now);
+	t.expect("+drag_right1f !drag_right1f");
+	t.down(0, 0.5, 0.5); t.r.finger_cancel(0, t.now); t.up(0);
+	t.expect("");
+	t.tap();
+	t.expect("single_tap1f");
+	// On a tall screen, 0.2 vertically is a longer distance than 0.3 horizontally.
+	t.r.set_surface_size(1000, 2000);
+	t.down(0, 0.3, 0.4); t.move(0, 0.3, 0.2, 200); t.up(0);
+	t.expect("swipe_down1f");
+	assert(abs(t.last.distance - 0.5) < 0.01);
+}
+
+class touch_gestures_test_keyboard : touch_gesture_keyboard_interface {
+	string log;
+	touch_gestures_test_keyboard(touch_gesture_manager@ m, dictionary@ d) { super(m, d); }
+	void press_keys(int[]@ keys) override { for (uint i = 0; i < keys.length(); i++) log += "+" + keys[i]; }
+	void release_keys(int[]@ keys) override { for (uint i = 0; i < keys.length(); i++) log += "-" + keys[i]; }
+}
+
+void test_touch_gestures_interfaces() {
+	touch_gesture_manager m;
+	int[] combo = {3, 4};
+	touch_gestures_test_keyboard k(m, {{"single_tap1f", 1}, {"swipe_right1f", 2}, {"tripple_tap2f", combo}, {"drag1f", 5}, {"double_tap_hold3f", 6}});
+	m.add_touch_interface(k);
+	assert(!k._should_wait_for_taps(1, 1));
+	assert(k._should_wait_for_taps(1, 2) and k._should_wait_for_taps(2, 2) and !k._should_wait_for_taps(3, 2));
+	assert(k._should_wait_for_taps(1, 3) and !k._should_wait_for_taps(2, 3));
+	// Through the manager as with real fingers.
+	touch_finger f(7, 0.5, 0.5);
+	m.internal_on_down(f);
+	m.internal_on_up(f);
+	assert(k.log == "+1-1");
+	assert(m.current_finger_count == 0 and k.current_fingers_in_bounds == 0);
+	k.log = "";
+	touch_gesture_recognizer@ r = k.recognizer;
+	r.set_surface_size(1, 1);
+	r.finger_down(1, 0.2, 0.5, 1000); r.finger_move(1, 0.4, 0.5, 1050); r.finger_up(1, 0.4, 0.5, 1050);
+	assert(k.log == "+2-2"); // This is a flick, which falls back to a swipe.
+	k.log = "";
+	r.finger_down(1, 0.2, 0.5, 2000); r.finger_move(1, 0.4, 0.5, 2050); r.update(2600);
+	assert(k.log == "+5");
+	k.force_release_all();
+	assert(k.log == "+5-5");
+}
+
+class touch_gestures_test_joystick : touch_joystick_interface {
+	string log;
+	touch_gestures_test_joystick(touch_gesture_manager@ m) { super(m); set_keys(1, 2, 3, 4); }
+	void press_key(int key) override { log += "+" + key; }
+	void release_key(int key) override { log += "-" + key; }
+}
+class touch_gestures_test_explore : touch_explore_interface {
+	string log;
+	touch_gestures_test_explore(touch_gesture_manager@ m) { super(m); }
+	void on_item_enter(touch_explore_item@ item) override { log += "+" + item.name; }
+	void on_item_exit(touch_explore_item@ item) override { log += "-" + item.name; }
+	void on_item_activate(touch_explore_item@ item) override { log += "!" + item.name; }
+}
+
+void test_touch_gestures_joystick_and_explore() {
+	touch_gesture_manager m;
+	touch_gestures_test_joystick j(m);
+	j.set_offset(0.01, 0);
+	assert(j.x == 0 and j.direction == -1 and j.log == "");
+	j.set_offset(0.5, 0);
+	assert(abs(j.x - 1) < 0.001 and j.log == "+2");
+	j.set_offset(0.1, -0.1);
+	assert(j.log == "+2+3");
+	j.set_offset(0, -0.1);
+	assert(j.log == "+2+3-2");
+	j.force_release_all();
+	assert(j.log == "+2+3-2-3" and j.strength == 0);
+	touch_gestures_test_explore e(m);
+	e.add_item("a", 0, 0.5, 0, 0.5);
+	e.add_item("b", 0.5, 1, 0, 0.5);
+	e.explore(0.2, 0.2, false);
+	e.explore(0.3, 0.2, true);
+	e.explore(0.7, 0.2, true);
+	assert(e.log == "+a-a+b");
+	e.explore(0.7, 0.9, false); // Tapping empty space keeps focus.
+	touch_gesture g(touch_gesture_tap);
+	g.taps = 2;
+	e.on_gesture(g);
+	assert(e.log == "+a-a+b!b");
+	e.explore(0.7, 0.9, true);
+	assert(e.log == "+a-a+b!b-b" and @e.focused == null);
+}
+
+// Sends fingers through the manager as the engine would.
+class touch_gestures_test_screen {
+	touch_gesture_manager m;
+	float[] fx(2), fy(2);
+	void down(int id, float x, float y) {
+		fx[id] = x;
+		fy[id] = y;
+		m.internal_on_down(touch_finger(id, x, y));
+	}
+	void move(int id, float x, float y) {
+		m.internal_on_move(touch_finger(id, x, y), x - fx[id], y - fy[id]);
+		fx[id] = x;
+		fy[id] = y;
+	}
+	void up(int id) { m.internal_on_up(touch_finger(id, fx[id], fy[id])); }
+	void cancel(int id) { m.internal_on_cancel(touch_finger(id, fx[id], fy[id])); }
+	void tap(float x, float y) {
+		down(0, x, y);
+		up(0);
+	}
+	void pass(uint ms) {
+		uint64 start = ticks();
+		while (ticks() - start < ms) {
+			wait(5);
+			m.monitor();
+		}
+	}
+}
+
+void test_touch_gestures_joystick_with_other_thumb() {
+	touch_gestures_test_screen s;
+	touch_gestures_test_joystick j(s.m);
+	j.minx = 0; j.maxx = 0.5; j.miny = 0; j.maxy = 1;
+	j.coordinated = true;
+	touch_gestures_test_keyboard k(s.m, {{"single_tap1f", 9}, {"swipe_up1f", 8}});
+	k.minx = 0.5; k.maxx = 1; k.miny = 0; k.maxy = 1;
+	k.coordinated = true;
+	s.m.add_touch_interface(j);
+	s.m.add_touch_interface(k);
+	s.down(0, 0.2, 0.7);
+	assert(j.active and j.log == ""); // Centered wherever the thumb lands.
+	s.move(0, 0.4, 0.7);
+	assert(j.log == "+2");
+	s.down(1, 0.8, 0.5); s.up(1);
+	s.down(1, 0.8, 0.8); s.move(1, 0.8, 0.5); s.up(1);
+	assert(k.log == "+9-9+8-8");
+	assert(j.active and j.log == "+2"); // Still walking.
+	s.move(0, 0.6, 0.7); // Sliding out of the area must not lose the stick.
+	assert(j.active and j.x > 0.99);
+	s.up(0);
+	assert(!j.active and j.log == "+2-2");
+}
+
+void test_touch_gestures_explore_fingers() {
+	touch_gestures_test_screen s;
+	touch_gestures_test_explore e(s.m);
+	e.add_item("a", 0, 0.5, 0, 1);
+	e.add_item("b", 0.5, 1, 0, 1);
+	s.m.add_touch_interface(e);
+	s.down(0, 0.2, 0.5); s.pass(200);
+	assert(e.log == "+a");
+	s.move(0, 0.4, 0.5); s.move(0, 0.7, 0.5); s.up(0); s.pass(20);
+	assert(e.log == "+a-a+b");
+	e.log = "";
+	s.tap(0.2, 0.5); s.pass(50); s.tap(0.2, 0.5); s.pass(300);
+	assert(e.log == "!b"); // Double tapping over a must activate b, which has focus.
+	e.log = "";
+	s.tap(0.2, 0.5); s.pass(320);
+	assert(e.log == "-b+a"); // A single tap moves the focus.
+	e.log = "";
+	s.down(0, 0.7, 0.5); s.pass(300); s.down(1, 0.2, 0.5); s.up(1); s.up(0);
+	assert(e.log == "-a+b!b"); // Activated with a second finger.
+	e.log = "";
+	e.activate_on_lift = true;
+	s.tap(0.2, 0.5); s.pass(300);
+	assert(e.log == "-b+a!a");
+}
+
+class touch_gestures_test_raw : touch_interface {
+	string log;
+	touch_gestures_test_raw(touch_gesture_manager@ m) {
+		super(m);
+		raw_only = true;
+	}
+	void on_raw_finger(touch_screen_finger@ f, touch_finger_phase phase) override { log += int(phase); }
+	void on_tap(touch_screen_finger@ f, uint taps, uint fingers) override { log += "tap"; }
+	void on_flick(touch_screen_finger@ f, int direction, float velocity) override { log += "flick"; }
+	void on_long_press(touch_screen_finger@ f, uint fingers) override { log += "long"; }
+}
+class touch_gestures_test_taps : touch_interface {
+	uint taps = 0;
+	touch_gestures_test_taps(touch_gesture_manager@ m) { super(m); }
+	void on_tap(touch_screen_finger@ f, uint taps, uint fingers) override { this.taps++; }
+}
+
+void test_touch_gestures_raw_fingers() {
+	touch_gestures_test_screen s;
+	s.m.long_press_time = 30;
+	touch_gestures_test_taps below(s.m);
+	touch_gestures_test_raw t(s.m);
+	s.m.add_touch_interface(below);
+	s.m.add_touch_interface(t);
+	s.down(0, 0.2, 0.5); s.pass(60); s.move(0, 0.7, 0.5); s.up(0);
+	assert(t.log == "012"); // None of the gestures that touch.nvgt detects.
+	t.log = "";
+	s.down(0, 0.2, 0.5); s.cancel(0);
+	assert(t.log == "03"); // A finger that was cancelled isn't lifted as well.
+	assert(s.m.current_finger_count == 0 and t.current_fingers_in_bounds == 0);
+	assert(below.taps == 0);
+	t.allow_passthrough = true;
+	s.tap(0.2, 0.5);
+	assert(below.taps == 1);
+	// The joystick lets go of its keys if the touch is cancelled.
+	touch_gestures_test_joystick j(s.m);
+	s.m.add_touch_interface(j);
+	s.down(0, 0.2, 0.5); s.move(0, 0.5, 0.5); s.cancel(0);
+	assert(j.log == "+2-2" and !j.active);
+	j.dead_zone = 1;
+	j.set_offset(-0.3, 0);
+	assert(j.x == -1);
+}

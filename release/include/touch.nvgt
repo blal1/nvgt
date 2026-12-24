@@ -102,6 +102,14 @@ enum swipe_touch_directions {
 funcdef void tap_func(touch_screen_finger@finger, uint tap_count, uint finger_count);
 const float TOUCH_UNCOORDINATED = -10.0f;
 
+// What happened to a finger, passed to touch_interface::on_raw_finger.
+enum touch_finger_phase {
+	touch_finger_phase_down = 0,
+	touch_finger_phase_move,
+	touch_finger_phase_up,
+	touch_finger_phase_cancel
+}
+
 int detect_swipe_direction(vector diff) {
 	if (diff.x == 0 && diff.y == 0) return -1;
 	
@@ -168,6 +176,7 @@ class touch_interface {
 	float minx, maxx, miny, maxy;
 	bool coordinated = false;
 	bool allow_passthrough = false;
+	bool raw_only = false; // If true, this interface only receives on_raw_finger and does its own gesture detection, see touch_gestures.nvgt.
 	uint tap_count = 0;
 	uint64 last_tap_time = 0;
 	vector last_tap_pos;
@@ -223,6 +232,7 @@ class touch_interface {
 	void on_swipe_down_right(touch_screen_finger@ f) {}
 	
 	void on_released_finger(touch_screen_finger@ f) {}
+	void on_raw_finger(touch_screen_finger@ f, touch_finger_phase phase) {}
 	
 	void force_release_all() {}
 	bool is_tap_chain_supported(uint s, uint f) { return false; }
@@ -507,6 +517,21 @@ class touch_gesture_manager {
 		}
 	}
 
+	// Hands an unprocessed finger event to any raw_only interfaces beneath the point where the finger first landed.
+	void dispatch_raw(touch_screen_finger@ finger, touch_finger_phase phase) {
+		if (finger.raw_ended) return; // Already cancelled.
+		finger.raw_ended = phase == touch_finger_phase_up || phase == touch_finger_phase_cancel;
+		touch_interface@[] targets;
+		for (int i = int(this.interfaces.length()) - 1; i >= 0; i--) {
+			touch_interface@ iface = this.interfaces[i];
+			if (iface.coordinated && !iface.in_bounds(finger.start_pos.x, finger.start_pos.y)) continue;
+			if (iface.raw_only) targets.insert_last(iface);
+			if (!iface.allow_passthrough) break;
+		}
+		// Callbacks may alter the list of interfaces, so only call them once we are done with it.
+		for (uint i = 0; i < targets.length(); i++) targets[i].on_raw_finger(finger, phase);
+	}
+
 	bool internal_on_down(const touch_finger&inout raw_finger) {
 		if (this.finger_map.exists("" + raw_finger.id)) return false;
 		this._last_input_time = ticks();
@@ -523,6 +548,7 @@ class touch_gesture_manager {
 			}
 		}
 		
+		this.dispatch_raw(new_finger, touch_finger_phase_down);
 		return true;
 	}
 	
@@ -532,6 +558,7 @@ class touch_gesture_manager {
 			this._last_input_time = ticks();
 			touch_screen_finger@ finger;
 			this.finger_map.get(key, @finger);
+			this.dispatch_raw(finger, touch_finger_phase_cancel);
 			
 			if (!finger.has_swiped && finger.active_time < 500) {
 				this.internal_on_up(raw_finger); 
@@ -563,6 +590,8 @@ class touch_gesture_manager {
 			touch_screen_finger@ finger;
 			this.finger_map.get(key, @finger);
 			
+			finger.current_pos.set(raw_finger.x, raw_finger.y, 0); // The finger may have moved since the last event.
+			this.dispatch_raw(finger, touch_finger_phase_up);
 			uint len = this.interfaces.length();
 			
 			for (int i = len - 1; i >= 0; i--) {
@@ -570,7 +599,8 @@ class touch_gesture_manager {
 				bool in_bounds = !iface.coordinated || iface.in_bounds(finger.start_pos.x, finger.start_pos.y);
 				
 				if (in_bounds) {
-					if (finger.swipe_sequence.length() > 1) { 
+					if (iface.raw_only) {} // Does its own detection.
+					else if (finger.swipe_sequence.length() > 1) { 
 						iface.on_compound_swipe(finger, finger.swipe_sequence);
 					}
 					else if (!finger.has_swiped && !finger.is_long_press_triggered) {
@@ -605,6 +635,7 @@ class touch_gesture_manager {
 			if (finger.current_pos.x == raw_finger.x && finger.current_pos.y == raw_finger.y) return true;
 
 			finger.update_position(raw_finger.x, raw_finger.y, raw_finger.pressure);
+			this.dispatch_raw(finger, touch_finger_phase_move);
 			
 			uint len = this.interfaces.length();
 			for (int i = len - 1; i >= 0; i--) {
@@ -649,7 +680,8 @@ class touch_gesture_manager {
 								
 								if (in_bounds) {
 									iface._flush_taps();
-									if (velocity > this.flick_velocity_threshold)
+									if (iface.raw_only) {} // Does its own detection.
+									else if (velocity > this.flick_velocity_threshold)
 										iface.on_flick(finger, swipe_dir, velocity);
 									else
 										iface.on_swipe(finger, swipe_dir);
@@ -681,6 +713,10 @@ class touch_gesture_manager {
 					for (int k = len - 1; k >= 0; k--) {
 						touch_interface@ iface = this.interfaces[k];
 						if ((!iface.coordinated || iface.in_bounds(finger.start_pos.x, finger.start_pos.y))) {
+							if (iface.raw_only) {
+								if (!iface.allow_passthrough) break;
+								continue;
+							}
 							this._last_input_time = ticks();
 							if (!finger.is_long_press_triggered) {
 								uint f_count = (iface.max_fingers_in_sequence > 0) ? iface.max_fingers_in_sequence : 1;
@@ -705,6 +741,7 @@ class touch_gesture_manager {
 
 class touch_screen_finger {
 	touch_finger internal_finger;
+	float current_pressure;
 	vector start_pos;
 	vector current_pos; 
 	vector last_swipe_pos;
@@ -718,11 +755,13 @@ class touch_screen_finger {
 	bool is_moving_too_much_for_hold = false;
 	bool is_long_press_triggered = false;
 	bool is_released = false;
+	bool raw_ended = false; // No more raw events are sent for this finger.
 	
 	uint64 creation_time;
 
 	touch_screen_finger(const touch_finger&in internal) {
 		this.internal_finger = internal;
+		this.current_pressure = internal.pressure;
 		this.start_pos.set(internal.x, internal.y, 0); 
 		this.current_pos = this.start_pos;
 		this.last_swipe_pos = this.start_pos;
@@ -733,10 +772,11 @@ class touch_screen_finger {
 	
 	void update_position(float nx, float ny, float pressure) {
 		this.current_pos.set(nx, ny, 0);
+		this.current_pressure = pressure;
 	}
 
 	float get_x() property { return this.current_pos.x; }
 	float get_y() property { return this.current_pos.y; }
-	float get_pressure() property { return this.internal_finger.pressure; }
+	float get_pressure() property { return this.current_pressure; }
 	int64 get_active_time() const property { return ticks() - this.creation_time; }
 }
