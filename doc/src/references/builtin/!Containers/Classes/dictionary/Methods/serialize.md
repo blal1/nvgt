@@ -13,6 +13,8 @@ These types can be serialized: numbers, booleans, enums, strings, vectors, dicti
 
 Values of any other type are left out without an error. If something is missing after loading, this is the first thing to check.
 
+Dictionaries, arrays and objects can be up to 127 levels deep. Anything deeper is left out, and so is an object that contains itself, at the point where it would repeat. If one of the elements of an array can't be serialized for any of these reasons, the whole array is left out.
+
 The format is different from the one used by BGT, so files written by BGT games can't be read with it. The data is neither compressed nor encrypted.
 
 ## Example:

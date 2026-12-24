@@ -1,9 +1,9 @@
 /**
 	Search for a particular object in an array, rather than for one that is equal to it.
-	1. int array::find_by_ref(const T&in value);
-	2. int array::find_by_ref(uint start_at, const T&in value);
+	1. int array::find_by_ref(const T&in value) const;
+	2. int array::find_by_ref(uint startAt, const T&in value) const;
 	## Arguments:
-		* uint start_at (2): the index to begin searching from. Note that it comes before the value.
+		* uint startAt (2): the index to begin searching from. Note that it comes before the value.
 		* const T&in value: the object to search for.
 	## Returns:
 		int: The index of the located item, or -1 if not found.

@@ -49,7 +49,12 @@ static string column_string(sqlite3_stmt* stmt, int col) {
 	return string(reinterpret_cast<const char*>(sqlite3_column_text(stmt, col)), sqlite3_column_bytes(stmt, col));
 }
 
+static void require_open(sqlite3* db) {
+	if (!db) throw runtime_error("No pack is open");
+}
+
 static sqlite3_stmt* prepare_stmt(sqlite3* db, const char* sql) {
+	require_open(db);
 	sqlite3_stmt* stmt;
 	if (const auto rc = sqlite3_prepare_v3(db, sql, -1, 0, &stmt, nullptr); rc != SQLITE_OK)
 		throw runtime_error(Poco::format("Internal error: %s", string(sqlite3_errmsg(db))));
@@ -69,18 +74,17 @@ static void query_rows(sqlite3* db, sqlite3_stmt* stmt, Fn&& on_row) {
 		const auto rc = sqlite3_step(stmt);
 		if (rc == SQLITE_DONE) break;
 		if (rc == SQLITE_ROW) { on_row(stmt); continue; }
-		if (rc == SQLITE_BUSY) {
-			if (!sqlite3_get_autocommit(db)) sqlite3_exec(db, "rollback", nullptr, nullptr, nullptr);
-			sqlite3_reset(stmt);
-			continue;
-		}
+		const string error = sqlite3_errmsg(db);
 		sqlite3_finalize(stmt);
-		throw runtime_error(Poco::format("Internal error: %s", string(sqlite3_errmsg(db))));
+		throw runtime_error(Poco::format("Internal error: %s", error));
 	}
 	sqlite3_finalize(stmt);
 }
 
+static const int busy_timeout = 5000; // How many milliseconds to wait for another connection that is writing to the same pack before giving up.
+
 static void setup_db_write(sqlite3* db, const string& key) {
+	sqlite3_busy_timeout(db, busy_timeout);
 	sqlite3_db_config(db, SQLITE_DBCONFIG_LOOKASIDE, nullptr, 128, 500);
 	if (!key.empty()) {
 		if (const auto rc = sqlite3_key_v2(db, "main", key.data(), key.size()); rc != SQLITE_OK)
@@ -97,6 +101,7 @@ static void setup_db_write(sqlite3* db, const string& key) {
 }
 
 static void setup_db_read(sqlite3* db, const string& key) {
+	sqlite3_busy_timeout(db, busy_timeout);
 	sqlite3_db_config(db, SQLITE_DBCONFIG_LOOKASIDE, nullptr, 128, 500);
 	if (!key.empty()) {
 		if (const auto rc = sqlite3_key_v2(db, "main", key.data(), key.size()); rc != SQLITE_OK)
@@ -154,7 +159,7 @@ pack::pack(const pack& other) : db(nullptr), mutable_origin(nullptr) {
 
 void pack::load_entry_cache() const {
 	entry_cache.clear();
-	auto stmt = prepare_stmt(db, "select rowid, file_name, length(data) from pack_files");
+	auto stmt = prepare_stmt(db, "select rowid, file_name, octet_length(data) from pack_files");
 	query_rows(db, stmt, [&](sqlite3_stmt* s) {
 		const int64_t rowid = sqlite3_column_int64(s, 0);
 		string name = column_string(s, 1);
@@ -220,10 +225,14 @@ pack::~pack() {
 
 bool pack::rekey(const string& key) {
 	if (!db) return false;
-	if (const auto rc = sqlite3_rekey_v2(db, "main", key.data(), key.size()); rc != SQLITE_OK)
-		return false;
-	set_key(key);
-	return true;
+	// The key can't be changed in WAL mode, so leave that for the time being.
+	bool wal = false;
+	query_rows(db, prepare_stmt(db, "pragma journal_mode"), [&](sqlite3_stmt* s) { wal = column_string(s, 0) == "wal"; });
+	if (wal && sqlite3_exec(db, "pragma journal_mode=delete;", nullptr, nullptr, nullptr) != SQLITE_OK) return false;
+	const auto rc = sqlite3_rekey_v2(db, "main", key.data(), key.size());
+	if (rc == SQLITE_OK) set_key(key);
+	if (wal) sqlite3_exec(db, "pragma journal_mode=wal;", nullptr, nullptr, nullptr);
+	return rc == SQLITE_OK;
 }
 
 bool pack::close() {
@@ -275,6 +284,7 @@ bool pack::add_file(const string& disk_filename, const string& pack_filename, bo
 }
 
 bool pack::add_directory(const string& dir, bool allow_replace) {
+	require_open(db);
 	if (!filesystem::exists(dir) || !filesystem::is_directory(dir)) return false;
 	if (const auto rc = sqlite3_exec(db, "begin immediate transaction;", nullptr, nullptr, nullptr); rc != SQLITE_OK)
 		throw runtime_error(Poco::format("Could not begin transaction: %s", string(sqlite3_errmsg(db))));
@@ -454,6 +464,7 @@ CScriptArray* pack::find(const string& what, const FindMode mode) {
 		"select file_name from pack_files where file_name glob ?",
 		"select file_name from pack_files where file_name regexp ?"
 	};
+	if (mode < FindMode::Like || mode > FindMode::Regexp) throw invalid_argument("Invalid find mode");
 	auto stmt = prepare_stmt(db, queries[static_cast<int>(mode)]);
 	bind_text(db, stmt, 1, what);
 	vector<string> names; // The array is only created once the query can no longer throw, or it would leak.
@@ -467,6 +478,7 @@ CScriptArray* pack::find(const string& what, const FindMode mode) {
 }
 
 CScriptArray* pack::exec(const string& sql) {
+	require_open(db);
 	asIScriptContext* ctx = asGetActiveContext();
 	asIScriptEngine* engine = ctx->GetEngine();
 	CScriptArray* array = CScriptArray::Create(engine->GetTypeInfoByDecl("array<dictionary@>"));
@@ -556,6 +568,7 @@ void pack::set_key(const string& key) { pack_key = key; }
 string pack::get_key() const { return pack_key; }
 
 sqlite3statement* pack::prepare(const string& statement, const bool persistant) {
+	require_open(db);
 	sqlite3_stmt* stmt;
 	if (const auto rc = sqlite3_prepare_v3(db, statement.data(), statement.size(), persistant ? SQLITE_PREPARE_PERSISTENT : 0, &stmt, nullptr); rc != SQLITE_OK)
 		throw runtime_error(Poco::format("Parse error: %s", string(sqlite3_errmsg(db))));

@@ -4,7 +4,7 @@ Get the number of milliseconds elapsed since the program started.
 `uint64 ticks(bool secure = false);`
 
 ## Arguments:
-* bool secure: if true, use a secure (speedhack-resistant) timer source.
+* bool secure = false: if true, use a secure (speedhack-resistant) timer source.
 
 ## Returns:
 uint64: the number of milliseconds since program start.

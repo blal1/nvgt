@@ -106,9 +106,12 @@ class prebuffer_istreambuf : public Poco::BasicBufferedStreamBuf<char, std::char
 	mutable std::mutex mtx;
 	std::condition_variable filled, drained;
 	std::thread reader;
-	bool stopping, source_done;
+	bool stopping, restarting, source_done;
 	bool owns_source;
 	std::function<void()> cancel_cb;
+	std::function<std::istream*(std::function<void()>&)> reopen_cb;
+	std::mutex cancel_mtx; // held while cancel_cb runs, so that restart() can't delete the source it is using
+	bool restart();
 	void reader_loop();
 	std::size_t take(char* out, std::size_t n);
 public:
@@ -116,6 +119,7 @@ public:
 	~prebuffer_istreambuf();
 	void own_source(bool owns);
 	void set_cancel_callback(std::function<void()> cb);
+	void set_reopen_callback(std::function<std::istream*(std::function<void()>&)> cb); // Opens the source again from its beginning, storing its cancel callback in the argument, so that seeking backward works past the window. Requires own_source.
 	void cancel(); // Safe from any thread: stops reading ahead and ends the stream for a consumer that is waiting for data.
 	std::size_t buffered() const;
 	virtual std::streamsize readFromDevice(char* buffer, std::streamsize length);
@@ -128,6 +132,7 @@ public:
 	~prebuffer_istream();
 	std::istream& own_source(bool owns = true);
 	std::istream& set_cancel_callback(std::function<void()> cb);
+	std::istream& set_reopen_callback(std::function<std::istream*(std::function<void()>&)> cb);
 	void cancel();
 };
 

@@ -19,10 +19,14 @@ class music_track {
 	int switch_fade = 500;
 	sound@ track = null;
 	sound@ next_track = null;
-	uint64 intro_end = 0;
-	uint64 start_playing = 0;
+	sound@ ending_track = null; // The end of the main file, while the repeated introduction already plays on top of it.
+	uint64 intro_end = 0; // Greater than 0 only while track is the introduction.
+	int64 start_playing = 0; // When loop() should start the track, 0 if that isn't known yet, or -1 once it has been started.
 	uint64 last_played = 0;
+	uint64 last_loop = 0;
 	int intro_duration;
+	int intro_end_option;
+	int predelay_left;
 	int track_volume;
 	int start_fade_ms;
 	int repeat_fade_ms;
@@ -72,7 +76,7 @@ class music_track {
 		else if (varname == "predelay") predelay = parse_float(value) * 1000;
 		else if (varname == "switch_predelay") switch_predelay = parse_float(value) * 1000;
 		else if (varname == "switch_f") switch_fade = parse_int(value);
-		else if (varname == "intro_end") intro_end = parse_float(value) * 1000;
+		else if (varname == "intro_end") intro_end_option = parse_float(value) * 1000;
 		else if (varname == "startpos") start_position = parse_float(value) * 1000;
 		else return false;
 		if (track_volume <= -50) track_volume = -50;
@@ -90,12 +94,19 @@ class music_track {
 	}
 	void setup() {
 		@track = sound();
+		@next_track = null;
+		@ending_track = null;
+		was_next_track_playing = false;
+		prerepeat = false;
+		intro_end = 0;
+		start_playing = 0;
+		predelay_left = predelay;
 		if (intro_filename != "") {
 			load_sound(@track, intro_filename);
 			if (track.active) {
 				track.pitch = track_pitch;
 				track.volume = track_volume;
-				if (intro_end == 0) intro_end = 5;
+				start_intro();
 				intro_duration = track.length;
 			} else load_sound(track, main_filename);
 		}
@@ -106,6 +117,17 @@ class music_track {
 			track.volume = track_volume;
 			track.seek(start_position); // set_option already converted it to milliseconds.
 		}
+	}
+	void start_intro() {
+		intro_end = intro_end_option > 0 ? intro_end_option : 5;
+	}
+	// Whether the introduction is played again each time the main file has ended.
+	bool get_repeats_intro() property {
+		return intro_repeating and intro_duration > 0 and repeat_point >= 0;
+	}
+	// Whether the track is yet to be started by loop().
+	bool get_waiting() property {
+		return start_playing >= 0 and !paused and !stopping and @track != null and track.active;
 	}
 	bool get_playing() property {
 		return @track != null and track.playing and track.current_fade_volume > -100 or @next_track != null and next_track.playing and next_track.current_fade_volume > -100 or !paused and @next_track != null and prerepeat;
@@ -118,14 +140,18 @@ class music_track {
 	void play_obj(sound@ handle, int fade_ms) {
 		if (!handle.playing) {
 			handle.volume = track_volume;
-			if (intro_end > 0 or repeat_point != 0) handle.play();
+			if (intro_end > 0 or repeat_point != 0 or repeats_intro) handle.play();
 			else handle.play_looped();
-		}
-		handle.set_fade(-100, 0, fade_ms);
+			handle.set_fade(-100, 0, fade_ms);
+		} else handle.set_fade(FLOAT_MAX, 0, fade_ms); // It was still fading out.
 	}
 	void play(int fade_ms = 0) {
-		start_playing = -1;
 		stopping = false;
+		if (start_playing >= 0 and predelay_left > 0) { // The track is started by loop() once the delay is over.
+			paused = false;
+			return;
+		}
+		start_playing = -1;
 		if (paused and @track != null) {
 			paused = false;
 			if (was_next_track_playing)
@@ -139,41 +165,53 @@ class music_track {
 			play_obj(track, start_fade_ms);
 	}
 	void pause(int fade_ms = 0) {
+		if (waiting) {
+			paused = true;
+			if (start_playing > 0) predelay_left = start_playing - last_loop; // The rest of the delay follows when resuming.
+			start_playing = 0;
+			return;
+		}
 		if (paused or !playing) return;
 		paused = true;
 		if (@track != null)
-			track.set_fade(0, -100, fade_ms);
-		if (@next_track != null and !prerepeat)
-			next_track.set_fade(0, -100, fade_ms);
+			track.set_fade(FLOAT_MAX, -100, fade_ms);
+		if (@next_track != null and next_track.playing)
+			next_track.set_fade(FLOAT_MAX, -100, fade_ms);
+		if (@ending_track != null)
+			ending_track.set_fade(FLOAT_MAX, -100, fade_ms);
 		was_next_track_playing = @next_track != null and next_track.playing;
 	}
 	void stop(int fade_ms = 0) {
 		pause(fade_ms);
+		paused = true; // Even if there was nothing to pause, so that loop() doesn't start the track again.
 		stopping = true;
 	}
 	void loop(uint64 t) {
 		if (stopping and !playing) {
 			stopping = false;
-			@track = null;
-			@next_track = null;
 			setup();
-			start_playing = 0;
 		}
-		if (!stopping and start_playing >= 0 and !playing and !paused and t >= start_playing)
-			play();
+		last_loop = t;
+		if (waiting and !playing) {
+			if (start_playing == 0) start_playing = t + predelay_left;
+			if (t >= uint64(start_playing)) {
+				predelay_left = 0;
+				play();
+			}
+		}
+		bool started = start_playing < 0;
 		if (intro_end > 0 and @track != null and (!paused or track.playing)) {
 			int cur_ms = track.position;
-			if (track.length - cur_ms < intro_end + 300) {
+			if (@next_track == null and track.length - cur_ms < intro_end + 300) {
 				@next_track = sound();
 				load_sound(next_track, main_filename);
 				next_track.volume = track_volume;
-				if (paused)
-					next_track.set_fade(0, -100, 0);
 				next_track.pitch = track_pitch;
 			}
-			if (track.playing and track.length - cur_ms < intro_end + 5 and @next_track != null) {
+			// If loop() isn't called often, the introduction may already have ended.
+			if (started and (!track.playing or track.length - cur_ms < intro_end + 5) and @next_track != null) {
 				if (!paused) {
-					if (repeat_point != 0) next_track.play();
+					if (repeat_point != 0 or repeats_intro) next_track.play();
 					else next_track.play_looped();
 				} else
 					was_next_track_playing = true;
@@ -188,18 +226,26 @@ class music_track {
 			@track = next_track;
 			@next_track = null;
 		}
-		if (repeat_point > 0 and @track != null and track.loaded_filename == main_filename and track.length > 0) {
+		if (@ending_track != null and (!ending_track.playing or paused and ending_track.current_fade_volume <= -100)) @ending_track = null;
+		if (started and intro_end == 0 and (repeat_point > 0 or repeats_intro) and @track != null and track.length > 0) {
 			int cur_ms = track.position;
 			if (@next_track == null and track.length - cur_ms < repeat_point + 500) {
 				@next_track = sound();
-				load_sound(next_track, main_filename);
+				load_sound(next_track, repeats_intro ? intro_filename : main_filename);
 				next_track.pitch = track_pitch;
 				next_track.volume = track_volume;
 				prerepeat = true;
 			}
-			if (track.length - cur_ms < repeat_point + 5 and @next_track != null and !paused and !next_track.playing) {
+			if ((!track.playing or track.length - cur_ms < repeat_point + 5) and prerepeat and !paused) {
 				next_track.play();
 				prerepeat = false;
+				if (repeat_fade_ms > 0) track.set_fade(FLOAT_MAX, -100, repeat_fade_ms);
+				if (repeats_intro) {
+					@ending_track = track;
+					@track = next_track;
+					@next_track = null;
+					start_intro();
+				}
 			}
 		}
 	}
@@ -233,7 +279,7 @@ class music_manager {
 	bool play(string track, bool blocking = false) {
 		stopping = false;
 		music_track@ trk = music_track(track, this);
-		if (@main_track == null) {
+		if (@main_track == null or main_track.waiting) { // There is nothing to fade out if the current track hasn't started.
 			@main_track = trk;
 			next_play = 0;
 			return true;
@@ -249,7 +295,7 @@ class music_manager {
 		return true;
 	}
 	void stop(int fade_ms = 0, bool blocking = false) {
-		if (!playing) return;
+		if (!playing and next_play == 0 and (@main_track == null or !main_track.waiting)) return;
 		stopping = true;
 		next_play = 0;
 		if (@main_track != null) main_track.stop(fade_ms);
@@ -260,16 +306,19 @@ class music_manager {
 		}
 	}
 	bool pause(int fade_ms = 0, bool blocking = false) {
-		if (@main_track != null and main_track.playing) main_track.pause(fade_ms);
+		if (next_play > 0 and @next_track != null) { // The current track is already fading out, so hold back the one that is about to replace it.
+			switch_tracks();
+			main_track.pause();
+		} else if (@main_track != null and (main_track.playing or main_track.waiting)) main_track.pause(fade_ms);
 		else return false;
-		while (blocking and playing) {
+		while (blocking and (playing or @next_track != null and next_track.playing)) {
 			wait(5);
 			loop();
 		}
 		return true;
 	}
 	bool resume(int fade_ms = 0) {
-		if (@main_track != null and !main_track.playing) main_track.play(fade_ms);
+		if (@main_track != null and !main_track.playing and !main_track.waiting) main_track.play(fade_ms);
 		else return false;
 		return true;
 	}
@@ -286,6 +335,12 @@ class music_manager {
 		if (@next_track != null) return next_track.intro_end > 0? next_track.intro_filename : next_track.main_filename;
 		return "";
 	}
+	void switch_tracks() {
+		music_track@ tmp = @main_track;
+		@main_track = @next_track;
+		@next_track = @tmp;
+		next_play = 0;
+	}
 	void loop(uint64 t = ticks()) {
 		if (@main_track != null) main_track.loop(t);
 		if (stopping and !playing) {
@@ -293,12 +348,7 @@ class music_manager {
 			@main_track = null;
 			@next_track = null;
 		}
-		if (next_play > 0 and next_play - t < 0 and @next_track != null) {
-			music_track@ tmp = @main_track;
-			@main_track = @next_track;
-			@next_track = @tmp;
-			next_play = 0;
-		}
+		if (next_play > 0 and t > uint64(next_play) and @next_track != null) switch_tracks();
 		if (@next_track != null and next_play == 0 and !next_track.playing)
 			@next_track = null;
 	}

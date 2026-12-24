@@ -10,13 +10,7 @@ Nothing happens in the background. The functions are only called from within `lo
 
 Each timer has an ID, which is any string you like. Setting a timer with an ID that already exists replaces that timer.
 
-A callback must match this definition:
-
-```
-uint timer_callback(string timer_id, string user_data);
-```
-
-It receives the ID of the timer and the string that was given to `set()`. Its return value determines what happens next:
+A callback must have the signature `uint timer_callback(string timer_id, string user_data)`. It receives the ID of the timer and the string that was given to `set()`. Its return value determines what happens next:
 
 * 0: a repeating timer fires again after its usual timeout, and any other timer is removed.
 * Greater than 0: the timer fires again after this many milliseconds, whether it repeats or not.

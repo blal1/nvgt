@@ -29,6 +29,7 @@
 #include <scripthelper.h>
 #include <obfuscate.h>
 #include "nvgt.h"
+#include "nvgt_angelscript.h"
 #include "pocostuff.h"
 #include "threading.h"
 using namespace Poco;
@@ -316,14 +317,14 @@ class script_runnable : public Runnable {
 public:
 	script_runnable(asIScriptFunction* func, CScriptDictionary* args, Thread* thread = nullptr) : func(func), args(args), thread(thread) {}
 	void run() {
-		int execution_result = asEXECUTION_FINISHED;
+		bool failed = false;
 		asIScriptContext* ctx = nullptr;
 		if (!func) goto finish;
 		ctx = g_ScriptEngine->RequestContext();
 		if (!ctx) goto finish;
 		if (ctx->Prepare(func) < 0) goto finish;
 		if (ctx->SetArgObject(0, args) < 0) goto finish;
-		ctx->Execute(); // Todo: Work out what we want to do with exceptions or errors that take place in threads.
+		if (ctx->Execute() == asEXECUTION_EXCEPTION) failed = thread_exception_report(ctx);
 	finish:
 		if (ctx && !g_shutting_down) g_ScriptEngine->ReturnContext(ctx); // We only do this when the engine is not shutting down because the angelscript could get partially destroyed on the main thread before this point in the shutdown case.
 		if (!g_shutting_down) {
@@ -332,6 +333,7 @@ public:
 		}
 		if (thread) angelscript_refcounted_release<Thread>(thread);
 		asThreadCleanup();
+		if (failed) thread_exception_end_program();
 		delete this; // Poco wants us to keep these Runnable objects alive as long as the thread is running, meaning we must delete ourself from within the thread to avoid some other sort of cleanup machinery.
 		return;
 	}

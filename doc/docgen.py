@@ -6,6 +6,7 @@
 import json
 import mistune
 import os
+import re
 import shutil
 import sys
 
@@ -159,8 +160,7 @@ def parse_nvgt_markdown(tree, path, data):
 			if not started_codeblock:
 				markdown += "```NVGT\n"
 				started_codeblock = True
-			# Todo: The markdown parser is ending codeblocks if # characters are in code sometimes such as #include. For now we hack around that, but it should be properly fixed later if possible.
-			markdown += l.replace("#", "!!!") + "\n"
+			markdown += l + "\n"
 	if started_codeblock and not in_markdown: markdown += "```\n\n" # end code block.
 	return markdown
 
@@ -183,8 +183,10 @@ def process_topic(tree, path, indent):
 	if chm:
 		chm_full = os.path.join("chm", chm)
 		os.makedirs(os.path.dirname(chm_full), exist_ok = True)
-		try: #Todo: cleanup next line, particularly figure out how to get rid of the <pre><code> replacements.
-			open(chm_full, "w", encoding = "UTF8").write(html_base.format(title = tree[path]["name"], body = mistune.html(markdown).replace("<p><code>", "<pre><code>").replace("</code></p>", "</code></pre>").replace("!!!", "#")))
+		# A paragraph that contains nothing but code, such as the declaration of a function, is displayed as a code block.
+		body = re.sub("<p><code>([^<]*)</code></p>", r"<pre><code>\1</code></pre>", mistune.html(markdown))
+		try:
+			open(chm_full, "w", encoding = "UTF8").write(html_base.format(title = tree[path]["name"], body = body))
 		except Exception as e: print(f"Error creating {chm}, {e}\n")
 	# output the markdown of the topic.
 	md_file, heading_indent = get_markdown_document(tree, path)
@@ -194,7 +196,7 @@ def process_topic(tree, path, indent):
 		if "category_heading" in tree[parent_cat]:
 			del(tree[parent_cat]["category_heading"])
 			if markdown[:len(tree[parent_cat]["name"]) + 32].lstrip("\n\t# ").lower().startswith(tree[parent_cat]["name"].lower()):
-				markdown = "\n" + markdown[1:].partition("\n")[2].replace("!!!", "#")
+				markdown = "\n" + markdown[1:].partition("\n")[2]
 				heading_indent -= 1
 				indent -= 1
 		# fix heading levels in the document.
@@ -206,17 +208,19 @@ def process_topic(tree, path, indent):
 			if l.lstrip().startswith("```"): in_codeblock = not in_codeblock
 			if in_codeblock or not l.lstrip().startswith("#"): continue
 			lines[i] = heading + l.lstrip("\t ")[1:] # [1:] because previously we globally replaced # with contents of heading variable, so now we must strip first # to simulate
-		md_file.write('\n'.join(lines).replace('!!!', '#') + "\n\n")
+		md_file.write('\n'.join(lines) + "\n\n")
 	# Now we prepare to return the plain text/indented version of the document.
 	tab_indent = "\t" * indent
 	tab_heading_indent = "\t" * (indent -1)
+	in_codeblock = False
 	for i, l in enumerate(lines):
 		if l == "": continue
-		elif l.strip("\t") == "```":
+		if l.lstrip().startswith("```"): in_codeblock = not in_codeblock
+		if l.strip("\t") == "```":
 			lines[i] = "```"
 			continue # Lines that are equal to "```" will not be included in the output.
-		if l.lstrip("\t").startswith("#"): lines[i] = tab_heading_indent + l.strip("\t#: ") + ":"
-		else: lines[i] = tab_indent + l.replace("!!!", "#")
+		if not in_codeblock and l.lstrip("\t").startswith("#"): lines[i] = tab_heading_indent + l.strip("\t#: ") + ":"
+		else: lines[i] = tab_indent + l
 	return "\n".join([i for i in lines if i != "```"]) + "\n\n"
 
 def output_documentation_section(tree, path, txt_output_file, hhc_output_file, hhk_output_file, indent = 0):

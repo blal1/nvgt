@@ -19,6 +19,11 @@ The plugin adds these to the script engine:
 * The `git_repository_match_callback` function definition, for deciding which files to stage.
 * The global functions git_last_error_class() and git_last_error_text().
 
+## Requirements
+All methods wait until the work is done, which can take a while in large repositories. There is nothing to call in a loop. Don't use the same `git_repository` in several threads at once.
+
+libgit2 is under version 2 of the GNU General Public License with a linking exception. This exception allows programs of any license to be linked with the library, so the source code of your game remains your own. The other terms of the GPL still apply to libgit2 itself, for example if you change it or pass on the library as a separate file. NVGT uses an unchanged version, whose source code is available at https://github.com/libgit2/libgit2. Include the license text with your game. It's in the file 3rd_party_licenses.html that comes with NVGT, together with the notices of the libraries that libgit2 contains.
+
 ## Terms
 * The working directory is the directory with your files.
 * The index, also called the staging area, is the list of files as they will be in the next commit.

@@ -55,7 +55,7 @@ inline git_strarray as_strarray2git_strarray(CScriptArray* as_array) {
 }
 
 
-nvgt_git_repository::nvgt_git_repository() : repo(NULL), index(NULL), ref_count(1), match_callback(NULL) {
+nvgt_git_repository::nvgt_git_repository() : index(NULL), ref_count(1), match_callback(NULL) {
 	if (!libgit2_inited) {
 		git_libgit2_init();
 		libgit2_inited = true;
@@ -72,24 +72,27 @@ void nvgt_git_repository::release() {
 }
 int nvgt_git_repository::open(const std::string& path) {
 	if (repo) return GIT_EEXISTS;
-	int ret = git_repository_open(&repo, path.c_str());
-	if (ret == GIT_OK)
-		git_repository_index(&index, repo);
-	return ret;
+	git_repository* r = NULL;
+	int ret = git_repository_open(&r, path.c_str());
+	return opened(ret, r);
 }
 int nvgt_git_repository::create(const std::string& path) {
 	if (repo) return GIT_EEXISTS;
-	int ret = git_repository_init(&repo, path.c_str(), false);
-	if (ret == GIT_OK)
-		git_repository_index(&index, repo);
-	return ret;
+	git_repository* r = NULL;
+	int ret = git_repository_init(&r, path.c_str(), false);
+	return opened(ret, r);
+}
+int nvgt_git_repository::opened(int result, git_repository* r) {
+	if (result != GIT_OK) return result;
+	repo.reset(r, git_repository_free);
+	git_repository_index(&index, r);
+	return result;
 }
 bool nvgt_git_repository::close() {
 	if (!index && !repo) return false;
 	if (index) git_index_free(index);
-	if (repo) git_repository_free(repo);
 	index = NULL;
-	repo = NULL;
+	repo.reset();
 	return true;
 }
 int nvgt_git_repository::add(const std::string& path) {
@@ -99,12 +102,13 @@ int nvgt_git_repository::add(const std::string& path) {
 int nvgt_git_repository::add_all(CScriptArray* paths, int flags) {
 	if (!index || !paths) return GIT_ERROR;
 	git_strarray paths_list = as_strarray2git_strarray(paths);
-	int ret = git_index_add_all(index, &paths_list, flags, nvgt_git_changed_match_callback, repo);
+	int ret = git_index_add_all(index, &paths_list, flags, nvgt_git_changed_match_callback, repo.get());
 	free(paths_list.strings);
 	return ret;
 }
 int nvgt_git_repository::add_all_cb(CScriptArray* paths, int flags, asIScriptFunction* match_callback, const std::string& match_callback_payload) {
 	if (!index || !paths) return GIT_ERROR;
+	git_repository_ptr keep = repo; // The callback could close the repository.
 	git_strarray paths_list = as_strarray2git_strarray(paths);
 	this->match_callback = match_callback;
 	this->match_callback_payload = match_callback_payload;
@@ -120,12 +124,13 @@ int nvgt_git_repository::remove(const std::string& path) {
 int nvgt_git_repository::remove_all(CScriptArray* paths) {
 	if (!index || !paths) return GIT_ERROR;
 	git_strarray paths_list = as_strarray2git_strarray(paths);
-	int ret = git_index_remove_all(index, &paths_list, nvgt_git_changed_match_callback, repo);
+	int ret = git_index_remove_all(index, &paths_list, nvgt_git_changed_match_callback, repo.get());
 	free(paths_list.strings);
 	return ret;
 }
 int nvgt_git_repository::remove_all_cb(CScriptArray* paths, asIScriptFunction* match_callback, const std::string& match_callback_payload) {
 	if (!index || !paths) return GIT_ERROR;
+	git_repository_ptr keep = repo; // The callback could close the repository.
 	git_strarray paths_list = as_strarray2git_strarray(paths);
 	this->match_callback = match_callback;
 	this->match_callback_payload = match_callback_payload;
@@ -137,12 +142,13 @@ int nvgt_git_repository::remove_all_cb(CScriptArray* paths, asIScriptFunction* m
 int nvgt_git_repository::update_all(CScriptArray* paths) {
 	if (!index || !paths) return GIT_ERROR;
 	git_strarray paths_list = as_strarray2git_strarray(paths);
-	int ret = git_index_update_all(index, &paths_list, nvgt_git_changed_match_callback, repo);
+	int ret = git_index_update_all(index, &paths_list, nvgt_git_changed_match_callback, repo.get());
 	free(paths_list.strings);
 	return ret;
 }
 int nvgt_git_repository::update_all_cb(CScriptArray* paths, asIScriptFunction* match_callback, const std::string& match_callback_payload) {
 	if (!index || !paths) return GIT_ERROR;
+	git_repository_ptr keep = repo; // The callback could close the repository.
 	git_strarray paths_list = as_strarray2git_strarray(paths);
 	this->match_callback = match_callback;
 	this->match_callback_payload = match_callback_payload;
@@ -159,7 +165,7 @@ nvgt_git_repository_commit* nvgt_git_repository::commit(const std::string& autho
 	git_signature* signature_author;
 	git_signature* signature_committer;
 	if (!repo) return NULL;
-	int r = git_revparse_ext(&parent, &ref, repo, commit_ref.c_str());
+	int r = git_revparse_ext(&parent, &ref, repo.get(), commit_ref.c_str());
 	if (r != GIT_OK && r != GIT_ENOTFOUND) return NULL;
 	if (!index || git_index_write_tree(&tree_oid, index)) {
 		git_object_free(parent);
@@ -171,7 +177,7 @@ nvgt_git_repository_commit* nvgt_git_repository::commit(const std::string& autho
 		git_reference_free(ref);
 		return NULL;
 	}
-	if (git_tree_lookup(&tree, repo, &tree_oid)) {
+	if (git_tree_lookup(&tree, repo.get(), &tree_oid)) {
 		git_object_free(parent);
 		git_reference_free(ref);
 		return NULL;
@@ -191,10 +197,10 @@ nvgt_git_repository_commit* nvgt_git_repository::commit(const std::string& autho
 	}
 	git_buf clean_message = GIT_BUF_INIT;
 	git_message_prettify(&clean_message, message.c_str(), false, 0);
-	r = git_commit_create_v(&commit_oid, repo, commit_ref.c_str(), signature_author, signature_committer, NULL, clean_message.ptr ? clean_message.ptr : message.c_str(), tree, parent ? 1 : 0, parent);
+	r = git_commit_create_v(&commit_oid, repo.get(), commit_ref.c_str(), signature_author, signature_committer, NULL, clean_message.ptr ? clean_message.ptr : message.c_str(), tree, parent ? 1 : 0, parent);
 	git_commit* commit;
 	nvgt_git_repository_commit* ret = NULL;
-	if (!r && !git_commit_lookup(&commit, repo, &commit_oid)) ret = new nvgt_git_repository_commit(commit);
+	if (!r && !git_commit_lookup(&commit, repo.get(), &commit_oid)) ret = new nvgt_git_repository_commit(commit, repo);
 	git_signature_free(signature_committer);
 	git_signature_free(signature_author);
 	git_tree_free(tree);
@@ -220,7 +226,7 @@ std::string nvgt_git_repository::commit_diff(nvgt_git_repository_commit* commit1
 	opts.interhunk_lines = interhunk_lines;
 	opts.old_prefix = old_prefix.c_str();
 	opts.new_prefix = new_prefix.c_str();
-	if (git_diff_tree_to_tree(&diff, repo, tree1, tree2, &opts)) {
+	if (git_diff_tree_to_tree(&diff, repo.get(), tree1, tree2, &opts)) {
 		if (tree1) git_tree_free(tree1);
 		git_tree_free(tree2);
 		if (opts.pathspec.strings) free(opts.pathspec.strings);
@@ -242,14 +248,14 @@ nvgt_git_repository_commit* nvgt_git_repository::commit_lookup(const std::string
 	git_oid oid;
 	if (git_oid_fromstr(&oid, id.c_str())) return NULL;
 	git_commit* c;
-	if (git_commit_lookup(&c, repo, &oid)) return NULL;
-	return new nvgt_git_repository_commit(c);
+	if (git_commit_lookup(&c, repo.get(), &oid)) return NULL;
+	return new nvgt_git_repository_commit(c, repo);
 }
 nvgt_git_repository_commit_iterator* nvgt_git_repository::commit_iterate(CScriptArray* path_filter, const std::string& author_filter, const std::string& message_filter, git_time_t min_time_filter, git_time_t max_time_filter, unsigned int start, unsigned int count) {
 	git_revwalk* w = NULL;
-	if (!repo || git_revwalk_new(&w, repo)) return NULL;
+	if (!repo || git_revwalk_new(&w, repo.get())) return NULL;
 	git_revwalk_push_head(w);
-	return new nvgt_git_repository_commit_iterator(w, path_filter, author_filter, message_filter, min_time_filter, max_time_filter, start, count);
+	return new nvgt_git_repository_commit_iterator(w, repo, path_filter, author_filter, message_filter, min_time_filter, max_time_filter, start, count);
 }
 nvgt_git_repository_entry* nvgt_git_repository::get_entry(unsigned int n) {
 	if (!index) return NULL;
@@ -269,16 +275,16 @@ int nvgt_git_repository::get_entry_count() {
 }
 int nvgt_git_repository::get_is_empty() {
 	if (!repo) return GIT_ENOTFOUND;
-	return git_repository_is_empty(repo);
+	return git_repository_is_empty(repo.get());
 }
 const std::string nvgt_git_repository::get_path() {
 	if (!repo) return "";
-	const char* p = git_repository_path(repo);
+	const char* p = git_repository_path(repo.get());
 	return std::string(p, strlen(p));
 }
 const std::string nvgt_git_repository::get_workdir() {
 	if (!repo) return "";
-	const char* p = git_repository_workdir(repo);
+	const char* p = git_repository_workdir(repo.get());
 	if (!p) return ""; // A bare repository has none.
 	return std::string(p, strlen(p));
 }
@@ -302,7 +308,7 @@ void nvgt_git_repository_commit::get_signatures() {
 nvgt_git_repository_commit* nvgt_git_repository_commit::get_parent(int idx) {
 	git_commit* c = NULL;
 	if (git_commit_parent(&c, commit, idx) != GIT_OK) return NULL;
-	return new nvgt_git_repository_commit(c);
+	return new nvgt_git_repository_commit(c, repo);
 }
 bool nvgt_git_repository_commit_iterator::next() {
 	git_oid c_oid;
@@ -311,7 +317,7 @@ bool nvgt_git_repository_commit_iterator::next() {
 	while (git_revwalk_next(&c_oid, walker) == GIT_OK) {
 		git_commit_free(c); // The previous one was filtered out.
 		c = NULL;
-		if (git_commit_lookup(&c, git_revwalk_repository(walker), &c_oid) != GIT_OK) return false;
+		if (git_commit_lookup(&c, repo.get(), &c_oid) != GIT_OK) return false;
 		if (dopts.pathspec.count) {
 			int parents = git_commit_parentcount(c);
 			git_tree* tree1, * tree2;
@@ -361,7 +367,7 @@ bool nvgt_git_repository_commit_iterator::next() {
 		return false;
 	}
 	if (commit) commit->release();
-	commit = new nvgt_git_repository_commit(c);
+	commit = new nvgt_git_repository_commit(c, repo);
 	return true;
 }
 

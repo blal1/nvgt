@@ -43,3 +43,17 @@ void test_tts_voice_refresh_and_language_filter() {
 		assert(v.set_language(""));
 	}
 }
+
+// set_voice must only report success when the voice was really selected, and keep the previous voice otherwise. A voice that is uninstalled after being listed can't be simulated here.
+void test_tts_voice_set_voice() {
+	tts_voice v;
+	int previous = v.voice;
+	assert(!v.set_voice(-1));
+	assert(!v.set_voice(v.voice_count));
+	assert(v.voice == previous);
+	for (int i = 0; i < v.voice_count and i < 5; i++) {
+		bool selected = v.set_voice(i);
+		assert(v.voice == (selected ? i : previous), "voice " + i + ", selected " + selected + ", now " + v.voice);
+		previous = v.voice;
+	}
+}

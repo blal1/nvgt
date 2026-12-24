@@ -7,7 +7,7 @@ Makes NVGT behave as if the user had released a key.
 * int key: the key to release, one of the values in the `key_code` enum.
 
 ## Returns:
-bool: true if the release was added to the events waiting to be processed, false if the key code is invalid, no window has been shown or the event was refused.
+bool: true if the release was added to the events waiting to be processed, false if the key code is invalid, no window has been shown, the key is forced by `force_key_down()` or `force_key_up()`, or the event was refused.
 
 ## Remarks:
 Call this function after `simulate_key_down()` to finish the simulated key press, otherwise the key stays held. The release is reported by `key_released()` and the `on_key_release` event once events are processed, which happens in `wait()` or `refresh_window()`.

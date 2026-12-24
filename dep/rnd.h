@@ -375,6 +375,16 @@ static RND_U64 rnd_internal_murmur3_avalanche64( RND_U64 h )
     }
 
 
+// Pick from a range that contains more than 2^23 numbers, for which the float would skip some of them. Smaller ranges keep using it, so that the sequence of a seed doesn't change. NVGT addition.
+template<typename T> static int rnd_internal_large_range( T* gen, RND_U32 ( *next )( T* ), int min, RND_U64 range )
+    {
+    // Multiply and shift, drawing again for the few values that would make some results more likely (Lemire). The number of attempts is limited in case of a generator whose state is all zeros.
+    RND_U32 const threshold = (RND_U32)( ( 1ULL << 32 ) % range );
+    RND_U64 product = next( gen ) * range;
+    for( int i = 0; i < 64 && (RND_U32) product < threshold; ++i ) product = next( gen ) * range;
+    return (int)( min + (long long)( product >> 32 ) );
+    }
+
 void rnd_pcg_seed( rnd_pcg_t* pcg, RND_U32 seed )
     {
     RND_U64 value = ( ( (RND_U64) seed ) << 1ULL ) | 1ULL;
@@ -407,6 +417,7 @@ int rnd_pcg_range( rnd_pcg_t* pcg, int min, int max )
     {
     long long const range = ( (long long) max - min ) + 1;
     if( range <= 0 ) return min;
+    if( range > 0x800000 ) return rnd_internal_large_range( pcg, rnd_pcg_next, min, (RND_U64) range );
     long long const value = (long long) ( rnd_pcg_nextf( pcg ) * range );
     return (int) ( min + value ); 
     }
@@ -448,6 +459,7 @@ int rnd_well_range( rnd_well_t* well, int min, int max )
     {
     long long const range = ( (long long) max - min ) + 1;
     if( range <= 0 ) return min;
+    if( range > 0x800000 ) return rnd_internal_large_range( well, rnd_well_next, min, (RND_U64) range );
     long long const value = (long long) ( rnd_well_nextf( well ) * range );
     return (int) ( min + value ); 
     }
@@ -480,6 +492,7 @@ int rnd_gamerand_range( rnd_gamerand_t* gamerand, int min, int max )
     {
     long long const range = ( (long long) max - min ) + 1;
     if( range <= 0 ) return min;
+    if( range > 0x800000 ) return rnd_internal_large_range( gamerand, rnd_gamerand_next, min, (RND_U64) range );
     long long const value = (long long) ( rnd_gamerand_nextf( gamerand ) * range );
     return (int) ( min + value ); 
     }
@@ -513,10 +526,17 @@ float rnd_xorshift_nextf( rnd_xorshift_t* xorshift )
     }
 
 
+static RND_U32 rnd_xorshift_next_high( rnd_xorshift_t* xorshift )
+    {
+    return (RND_U32)( rnd_xorshift_next( xorshift ) >> 32 );
+    }
+
+
 int rnd_xorshift_range( rnd_xorshift_t* xorshift, int min, int max )
     {
     long long const range = ( (long long) max - min ) + 1;
     if( range <= 0 ) return min;
+    if( range > 0x800000 ) return rnd_internal_large_range( xorshift, rnd_xorshift_next_high, min, (RND_U64) range );
     long long const value = (long long) ( rnd_xorshift_nextf( xorshift ) * range );
     return (int) ( min + value ); 
    }

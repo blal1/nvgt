@@ -14,8 +14,6 @@ The other controls keep their indexes, and the index of the deleted control isn'
 
 The form no longer has a focused control after this call, whichever control was deleted, and ignores typing until the user presses tab or you call one of the focus methods. Always follow it with a call to `focus` or `focus_silently`.
 
-Don't delete all of the controls of a form that is still being monitored. The form would look endlessly for a control to focus when the user presses tab.
-
 If you want to bring a control back later, hide it with `set_state` instead.
 
 ## Example

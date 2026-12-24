@@ -4,8 +4,8 @@ Enable or disable a listener.
 `void audio_engine::set_listener_enabled(int index, bool enabled);`
 
 ## Arguments:
-* int index: the number of the listener, starting at 0. Engines have one listener by default.
+* int index: the number of the listener, starting at 0. An engine has only one listener, so this is always 0.
 * bool enabled: whether sounds are heard from this listener.
 
 ## Remarks:
-Sounds are heard from the closest enabled listener.
+While the listener is disabled, sounds in 3D space are silent, though they continue to run. Sounds without spatialization aren't affected.

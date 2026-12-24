@@ -2,22 +2,22 @@
 Performs linear interpolation between two values.
 
 ```NVGT
-float lerp(float a, float b, float t);
-double lerp(double a, double b, double t);
+float lerp(float a, float b, float c);
+double lerp(double a, double b, double c);
 ```
 
 ## Arguments
-* float/double a: the starting value (returned when t = 0).
-* float/double b: the ending value (returned when t = 1).
-* float/double t: the interpolation factor, typically in the range [0, 1].
+* float/double a: the starting value (returned when c = 0).
+* float/double b: the ending value (returned when c = 1).
+* float/double c: the interpolation factor, typically in the range [0, 1].
 
 ## Returns
-float/double: the linearly interpolated value a + t*(b - a).
+float/double: the linearly interpolated value a + c*(b - a).
 
 ## Remarks
-Linear interpolation (lerp) computes a value between a and b based on the interpolation factor t. When t = 0, the result is exactly a. When t = 1, the result is exactly b. Values of t between 0 and 1 produce proportionally intermediate results.
+Linear interpolation (lerp) computes a value between a and b based on the interpolation factor c. When c = 0, the result is exactly a. When c = 1, the result is exactly b. Values of c between 0 and 1 produce proportionally intermediate results.
 
-Values of t outside [0, 1] produce extrapolated results: t < 0 extrapolates before a, and t > 1 extrapolates past b.
+Values of c outside [0, 1] produce extrapolated results: c < 0 extrapolates before a, and c > 1 extrapolates past b.
 
 This is the usual way to move something smoothly from one value to another, such as a fading volume, the pitch of an engine that speeds up, or the position of a moving object.
 

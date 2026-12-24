@@ -8,7 +8,7 @@ Substitute matches in text with a replacement string.
 * string& text: the text to modify (passed by reference, modified in place).
 * uint64 offset (1): position in the text to start substitution.
 * const string&in replacement: the replacement string.
-* int options: regex options (default: RE_UTF8). Use RE_GLOBAL to replace all occurrences.
+* int options = RE_UTF8: regex options (default: RE_UTF8). Use RE_GLOBAL to replace all occurrences.
 
 ## Returns:
 int: the number of substitutions made.

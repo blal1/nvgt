@@ -10,7 +10,9 @@ Copies everything that is read through it to other streams.
 * int byteorder = STREAM_BYTE_ORDER_NATIVE: the byte order for numbers, see the datastream class.
 
 ## Methods:
-* `duplicating_reader@ add(datastream@ stream);`: add a stream that will also receive the data. The `+` and `+=` operators do the same thing. The return value is this stream, so that calls can be chained. An exception is thrown if the stream you add can't be written.
+* `duplicating_reader@ add(datastream@ stream);`: add a stream that will also receive the data. The return value is this stream, so that calls can be chained. An exception is thrown if the stream you add can't be written.
+* `duplicating_reader@ opAdd(datastream@ stream);`: the `+` operator, which does the same thing as add.
+* `duplicating_reader@ opAddAssign(datastream@ stream);`: the `+=` operator, which does the same thing too.
 
 ## Remarks:
 This stream can only be read. It has all the functions of the datastream class, which documents them, but it has no position, so seeking doesn't work.

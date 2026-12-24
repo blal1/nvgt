@@ -32,3 +32,21 @@ void test_physics_character() {
 	assert(boxy !is null and boxy.shape !is null and boxy.body != c.body, "a character with a custom shape");
 	assert(physics_character(world, 0.2, 0.3, vector(0, 0, 0)) is null, "a capsule shorter than its diameter is invalid");
 }
+void test_physics_character_body() { // Each of these once crashed when the character was released.
+	physics_world world;
+	physics_character@ c = physics_character(world, 1.8, 0.3, vector(0, 0, 2));
+	world.destroy_body(c.body);
+	assert(world.num_bodies == 1 and world.is_added(c.body), "the body of a character is only destroyed by the character");
+	world.remove_and_destroy_body(c.body);
+	assert(!world.is_added(c.body));
+	c.add_impulse(vector(1, 0, 0));
+	c.activate();
+	world.update(1.0 / 60);
+	@c = null;
+	assert(world.num_bodies == 0);
+	physics_world full(1);
+	@c = physics_character(full, 1.8, 0.3, vector(0, 0, 2));
+	assert(c !is null and physics_character(full, 1.8, 0.3, vector(5, 0, 2)) is null and physics_character(full, physics_sphere_shape_create(1), vector(5, 0, 2)) is null, "there is no room for a second character");
+	physics_plane_shape@ ground = physics_plane_shape_create(plane());
+	assert(physics_character(world, ground, vector(0, 0, 0)) is null and !c.set_shape(ground), "a plane can't move");
+}

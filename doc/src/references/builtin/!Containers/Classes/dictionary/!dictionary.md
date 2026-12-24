@@ -11,7 +11,7 @@ Keys are case-sensitive: "Sword" and "sword" are two different keys. The values 
 
 There are two ways of storing and reading a value:
 
-* `d.set("health", 100);` and `d.get("health", variable);`. The get method returns false if the key doesn't exist or if the value can't be stored in the variable.
+* `d.set("health", 100);` and `d.get("health", variable);`. The get method returns false if the key doesn't exist or if the value can't be stored in the variable. `d.get("health", variable, 50);` sets the variable to 50 in these cases.
 * `d["health"] = 100;` and `int(d["health"])`. This is shorter, but only suitable for reading when you know that the key exists, because reading a missing key in this way creates it.
 
 When you store an object, the dictionary keeps a copy of it. Put an @ before the object to store a handle to the original: `@d["player"] = hero;` or `d.set("player", @hero);`. To read it, use `cast<player>(d["player"])` or `d.get("player", @hero)`.

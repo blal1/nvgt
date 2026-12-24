@@ -1,8 +1,8 @@
 /**
 	Create a timestamp object from a UTC time point.
-	timestamp timestamp_from_UTC_time(int64 UTC_time);
+	timestamp timestamp_from_UTC_time(int64 UTC);
 	## Arguments:
-		* int64 UTC_time: The UTC time point (see remarks).
+		* int64 UTC: The UTC time point (see remarks).
 	## Returns:
 		timestamp: A timestamp derived from the given value.
 	## Remarks:

@@ -27,10 +27,28 @@ To check the installation, open a terminal and type `nvgt --version`. On a Mac, 
 Scripts are plain text files, so any plain text editor works, but not a word processor such as Word. These are common choices among blind programmers:
 
 * Notepad++, for Windows, is small and starts quickly.
-* Visual Studio Code, for Windows, Linux and macOS, has extensive support for screen readers. NVGT can generate a file for it that enables code completion; see `nvgt -P` in Operator Precedence and CLI Reference.
+* Visual Studio Code, for Windows, Linux and macOS, has extensive support for screen readers. It can also complete the names of NVGT's functions and classes as you type, as explained below.
 * Nano, for Linux and macOS, works in the terminal.
 
 Set your screen reader to read punctuation while you program, because brackets and semicolons matter, and set your editor or screen reader to announce indentation if you find this helpful.
+
+### Code Completion in Visual Studio Code
+
+An extension called AngelScript Language Server (`sashi0034.angel-lsp`) completes names, shows the parameters of functions and jumps to definitions. It learns what NVGT offers from a file that NVGT generates:
+
+1. Install the extension from the Extensions view of Visual Studio Code.
+2. In a terminal, go to the folder that contains your scripts and type `nvgt -P`. This creates a file called as.predefined there. Do it again whenever you update NVGT.
+3. The extension only handles files ending in .as by default. Open the settings as JSON, with the command "Preferences: Open User Settings (JSON)", and add these lines, changing the path to the include folder of your NVGT installation:
+
+```json
+"files.associations": {"*.nvgt": "angelscript"},
+"angelScript.includePath": ["C:/nvgt/include"],
+"angelScript.supportsForEach": true
+```
+
+4. Open the folder that contains your scripts, rather than only one script, so that the extension finds as.predefined.
+
+The extension is not part of NVGT, and it can report problems in scripts that NVGT accepts. Other editors can use as.predefined too if they support this language server.
 
 ## Your First NVGT Script
 

@@ -144,7 +144,7 @@ if(NVGT_TARGET STREQUAL "windows")
 	target_link_options(nvgt_engine INTERFACE /ignore:4099 "$<IF:${debug},/DEBUG;/INCREMENTAL:NO,/OPT:ICF=3;/NODEFAULTLIB:libucrt.lib;ucrt.lib>") # Release builds use the Universal CRT that ships with Windows 10 and later rather than a static copy, saving around 400 KB.
 elseif(NVGT_TARGET MATCHES "^(macos|ios)$")
 	# Apple frameworks are linked here rather than for every target so that they don't get linked with random plugins.
-	set(frameworks AudioToolbox AVFoundation CoreAudio CoreFoundation CoreHaptics CoreMedia CoreVideo GameController IOKit Metal QuartzCore Security)
+	set(frameworks AudioToolbox AVFoundation CoreAudio CoreFoundation CoreHaptics CoreMedia CoreText CoreVideo GameController IOKit Metal QuartzCore Security)
 	if(NVGT_TARGET STREQUAL "macos")
 		list(APPEND frameworks AppKit Carbon Cocoa CoreServices ForceFeedback UniformTypeIdentifiers)
 		target_link_options(nvgt_engine INTERFACE -mmacosx-version-min=14.0 -fexperimental-library "LINKER:-dead_strip_dylibs" "LINKER:-dead_strip")

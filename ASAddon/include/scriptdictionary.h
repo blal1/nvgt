@@ -130,6 +130,8 @@ public:
 
 	// Gets the stored value. Returns false if the value isn't compatible with the informed typeId
 	bool Get(const dictKey_t &key, void *value, int typeId) const;
+	// As above, but sets value to the given default if it could not be retrieved, still returning false
+	bool Get(const dictKey_t &key, void *value, int typeId, void *defaultValue, int defaultTypeId) const;
 	bool Get(const dictKey_t &key, asINT64 &value) const;
 	bool Get(const dictKey_t &key, double &value) const;
 
@@ -210,17 +212,18 @@ public:
 
 		CIterator iter;
 		mutable int refCount;
-		asUINT iterGuard;
+		asQWORD iterGuard;
 
 		CScriptDictIter(const CScriptDictionary* dict);
 		~CScriptDictIter();
 	};
 
 	CScriptDictIter* opForBegin() const;
-	bool opForEnd(const CScriptDictIter &iter) const;
-	CScriptDictIter* opForNext(CScriptDictIter& iter) const;
-	const CScriptDictValue& opForValue0(const CScriptDictIter& iter) const;
-	const dictKey_t& opForValue1(const CScriptDictIter& iter) const;
+	bool opForEnd(const CScriptDictIter *iter) const;
+	CScriptDictIter* opForNext(CScriptDictIter* iter) const;
+	const CScriptDictValue& opForValue0(const CScriptDictIter* iter) const;
+	bool IsIterValid(const CScriptDictIter* iter) const;
+	const dictKey_t& opForValue1(const CScriptDictIter* iter) const;
 
 	// Garbage collections behaviours
 	int GetRefCount();
@@ -247,7 +250,7 @@ protected:
 	mutable int      refCount;
 	mutable bool     gcFlag;
 	dictMap_t        dict;
-	asUINT           iterGuard;
+	asQWORD           iterGuard;
 };
 
 // This function will determine the configuration of the engine

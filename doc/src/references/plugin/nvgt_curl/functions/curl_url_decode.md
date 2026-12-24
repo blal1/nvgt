@@ -1,10 +1,10 @@
 # curl_url_decode
 Decode text that has been encoded for a URL.
 
-`string curl_url_decode(string url);`
+`string curl_url_decode(const string&in url);`
 
 ## Arguments:
-* string url: the text to decode.
+* const string&in url: the text to decode.
 
 ## Returns:
 string: the decoded text.

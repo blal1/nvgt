@@ -1,10 +1,11 @@
 /**
 	Completely shut down your application, returning a particular exit code to your operating system in the process.
-	void exit(int exit_code = 0);
+	void exit(int retcode = 0);
 	## Arguments:
-		* int exit_code = 0: the exit code to return to your operating system. By convention, 0 means success and any other number means that an error occurred.
+		* int retcode = 0: the exit code to return to your operating system. By convention, 0 means success and any other number means that an error occurred.
 	## Remarks:
 		This function stops your script immediately, wherever it is called from, including in a coroutine or in a function that NVGT calls for you, such as the callback of a timer. The code after it isn't executed, and neither are coroutines that haven't finished. If your script contains a function declared as `void on_exit()`, it is called before the program ends, which makes it a good place to save the player's progress no matter how the game is closed.
+		The function also works while the global variables are created, for example in the constructor of a global object, and in `preglobals()`. In that case neither `main()` nor `on_exit()` is called, because the variables that they use may not have a value yet.
 		If you are in the `main()` function, simply returning from it ends the program as well.
 */
 

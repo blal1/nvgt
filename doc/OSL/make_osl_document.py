@@ -3,7 +3,7 @@
 # Copyright (c) 2022-2025 Sam Tupy
 # license: zlib
 
-import glob, mistune, os, shutil
+import glob, mistune, os, re, shutil
 
 license_types = {
 	"zlib": "ZLib licensed code",
@@ -13,6 +13,9 @@ license_types = {
 	"LGPL": "GNU (lesser/library/linking exception) general public licensed code (lgpl)",
 	"MIT": "MIT licensed code",
 	"BSD": "BSD 2 or 3 clause licensed code",
+	"MPL": "Code released under the Mozilla Public License version 2.0",
+	"other": "Code or data released under other permissive licenses",
+	"proprietary": "Proprietary components, which are not open source",
 }
 
 output_filename = "3rd_party_licenses"
@@ -28,17 +31,17 @@ def main():
 		lname = license_types[ltype]
 		summary += f"### {lname}\n"
 		body += f"## {lname}\n\n"
-		for fn in glob.glob(os.path.join(ltype, "*.txt")):
+		for fn in sorted(glob.glob(os.path.join(ltype, "*.txt"))):
 			f2 = open(fn, "r", encoding="UTF8")
 			ltext = f2.read().partition("\n")
 			f2.close()
 			summary += f"* [{ltext[0]}](#{ltype}_{os.path.split(fn)[1][:-4]})\n"
-			body += f"### <a id=\"{ltype}_{os.path.split(fn)[1][:-4]}\">{ltext[0]}</a>\n" + ltext[2].replace('\n##', '\n###') + "\n"
+			body += f"### <a id=\"{ltype}_{os.path.split(fn)[1][:-4]}\">{ltext[0]}</a>\n" + re.sub(r"(?m)^([=-]{2,}[ \t]*)$", r"\\\1", ltext[2].replace('\n##', '\n###')) + "\n" # Lines of dashes and equals signs would turn the text above them into headings.
 		summary += "\n"
 	f.write(summary)
 	f.write(body)
 	f.close()
-	f = open(f"{output_filename}.html", "w")
+	f = open(f"{output_filename}.html", "w", encoding="UTF8")
 	f.write(html_base.format(title = "third party code attributions", body = mistune.html(header + summary + body)))
 	f.close()
 	try:

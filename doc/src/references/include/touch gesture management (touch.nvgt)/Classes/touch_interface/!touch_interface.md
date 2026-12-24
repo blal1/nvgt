@@ -19,7 +19,9 @@ These are the members that don't have a page of their own:
 * int max_fingers_in_sequence: the highest number of fingers that have been down on this interface at the same time since the first one was put down. The swipe methods aren't told how many fingers there are, but can look here.
 * int current_fingers_in_bounds: the number of fingers that are down on this interface.
 * uint tap_count, uint64 last_tap_time, vector last_tap_pos, tap_func@ last_tap_func, touch_screen_finger@ last_tapped_finger and uint current_tap_finger_count: used internally to count taps.
-* void force_release_all(): does nothing here. `touch_keyboard_interface` overrides it.
+* bool raw_only = false: if this is true, no gestures are detected for this interface, and it only receives the movements of the fingers through `on_raw_finger`. The interfaces of touch_gestures.nvgt work this way.
+* `void on_raw_finger(touch_screen_finger@ finger, touch_finger_phase phase);`: called for every event of a finger that was put down in the area, if `raw_only` is true. The phase is `touch_finger_phase_down`, `touch_finger_phase_move`, `touch_finger_phase_up`, or `touch_finger_phase_cancel` if the system took the finger away. After the last two, nothing more is received for that finger.
+* `void force_release_all();`: does nothing here. `touch_keyboard_interface` and the interfaces of touch_gestures.nvgt override it.
 
 ## Example
 ```NVGT

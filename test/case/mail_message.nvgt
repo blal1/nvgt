@@ -1,0 +1,161 @@
+// AI generated tests for the mail_message class, and for what smtp_client sends to a pretend server on this computer. All addresses are invented.
+void test_mail_message_content() {
+	mail_message m;
+	assert(m.content.empty());
+	assert(m.add_attachment_string("notes.txt", "attached", "text/plain"));
+	assert(m.content.empty(), "an attachment isn't the content");
+	m.set_content("abc");
+	assert(m.content == "abc" and m.content == "abc", "got " + m.content);
+	mail_message html;
+	html.set_html_content("<p>hi</p>", "hi");
+	assert(html.content == "hi");
+	html.set_content("<b>first</b>", "text/html; charset=utf-8");
+	assert(html.content == "<b>first</b>");
+}
+void test_mail_message_properties() {
+	mail_message m;
+	m.sender = "Sam <sam@example.com>";
+	m.subject = "Scores";
+	m.priority = MAIL_PRIORITY_HIGH;
+	assert(m.sender == "Sam <sam@example.com>" and m.subject == "Scores" and m.priority == 2 and m.get_header("Importance") == "High");
+	m.set_sender("kim@example.com");
+	m.set_subject("Other");
+	m.set_priority(MAIL_PRIORITY_LOW);
+	assert(m.sender == "kim@example.com" and m.subject == "Other" and m.priority == MAIL_PRIORITY_LOW);
+	ftp_client f;
+	assert(f.file_type == FTP_FILE_TYPE_BINARY); // Changing it needs a server.
+}
+void test_mail_message_parse() {
+	const string headers = "From: sam@example.com\r\nTo: kim@example.com\r\nSubject: Scores\r\n";
+	mail_message@ m = parse_email_message(headers + "\r\nI reached level 5!");
+	assert(m.sender == "sam@example.com" and m.subject == "Scores" and m.content == "I reached level 5!", "got " + m.content);
+	@m = parse_email_message(headers + "Content-Type: text/plain\r\nContent-Transfer-Encoding: base64\r\n\r\naGVsbG8=\r\n");
+	assert(m.content == "hello", "got " + m.content);
+	const string alternative = "--in\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\ncaf=C3=A9\r\n--in\r\nContent-Type: text/html\r\n\r\n<p>no</p>\r\n--in--\r\n";
+	@m = parse_email_message(headers + "Content-Type: multipart/alternative; boundary=\"in\"\r\n\r\n" + alternative);
+	assert(m.content == "caf\xC3\xA9", "got " + m.content);
+	@m = parse_email_message(headers + "Content-Type: multipart/mixed; boundary=\"out\"\r\n\r\n--out\r\nContent-Type: text/plain; name=\"a.txt\"\r\nContent-Disposition: attachment; filename=\"a.txt\"\r\n\r\nattached\r\n--out\r\nContent-Type: multipart/alternative; boundary=\"in\"\r\n\r\n" + alternative + "\r\n--out--\r\n");
+	assert(m.content == "caf\xC3\xA9", "got " + m.content);
+	assert(parse_email_message(headers + "Content-Type: multipart/mixed\r\n\r\nno boundary").content.empty());
+}
+bool[] mail_test_results;
+smtp_client@ mail_test_client;
+void mail_test_send(mail_message@ m) {
+	mail_test_results.resize(0);
+	mail_test_results.insert_last(mail_test_client.connect());
+	for (int i = 0; i < 2; i++) mail_test_results.insert_last(mail_test_client.send_message(m));
+	mail_test_client.close();
+}
+funcdef void mail_test_call(mail_message@ m);
+// Sends the message twice and returns what arrived.
+string[]@ mail_test_deliver(mail_message@ m) {
+	local_test_server server;
+	smtp_client c;
+	c.host = "127.0.0.1";
+	c.port = server.port;
+	c.timeout = 5000;
+	@mail_test_client = c;
+	string[] mails;
+	async<void> running(mail_test_send, @m);
+	assert(server.accept());
+	server.send("220 invented\r\n");
+	while (true) {
+		const string command = server.receive("\r\n");
+		if (command.empty()) break;
+		if (command.starts_with("DATA")) {
+			server.send("354 go on\r\n");
+			mails.insert_last(server.receive("\r\n.\r\n"));
+		}
+		server.send("250 ok\r\n");
+		if (command.starts_with("QUIT")) break;
+	}
+	running.wait();
+	@mail_test_client = null;
+	assert(mail_test_results.length() == 3 and mail_test_results[0] and mail_test_results[1] and mail_test_results[2], c.last_error);
+	assert(mails.length() == 2);
+	return mails;
+}
+void test_mail_message_sent() {
+	mail_message m;
+	m.sender = "sam@example.com";
+	m.add_recipient("kim@example.com");
+	m.set_content("invented text");
+	assert(m.add_attachment_string("a.txt", "attached", "text/plain"));
+	assert(m.content == "invented text"); // Reading it must not use it up.
+	string[]@ mails = mail_test_deliver(m);
+	for (uint i = 0; i < mails.length(); i++) { // The second time, all parts used to be empty.
+		assert(mails[i].find("\r\n\r\ninvented text\r\n") > 0, "mail " + i + ": " + mails[i]);
+		assert(mails[i].find(string_base64_encode("attached")) > 0, "mail " + i + ": " + mails[i]);
+	}
+	assert(mails[0] == mails[1] and m.content == "invented text");
+	mail_message@ parsed = parse_email_message("From: sam@example.com\r\nContent-Type: multipart/alternative; boundary=in\r\n\r\n--in\r\nContent-Type: text/plain\r\n\r\nplain part\r\n--in\r\nContent-Type: text/html\r\n\r\n<p>html part</p>\r\n--in--\r\n");
+	parsed.add_recipient("kim@example.com");
+	@mails = mail_test_deliver(parsed);
+	assert(mails[1].find("multipart/alternative; boundary=") > 0 and mails[1].find("\r\nplain part\r\n") > 0 and mails[1].find("\r\n<p>html part</p>\r\n") > 0, "got " + mails[1]);
+}
+void mail_test_recipient(mail_message@ m, uint index, mail_recipient_type type, const string&in name, const string&in address) {
+	mail_recipient@ r = m.get_recipients()[index];
+	assert(r.type == type and r.real_name == name and r.address == address, index + ": type " + r.type + ", name [" + r.real_name + "], address [" + r.address + "]");
+}
+const string mail_test_recipients = "From: =?utf-8?q?Caf=C3=A9=2C_Sam?= <sam@example.com>\r\n"
+	"To: kim@example.com, \"Smith, \\\"Kim\\\" J.\" <smith@example.com>,\r\n Lee <lee@example.com>,\r\n\t=?utf-8?q?M=C3=BCller=2C_Eva?=\r\n =?utf-8?b?IEFubmE=?= <eva@example.com>\r\n"
+	"cc: old@example.com (Old Style), Team: a@example.com, <b@example.com>;, \"odd, one\"@example.com\r\n"
+	"To: again@example.com\r\nBcc: hidden@example.com\r\nSubject: =?utf-8?q?Caf=C3=A9?=\r\n\r\nhi";
+void test_mail_message_parse_recipients() {
+	mail_message@ m = parse_email_message(mail_test_recipients);
+	assert(m.get_recipients().length() == 10, "got " + m.get_recipients().length());
+	mail_test_recipient(m, 0, RECIPIENT_TO, "", "kim@example.com");
+	mail_test_recipient(m, 1, RECIPIENT_TO, "Smith, \"Kim\" J.", "smith@example.com");
+	mail_test_recipient(m, 2, RECIPIENT_TO, "Lee", "lee@example.com");
+	mail_test_recipient(m, 3, RECIPIENT_TO, "M\xC3\xBCller, Eva Anna", "eva@example.com");
+	mail_test_recipient(m, 4, RECIPIENT_TO, "", "again@example.com"); // Headers of the same name are kept together.
+	mail_test_recipient(m, 5, RECIPIENT_CC, "Old Style", "old@example.com");
+	mail_test_recipient(m, 6, RECIPIENT_CC, "", "a@example.com");
+	mail_test_recipient(m, 7, RECIPIENT_CC, "", "b@example.com");
+	mail_test_recipient(m, 8, RECIPIENT_CC, "", "\"odd, one\"@example.com");
+	mail_test_recipient(m, 9, RECIPIENT_BCC, "", "hidden@example.com");
+	string[] none = {"To: undisclosed-recipients:;", "To:", "To: ,,", "X-To: kim@example.com", "To: not an address"};
+	for (uint i = 0; i < none.length(); i++) assert(parse_email_message(none[i] + "\r\n\r\nhi").get_recipients().length() == 0, none[i]);
+	string[] broken = {"\"", "<", "(", "a@example.com \"\\", "=?", "=?utf-8?q?=", "Kim <"};
+	for (uint i = 0; i < broken.length(); i++) parse_email_message("To: " + broken[i] + "\r\n\r\nhi").get_recipients();
+	string many = "kim0@example.com";
+	for (int i = 1; i < 1000; i++) many += ",\r\n kim" + i + "@example.com";
+	@m = parse_email_message("To: " + many + "\r\n\r\nhi");
+	assert(m.get_recipients().length() == 1000 and m.content == "hi", "got " + m.get_recipients().length());
+}
+int mail_test_count(const string&in text, const string&in what) {
+	return text.split(what).length() - 1;
+}
+void test_mail_message_send_parsed() {
+	mail_message@ m = parse_email_message(mail_test_recipients);
+	string[]@ mails = mail_test_deliver(m);
+	assert(mails[0] == mails[1]);
+	const string headers = "\r\n" + mails[0].substr(0, mails[0].find("\r\n\r\n") + 2);
+	assert(mail_test_count(headers, "\r\nTo: ") == 1 and mail_test_count(headers.lower(), "\r\ncc: ") == 1 and mail_test_count(headers.lower(), "\r\nbcc:") == 0 and headers.find("hidden") < 0, headers);
+	for (uint i = 0; i < headers.length(); i++) assert(headers[i] < "\x7f", "not encoded: " + headers);
+	assert(headers.find("\"Smith, \\\"Kim\\\" J.\" <smith@example.com>") > 0, headers);
+	mail_message@ again = parse_email_message(mails[0]);
+	assert(again.subject == "Caf\xC3\xA9" and again.sender == m.sender and again.content == "hi", headers);
+	mail_recipient@[]@ expected = m.get_recipients();
+	assert(again.get_recipients().length() == 9); // All but the hidden one.
+	for (int i = 0; i < 9; i++) mail_test_recipient(again, i, expected[i].type, expected[i].real_name, expected[i].address);
+	assert(m.subject == "Caf\xC3\xA9" and m.get_header("To").empty() and m.get_recipients().length() == 10); // Sending leaves the message as it was.
+}
+// An encoded name or subject can hide a line break, which must not start another header.
+void test_mail_message_header_injection() {
+	mail_message@ m = parse_email_message("From: sam@example.com\r\nTo: =?utf-8?q?Kim=0D=0AX-Evil:_1?= <kim@example.com>\r\nSubject: =?utf-8?q?Hi=0D=0AX-Evil:_2?=\r\n\r\nhi");
+	string[]@ mails = mail_test_deliver(m);
+	assert(mails[0].find("\nX-Evil") < 0, mails[0]);
+	mail_test_recipient(m, 0, RECIPIENT_TO, "Kim X-Evil: 1", "kim@example.com");
+}
+// A long name is split into several encoded words, but never within a character.
+void test_mail_message_long_name() {
+	string name;
+	for (int i = 0; i < 60; i++) name += "\xE2\x82\xAC" + (i % 7 == 0 ? "x" : "");
+	mail_message m;
+	m.sender = "sam@example.com";
+	m.add_recipient(mail_recipient(RECIPIENT_CC, "kim@example.com", name));
+	m.set_content("hi");
+	mail_message@ parsed = parse_email_message(mail_test_deliver(m)[0]);
+	mail_test_recipient(parsed, 0, RECIPIENT_CC, name, "kim@example.com");
+}

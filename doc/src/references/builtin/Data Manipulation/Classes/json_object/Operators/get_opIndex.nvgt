@@ -1,12 +1,13 @@
 /**
 	Get a value out of the JSON object with literal syntax, for example `json["key"]`.
-	var@ json_object::get_opIndex(const string&in key) property;
+	var@ json_object::get_opIndex(const string&in key) property const;
 	## Arguments:
 		* const string&in key: the key of the object to get.
 	## Returns:
 		var@: the value, or an empty var if there is no such key. The handle itself is never null.
 	## Remarks:
 		Converting an empty var to a string or a number throws an exception, so use the get method with a default value if the key may be missing.
+		Comparing it is allowed: an empty var is only equal to another empty var, so `json["score"] == 0` is false if there is no score.
 */
 
 // Example:

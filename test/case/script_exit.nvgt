@@ -46,3 +46,33 @@ void test_exit_in_nested_calls() { // exit() once ended just the function called
 	script_exit_check("nested_sort_object", "class c { int opCmp(const c&in o) const { exit(3); return 0; } }\nvoid main() { c[] a(5); a.sort_ascending(); print(\"wrong;\"); }", 3, "on_exit;");
 	script_exit_check("nested_limit", "void spin() { while (true) {} }\nvoid main() { script_get_module(\"nvgt_game\").get_function_by_name(\"spin\").call(null, null, 100); print(\"main;\"); }", 0, "main;on_exit;"); // Running out of statements is not a request to exit.
 }
+void test_exit_in_globals() { // on_exit() isn't called, because the variables it may use have no value yet.
+	string code = "int leave(int code) { exit(code); print(\"wrong;\"); return 1; }\nclass c { ~c() { print(\"destroyed;\"); } }\nclass leaver { leaver() { exit(3); print(\"wrong;\"); } }\n";
+	script_exit_check("globals", code + "c first; leaver second; c third;\nvoid main() { print(\"wrong;\"); }", 3, "destroyed;");
+	script_exit_check("globals_zero", code + "int g = leave(0);\nvoid main() { print(\"wrong;\"); }", 0, "");
+	script_exit_check("globals_constructor", code + "leaver[] g(3);\nvoid main() { print(\"wrong;\"); }", 3, "");
+	script_exit_check("globals_callback_mode", code + "int g = leave(3);\nbool app_iterate() { print(\"wrong;\"); return false; }\nvoid app_quit() { print(\"wrong;\"); }", 3, "");
+	script_exit_check("preglobals", code + "int g = leave(4);\nbool preglobals() { exit(3); return true; }\nvoid main() { print(\"wrong;\"); }", 3, "");
+	script_exit_check("preglobals_uncaught", "bool preglobals() { throw(\"oops\"); return true; }\nvoid main() { print(\"wrong;\"); }", 70, "", "oops");
+}
+void test_exception_in_thread() {
+	string bad = "void bad(dictionary@ args) { throw(\"oops\"); }\n";
+	script_exit_check("thread_uncaught", bad + "void main() { thread t; t.start(bad); while (true) wait(5); }", 70, "on_exit;", "oops");
+	script_exit_check("thread_joined", bad + "void main() { thread t; t.start(bad); t.join(); }", 70, "on_exit;", "oops");
+	script_exit_check("thread_pool", bad + "void main() { for (int i = 0; i < 8; i++) thread_pool_default.start(bad); while (true) {} }", 70, "on_exit;", "oops");
+	script_exit_check("thread_nested", bad + "void spin() { while (true) {} }\nvoid main() { thread t; t.start(bad); script_get_module(\"nvgt_game\").get_function_by_name(\"spin\").call(null); print(\"wrong;\"); }", 70, "on_exit;", "oops");
+	script_exit_check("thread_coroutines", bad + "void co(dictionary@ args) { while (true) yield(); }\nvoid main() { create_coroutine(co, null); thread t; t.start(bad); while (true) yield(); }", 70, "on_exit;", "oops");
+	script_exit_check("thread_callback_mode", bad + "thread t;\nvoid app_init() { t.start(bad); }\nbool app_iterate() { return true; }\nvoid app_quit() { print(\"quit;\"); }", 70, "quit;on_exit;", "oops");
+	script_exit_check("thread_caught", "void good(dictionary@ args) { try { throw(\"oops\"); } catch { print(\"caught;\"); } }\nint main() { thread t; t.start(good); t.join(); return 4; }", 4, "caught;on_exit;");
+	script_exit_check("async_failed", "int bad() { throw(\"oops\"); return 1; }\nint main() { async<int> r(bad); r.wait(); print(r.failed ? r.exception : \"wrong\"); return 4; }", 4, "oopson_exit;");
+}
+void test_exception_in_thread_reported_once() {
+	string script = "tmp/script_exit_test/thread_once.nvgt";
+	assert(file_put_contents(script, "#pragma console\nvoid bad(dictionary@ args) { throw(\"oops\"); }\nvoid main() { thread[] t(8); for (uint i = 0; i < t.length(); i++) t[i].start(bad); while (true) wait(5); }"));
+	process@ p = run({SCRIPT_EXECUTABLE, script}, PROCESS_CAPTURE);
+	assert(p.wait() == 70);
+	string error = p.stderr.read();
+	int first = error.find("unhandled exception");
+	assert(first > -1 && error.find("unhandled exception", first + 1) < 0, error);
+	file_delete(script);
+}

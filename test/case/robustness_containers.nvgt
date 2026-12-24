@@ -138,6 +138,41 @@ void test_robustness_dictionary() {
 	dictionary e = d;
 	assert(thrown);
 }
+bool robustness_iterator_fails(dictionary@ d, dictionaryIter@ i) {
+	int thrown = 0;
+	try { dictionaryValue v = d.opForValue0(i); } catch { thrown++; }
+	try { string key = d.opForValue1(i); } catch { thrown++; }
+	return thrown == 2 and d.opForEnd(i);
+}
+void test_robustness_dictionary_iterator() {
+	dictionary d = {{"a", 1}, {"b", 2}}, other = {{"a", 1}, {"b", 2}};
+	dictionaryIter@ i = d.opForBegin();
+	assert(!d.opForEnd(i) and int(d.opForValue0(i)) > 0 and d.opForValue1(i) != "");
+	assert(robustness_iterator_fails(other, i), "iterator of another dictionary");
+	assert(robustness_iterator_fails(d, null), "null iterator");
+	for (int n = 0; n < 5; n++) @i = d.opForNext(i);
+	assert(robustness_iterator_fails(d, i), "iterator at the end");
+	@i = d.opForBegin();
+	d.set("c", 3);
+	assert(robustness_iterator_fails(d, i), "iterator after a change");
+	d.opForNext(i);
+	{
+		dictionary temporary = {{"a", 1}};
+		@i = temporary.opForBegin();
+	}
+	assert(robustness_iterator_fails(d, i), "iterator of a destroyed dictionary");
+	@i = dictionary().opForBegin();
+	assert(robustness_iterator_fails(dictionary(), i), "iterator of an empty dictionary");
+	int count = 0;
+	foreach (auto value, string key : d) count++;
+	assert(count == 3);
+	count = 0;
+	foreach (auto value, string key : d) { // Changing the keys ends the loop quietly.
+		d.delete(key);
+		count++;
+	}
+	assert(count == 1 and d.get_size() == 2);
+}
 void test_robustness_any() {
 	any a;
 	a.store(5);

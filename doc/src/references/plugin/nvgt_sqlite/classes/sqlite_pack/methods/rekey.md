@@ -12,7 +12,7 @@ bool: true if the key was changed, false otherwise.
 ## Remarks:
 The pack must be open for writing.
 
-Packs use a journal mode of SQLite called WAL, in which the key can't be changed and this method returns false. Switch to another mode first, as in the example. The next time you open the pack for writing, it uses WAL again.
+This method returns false if another connection has the same pack open, because the key can only be changed when no one else uses the file.
 
 You can also use this to encrypt a pack that had no key.
 
@@ -25,7 +25,6 @@ void main() {
 	sqlite_pack pack;
 	pack.create("example.pack", "old key");
 	pack.add_memory("a.txt", "Some text", true);
-	pack.exec("PRAGMA journal_mode=DELETE");
 	if (pack.rekey("new key")) println("The key was changed.");
 	pack.close();
 	if (pack.open("example.pack", "new key")) println(pack.read_file("a.txt", 0, 9));

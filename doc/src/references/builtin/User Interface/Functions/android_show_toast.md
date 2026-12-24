@@ -16,3 +16,12 @@ bool: true if the toast was shown, false otherwise or if called on a platform ot
 Toasts disappear by themselves and don't take the focus away from your game, so don't use them for anything the user must not miss.
 
 [Learn more about android toasts notifications here.](https://developer.android.com/guide/topics/ui/notifiers/toasts)
+
+## Example:
+```NVGT
+void main() {
+	show_window("Toast example");
+	if (!android_show_toast("Game saved", 0)) alert("Saved", "Game saved"); // Other systems have no toasts.
+	wait(2000);
+}
+```

@@ -1,23 +1,29 @@
-// AI generated tests for the music and sound_pool includes. The default engine is replaced with one without a device while they run, so that nothing is played.
+// AI generated tests for the music, sound_pool and soundtrack includes. The default engine is replaced with one without a device while they run, so that nothing is played.
 #include "music.nvgt"
 #include "sound_pool.nvgt"
+#include "soundtrack.nvgt"
 
+bool sound_includes_written = false;
+// The files are only written once and then left in the tmp folder, because music that isn't garbage collected yet keeps them open.
+void sound_includes_write(const string&in filename, int length) {
+	tone_synth t;
+	t.freq_ms(440, length);
+	t.rest_ms(length);
+	assert(t.write_wave_file(filename), "writing " + filename);
+}
 class silent_default_engine {
 	audio_engine@ previous, engine;
-	string filename = "tmp/sound_includes.wav";
+	string filename = "tmp/sound_includes.wav", intro = "tmp/sound_includes_intro.wav";
 	silent_default_engine() {
 		@previous = sound_default_engine;
 		@engine = audio_engine(AUDIO_ENGINE_NO_DEVICE | AUDIO_ENGINE_PERCENTAGE_ATTRIBUTES, 44100, 2);
 		@sound_default_engine = engine;
-		tone_synth t;
-		t.freq_ms(440, 4000);
-		t.rest_ms(4000);
-		assert(t.write_wave_file(filename), "writing the test sound");
+		if (sound_includes_written) return;
+		sound_includes_write(filename, 4000);
+		sound_includes_write(intro, 1000);
+		sound_includes_written = true;
 	}
-	~silent_default_engine() {
-		@sound_default_engine = previous;
-		file_delete(filename);
-	}
+	~silent_default_engine() { @sound_default_engine = previous; }
 	void advance(uint ms) { engine.read(uint64(ms) * 441 / 10); }
 }
 void sound_includes_wait(sound@ s) {
@@ -118,4 +124,328 @@ void test_sound_pool_resume() { // Sounds that don't loop once stayed paused, th
 		assert(s.playing, "resuming all sounds");
 	}
 	pool.destroy_all();
+}
+// Advances the engine and the music together, waiting for tracks to load so that the timing is exact.
+class music_simulation {
+	audio_engine@ engine; // Not the silent_default_engine, which must be destroyed as soon as a test ends while this object waits for the garbage collector.
+	string filename;
+	music_manager music;
+	uint64 now = 0;
+	music_simulation(silent_default_engine@ d) {
+		@engine = d.engine;
+		filename = d.filename;
+	}
+	void play(string options) {
+		now = ticks();
+		music.play(filename + options);
+	}
+	void run(uint ms, uint step = 10) {
+		for (uint i = 0; i < ms; i += step) {
+			wait_for(music.main_track);
+			wait_for(music.next_track);
+			engine.read(uint64(step) * 441 / 10);
+			now += step;
+			music.loop(now);
+		}
+	}
+	void wait_for(music_track@ t) {
+		if (t is null) return;
+		if (t.track !is null) sound_includes_wait(t.track);
+		if (t.next_track !is null) sound_includes_wait(t.next_track);
+	}
+}
+void test_music_predelay() {
+	silent_default_engine d;
+	{
+		music_simulation s(d);
+		s.play("; predelay=0.5");
+		s.run(480);
+		assert(!s.music.playing, "the track waits before it starts");
+		s.run(60);
+		assert(s.music.playing, "the track starts after the delay");
+		assert(!s.music.main_track.waiting, "a playing track isn't waiting");
+	}
+	{
+		music_simulation paused(d);
+		paused.play("; predelay=0.5");
+		paused.run(300);
+		assert(paused.music.pause(), "pausing during the delay");
+		paused.run(1000);
+		assert(!paused.music.playing, "a paused track doesn't start");
+		assert(paused.music.resume(), "resuming the delay");
+		assert(!paused.music.resume(), "there is nothing more to resume");
+		paused.run(150);
+		assert(!paused.music.playing, "the rest of the delay is kept");
+		paused.run(100);
+		assert(paused.music.playing, "the track starts after the rest of the delay");
+	}
+	{
+		music_simulation stopped(d);
+		stopped.play("; predelay=0.2");
+		stopped.run(100);
+		stopped.music.stop();
+		stopped.run(500);
+		assert(!stopped.music.playing and stopped.music.main_track is null, "stopping during the delay");
+	}
+	{
+		music_simulation replaced(d);
+		replaced.play("; predelay=0.2; stinger");
+		replaced.run(100);
+		replaced.play("; loop");
+		replaced.run(50);
+		assert(replaced.music.playing and replaced.music.main_track.repeat_point == 0 and replaced.music.next_track is null, "a track that hasn't started is replaced at once");
+	}
+	{
+		music_simulation switched(d);
+		switched.play("");
+		switched.run(100);
+		switched.play("; predelay=0.4"); // On top of the 0.3 seconds of switch_predelay.
+		switched.run(600);
+		assert(!switched.music.playing, "both delays are added together");
+		switched.run(150);
+		assert(switched.music.playing, "the next track starts after both delays");
+	}
+}
+void test_music_repeat_fade() {
+	silent_default_engine d;
+	for (uint fade = 0; fade <= 200; fade += 200) {
+		music_simulation s(d);
+		s.play("; repeat=1" + (fade > 0 ? "; repeat_f=" + fade : ""));
+		s.run(3100);
+		music_track@ t = s.music.main_track;
+		assert(t.next_track !is null and t.next_track.playing and t.track.playing, "the track repeats on top of its end");
+		s.run(250);
+		assert(t.next_track.current_fade_volume > -1, "the repetition is heard");
+		if (fade > 0) assert(t.track.current_fade_volume <= -99, "the end has faded out, got " + t.track.current_fade_volume);
+		else assert(t.track.current_fade_volume > -1, "the end doesn't fade without the option, got " + t.track.current_fade_volume);
+		s.run(1000);
+		assert(s.music.playing and t.next_track is null, "the repetition goes on alone");
+	}
+}
+void test_music_repeat_intro() {
+	silent_default_engine d;
+	string[] repeats = {"", "; repeat=0.5", "; repeat=1.5; repeat_f=100"}; // The last one repeats the intro on top of an end that is longer than it.
+	for (uint i = 0; i < repeats.length(); i++) {
+		music_simulation s(d);
+		s.play("; intro=" + d.intro + "; repeat_intro" + repeats[i]);
+		uint length = i == 0 ? 4000 : i == 1 ? 3500 : 2500;
+		for (uint round = 0; round < 3; round++) {
+			s.run(500);
+			assert(s.music.playing and s.music.playing_filename == d.intro, "intro in round " + round + repeats[i]);
+			s.run(1000);
+			assert(s.music.playing and s.music.playing_filename == d.filename, "main file in round " + round + repeats[i]);
+			s.run(length - 500);
+		}
+	}
+	{
+		music_simulation once(d);
+		once.play("; intro=" + d.intro);
+		once.run(6000);
+		assert(once.music.playing and once.music.playing_filename == d.filename and once.music.main_track.track.looping, "without the option the intro plays once");
+	}
+	{
+		music_simulation stinger(d);
+		stinger.play("; intro=" + d.intro + "; repeat_intro; stinger");
+		stinger.run(5500);
+		assert(!stinger.music.playing, "a stinger isn't repeated");
+	}
+}
+void test_music_slow_loop() { // The main file once never started if loop() wasn't called within the last 10 milliseconds of the intro.
+	silent_default_engine d;
+	music_simulation s(d);
+	s.play("; intro=" + d.intro);
+	s.run(1500, 48);
+	assert(s.music.playing and s.music.playing_filename == d.filename, "the main file starts late rather than never");
+}
+void test_music_repeat_with_callback() { // The name of the loaded sound was once compared with that of the track, which differs if a callback loads it from memory.
+	silent_default_engine d;
+	music_simulation s(d);
+	s.music.set_load_callback(function(s, filename) {
+		return s.load_memory(file_get_contents(filename)) ? s : null;
+	});
+	s.play("; repeat=0.5");
+	s.run(4500);
+	assert(s.music.playing, "the track repeats");
+}
+void test_music_switching() {
+	silent_default_engine d;
+	{
+		music_simulation early(d);
+		early.play("");
+		early.play("; stinger");
+		early.run(500);
+		assert(early.music.main_track.repeat_point == -1 and early.music.next_track is null, "only the last of two tracks started at once plays");
+	}
+	{
+		music_simulation unstarted(d);
+		unstarted.play("");
+		unstarted.music.stop();
+		unstarted.run(100);
+		assert(!unstarted.music.playing, "stopping before the first call to loop");
+	}
+	for (uint fade = 50; fade <= 500; fade += 450) { // With the short fade, nothing is playing once the switch is interrupted.
+		{
+			music_simulation stopped(d);
+			stopped.play("");
+			stopped.run(100);
+			stopped.play("; switch_f=" + fade);
+			stopped.run(100);
+			stopped.music.stop();
+			stopped.run(800);
+			assert(!stopped.music.playing and stopped.music.main_track is null, "stopping between two tracks, fade " + fade);
+		}
+		{
+			music_simulation paused(d);
+			paused.play("");
+			paused.run(100);
+			paused.play("; stinger; switch_f=" + fade);
+			paused.run(100);
+			assert(paused.music.pause(), "pausing between two tracks, fade " + fade);
+			paused.run(800);
+			assert(!paused.music.playing, "the next track stays paused, fade " + fade);
+			assert(paused.music.resume(), "resuming, fade " + fade);
+			paused.run(50);
+			assert(paused.music.playing and paused.music.main_track.repeat_point == -1, "resuming plays the next track, fade " + fade);
+		}
+	}
+}
+void test_music_fade_from_current_volume() { // Pausing during a fade in once jumped to full volume first.
+	silent_default_engine d;
+	music_simulation s(d);
+	s.play("; f=1000");
+	s.run(100);
+	float volume = s.music.main_track.track.current_fade_volume;
+	s.music.pause(1000);
+	d.advance(10);
+	assert(s.music.main_track.track.current_fade_volume <= volume, "fading out from " + volume + ", got " + s.music.main_track.track.current_fade_volume);
+}
+void test_music_stop_during_intro_overlap() { // Playing the track again once accessed a sound that no longer existed, and intro_end was forgotten.
+	silent_default_engine d;
+	music_simulation s(d);
+	s.play("; intro=" + d.intro + "; intro_end=0.4");
+	s.run(700);
+	music_track@ t = s.music.main_track;
+	assert(t.next_track !is null and t.next_track.playing, "the main file plays on top of the intro");
+	t.stop();
+	s.run(50);
+	assert(!t.playing and t.intro_end == 400, "stopping, intro_end is " + t.intro_end);
+	t.play();
+	s.run(50);
+	assert(t.playing and s.music.playing_filename == d.intro, "playing again from the intro");
+}
+void test_music_missing_intro() { // The main file was once taken for the intro if intro_end was given, and so wasn't looped.
+	silent_default_engine d;
+	music_simulation s(d);
+	s.play("; intro=tmp/missing.wav; intro_end=0.5");
+	s.run(50);
+	assert(s.music.playing and s.music.playing_filename == d.filename and s.music.main_track.track.looping, "the main file plays without its intro");
+}
+void test_sound_pool_paused_slots() { // The next sound once took the slot of a paused one.
+	silent_default_engine d;
+	sound_pool pool(3);
+	int a = pool.play_stationary(d.filename, false);
+	int b = pool.play_2d(d.filename, 0, 0, 5, 0, false);
+	assert(pool.pause_sound(a) and pool.pause_sound(b), "pausing");
+	int c = pool.play_stationary(d.filename, true);
+	assert(c != a and c != b, "a paused sound keeps its slot");
+	for (uint i = 0; i < 5; i++) assert(pool.play_stationary(d.filename, false) == -1, "no slot is free");
+	assert(pool.destroy_sound(c) and int(pool.highest_slot) == b, "paused sounds count as used, highest slot " + pool.highest_slot);
+	pool.update_listener_2d(3, 0);
+	assert(abs(pool.items[b].handle.get_position_3d().x - 2) < 0.01, "paused sounds are still positioned, got " + pool.items[b].handle.get_position_3d().x);
+	assert(pool.resume_sound(a) and pool.sound_is_playing(a), "resuming");
+	assert(pool.destroy_sound(a) and pool.play_stationary(d.filename, false) == a, "a destroyed sound frees its slot");
+	pool.destroy_all();
+	// Persistent sounds that have finished once couldn't be found by their owner any more.
+	pool.play_stationary(d.filename, true);
+	int finished = pool.play_stationary(d.filename, false, true), last = pool.play_stationary(d.filename, true);
+	pool.set_sound_owner(finished, "me");
+	d.advance(4100);
+	assert(!pool.sound_is_playing(finished), "the persistent sound has finished");
+	pool.destroy_sound(last);
+	assert(pool.get_sound_by_owner("me") == finished, "a persistent sound still has an owner after it has finished");
+}
+void test_sound_pool_start_paused_out_of_range() { // Such sounds once started by themselves when the listener came into range.
+	silent_default_engine d;
+	sound_pool pool;
+	pool.max_distance = 10;
+	int slot = pool.play_extended(2, d.filename, null, 0, 0, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, true, 0, 0, 0, 100, false, null, null, false);
+	pool.update_listener_2d(15, 0);
+	assert(pool.items[slot].handle.active and !pool.sound_is_playing(slot), "the sound is loaded but stays paused");
+	assert(pool.resume_sound(slot) and pool.sound_is_playing(slot), "it can be resumed");
+}
+void test_sound_pool_listener_fractions() { // The listener's position was once rounded down when a sound was moved.
+	silent_default_engine d;
+	sound_pool pool;
+	int slot = pool.play_1d(d.filename, 0.5, 3, true);
+	pool.update_sound_1d(slot, 4);
+	assert(abs(pool.items[slot].handle.get_position_3d().x - 3.5) < 0.01, "got " + pool.items[slot].handle.get_position_3d().x);
+}
+float sound_includes_peak(audio_engine@ e) {
+	e.read(4096); // Volume changes are smoothed.
+	float[]@ samples = e.read(4096);
+	float peak = 0;
+	for (uint i = 0; i < samples.length(); i++) {
+		if (abs(samples[i]) > peak) peak = abs(samples[i]);
+	}
+	return peak;
+}
+void test_sound_pool_amp() { // The amplitude was once taken for a number of decibels.
+	silent_default_engine d;
+	audio_engine linear(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+	for (uint engine = 0; engine < 2; engine++) {
+		audio_engine@ e = engine == 0 ? d.engine : linear;
+		@sound_default_engine = e;
+		float quieter = engine == 0 ? -20 : 0.1;
+		sound_pool pool;
+		pool.max_distance = 10;
+		assert(pool.set_sounds_amp("", 0, 0.5), "slots without a sound are skipped");
+		int slot = pool.play_extended_2d(d.filename, 0, 0, 0, 0, 0, 0, 0, 0, 0, true, 0, 0, engine == 0 ? 0 : 1, engine == 0 ? 100 : 1);
+		pool.items[slot].behind_pitch_decrease = 0;
+		sound_includes_wait(pool.items[slot].handle);
+		pool.set_sound_owner(slot, "me", 1);
+		float full = sound_includes_peak(e);
+		assert(full > 0.1, "the sound is heard, got " + full);
+		pool.set_sounds_amp("me", 0, 0);
+		assert(abs(sound_includes_peak(e) / full - 1) < 0.02, "another priority isn't changed");
+		pool.set_sounds_amp("me", 1, 0.5);
+		float half = sound_includes_peak(e);
+		assert(abs(half / full - 0.5) < 0.02, "half the amplitude, got " + half + " of " + full);
+		pool.update_sound_start_values(slot, 0, quieter, engine == 0 ? 100 : 1);
+		float both = sound_includes_peak(e);
+		assert(abs(both / full - 0.05) < 0.005, "together with the start volume, got " + both + " of " + full);
+		pool.update_listener_2d(50, 0);
+		assert(!pool.items[slot].handle.active, "the sound is out of range");
+		pool.update_listener_2d(0, 0);
+		sound_includes_wait(pool.items[slot].handle);
+		both = sound_includes_peak(e);
+		assert(abs(both / full - 0.05) < 0.005, "kept when the sound comes back into range, got " + both + " of " + full);
+		pool.set_sounds_amp("me", 1, 0);
+		assert(sound_includes_peak(e) < 0.001, "silence");
+		pool.set_sounds_amp("me", 1, 1);
+		pool.update_sound_start_values(slot, 0, engine == 0 ? 0 : 1, engine == 0 ? 100 : 1);
+		assert(abs(sound_includes_peak(e) / full - 1) < 0.02, "unchanged at 1");
+		pool.destroy_all();
+	}
+	@sound_default_engine = d.engine;
+}
+// Compares one channel with the same notes spread over several channels, separated by spaces.
+void soundtrack_compare(string channel, string separate, double length) {
+	soundtrack a, b;
+	a.add_channel(channel);
+	string[]@ channels = separate.split(" ");
+	for (uint i = 0; i < channels.length(); i++) b.add_channel(channels[i]);
+	assert(a.synth.length_ms == length, channel + " should last " + length + ", got " + a.synth.length_ms);
+	int16[]@ first = a.synth.write_samples(), second = b.synth.write_samples();
+	assert(first.length() > 0 and first.length() == second.length(), channel + " has " + first.length() + " samples instead of " + second.length());
+	for (uint i = 0; i < first.length(); i++) {
+		if (abs(int(first[i]) - second[i]) > 2) throw(channel + " differs from " + separate + " at sample " + i + ", " + first[i] + " instead of " + second[i]);
+	}
+}
+void test_soundtrack_chords() { // The notes of a chord were once played one after another. The examples are those of BGT's documentation.
+	soundtrack_compare("v80C&E&G", "v80C v80E v80G", 500);
+	soundtrack_compare("v80q4C&E&GF", "v80q4CF v80q4E v80q4G", 1000);
+	soundtrack_compare("v80[C&E]2F", "v80CCF v80EE", 1500);
+	soundtrack_compare("v80C1&E8F8", "v80C1 v80E8F8", 2000); // The next note follows the last one of the chord.
+	soundtrack_compare("v80l1C&E&G&>l8CDEFGAG4", "v80l1C v80l1E v80l1G v80>l8CDEFGAG4", 2000);
+	soundtrack_compare("v80CDE", "v80CDE", 1500);
 }

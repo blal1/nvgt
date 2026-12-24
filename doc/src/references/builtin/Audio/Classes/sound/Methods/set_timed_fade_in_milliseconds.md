@@ -10,4 +10,4 @@ Schedule a fade of the sound's volume, with its length and start time in millise
 * uint64 absolute_time: when it starts on the engine's clock, in milliseconds.
 
 ## Remarks:
-This is the same as `set_timed_fade()` but always measures in milliseconds.
+This is the same as `set_timed_fade()` but always measures in milliseconds. As there, the volumes are linear gains even in the default engine, unlike those of `set_fade()`.

@@ -14,3 +14,14 @@ bool: true on success, false otherwise.
 
 ## Remarks:
 This is useful for cutting text off with an ellipsis or wrapping it yourself.
+
+## Example:
+```NVGT
+void main() {
+	text_font font("C:/Windows/Fonts/arial.ttf", 20);
+	if (!font.is_valid) return;
+	string text = "This sentence is longer than the space that there is for it.";
+	int width, length;
+	if (font.measure_string(text, 200, width, length)) alert("Fits in 200 pixels", text.substr(0, length) + "\n" + width + " pixels wide");
+}
+```

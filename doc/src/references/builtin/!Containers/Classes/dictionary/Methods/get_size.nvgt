@@ -1,7 +1,7 @@
 /**
 	Returns the number of keys in the dictionary.
-	1. uint dictionary::get_size();
-	2. uint dictionary::size();
+	1. uint dictionary::get_size() const;
+	2. uint dictionary::size() const;
 	## Returns:
 		uint: the number of keys.
 */

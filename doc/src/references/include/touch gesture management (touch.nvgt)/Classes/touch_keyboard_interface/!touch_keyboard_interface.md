@@ -21,16 +21,25 @@ The key goes down when the gesture is recognized and up when the finger is lifte
 * Compound swipes, with the directions in order: for example swipe_down_right for an L. The number of fingers is always written as 1f. The key goes down and up again when the finger is lifted. Note that the first direction alone also presses the key of the simple swipe.
 * long_press.
 
-## Limits:
-If you assign keys to both a single tap and a double tap with the same number of fingers, the single tap is only recognized after the finger has been lifted, when no second tap has followed. In this version of the include, its key then stays down, as nothing releases it. The same goes for a double tap if there is also a triple tap. A second tap releases nothing either. Until this is fixed, either use only one of these gestures, or release the keys yourself as in the second example.
+## Taps with several meanings:
+If you assign keys to both a single tap and a double tap with the same number of fingers, the single tap is only recognized once no second tap has followed for `touch_gesture_manager::tap_max_delay` milliseconds. As the finger has already been lifted by then, its key goes down and right up again. The same goes for a double tap if there is also a triple tap.
 
 ## Other members:
 * dictionary keymap: the current assignments, which you can change at any time.
 * int[] active_pressed_keys: the keys that this interface holds down at the moment.
-* void force_release_all(): releases all of them.
-* string get_tap_key_name(uint tap_count, uint finger_count): returns the name of a tap, such as "double_tap1f".
-* bool simulate_mapped_key(string keyname, int[]&out key_codes = void): presses the keys assigned to a gesture, given its full name. The keys that were pressed are stored in the second argument. Returns false if nothing is assigned.
-* bool trigger_mapped_key(string base_name, uint fingers, int[]&out result_codes = void): the same, with the name and the number of fingers separate.
+* `void force_release_all();`: releases all of them.
+* `string get_tap_key_name(uint tap_count, uint finger_count);`: returns the name of a tap, such as "double_tap1f".
+* `bool simulate_mapped_key(string keyname, int[]&out key_codes = void);`: presses the keys assigned to a gesture, given its full name. The keys that were pressed are stored in the second argument. Returns false if nothing is assigned.
+* `bool trigger_mapped_key(string base_name, uint fingers, int[]&out result_codes = void);`: the same, with the name and the number of fingers separate.
+
+The class overrides these methods of `touch_interface` to press and release the keys. If you override one of them again in a class of your own, call the version of this class too, or the gesture presses nothing:
+* `void on_tap(touch_screen_finger@ finger, uint tap_count, uint finger_count);`
+* `void on_swipe(touch_screen_finger@ finger, int direction);`
+* `void on_flick(touch_screen_finger@ finger, int direction, float velocity);`
+* `void on_compound_swipe(touch_screen_finger@ finger, int[] directions);`
+* `void on_long_press(touch_screen_finger@ finger, uint finger_count);`
+* `void on_released_finger(touch_screen_finger@ finger);`
+* `bool is_tap_chain_supported(uint start_check_from, uint finger_count);`: true if a key is assigned to at least this many taps, up to 5.
 
 ## Example
 ```NVGT
@@ -61,28 +70,6 @@ void main() {
 		if (key_pressed(KEY_SPACE)) speak("Space");
 		if (key_pressed(KEY_PAGEUP)) speak("Page up");
 		if (key_down(KEY_LCTRL) and key_pressed(KEY_S)) speak("Save");
-	}
-}
-```
-
-This example uses both single and double taps, and releases the keys of taps that would otherwise stay down:
-
-```NVGT
-#include "touch.nvgt"
-#include "speech.nvgt"
-
-touch_gesture_manager touch;
-
-void main() {
-	show_window("Single and double taps");
-	touch_keyboard_interface keys(touch, {{"single_tap1f", KEY_SPACE}, {"double_tap1f", KEY_RETURN}, {"swipe_left2f", KEY_ESCAPE}});
-	touch.add_touch_interface(keys);
-	while (!key_pressed(KEY_ESCAPE)) {
-		wait(5);
-		if (touch.current_finger_count == 0) keys.force_release_all(); // No finger on the screen, so no key should be down.
-		touch.monitor();
-		if (key_pressed(KEY_SPACE)) speak("Single tap");
-		if (key_pressed(KEY_RETURN)) speak("Double tap");
 	}
 }
 ```

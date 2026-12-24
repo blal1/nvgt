@@ -114,7 +114,6 @@ public:
 protected:
 	mutable int     refCount;
 	mutable bool    gcFlag;
-	mutable std::atomic<int> modifyLocks; // Above 0 while the size must not change
 	asITypeInfo    *objType;
 	SArrayBuffer   *buffer;
 	int             elementSize;
@@ -127,16 +126,16 @@ protected:
 	CScriptArray(const CScriptArray &other);
 	virtual ~CScriptArray();
 
-	bool  Less(const void *a, const void *b, bool asc);
-	asBYTE *GetArrayItemPointer(asUINT index);
+	void *GetArrayItemPointer(int index);
 	void *GetDataPointer(void *buffer);
 	void  Copy(void *dst, void *src);
 	void  Swap(void *a, void *b);
 	void  Precache();
 	bool  CheckMaxSize(asUINT numElements);
-	bool  CheckModifiable() const;
-	void  Resize(int delta, asUINT at);
-	void  Remove(asUINT start, asUINT count);
+	bool  CheckNotLocked() const;
+	bool  Resize(int delta, asUINT at, bool insert = false);
+	void  RemoveElements(asUINT start, asUINT count);
+	void  SortWithFunction(asUINT start, asUINT end, asIScriptFunction *func, bool isCallback, bool asc);
 	void  CreateBuffer(SArrayBuffer **buf, asUINT numElements);
 	void  DeleteBuffer(SArrayBuffer *buf);
 	void  CopyBuffer(SArrayBuffer *dst, SArrayBuffer *src);
@@ -145,9 +144,7 @@ protected:
 	bool  Equals(const void *a, const void *b, asIScriptContext *ctx, SArrayCache *cache) const;
 
 private:
-	struct customLess;
-	struct SModifyLock;
-	void MergeSort(asUINT start, asUINT count, customLess &less);
+	mutable std::atomic<int> locks {0}; // Above 0 while the number of elements must not change
 };
 
 void RegisterScriptArray(asIScriptEngine *engine, bool defaultArray);

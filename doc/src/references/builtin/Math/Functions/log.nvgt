@@ -1,10 +1,10 @@
 /**
 	Returns the natural logarithm (base e) of a value.
-	double log(double x);
+	double log(double a);
 	## Arguments:
-		* double x: The value whose natural logarithm is to be calculated. It must be greater than 0.
+		* double a: The value whose natural logarithm is to be calculated. It must be greater than 0.
 	## Returns:
-		double: the natural logarithm of the given value, negative infinity if x is 0, or NaN if x is negative.
+		double: the natural logarithm of the given value, negative infinity if a is 0, or NaN if a is negative.
 	## Remarks:
 		The natural logarithm is the inverse of the `exp()` function. See `log2()` and `log10()` for logarithms with other bases, and `logf()` for a float version.
 */

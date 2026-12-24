@@ -1,0 +1,138 @@
+// AI generated tests for exceptions that occur in every kind of code that can run.
+int language_members = 0;
+class language_member {
+	language_member() { language_members++; }
+	~language_member() { language_members--; }
+}
+int language_fail(const string&in message = "failed") { throw(message); return 0; }
+class language_failing_constructor {
+	language_member a;
+	language_failing_constructor(bool fail = true) {
+		language_member local;
+		if (fail) throw("constructor");
+	}
+}
+class language_failing_member {
+	language_member a;
+	int v = language_fail("member");
+	language_member b;
+}
+class language_failing_base : language_failing_member {
+	language_member c;
+	language_failing_base() { super(); }
+}
+void test_language_exception_in_construction() {
+	string log;
+	for (int i = 0; i < 10; i++) {
+		try { language_failing_constructor c; } catch { log = get_exception_info(); }
+		assert(log == "constructor");
+		try { language_failing_member m; } catch { log = get_exception_info(); }
+		assert(log == "member");
+		try { language_failing_base b; } catch { log += " in base"; }
+		assert(log == "member in base");
+		language_failing_member@ h;
+		try { @h = language_failing_member(); } catch {}
+		assert(h is null);
+		language_failing_member[] list;
+		try { list.resize(3); } catch { log = "array"; }
+		assert(log == "array" and list.length() == 0, "" + list.length()); // The array is unchanged.
+		try { language_failing_member[] full(3); } catch { log = "new array"; }
+		assert(log == "new array");
+	}
+	garbage_collect();
+	assert(language_members == 0, language_members + " members are left");
+}
+class language_failing {
+	int v { get { throw("get"); return 1; } set { throw("set"); } }
+	language_failing opAdd(int x) { throw("add"); return this; }
+	int opIndex(int i) { throw("index"); return 1; }
+	int opCmp(const language_failing&in o) const { throw("compare"); return 1; }
+	string opImplConv() const { throw("convert"); return ""; }
+	int opCall() { throw("call"); return 0; }
+	language_failing& opAssign(const language_failing&in o) { throw("assign"); return this; }
+}
+void test_language_exception_in_operators() {
+	language_failing f, g;
+	string log;
+	try { f.v = 1; } catch { log += get_exception_info() + " "; }
+	try { int a = f.v; } catch { log += get_exception_info() + " "; }
+	try { f.v += 1; } catch { log += get_exception_info() + " "; }
+	try { f + 1; } catch { log += get_exception_info() + " "; }
+	try { f[1]; } catch { log += get_exception_info() + " "; }
+	try { bool b = f < g; } catch { log += get_exception_info() + " "; }
+	try { string s = f; } catch { log += get_exception_info() + " "; }
+	try { f(); } catch { log += get_exception_info() + " "; }
+	try { f = g; } catch { log += get_exception_info(); }
+	assert(log == "set get get add index compare convert call assign", log);
+	language_failing[] list(5);
+	list.sort_ascending(); // Exceptions while comparing are ignored.
+	assert(list.length() == 5 and list.find(f) == -1);
+}
+int language_three(language_member@ a, language_member@ b, int c) { return c; }
+void test_language_exception_in_expressions() {
+	for (int i = 0; i < 10; i++) {
+		int caught = 0;
+		try { language_three(language_member(), language_member(), language_fail()); } catch { caught++; }
+		try { string s = "a" + ("b" + language_fail()); } catch { caught++; }
+		try { string[] list = {"x", "y" + language_fail()}; } catch { caught++; }
+		try { language_member@[] list = {language_member(), language_fail() == 0 ? language_member() : null}; } catch { caught++; }
+		try { dictionary d = {{"a", language_member()}, {"b", language_fail()}}; } catch { caught++; }
+		try { int[][] list = {{1, 2}, {3, language_fail()}}; } catch { caught++; }
+		assert(caught == 6);
+	}
+	garbage_collect();
+	assert(language_members == 0, language_members + " members are left");
+}
+int language_flow() {
+	string log;
+	for (int i = 0; i < 5; i++) {
+		try {
+			if (i == 1) continue;
+			if (i == 3) break;
+			if (i == 2) throw("x");
+			log += i;
+		} catch {
+			log += "c";
+			continue;
+		}
+	}
+	try { return log == "0c" ? 7 : 0; }
+	catch { return 1; }
+}
+void test_language_try_flow() {
+	assert(language_flow() == 7);
+	string log;
+	try {
+		try { throw("a"); }
+		catch {
+			log += get_exception_info();
+			throw("b");
+		}
+	} catch { log += get_exception_info(); }
+	try { language_rethrow(); } catch { log += " " + get_exception_info(); }
+	assert(log == "ab Divide by zero", log);
+	language_lambda_exception();
+}
+void language_rethrow() {
+	try {
+		int zero = 0;
+		zero = 1 / zero;
+	} catch { throw(get_exception_info()); }
+}
+void language_lambda_exception() {
+	language_operation@ f = function(x) { throw("lambda"); return x; };
+	string message;
+	try { f(1); } catch { message = get_exception_info(); }
+	assert(message == "lambda");
+}
+void test_language_array_limits() {
+	int[] a = {1};
+	string log;
+	try { a.resize(4000000000); } catch { log += get_exception_info() + "\n"; }
+	try { int[] b(4294967295); } catch { log += get_exception_info() + "\n"; }
+	try { a.insert_at(5, 2); } catch { log += get_exception_info() + "\n"; }
+	try { a.remove_at(1); } catch { log += get_exception_info() + "\n"; }
+	try { a[-2] = 1; } catch { log += get_exception_info(); }
+	assert(log == "Too large array size\nToo large array size\nIndex out of bounds\nIndex out of bounds\nIndex out of bounds", log);
+	assert(a.length() == 1 and a[-1] == 1);
+}

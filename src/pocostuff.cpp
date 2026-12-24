@@ -335,6 +335,12 @@ int poco_var_cmp(poco_shared<Dynamic::Var>* var, const poco_shared<Dynamic::Var>
 	else if ((*var->ptr) > *(other.ptr)) return 1;
 	else return 0;
 }
+// An empty var, such as the value of a missing json key, is only equal to another empty one. Poco finds an empty value neither smaller nor larger than anything, so opCmp alone would call it equal to everything.
+bool poco_var_equals(poco_shared<Dynamic::Var>* var, const poco_shared<Dynamic::Var>& other) {
+	if (var->ptr->isEmpty() || other.ptr->isEmpty()) return var->ptr->isEmpty() && other.ptr->isEmpty();
+	if (other.ptr->isString()) return var->ptr->convert<std::string>() == other.ptr->extract<std::string>(); // What a script gets when it compares a var with a string.
+	return poco_var_cmp(var, other) == 0;
+}
 template<typename T> T poco_var_sub_assign(poco_shared<Dynamic::Var>* var, const T& val) {
 	var->ptr->template operator-=<T>(val);
 	return var->ptr->template convert<T>();
@@ -758,6 +764,7 @@ void RegisterPocostuff(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("var", "var& opPostInc()", asFUNCTION(poco_var_inc), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("var", "var& opPostDec()", asFUNCTION(poco_var_dec), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("var", "int opCmp(const var&in other) const", asFUNCTION(poco_var_cmp), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("var", "bool opEquals(const var&in other) const", asFUNCTION(poco_var_equals), asCALL_CDECL_OBJFIRST);
 	RegisterPocoVarType<int>(engine, "int");
 	RegisterPocoVarType<unsigned int>(engine, "uint");
 	RegisterPocoVarType<short>(engine, "int16");
@@ -779,10 +786,10 @@ void RegisterPocostuff(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("var", "bool get_is_boolean() const property", asMETHOD(Dynamic::Var, isBoolean), asCALL_THISCALL, 0, asOFFSET(poco_shared<Dynamic::Var>, ptr), true);
 	engine->RegisterObjectMethod("var", "bool get_is_string() const property", asMETHOD(Dynamic::Var, isString), asCALL_THISCALL, 0, asOFFSET(poco_shared<Dynamic::Var>, ptr), true);
 	engine->RegisterObjectBehaviour("var", asBEHAVE_FACTORY, "var @v(const json_object&in value)", asFUNCTION(poco_var_factory_value_shared<JSON::Object>), asCALL_CDECL);
-	engine->RegisterObjectMethod("var", "var& opAssign(const json_object&in value) const", asFUNCTION(poco_var_assign_shared<JSON::Object>), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("var", "var& opAssign(const json_object&in value)", asFUNCTION(poco_var_assign_shared<JSON::Object>), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("var", "json_object@ opImplCast() const", asFUNCTION(poco_var_extract_shared<JSON::Object>), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectBehaviour("var", asBEHAVE_FACTORY, "var @v(const json_array&in value)", asFUNCTION(poco_var_factory_value_shared<JSON::Array>), asCALL_CDECL);
-	engine->RegisterObjectMethod("var", "var& opAssign(const json_array&in value) const", asFUNCTION(poco_var_assign_shared<JSON::Array>), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("var", "var& opAssign(const json_array&in value)", asFUNCTION(poco_var_assign_shared<JSON::Array>), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("var", "json_array@ opImplCast() const", asFUNCTION(poco_var_extract_shared<JSON::Array>), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectBehaviour("json_object", asBEHAVE_FACTORY, "json_object @o()", asFUNCTION(poco_json_object_factory), asCALL_CDECL);
 	engine->RegisterObjectBehaviour("json_object", asBEHAVE_FACTORY, "json_object @o(json_object@+ other)", asFUNCTION(poco_json_object_copy_factory), asCALL_CDECL);

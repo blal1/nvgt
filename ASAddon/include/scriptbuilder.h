@@ -129,6 +129,7 @@ protected:
 
 	int  ExcludeCode(int start);
 	void OverwriteCode(int start, int len);
+	int  LineOfPosition(int pos) const;
 
 	asIScriptEngine           *engine;
 	asIScriptModule           *module;

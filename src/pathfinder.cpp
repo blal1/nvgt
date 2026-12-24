@@ -56,6 +56,9 @@ pathfinder::pathfinder(int size, bool cache) : gc_flag(false) {
 	allow_diagonals = false;
 	must_reset = false;
 	search_range = 0;
+	last_allow_diagonals = false;
+	last_search_range = 0;
+	start_x = start_y = start_z = 0;
 	abort = false;
 	solving = false;
 	total_cost = 0;
@@ -141,9 +144,11 @@ float pathfinder::get_difficulty(void* state, void* parent_state) {
 }
 float pathfinder::get_difficulty(int x, int y, int z, int parent_x, int parent_y, int parent_z) {
 	hashpoint pt(x, y, z);
-	hashpoint_float_map::iterator n = difficulty_cache[desperation_factor].find(pt);
-	if (n != difficulty_cache[desperation_factor].end())
-		return n->second;
+	if (callback_mode == CALLBACK_SIMPLE) { // The answer of any other callback can depend on the parent tile, and MicroPather only asks for each step once per search.
+		hashpoint_float_map::iterator n = difficulty_cache[desperation_factor].find(pt);
+		if (n != difficulty_cache[desperation_factor].end())
+			return n->second;
+	}
 	if (abort)
 		return FLT_MAX;
 	asIScriptContext* ACtx = asGetActiveContext();
@@ -193,7 +198,8 @@ float pathfinder::get_difficulty(int x, int y, int z, int parent_x, int parent_y
 	if (v < 0)
 		v = 0;
 	float val = (v < 10 ? v : FLT_MAX);
-	difficulty_cache[desperation_factor][pt] = val;
+	if (callback_mode == CALLBACK_SIMPLE)
+		difficulty_cache[desperation_factor][pt] = val;
 	end_nested_call(ctx, new_context);
 	return val;
 }
@@ -221,8 +227,12 @@ CScriptArray* pathfinder::find(int start_x, int start_y, int start_z, int end_x,
 	must_reset = false;
 	total_cost = 0;
 	if (!callback) return array;
-	if (search_range > 0 && allow_diagonals && hypot(end_x - start_x, end_y - start_y, end_z - start_z) > search_range || search_range > 0 && !allow_diagonals && (abs(end_x - start_x) + abs(end_y - start_y) + abs(end_z - start_z)) > search_range) return array;
+	if (search_range > 0 && (abs(end_x - start_x) > search_range || abs(end_y - start_y) > search_range || abs(end_z - start_z) > search_range)) return array;
 	if (automatic_reset || !cache) reset();
+	// MicroPather remembers the neighbors of tiles and the paths found, which depend on these settings, and on the start when the range is limited. The difficulties of the tiles don't.
+	if (allow_diagonals != last_allow_diagonals || search_range != last_search_range || search_range > 0 && (start_x != this->start_x || start_y != this->start_y || start_z != this->start_z)) pf->Reset();
+	last_allow_diagonals = allow_diagonals;
+	last_search_range = search_range;
 	callback_data = data;
 	if (data) data->AddRef();
 	// Only perform this fast-fail optimization if callback is "simple", otherwise it will just produce false positives.
@@ -302,14 +312,8 @@ void pathfinder::AdjacentCost(void* node, micropather::MPVector<micropather::Sta
 		void* st = encode_state(nx, ny, nz, desperation_factor);
 		if (!st)
 			continue;
-		if (search_range > 0 && (nx < start_x - search_range || nx > start_x + search_range || ny < start_y - search_range || ny > start_y + search_range || nz < start_z - search_range || nz > start_z + search_range)) {
-			/*
-			micropather::StateCost cost={st, FLT_MAX};
-			neighbors->push_back(cost);
-			*/
-			must_reset = true;
+		if (search_range > 0 && (nx < start_x - search_range || nx > start_x + search_range || ny < start_y - search_range || ny > start_y + search_range || nz < start_z - search_range || nz > start_z + search_range))
 			continue;
-		}
 		// If we're not allowing diagonals, then diagonals are not neighbours.
 		if (!allow_diagonals && abs(((abs(nx) + abs(ny) + abs(nz)) - (abs(x) + abs(y) + abs(z)))) != 1)
 			continue;

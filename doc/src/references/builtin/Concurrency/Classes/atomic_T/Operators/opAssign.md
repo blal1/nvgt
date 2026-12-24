@@ -1,8 +1,8 @@
 # opAssign
-Atomically assigns desired to the atomic variable. Equivalent to `store(desired)`.
+Atomically assigns `val` to the atomic variable. Equivalent to `store(val)`.
 
 ```nvgt
-T opAssign(T desired);
+T opAssign(T val);
 ```
 
 ## Remarks:

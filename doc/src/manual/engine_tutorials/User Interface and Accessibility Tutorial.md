@@ -377,7 +377,7 @@ void main() {
 }
 ```
 
-For touch screens, see the documentation of touch.nvgt, which can turn gestures into key presses.
+For touch screens, see the documentation of touch.nvgt, which can turn gestures into key presses, and of touch_gestures.nvgt, which recognizes more gestures and offers an analog stick and explore by touch.
 
 ## The menu Class
 
@@ -537,7 +537,6 @@ void main() {
 	sounds.add("A river", "~river.ogg"); // The tilde means that the sound is looped.
 	menu m;
 	m.intro_text = "Learn game sounds";
-	m.automatic_intro = false; // The function introduces the menu itself.
 	learn_game_sounds_menu(sounds, "sounds/", m); // The files are in the folder sounds.
 }
 ```

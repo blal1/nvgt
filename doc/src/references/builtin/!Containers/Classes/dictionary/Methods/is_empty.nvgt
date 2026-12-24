@@ -1,7 +1,7 @@
 /**
 	Returns whether the dictionary is empty.
-	1. bool dictionary::is_empty();
-	2. bool dictionary::empty();
+	1. bool dictionary::is_empty() const;
+	2. bool dictionary::empty() const;
 	## Returns:
 		bool: true if the dictionary is empty, false otherwise.
 */

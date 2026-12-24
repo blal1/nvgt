@@ -1,8 +1,8 @@
 /**
 	Displays a dialog from which a user may select a folder.
-	string select_folder_dialog(string default_location = "")
+	string select_folder_dialog(const string&in default_location = "");
 	## Arguments:
-		* string default_location = "": The absolute initial directory to select from (empty for OS default).
+		* const string&in default_location = "": The absolute initial directory to select from (empty for OS default).
 	## Returns:
 		string: The path to a folder or an empty string on failure/cancelation.
 	## Remarks:

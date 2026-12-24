@@ -1,0 +1,66 @@
+// AI generated tests for the legacy_sound plugin. It has to be loaded in a program of its own as its classes have the same names as NVGT's. Nothing that can be heard is played.
+void test_legacy_sound() {
+	if (SCRIPT_COMPILED) return;
+	string dir = "tmp/legacy_sound_é中";
+	if (directory_exists(dir)) directory_delete(dir);
+	assert(directory_create(dir));
+	string script = dir + "/child.nvgt";
+	assert(file_put_contents(script, "#pragma namespace sound new_audio\n#pragma plugin legacy_sound\nvoid main() {}"));
+	process@ p = run({SCRIPT_EXECUTABLE, script}, PROCESS_CAPTURE);
+	assert(@p != null);
+	if (p.wait() != 0) {
+		string error = p.stderr.read();
+		assert(error.find("legacy_sound") >= 0, error);
+		directory_delete(dir);
+		return; // This version of NVGT doesn't have the plugin.
+	}
+	assert(file_put_contents(script, """#pragma console
+#pragma namespace sound new_audio
+#pragma plugin legacy_sound
+void check(bool condition, const string&in text) {
+	if (condition) return;
+	println(text);
+	exit(1);
+}
+void main() {
+	pack p;
+	check(!p.open("child.nvgt", PACK_OPEN_MODE_READ) and !p.active, "a file that isn't a pack should not count as open");
+	string name = "pàck中.dat";
+	check(p.open(name, PACK_OPEN_MODE_CREATE) and p.add_memory("a", "aaaa") and p.add_memory("b", "bbbbbbbb") and p.add_memory("empty", "") and p.close(), "create");
+	check(p.open(name, PACK_OPEN_MODE_APPEND) and p.delete_file("a") and p.close(), "delete");
+	check(p.open(name, PACK_OPEN_MODE_APPEND) and p.add_memory("c", "cc") and p.close(), "append");
+	check(p.open(name, PACK_OPEN_MODE_READ) and !p.file_exists("a") and p.read_file("b", 0, 8) == "bbbbbbbb" and p.read_file("c", 0, 2) == "cc" and p.get_file_size("empty") == 0 and p.close(), "read");
+	if (!SOUND_AVAILABLE) return;
+	sound_master_volume = -100;
+	string silence;
+	silence.resize(44100 * 4);
+	sound s;
+	check(s.push_memory(silence, true, 44100, 2), "push");
+	check(s.pitch_lower_limit == 5, "limit " + s.pitch_lower_limit);
+	s.pitch = s.pitch_lower_limit;
+	check(s.pitch == 5, "pitch " + s.pitch);
+	// Sounds and mixers of an environment crashed when they were created or released while it was simulating.
+	for (int i = 0; i < 5; i++) {
+		sound_environment e;
+		e.add_box("wood", 0, 10, 0, 10, 0, 10);
+		e.set_listener(5, 5, 5, 0);
+		mixer@ m = e.new_mixer();
+		sound@ t = e.new_sound();
+		for (int j = 0; j < 5; j++) {
+			e.set_listener(5 + j, 5, 5, 0);
+			e.update();
+			wait(5);
+		}
+		@m = null;
+		@t = null;
+	}
+	println("done");
+}
+"""));
+	@p = run({SCRIPT_EXECUTABLE, script}, PROCESS_CAPTURE);
+	assert(@p != null);
+	int result = p.wait();
+	string output = p.stdout.read() + p.stderr.read();
+	assert(result == 0, "the legacy_sound program returned " + result + " and printed " + output);
+	directory_delete(dir);
+}

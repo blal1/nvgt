@@ -10,6 +10,6 @@ The waveform type determines the timbre of the generated tones:
 * 3 = sine
 * 4 = triangle
 
-A new tone_synth uses a sine wave, and `reset()` changes it to sawtooth. Other values are ignored.
+A new tone_synth uses sawtooth, and `reset()` goes back to it. Other values are ignored.
 
 Each waveform has a distinct sound character. Sine waves are pure and smooth, square waves are harsh and buzzy, sawtooth waves are bright and cutting, and triangle waves are soft and mellow.

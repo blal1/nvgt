@@ -11,3 +11,11 @@ bool: true if the boxes overlap or touch each other.
 
 ## Remarks:
 `test_collision()` does the same.
+
+## Example:
+```NVGT
+void main() {
+	aabb room(vector(0, 0, 0), vector(10, 10, 3)), light(vector(12, 5, 1), 3.0);
+	alert("Light", room.overlaps(light) ? "It reaches into the room." : "It doesn't reach the room."); // It reaches into the room.
+}
+```

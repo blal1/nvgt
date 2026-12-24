@@ -1,9 +1,16 @@
 #include <assert.h>
 #include <string.h>
+#include <atomic>
 #include "scriptdictionary.h"
 #include "scriptarray.h"
 
 BEGIN_AS_NAMESPACE
+
+static asQWORD NextIterGuard()
+{
+	static std::atomic<asQWORD> last(0);
+	return ++last;
+}
 
 using namespace std;
 
@@ -78,7 +85,7 @@ void CScriptDictionary::Init(asIScriptEngine *e)
 	// We start with one reference
 	refCount = 1;
 	gcFlag = false;
-	iterGuard = 0;
+	iterGuard = NextIterGuard();
 
 	// Keep a reference to the engine for as long as we live
 	// We don't increment the reference counter, because the
@@ -301,7 +308,7 @@ CScriptDictValue *CScriptDictionary::operator[](const dictKey_t &key)
 	if (val.m_engine == 0)
 	{
 		val.m_engine = engine;
-		iterGuard++;
+		iterGuard = NextIterGuard();
 	}
 
 	return &val;
@@ -335,7 +342,7 @@ void CScriptDictionary::Set(const dictKey_t &key, void *value, int typeId)
 	if (it == dict.end())
 	{
 		it = dict.insert(dictMap_t::value_type(key, CScriptDictValue(engine))).first;
-		iterGuard++;
+		iterGuard = NextIterGuard();
 	}
 
 	it->second.Swap(val);
@@ -365,13 +372,72 @@ bool CScriptDictionary::Get(const dictKey_t &key, void *value, int typeId) const
 {
 	dictMap_t::const_iterator it;
 	it = dict.find(key);
-	if( it != dict.end() )
-		return it->second.Get(value, typeId);
+	if( it != dict.end() && it->second.Get(value, typeId) )
+		return true;
 
-	// AngelScript has already initialized the value with a default value,
-	// so we don't have to do anything if we don't find the element, or if
-	// the element is incompatible with the requested type.
+	// AngelScript has already initialized objects and handles with a default value,
+	// so there is nothing to do for those if we don't find the element, or if the
+	// element is incompatible with the requested type. It doesn't do so for primitives,
+	// and the script's variable would receive whatever was on the stack.
+	if( !(typeId & (asTYPEID_OBJHANDLE | asTYPEID_MASK_OBJECT)) )
+		memset(value, 0, engine->GetSizeOfPrimitiveType(typeId));
 
+	return false;
+}
+
+// Retrieves a value given to a parameter of any type. Unlike the overloads of get for int64 and
+// double, such a parameter receives the exact type of the variable, so numbers are converted here
+static bool GetAsAnyType(const CScriptDictValue &stored, void *value, int typeId)
+{
+	if( stored.Get(value, typeId) )
+		return true;
+
+	asINT64 i;
+	double d;
+	switch( typeId )
+	{
+	case asTYPEID_FLOAT:  if( !stored.Get(d) ) return false; *(float*)value = float(d); return true;
+	case asTYPEID_INT8:
+	case asTYPEID_UINT8:  if( !stored.Get(i) ) return false; *(asBYTE*)value = asBYTE(i); return true;
+	case asTYPEID_INT16:
+	case asTYPEID_UINT16: if( !stored.Get(i) ) return false; *(asWORD*)value = asWORD(i); return true;
+	case asTYPEID_INT32:
+	case asTYPEID_UINT32: if( !stored.Get(i) ) return false; *(asDWORD*)value = asDWORD(i); return true;
+	case asTYPEID_UINT64: if( !stored.Get(i) ) return false; *(asQWORD*)value = asQWORD(i); return true;
+	default: return false;
+	}
+}
+
+bool CScriptDictionary::Get(const dictKey_t &key, void *value, int typeId, void *defaultValue, int defaultTypeId) const
+{
+	dictMap_t::const_iterator it = dict.find(key);
+	if( it != dict.end() && GetAsAnyType(it->second, value, typeId) )
+		return true;
+
+	// The value is already null if a handle was requested
+	if( (typeId & asTYPEID_OBJHANDLE) && (defaultTypeId == asTYPEID_VOID || ((defaultTypeId & asTYPEID_OBJHANDLE) && *(void**)defaultValue == 0)) )
+		return false;
+
+	// Numbers are stored as int64 or double, as they are by the overloads of set
+	CScriptDictValue def(engine);
+	switch( defaultTypeId )
+	{
+	case asTYPEID_INT8:   def.Set(asINT64(*(signed char*)defaultValue)); break;
+	case asTYPEID_INT16:  def.Set(asINT64(*(short*)defaultValue)); break;
+	case asTYPEID_INT32:  def.Set(asINT64(*(int*)defaultValue)); break;
+	case asTYPEID_UINT8:  def.Set(asINT64(*(asBYTE*)defaultValue)); break;
+	case asTYPEID_UINT16: def.Set(asINT64(*(asWORD*)defaultValue)); break;
+	case asTYPEID_UINT32: def.Set(asINT64(*(asDWORD*)defaultValue)); break;
+	case asTYPEID_UINT64: def.Set(asINT64(*(asQWORD*)defaultValue)); break;
+	case asTYPEID_FLOAT:  def.Set(double(*(float*)defaultValue)); break;
+	default:              def.Set(defaultValue, defaultTypeId);
+	}
+	if( !GetAsAnyType(def, value, typeId) )
+	{
+		asIScriptContext *ctx = asGetActiveContext();
+		if( ctx )
+			ctx->SetException("The default value doesn't fit the type of the variable");
+	}
 	return false;
 }
 
@@ -429,7 +495,7 @@ bool CScriptDictionary::Delete(const dictKey_t &key)
 		CScriptDictValue val(engine);
 		val.Swap(it->second);
 		dict.erase(it);
-		iterGuard++;
+		iterGuard = NextIterGuard();
 		return true;
 	}
 
@@ -441,7 +507,7 @@ void CScriptDictionary::DeleteAll()
 	// Releasing the values can run scripts that change this dictionary, so take them out first
 	dictMap_t old;
 	old.swap(dict);
-	iterGuard++;
+	iterGuard = NextIterGuard();
 
 	dictMap_t::iterator it;
 	for( it = old.begin(); it != old.end(); it++ )
@@ -533,6 +599,15 @@ void ScriptDictionaryGet_Generic(asIScriptGeneric *gen)
 	void *ref = *(void**)gen->GetAddressOfArg(1);
 	int typeId = gen->GetArgTypeId(1);
 	*(bool*)gen->GetAddressOfReturnLocation() = dict->Get(*key, ref, typeId);
+}
+
+void ScriptDictionaryGetDefault_Generic(asIScriptGeneric *gen)
+{
+	CScriptDictionary *dict = (CScriptDictionary*)gen->GetObject();
+	dictKey_t *key = *(dictKey_t**)gen->GetAddressOfArg(0);
+	void *ref = *(void**)gen->GetAddressOfArg(1);
+	void *def = *(void**)gen->GetAddressOfArg(2);
+	*(bool*)gen->GetAddressOfReturnLocation() = dict->Get(*key, ref, gen->GetArgTypeId(1), def, gen->GetArgTypeId(2));
 }
 
 void ScriptDictionaryGetInt_Generic(asIScriptGeneric *gen)
@@ -1110,34 +1185,47 @@ CScriptDictionary::CScriptDictIter* CScriptDictionary::opForBegin() const
 	return iter;
 }
 
-bool CScriptDictionary::opForEnd(const CScriptDictionary::CScriptDictIter& iter) const
+// As iterGuard is never the same twice, this also tells apart the iterators of another or a destroyed dictionary
+bool CScriptDictionary::IsIterValid(const CScriptDictionary::CScriptDictIter* iter) const
 {
-	if (iter.iterGuard != iterGuard)
-		return true;
-
-	if (iter.iter == end())
-		return true;
-
-	return false;
+	return iter && iter->iterGuard == iterGuard && iter->iter != end();
 }
 
-CScriptDictionary::CScriptDictIter* CScriptDictionary::opForNext(CScriptDictionary::CScriptDictIter& iter) const
+bool CScriptDictionary::opForEnd(const CScriptDictionary::CScriptDictIter* iter) const
 {
-	if (iter.iterGuard != iterGuard)
-		iter.iter = end();
-	else
-		++iter.iter;
-	return &iter;
+	return !IsIterValid(iter);
 }
 
-const CScriptDictValue& CScriptDictionary::opForValue0(const CScriptDictionary::CScriptDictIter& iter) const
+CScriptDictionary::CScriptDictIter* CScriptDictionary::opForNext(CScriptDictionary::CScriptDictIter* iter) const
 {
-	return iter.iter.m_it->second;
+	if (IsIterValid(iter))
+		++iter->iter;
+	return iter;
 }
 
-const dictKey_t& CScriptDictionary::opForValue1(const CScriptDictionary::CScriptDictIter& iter) const
+static void SetIterException()
 {
-	return iter.iter.m_it->first;
+	asIScriptContext *ctx = asGetActiveContext();
+	if( ctx )
+		ctx->SetException("The iterator is at the end, belongs to another dictionary, or keys were added or deleted since it was created");
+}
+
+const CScriptDictValue& CScriptDictionary::opForValue0(const CScriptDictionary::CScriptDictIter* iter) const
+{
+	if (IsIterValid(iter))
+		return iter->iter.m_it->second;
+	static const CScriptDictValue empty;
+	SetIterException();
+	return empty;
+}
+
+const dictKey_t& CScriptDictionary::opForValue1(const CScriptDictionary::CScriptDictIter* iter) const
+{
+	if (IsIterValid(iter))
+		return iter->iter.m_it->first;
+	static const dictKey_t empty;
+	SetIterException();
+	return empty;
 }
 
 void ScriptDictIterAddRef_Generic(asIScriptGeneric* gen)
@@ -1162,28 +1250,28 @@ void ScriptDictionary_opForEnd_Generic(asIScriptGeneric* gen)
 {
 	CScriptDictionary* dict = (CScriptDictionary*)gen->GetObject();
 	CScriptDictionary::CScriptDictIter* iter = *(CScriptDictionary::CScriptDictIter**)gen->GetAddressOfArg(0);
-	*(bool*)gen->GetAddressOfReturnLocation() = dict->opForEnd(*iter);
+	*(bool*)gen->GetAddressOfReturnLocation() = dict->opForEnd(iter);
 }
 
 void ScriptDictionary_opForNext_Generic(asIScriptGeneric* gen)
 {
 	CScriptDictionary* dict = (CScriptDictionary*)gen->GetObject();
 	CScriptDictionary::CScriptDictIter* iter = *(CScriptDictionary::CScriptDictIter**)gen->GetAddressOfArg(0);
-	*(CScriptDictionary::CScriptDictIter**)gen->GetAddressOfReturnLocation() = dict->opForNext(*iter);
+	*(CScriptDictionary::CScriptDictIter**)gen->GetAddressOfReturnLocation() = dict->opForNext(iter);
 }
 
 void ScriptDictionary_opForValue0_Generic(asIScriptGeneric* gen)
 {
 	CScriptDictionary* dict = (CScriptDictionary*)gen->GetObject();
 	CScriptDictionary::CScriptDictIter* iter = *(CScriptDictionary::CScriptDictIter**)gen->GetAddressOfArg(0);
-	*reinterpret_cast<const CScriptDictValue**>(gen->GetAddressOfReturnLocation()) = &dict->opForValue0(*iter);
+	*reinterpret_cast<const CScriptDictValue**>(gen->GetAddressOfReturnLocation()) = &dict->opForValue0(iter);
 }
 
 void ScriptDictionary_opForValue1_Generic(asIScriptGeneric* gen)
 {
 	CScriptDictionary* dict = (CScriptDictionary*)gen->GetObject();
 	CScriptDictionary::CScriptDictIter* iter = *(CScriptDictionary::CScriptDictIter**)gen->GetAddressOfArg(0);
-	*reinterpret_cast<const dictKey_t**>(gen->GetAddressOfReturnLocation()) = &dict->opForValue1(*iter);
+	*reinterpret_cast<const dictKey_t**>(gen->GetAddressOfReturnLocation()) = &dict->opForValue1(iter);
 }
 
 //------------------------------------------------------------------
@@ -1319,6 +1407,7 @@ void RegisterScriptDictionary_Native(asIScriptEngine *engine)
 
 	r = engine->RegisterObjectMethod("dictionary", "void set(const string &in key, const ?&in value)", asMETHODPR(CScriptDictionary,Set,(const dictKey_t&,void*,int),void), asCALL_THISCALL); assert( r >= 0 );
 	r = engine->RegisterObjectMethod("dictionary", "bool get(const string &in key, ?&out value) const", asMETHODPR(CScriptDictionary,Get,(const dictKey_t&,void*,int) const,bool), asCALL_THISCALL); assert( r >= 0 );
+	r = engine->RegisterObjectMethod("dictionary", "bool get(const string &in key, ?&out value, const ?&in default_value) const", asMETHODPR(CScriptDictionary,Get,(const dictKey_t&,void*,int,void*,int) const,bool), asCALL_THISCALL); assert( r >= 0 );
 
 	r = engine->RegisterObjectMethod("dictionary", "void set(const string &in key, const int64&in value)", asMETHODPR(CScriptDictionary,Set,(const dictKey_t&,const asINT64&),void), asCALL_THISCALL); assert( r >= 0 );
 	r = engine->RegisterObjectMethod("dictionary", "bool get(const string &in key, int64&out value) const", asMETHODPR(CScriptDictionary,Get,(const dictKey_t&,asINT64&) const,bool), asCALL_THISCALL); assert( r >= 0 );
@@ -1350,10 +1439,10 @@ void RegisterScriptDictionary_Native(asIScriptEngine *engine)
 	r = engine->RegisterObjectBehaviour("dictionaryIter", asBEHAVE_RELEASE, "void f()", asMETHOD(CScriptDictionary::CScriptDictIter, Release), asCALL_THISCALL); assert(r >= 0);
 
 	r = engine->RegisterObjectMethod("dictionary", "dictionaryIter @opForBegin() const", asMETHODPR(CScriptDictionary, opForBegin, () const, CScriptDictionary::CScriptDictIter *), asCALL_THISCALL); assert(r >= 0);
-	r = engine->RegisterObjectMethod("dictionary", "bool opForEnd(dictionaryIter @+ iter) const", asMETHODPR(CScriptDictionary, opForEnd, (const CScriptDictionary::CScriptDictIter&) const, bool), asCALL_THISCALL); assert(r >= 0);
-	r = engine->RegisterObjectMethod("dictionary", "dictionaryIter @+ opForNext(dictionaryIter @+ iter) const", asMETHODPR(CScriptDictionary, opForNext, (CScriptDictionary::CScriptDictIter&) const, CScriptDictionary::CScriptDictIter*), asCALL_THISCALL); assert(r >= 0);
-	r = engine->RegisterObjectMethod("dictionary", "const dictionaryValue &opForValue0(dictionaryIter @+ iter) const", asMETHODPR(CScriptDictionary, opForValue0, (const CScriptDictionary::CScriptDictIter&) const, const CScriptDictValue &), asCALL_THISCALL); assert(r >= 0);
-	r = engine->RegisterObjectMethod("dictionary", "const string &opForValue1(dictionaryIter @+ iter) const", asMETHODPR(CScriptDictionary, opForValue1, (const CScriptDictionary::CScriptDictIter&) const, const dictKey_t&), asCALL_THISCALL); assert(r >= 0);
+	r = engine->RegisterObjectMethod("dictionary", "bool opForEnd(dictionaryIter @+ iter) const", asMETHODPR(CScriptDictionary, opForEnd, (const CScriptDictionary::CScriptDictIter*) const, bool), asCALL_THISCALL); assert(r >= 0);
+	r = engine->RegisterObjectMethod("dictionary", "dictionaryIter @+ opForNext(dictionaryIter @+ iter) const", asMETHODPR(CScriptDictionary, opForNext, (CScriptDictionary::CScriptDictIter*) const, CScriptDictionary::CScriptDictIter*), asCALL_THISCALL); assert(r >= 0);
+	r = engine->RegisterObjectMethod("dictionary", "const dictionaryValue &opForValue0(dictionaryIter @+ iter) const", asMETHODPR(CScriptDictionary, opForValue0, (const CScriptDictionary::CScriptDictIter*) const, const CScriptDictValue &), asCALL_THISCALL); assert(r >= 0);
+	r = engine->RegisterObjectMethod("dictionary", "const string &opForValue1(dictionaryIter @+ iter) const", asMETHODPR(CScriptDictionary, opForValue1, (const CScriptDictionary::CScriptDictIter*) const, const dictKey_t&), asCALL_THISCALL); assert(r >= 0);
 
 
 
@@ -1410,6 +1499,7 @@ void RegisterScriptDictionary_Generic(asIScriptEngine *engine)
 
 	r = engine->RegisterObjectMethod("dictionary", "void set(const string &in key, const ?&in value)", asFUNCTION(ScriptDictionarySet_Generic), asCALL_GENERIC); assert( r >= 0 );
 	r = engine->RegisterObjectMethod("dictionary", "bool get(const string &in key, ?&out value) const", asFUNCTION(ScriptDictionaryGet_Generic), asCALL_GENERIC); assert( r >= 0 );
+	r = engine->RegisterObjectMethod("dictionary", "bool get(const string &in key, ?&out value, const ?&in default_value) const", asFUNCTION(ScriptDictionaryGetDefault_Generic), asCALL_GENERIC); assert( r >= 0 );
 
 	r = engine->RegisterObjectMethod("dictionary", "void set(const string &in key, const int64&in value)", asFUNCTION(ScriptDictionarySetInt_Generic), asCALL_GENERIC); assert( r >= 0 );
 	r = engine->RegisterObjectMethod("dictionary", "bool get(const string &in key, int64&out value) const", asFUNCTION(ScriptDictionaryGetInt_Generic), asCALL_GENERIC); assert( r >= 0 );

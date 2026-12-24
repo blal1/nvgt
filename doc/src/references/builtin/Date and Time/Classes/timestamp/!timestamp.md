@@ -1,11 +1,13 @@
 # timestamp
 Stores a unix timestamp with microsecond accuracy and provides methods for comparing them.
-1. timestamp();
-2. timestamp(int64 epoch_microseconds);
-3. timestamp(const timestamp&in other);
 
-## Arguments 2:
-* int64 epoch_microseconds: the initial value of the timestamp
+1. `timestamp();`
+2. `timestamp(int64 microseconds);`
+3. `timestamp(const timestamp&in other);`
+
+## Arguments:
+* int64 microseconds (2): the initial value of the timestamp, in microseconds since the unix epoch.
+* const timestamp&in other (3): the timestamp to copy.
 
 ## Remarks:
 If a timestamp object is initialized with the default constructor, it will be set to the system's current date and time.

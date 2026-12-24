@@ -1,0 +1,14 @@
+diff --git a/sdk/angelscript/source/as_parser.cpp b/sdk/angelscript/source/as_parser.cpp
+--- a/sdk/angelscript/source/as_parser.cpp
++++ b/sdk/angelscript/source/as_parser.cpp
+@@ -835,8 +835,8 @@ asCScriptNode *asCParser::ParseParameterList()
+ 
+ 			GetToken(&t1);
+ 
+-			// Variadic
+-			if (t1.type == ttVariadic)
++			// Variadic, only the application can register such functions
++			if (t1.type == ttVariadic && isParsingAppInterface)
+ 			{
+ 				node->AddChildLast(CreateNode(snVariadic));
+ 				

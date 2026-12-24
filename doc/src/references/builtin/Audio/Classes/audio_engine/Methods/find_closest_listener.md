@@ -14,4 +14,4 @@ Find the listener that is closest to a position.
 int: the number of the closest listener.
 
 ## Remarks:
-This matters only when the engine has more than one listener, such as in split screen games.
+An engine currently has only one listener, and there is no way to add another, so the result is always 0.

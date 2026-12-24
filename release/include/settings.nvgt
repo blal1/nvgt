@@ -210,7 +210,9 @@ class ini_settings_helper: settings_helper {
 	}
 	bool remove_value(const string&in key) {
 		if (!this.active) return false;
-		return this.config.delete_key("", key);
+		bool removed = this.config.delete_key("", key);
+		bool save = (this.instant_save ? this.dump() : true);
+		return (removed and save);
 	}
 	bool close(bool save = true) {
 		if (save and !this.dump()) return false;
@@ -287,7 +289,7 @@ class json_settings_helper: settings_helper {
 		if (!this.active) return false;
 		if (!this.config.exists(key)) return false;
 		this.config.remove(key);
-		return true;
+		return (this.instant_save ? this.dump() : true);
 	}
 	string raw_dump() {
 		return this.config.stringify();
@@ -382,7 +384,8 @@ class nvgt_settings_helper: settings_helper {
 	}
 	bool remove_value(const string&in key) {
 		if (!this.active) return false;
-		return this.config.delete(key);
+		if (!this.config.delete(key)) return false;
+		return (this.instant_save ? this.dump() : true);
 	}
 	string raw_dump() {
 		return this.config.serialize();

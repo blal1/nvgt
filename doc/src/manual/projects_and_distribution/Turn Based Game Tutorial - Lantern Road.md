@@ -341,9 +341,14 @@ bool load_game() {
 	if (!file_exists(save_file())) {
 		return false;
 	}
-	dictionary@ data = deserialize(file_get_contents(save_file()));
+	dictionary@ data;
+	try {
+		@data = deserialize(file_get_contents(save_file()));
+	} catch {
+		return false; // The file is damaged.
+	}
 	int version = 0;
-	if (@data == null or !data.get("version", version) or version != save_version) {
+	if (!data.get("version", version) or version != save_version) {
 		return false;
 	}
 	traveler loaded;
@@ -372,14 +377,14 @@ void delete_save() {
 
 Loading takes more care, because the file may be damaged, or may come from an older version of your game:
 
-* `deserialize` can return null or an empty dictionary if the text makes no sense.
+* `deserialize` returns an empty dictionary if the text makes no sense, and throws an exception if it begins well but is damaged further on. Without `try` and `catch`, that would end the game.
 * `data.get` returns false if there is no value with the given name. Combined with `and`, `complete` is true only if everything was there.
 * Some values would lead to a broken game, such as a stage that doesn't exist. They are rejected.
 * Everything is loaded into a new traveler. Only when all is well does it replace `hero`. If loading fails halfway, nothing has been changed.
 
 If you add a property to the traveler later, raise `save_version`. Old files will then be refused instead of being misread. Or you can be kinder to your players, and give the new property a sensible value when you find an old version number.
 
-A curious player will find out that the file can be edited. If that bothers you, encrypt the string with `string_aes_encrypt` before writing it, and decrypt it with `string_aes_decrypt` after reading. For a game that is played alone, it hardly matters.
+A curious player will find out that the file can be edited. If that bothers you, encrypt the string with `string_encrypt_authenticated` before writing it, and decrypt it with `string_decrypt_authenticated` after reading. For a game that is played alone, it hardly matters.
 
 ## 7. The Journey
 
@@ -498,9 +503,14 @@ bool load_game() {
 	if (!file_exists(save_file())) {
 		return false;
 	}
-	dictionary@ data = deserialize(file_get_contents(save_file()));
+	dictionary@ data;
+	try {
+		@data = deserialize(file_get_contents(save_file()));
+	} catch {
+		return false; // The file is damaged.
+	}
 	int version = 0;
-	if (@data == null or !data.get("version", version) or version != save_version) {
+	if (!data.get("version", version) or version != save_version) {
 		return false;
 	}
 	traveler loaded;

@@ -5,7 +5,7 @@ Set which way is up for a listener.
 2. `void audio_engine::set_listener_world_up(int index, const vector&in world_up);`
 
 ## Arguments:
-* int index: the number of the listener, starting at 0. Engines have one listener by default.
+* int index: the number of the listener, starting at 0. An engine has only one listener, so this is always 0.
 * float x: the x component of the up direction (1).
 * float y: the y component of the up direction (1).
 * float z: the z component of the up direction (1).

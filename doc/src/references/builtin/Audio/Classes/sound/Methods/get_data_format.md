@@ -13,3 +13,15 @@ bool: true if the format could be found, false if nothing is loaded.
 
 ## Remarks:
 Sounds loaded with `load()` or `load_pcm()` are decoded to floating point samples at the engine's sample rate, so this describes them as they are held in memory rather than as they were in the file.
+
+## Example:
+```NVGT
+void main() {
+	float[] samples(22050);
+	sound s;
+	if (!s.load_pcm(samples, 22050, 1)) return;
+	audio_format format;
+	uint channels, sample_rate;
+	if (s.get_data_format(format, channels, sample_rate)) alert("Sound", channels + " channel at " + sample_rate + " hertz"); // 1 channel at the sample rate of the engine, usually 48000 hertz
+}
+```

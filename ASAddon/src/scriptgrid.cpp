@@ -457,20 +457,15 @@ void CScriptGrid::Resize(asUINT width, asUINT height)
 		asUINT h = height > buffer->height ? buffer->height : height;
 		for( asUINT y = 0; y < h; y++ )
 			for( asUINT x = 0; x < w; x++ )
-			{
-				// Objects aren't stored inline, so moving a pointer is enough. This way no script runs before the new buffer is in place
-				asBYTE tmp[16], *dst = tmpBuffer->data + size_t(elementSize)*(x + y*tmpBuffer->width), *src = buffer->data + size_t(elementSize)*(x + y*buffer->width);
-				memcpy(tmp, dst, elementSize);
-				memcpy(dst, src, elementSize);
-				memcpy(src, tmp, elementSize);
-			}
+				SetValue(tmpBuffer, x, y, At(buffer, x, y));
+
 	}
 
-	// Replace the internal buffer
-	SGridBuffer *old = buffer;
+	// Replace the internal buffer before releasing its elements, since their destructors may be scripts that use this grid
+	SGridBuffer *oldBuffer = buffer;
 	buffer = tmpBuffer;
-	if( old )
-		DeleteBuffer(old);
+	if( oldBuffer )
+		DeleteBuffer(oldBuffer);
 }
 
 CScriptGrid::CScriptGrid(asUINT width, asUINT height, void *defVal, asITypeInfo *ti)
@@ -529,22 +524,8 @@ void CScriptGrid::SetValue(SGridBuffer *buf, asUINT x, asUINT y, void *value)
 		if( tmp )
 			objType->GetEngine()->ReleaseScriptObject(tmp, objType->GetSubType());
 	}
-	else if( subTypeId == asTYPEID_BOOL ||
-			 subTypeId == asTYPEID_INT8 ||
-			 subTypeId == asTYPEID_UINT8 )
-		*(char*)ptr = *(char*)value;
-	else if( subTypeId == asTYPEID_INT16 ||
-			 subTypeId == asTYPEID_UINT16 )
-		*(short*)ptr = *(short*)value;
-	else if( subTypeId == asTYPEID_INT32 ||
-			 subTypeId == asTYPEID_UINT32 ||
-			 subTypeId == asTYPEID_FLOAT ||
-			 subTypeId > asTYPEID_DOUBLE ) // enums have a type id larger than doubles
-		*(int*)ptr = *(int*)value;
-	else if( subTypeId == asTYPEID_INT64 ||
-			 subTypeId == asTYPEID_UINT64 ||
-			 subTypeId == asTYPEID_DOUBLE )
-		*(double*)ptr = *(double*)value;
+	else
+		memcpy(ptr, value, elementSize); // Enums can have any integer type.
 }
 
 CScriptGrid::~CScriptGrid()

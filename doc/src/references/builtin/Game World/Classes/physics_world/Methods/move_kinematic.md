@@ -10,4 +10,4 @@ Move a kinematic body to a target over time so that it pushes other bodies along
 * float delta_time: the number of seconds it should take, normally the delta_time you are about to pass to `update()`.
 
 ## Remarks:
-This gives the body the velocity needed to arrive at the target during the next update, so moving platforms and doors carry and push the bodies they touch, which `set_position()` would not do.
+This gives the body the velocity needed to arrive at the target during the next update, so moving platforms and doors carry and push the bodies they touch, which `set_position()` would not do. Static bodies don't move.

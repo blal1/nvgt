@@ -1,0 +1,118 @@
+// AI generated tests for the connection the http class keeps open between requests when keepalive is enabled.
+void http_test_keepalive_answer(local_test_server@ server, http@ h, const string&in expected, const string&in body, const string&in headers = "") {
+	const string request = server.receive("\r\n\r\n");
+	assert(request.starts_with(expected), "expected " + expected + ", got " + request);
+	server.send("HTTP/1.1 200 OK\r\n" + headers + "Content-Length: " + body.length() + "\r\n\r\n" + body);
+	h.wait();
+	assert(h.status_code == 200 and h.response_body == body, "status " + h.status_code);
+}
+void test_http_keepalive_reuse() {
+	local_test_server server;
+	const string url = "http://127.0.0.1:" + server.port;
+	http h;
+	h.keepalive = true;
+	assert(h.get(url + "/1"));
+	assert(server.accept());
+	http_test_keepalive_answer(server, h, "GET /1 ", "one");
+	assert(h.get(url + "/2")); // Arrives on the same connection, as accept isn't called again.
+	http_test_keepalive_answer(server, h, "GET /2 ", "two");
+	assert(h.head(url + "/3"));
+	assert(server.receive("\r\n\r\n").starts_with("HEAD /3 "));
+	server.send("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n");
+	h.wait();
+	assert(h.status_code == 200 and h.response_body.empty());
+	assert(h.get(url + "/4"));
+	assert(server.receive("\r\n\r\n").starts_with("GET /4 "));
+	server.send("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n4\r\nfour\r\n0\r\n\r\n");
+	h.wait();
+	assert(h.response_body == "four");
+	assert(h.post(url + "/5", "invented body"));
+	const string request = server.receive("invented body");
+	assert(request.starts_with("POST /5 ") and request.ends_with("invented body"), "got " + request);
+	server.send("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+	h.wait();
+	assert(h.status_code == 200);
+}
+void test_http_keepalive_off() {
+	local_test_server server;
+	http h;
+	for (int i = 0; i < 2; i++) {
+		assert(h.get("http://127.0.0.1:" + server.port + "/"));
+		assert(server.accept(), "no new connection");
+		http_test_keepalive_answer(server, h, "GET / ", "ok");
+		assert(server.receive("x", 1000).empty()); // The end of the connection.
+	}
+}
+void test_http_keepalive_other_server() {
+	local_test_server first, second;
+	http h;
+	h.keepalive = true;
+	assert(h.get("http://127.0.0.1:" + first.port + "/"));
+	assert(first.accept());
+	http_test_keepalive_answer(first, h, "GET / ", "first");
+	assert(h.get("http://127.0.0.1:" + second.port + "/"));
+	assert(second.accept());
+	http_test_keepalive_answer(second, h, "GET / ", "second");
+	assert(h.get("http://localhost:" + second.port + "/")); // The same address, but not the same host.
+	assert(second.accept());
+	http_test_keepalive_answer(second, h, "GET / ", "third");
+}
+// The connection must not be used again if the server closed it, said it would, or sent more than the response.
+void test_http_keepalive_unusable() {
+	for (int i = 0; i < 3; i++) {
+		local_test_server server;
+		http h;
+		h.keepalive = true;
+		h.max_retries = 1; // So that a failure on the old connection would show.
+		const string url = "http://127.0.0.1:" + server.port + "/";
+		assert(h.get(url));
+		assert(server.accept());
+		if (i == 2) {
+			server.receive("\r\n\r\n");
+			server.send("HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\noneHTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\nforged");
+			h.wait();
+			assert(h.response_body == "one");
+		} else http_test_keepalive_answer(server, h, "GET / ", "one", i == 1 ? "Connection: close\r\n" : "");
+		if (i == 0) server.disconnect();
+		wait(20);
+		assert(h.post(url, "invented body"));
+		assert(server.accept(), "no new connection for case " + i);
+		assert(server.receive("invented body").starts_with("POST / "));
+		server.send("HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\ntwo");
+		h.wait();
+		assert(h.status_code == 200 and h.response_body == "two", "case " + i + " got status " + h.status_code);
+	}
+}
+// The server closes the idle connection just as the next request arrives, which can't be noticed beforehand.
+void test_http_keepalive_stale() {
+	local_test_server server;
+	const string url = "http://127.0.0.1:" + server.port + "/";
+	http h;
+	h.keepalive = true;
+	h.max_retries = 1;
+	assert(h.get(url));
+	assert(server.accept());
+	http_test_keepalive_answer(server, h, "GET / ", "one");
+	assert(h.get(url));
+	assert(!server.receive("\r\n\r\n").empty());
+	assert(server.accept(), "a GET should be sent again"); // Drops the previous connection.
+	http_test_keepalive_answer(server, h, "GET / ", "two");
+	assert(h.post(url, "invented body"));
+	assert(server.receive("invented body").ends_with("invented body"));
+	assert(!server.accept(300), "a POST was sent twice");
+	h.wait();
+	assert(h.status_code == 0);
+}
+void test_http_keepalive_reset() {
+	local_test_server server;
+	http h;
+	h.keepalive = true;
+	assert(h.get("http://127.0.0.1:" + server.port + "/"));
+	assert(server.accept());
+	http_test_keepalive_answer(server, h, "GET / ", "one");
+	h.reset();
+	assert(h.keepalive);
+	assert(h.get("http://127.0.0.1:" + server.port + "/"));
+	assert(server.accept(), "reset should close the connection");
+	http_test_keepalive_answer(server, h, "GET / ", "two");
+}

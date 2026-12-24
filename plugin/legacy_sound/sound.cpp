@@ -515,15 +515,15 @@ typedef struct {
 } sound_preload_transport;
 void sound_preload_perform(HSTREAM channel, const std::string& filename) {
 	if (!channel) return;
-	sound_preload* pre = (sound_preload*)malloc(sizeof(sound_preload));
-	memset(pre, 0, sizeof(sound_preload));
+	DWORD len = BASS_ChannelGetLength(channel, BASS_POS_BYTE);
+	if (len == (DWORD)-1) return; // The length of some streams isn't known.
+	sound_preload* pre = new sound_preload();
 	pre->t = -1;
 	thread_mutex_lock(&preload_mutex);
 	sound_preloads[filename] = pre;
 	thread_mutex_unlock(&preload_mutex);
 	BASS_CHANNELINFO ci;
 	BASS_ChannelGetInfo(channel, &ci);
-	DWORD len = BASS_ChannelGetLength(channel, BASS_POS_BYTE);
 	unsigned char* samples = (unsigned char*)malloc(len + 44);
 	len = BASS_ChannelGetData(channel, samples + 44, len | BASS_DATA_FLOAT);
 	wav_header h = make_wav_header(len + 44, ci.freq, 32, ci.chans, 3);
@@ -537,10 +537,14 @@ void sound_preload_perform(HSTREAM channel, const std::string& filename) {
 	pre->t = ticks(false);
 	thread_mutex_unlock(&preload_mutex);
 }
+void sound_preload_transport_free(sound_preload_transport* t) {
+	if (t->p) t->p->Release();
+	delete t;
+}
 int sound_preload_thread(void* args) {
 	sound_preload_transport* t = (sound_preload_transport*)args;
 	if (get_sound_preload(t->filename, true)) {
-		free(t);
+		sound_preload_transport_free(t);
 		return 0;
 	}
 	pack_stream* stream = NULL;
@@ -560,7 +564,7 @@ int sound_preload_thread(void* args) {
 		channel = BASS_StreamCreateFileUser(STREAMFILE_NOBUFFER, BASS_STREAM_DECODE | BASS_SAMPLE_FLOAT, &prox, s);
 	}
 	if (!channel) {
-		free(t);
+		sound_preload_transport_free(t);
 		return 0;
 	}
 	if (t->p)
@@ -568,8 +572,8 @@ int sound_preload_thread(void* args) {
 	sound_preload_perform(channel, t->filename);
 	if (t->p)
 		t->p->delay_close = FALSE;
-	free(t);
 	BASS_StreamFree(channel);
+	sound_preload_transport_free(t);
 	return 0;
 }
 void sound_preload_release(sound_preload* p) {
@@ -580,9 +584,8 @@ void sound_preload_release(sound_preload* p) {
 		auto it = sound_preloads.find(p->fn);
 		if (it != sound_preloads.end())
 			sound_preloads.erase(it);
-		p->fn = "";
 		free(p->data);
-		free(p);
+		delete p;
 	}
 }
 static int sound_preloads_clean_counter = 0;
@@ -604,22 +607,21 @@ void sound_preloads_clean() {
 			continue;
 		}
 		free(i->second->data);
-		i->second->fn = "";
-		free(i->second);
+		delete i->second;
 		i = sound_preloads.erase(i);
-		i++;
 	}
 }
 
 
 int sound_environment_thread(void* args) {
 	sound_environment* e = (sound_environment*)args;
-	while (e->ref_count > 0)
+	while (e->ref_count > 0) {
 		e->background_update();
-	e->_detach_all();
+		Poco::Thread::sleep(1);
+	}
 	return 0;
 }
-sound_environment::sound_environment() : ref_count(1), sim_inputs({}), scene_needs_commit(false), listener_modified(false) {
+sound_environment::sound_environment() : scene_needs_commit(false), sim_needs_commit(false), ref_count(1), sim_inputs({}), listener_x(0), listener_y(0), listener_z(0), listener_rotation(0), listener_modified(true) {
 	set_global_hrtf(true);
 	IPLSimulationSettings simulation_settings{};
 	simulation_settings.flags = IPLSimulationFlags(IPL_SIMULATIONFLAGS_DIRECT | IPL_SIMULATIONFLAGS_REFLECTIONS);
@@ -661,6 +663,7 @@ sound_environment::sound_environment() : ref_count(1), sim_inputs({}), scene_nee
 sound_environment::~sound_environment() {
 	asAtomicDec(ref_count); // ref_count < 0 shuts down thread.
 	thread_join(env_thread);
+	thread_destroy(env_thread);
 	iplSceneRelease(&scene);
 	iplSimulatorRelease(&sim);
 }
@@ -711,8 +714,10 @@ bool sound_environment::add_box(const std::string& material, float minx, float m
 	IPLint32 material_indexes[12] = {0};
 	IPLStaticMeshSettings mesh_settings{8, 12, 1, vertices, triangles, material_indexes, & materials[material]};
 	IPLStaticMesh mesh = NULL;
+	Poco::Mutex::ScopedLock lock(sim_mutex);
 	iplStaticMeshCreate(scene, &mesh_settings, &mesh);
 	iplStaticMeshAdd(mesh, scene);
+	iplStaticMeshRelease(&mesh); // The scene holds its own reference.
 	scene_needs_commit = true;
 	return true;
 }
@@ -737,16 +742,23 @@ bool sound_environment::attach(sound_base* s) {
 	inputs.source = IPLCoordinateSpace3{IPLVector3{1, 0, 0}, IPLVector3{0, 0, 1}, IPLVector3{0, 1, 0}, IPLVector3{s->x, s->y, s->z}};
 	inputs.occlusionType = IPL_OCCLUSIONTYPE_RAYCAST;
 	iplSourceSetInputs(s->source, IPLSimulationFlags(IPL_SIMULATIONFLAGS_DIRECT | IPL_SIMULATIONFLAGS_REFLECTIONS), &inputs);
-	iplSourceAdd(s->source, sim);
-	iplSimulatorCommit(sim);
+	{
+		Poco::Mutex::ScopedLock lock(sim_mutex);
+		iplSourceAdd(s->source, sim);
+		sim_needs_commit = true;
+	}
 	s->env = this;
 	this->add_ref();
-	attached.push_back(s);
 	return true;
 }
-bool sound_environment::_detach(sound_base* s) {
-	iplSourceRemove(s->source, sim);
-	iplSimulatorCommit(sim);
+bool sound_environment::detach(sound_base* s) { // The sound's position effect must have been removed before this.
+	if (!s || s->env != this) return false;
+	s->env = NULL;
+	{
+		Poco::Mutex::ScopedLock lock(sim_mutex);
+		iplSourceRemove(s->source, sim); // The simulator keeps its own reference until this is committed.
+		sim_needs_commit = true;
+	}
 	iplAmbisonicsDecodeEffectRelease(&s->reflection_decode_effect);
 	iplReflectionEffectRelease(&s->reflection_effect);
 	iplDirectEffectRelease(&s->direct_effect);
@@ -755,22 +767,7 @@ bool sound_environment::_detach(sound_base* s) {
 	s->reflection_decode_effect = NULL;
 	s->reflection_effect = NULL;
 	s->direct_effect = NULL;
-	s->env = NULL;
-	// Todo: Consider switching to some sort of map for faster removal?
-	auto it = std::find(attached.begin(), attached.end(), s);
-	if (it != attached.end()) attached.erase(it);
-	if (ref_count > 0) s->env_detaching.set();
-	return true;
-}
-void sound_environment::_detach_all() {
-	for (sound_base * s : attached) _detach(s);
-}
-bool sound_environment::detach(sound_base* s) {
-	if (!s || s->env != this) return false;
-	s->env = NULL;
-	detaching.push_back(s);
-	s->env_detaching.wait();
-	if (ref_count > 0) this->release();
+	this->release();
 	return true;
 }
 legacy_mixer* sound_environment::new_mixer() {
@@ -786,28 +783,23 @@ legacy_sound* sound_environment::new_sound() {
 	return s;
 }
 void sound_environment::update() {
+	Poco::Mutex::ScopedLock lock(sim_mutex);
 	iplSimulatorRunDirect(sim);
 }
 void sound_environment::background_update() {
-	for (sound_base * s : detaching) {
-		_detach(s);
-		if (ref_count < 1) return;
+	{
+		Poco::Mutex::ScopedLock lock(sim_mutex);
+		if (scene_needs_commit) iplSceneCommit(scene);
+		if (scene_needs_commit || sim_needs_commit) iplSimulatorCommit(sim);
+		scene_needs_commit = sim_needs_commit = false;
 	}
-	detaching.clear();
-	if (scene_needs_commit) {
-		iplSceneCommit(scene);
-		iplSimulatorCommit(sim);
-		scene_needs_commit = false;
-	}
-	if (listener_modified) {
+	if (listener_modified.exchange(false)) {
+		Poco::Mutex::ScopedLock lock(sim_mutex);
 		sim_inputs.listener.right = IPLVector3{1, 0, 0};
 		sim_inputs.listener.up = IPLVector3{0, 0, 1};
 		sim_inputs.listener.ahead = IPLVector3{sin(listener_rotation), cos(listener_rotation), 0};
 		sim_inputs.listener.origin = IPLVector3{listener_x, listener_y, listener_z};
 		iplSimulatorSetSharedInputs(sim, IPLSimulationFlags(IPL_SIMULATIONFLAGS_DIRECT | IPL_SIMULATIONFLAGS_REFLECTIONS), &sim_inputs);
-		iplSimulatorCommit(sim);
-		listener_modified = false;
-		iplSimulatorRunReflections(sim);
 	}
 	iplSimulatorRunReflections(sim);
 }
@@ -871,6 +863,7 @@ void sound_base::Release() {
 void legacy_sound::Release() {
 	if (asAtomicDec(RefCount) < 1) {
 		close();
+		if (env) env->detach(this); // close does this only if a sound was loaded.
 		thread_mutex_term(&close_mutex);
 		delete this;
 	}
@@ -879,12 +872,16 @@ void legacy_sound::Release() {
 BOOL legacy_sound::load(const string& filename, legacy_pack* containing_pack, BOOL allow_preloads) {
 	if (!sound_initialized)
 		init_sound();
-	if (!sound_initialized)
+	if (!sound_initialized) {
+		if (containing_pack) containing_pack->Release();
 		return FALSE;
+	}
 	if (channel)
 		close();
-	if (strnicmp(filename.c_str(), "http://", 7) == 0 || strnicmp(filename.c_str(), "https:///", 8) == 0 || strnicmp(filename.c_str(), "ftp://", 6) == 0)
+	if (strnicmp(filename.c_str(), "http://", 7) == 0 || strnicmp(filename.c_str(), "https:///", 8) == 0 || strnicmp(filename.c_str(), "ftp://", 6) == 0) {
+		if (containing_pack) containing_pack->Release();
 		return load_url(filename);
+	}
 	channel = 0;
 	sound_preload* pre = (allow_preloads ? get_sound_preload(filename) : NULL);
 	if (pre != NULL) {
@@ -919,10 +916,8 @@ BOOL legacy_sound::load(const string& filename, legacy_pack* containing_pack, BO
 			channel = BASS_StreamCreateFileUser(STREAMFILE_NOBUFFER, BASS_STREAM_DECODE | BASS_SAMPLE_FLOAT, &prox, s);
 		}
 		if (channel && allow_preloads && !pre) {
-			sound_preload_transport* t = (sound_preload_transport*)malloc(sizeof(sound_preload_transport));
-			memset(t, 0, sizeof(sound_preload_transport));
-			t->filename += filename;
-			t->p = containing_pack;
+			sound_preload_transport* t = new sound_preload_transport{filename, containing_pack};
+			if (containing_pack) containing_pack->AddRef();
 			thread_create(sound_preload_thread, t, THREAD_STACK_SIZE_DEFAULT);
 		}
 	}
@@ -933,8 +928,13 @@ BOOL legacy_sound::load(const string& filename, legacy_pack* containing_pack, BO
 BOOL legacy_sound::load_script(asIScriptFunction* close, asIScriptFunction* len, asIScriptFunction* read, asIScriptFunction* seek, const std::string& data, const std::string& preload_filename) {
 	if (!sound_initialized)
 		init_sound();
-	if (!sound_initialized)
+	if (!sound_initialized) {
+		if (close) close->Release();
+		if (len) len->Release();
+		if (read) read->Release();
+		if (seek) seek->Release();
 		return FALSE;
+	}
 	if (channel)
 		this->close();
 	sound_preload* pre = (preload_filename != "" ? get_sound_preload(preload_filename) : NULL);
@@ -1096,10 +1096,10 @@ BOOL legacy_sound::close() {
 	if (channel) {
 		stop();
 		thread_mutex_lock(&close_mutex);
+		if (output_mixer && pos_effect)
+			BASS_ChannelRemoveDSP(output_mixer->channel, pos_effect);
+		pos_effect = 0;
 		if (hrtf_effect) {
-			if (output_mixer && pos_effect)
-				BASS_ChannelRemoveDSP(output_mixer->channel, pos_effect);
-			pos_effect = 0;
 			iplBinauralEffectReset(hrtf_effect);
 			iplBinauralEffectRelease(&hrtf_effect);
 		}
@@ -1195,7 +1195,6 @@ BOOL sound_base::set_position(float listener_x, float listener_y, float listener
 		inputs.source = IPLCoordinateSpace3{IPLVector3{1, 0, 0}, IPLVector3{0, 0, 1}, IPLVector3{0, 1, 0}, IPLVector3{sound_x, sound_y, sound_z}};
 		inputs.occlusionType = IPL_OCCLUSIONTYPE_RAYCAST;
 		iplSourceSetInputs(source, IPLSimulationFlags(IPL_SIMULATIONFLAGS_DIRECT | IPL_SIMULATIONFLAGS_REFLECTIONS), &inputs);
-		iplSimulatorCommit(env->sim);
 	}
 	return TRUE;
 }
@@ -1298,6 +1297,7 @@ float legacy_sound::get_length() {
 		length = BASS_ChannelGetLength(channel, BASS_POS_BYTE);
 	else
 		length = BASS_ChannelGetData(channel, NULL, BASS_DATA_AVAILABLE);
+	if (length == (DWORD)-1) length = 0; // Not known.
 	if (length > 0)
 		return BASS_ChannelBytes2Seconds(channel, length);
 	else
@@ -1433,13 +1433,8 @@ BOOL legacy_sound::slide_volume(float volume, unsigned int time) {
 BOOL legacy_sound::slide_volume_alt(float volume, unsigned int time) {
 	return slide_volume((volume + 100) / 100, time);
 }
-/**
- * A dummy version of sound.pitch_lower_limit that just returns const 0 all the time.
- * Since this is not using legacy DirectSound there's no need for this API except for BGT compat.
- */
-const double legacy_sound::pitch_lower_limit()
-{
-	return 0;
+const double legacy_sound::pitch_lower_limit() {
+	return channel ? 5 : 0; // The lowest value that set_pitch accepts.
 }
 
 int legacy_mixer::get_effect_index(const std::string& id) {
@@ -1480,9 +1475,12 @@ legacy_mixer::legacy_mixer(legacy_mixer* parent, BOOL for_single_sound, BOOL for
 
 legacy_mixer::~legacy_mixer() {
 	if (this != output) {
-		for (auto i : mixers)
+		// These remove themselves from the originals.
+		auto child_mixers = mixers;
+		auto child_sounds = sounds;
+		for (auto i : child_mixers)
 			i->set_mixer(output);
-		for (auto i : sounds)
+		for (auto i : child_sounds)
 			i->set_mixer(output);
 	}
 	mixers.clear();
@@ -1498,6 +1496,8 @@ void legacy_mixer::Release() {
 			BASS_StreamFree(channel); // Apparently I was having a problem with extraneous calls to BASS_StreamFree when trying to do it in mixer destructor years ago, since miniaudio switch iminent we'll just leave this here rather than figuring out what I was doing wrong back then.
 			channel = 0;
 		}
+		if (env) env->detach(this);
+		if (hrtf_effect) iplBinauralEffectRelease(&hrtf_effect);
 		delete this;
 	}
 }
@@ -1612,7 +1612,7 @@ int legacy_mixer::set_fx(const std::string& fx, int idx) {
 	e.type=0;
 	e.id[0]=0;
 	if(effect_id!="")
-		strncpy(e.id, effect_id.c_str(), 32);
+		snprintf(e.id, sizeof(e.id), "%s", effect_id.c_str());
 	BYTE effect_settings[512];
 	// effects
 	if(args[0]=="i3DL2reverb"&&args.size()>12) {
@@ -1885,7 +1885,7 @@ unsigned int get_input_device_name(unsigned int device, char* buffer, unsigned i
 	if (!BASS_RecordGetDeviceInfo(device, &i))
 		return 0;
 	DWORD namelen = strlen(i.name);
-	if (bufsize < namelen)
+	if (bufsize <= namelen)
 		return namelen;
 	strncpy(buffer, i.name, namelen);
 	return namelen;
@@ -1899,7 +1899,7 @@ CScriptArray* list_input_devices() {
 	for (int i = 0; i < count; i++) {
 		char devname[512];
 		int r = get_input_device_name(i, devname, 512);
-		devname[r] = 0;
+		devname[r < 512 ? r : 0] = 0;
 		((string*)(array->At(i)))->assign(devname);
 	}
 	return array;
@@ -1932,7 +1932,7 @@ unsigned int get_output_device_name(unsigned int device, char* buffer, unsigned 
 	if (!BASS_GetDeviceInfo(device, &i))
 		return 0;
 	DWORD namelen = strlen(i.name);
-	if (bufsize < namelen)
+	if (bufsize <= namelen)
 		return namelen;
 	strncpy(buffer, i.name, namelen);
 	return namelen;
@@ -1946,7 +1946,7 @@ CScriptArray* list_output_devices() {
 	for (int i = 0; i < count; i++) {
 		char devname[512];
 		int r = get_output_device_name(i, devname, 512);
-		devname[r] = 0;
+		devname[r < 512 ? r : 0] = 0;
 		((string*)(array->At(i)))->assign(devname);
 	}
 	return array;
@@ -1968,7 +1968,7 @@ BOOL get_global_hrtf() {
 	return hrtf;
 }
 BOOL set_global_hrtf(BOOL enable) {
-	init_sound();
+	if (!init_sound()) return FALSE;
 	if (enable && !phonon_context) {
 		IPLContextSettings phonon_context_settings{};
 		phonon_context_settings.version = STEAMAUDIO_VERSION;
@@ -1997,6 +1997,10 @@ legacy_sound* ScriptSound_Factory() {
 	return new legacy_sound();
 }
 sound_environment* ScriptSound_Environment_Factory() {
+	if (!set_global_hrtf(true)) {
+		asGetActiveContext()->SetException("No sound output is available");
+		return NULL;
+	}
 	return new sound_environment();
 }
 void RegisterScriptSound(asIScriptEngine* engine) {
@@ -2103,6 +2107,7 @@ plugin_main(nvgt_plugin_shared* shared) {
 	CScriptArray::SetMemoryFunctions(std::malloc, std::free);
 	#ifdef _WIN32
 	setlocale(LC_ALL, ".UTF8");
+	setlocale(LC_NUMERIC, "C"); // Or the numbers in set_fx would need the decimal separator of the user's language.
 	#endif
 	RegisterScriptLegacyPack(shared->script_engine);
 	RegisterScriptSound(shared->script_engine);

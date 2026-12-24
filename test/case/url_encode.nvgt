@@ -26,3 +26,18 @@ void test_url_encode() {
 	assert(url_encode("test string") == "test%20string");
 	assert(url_encode("test!string") == "test%21string");
 }
+void test_url_decode_plus() {
+	assert(url_decode("a+b") == "a b");
+	assert(url_decode("a+b", false) == "a+b");
+	assert(url_decode("name=Sam+Smith&sum=1%2B1") == "name=Sam Smith&sum=1+1");
+	assert(url_decode("why?+so+what") == "why? so what" and url_decode("so+why?") == "so why?");
+	// The path of a URL keeps its plus signs, the query doesn't.
+	assert(url_decode("https://example.com/c++?q=a+b") == "https://example.com/c++?q=a b");
+	assert(url_decode("https://example.com/c++") == "https://example.com/c++");
+	assert(url_decode("/c++?q=a+b") == "/c++?q=a b");
+	string[] values = {"a+b", "1 + 1 = 2", "+", "%2B", "c++?d+e", "https://example.com/c++?q=a+b", ""};
+	for (uint i = 0; i < values.length(); i++) {
+		assert(url_decode(url_encode(values[i])) == values[i], "round trip of " + values[i]);
+		assert(url_decode(url_encode(values[i], "&=+#"), false) == values[i], "round trip of " + values[i]);
+	}
+}

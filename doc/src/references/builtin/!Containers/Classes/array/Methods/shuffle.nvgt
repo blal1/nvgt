@@ -2,8 +2,12 @@
 	Shuffles the contents of the array.
 	1. void array::shuffle();
 	2. void array::shuffle(random_interface@ rng);
-	## Arguments (2):
-		* random_interface@ rng: the random number generator to use. You can also pass a random_pcg, random_well, random_gamerand, random_xorshift or random_generator directly.
+	3. void array::shuffle(random_generator@ rng);
+	4. void array::shuffle(G@ generator);
+	## Arguments (2 to 4):
+		* random_interface@ rng (2): the random number generator to use, as a handle to the interface that all of them share.
+		* random_generator@ rng (3): the random number generator to use.
+		* G@ generator (4): the random number generator to use, where G is one of random_pcg, random_well, random_gamerand or random_xorshift.
 	## Remarks:
 		The array is changed in place. Without a parameter, the default random number generator is used. Passing your own generator with a known seed gives the same order every time.
 */

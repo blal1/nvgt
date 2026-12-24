@@ -162,7 +162,7 @@ sdl_file_stream::sdl_file_stream(SDL_IOStream* io, std::ios::openmode mode) : st
 std::atomic<std::size_t> g_netstream_buffer_size{512 * 1024};
 std::atomic<std::size_t> g_netstream_buffered{0};
 
-prebuffer_istreambuf::prebuffer_istreambuf(std::istream& source, std::size_t prebuffer_size) : BasicBufferedStreamBuf(4096, std::ios_base::in), source(&source), detect_window(prebuffer_size > 0 ? prebuffer_size : WINDOW_CAP), window_pos(0), window_closed(false), ring_head(0), ring_tail(0), ring_count(0), stopping(false), source_done(false), owns_source(false) {
+prebuffer_istreambuf::prebuffer_istreambuf(std::istream& source, std::size_t prebuffer_size) : BasicBufferedStreamBuf(4096, std::ios_base::in), source(&source), detect_window(prebuffer_size > 0 ? prebuffer_size : WINDOW_CAP), window_pos(0), window_closed(false), ring_head(0), ring_tail(0), ring_count(0), stopping(false), restarting(false), source_done(false), owns_source(false) {
 	if (!source.good()) throw std::invalid_argument("Source stream is invalid.");
 	window.reserve(detect_window); // once, so that appending never reallocates while audio is being served
 	std::size_t cap = g_netstream_buffer_size.load(std::memory_order_relaxed);
@@ -182,6 +182,7 @@ prebuffer_istreambuf::~prebuffer_istreambuf() {
 	if (owns_source) delete source;
 }
 void prebuffer_istreambuf::cancel() {
+	std::lock_guard<std::mutex> cancel_lock(cancel_mtx);
 	std::function<void()> cb;
 	{
 		std::lock_guard<std::mutex> lock(mtx);
@@ -202,6 +203,49 @@ void prebuffer_istreambuf::set_cancel_callback(std::function<void()> cb) {
 	std::lock_guard<std::mutex> lock(mtx);
 	cancel_cb = std::move(cb);
 }
+void prebuffer_istreambuf::set_reopen_callback(std::function<std::istream*(std::function<void()>&)> cb) { reopen_cb = std::move(cb); }
+bool prebuffer_istreambuf::restart() {
+	if (!reopen_cb || !owns_source) return false;
+	{
+		std::lock_guard<std::mutex> cancel_lock(cancel_mtx);
+		std::function<void()> cb;
+		{
+			std::lock_guard<std::mutex> lock(mtx);
+			if (stopping) return false;
+			restarting = true;
+			cb.swap(cancel_cb);
+		}
+		drained.notify_all();
+		if (cb) { // The reader thread may be waiting for the network.
+			try {
+				cb();
+			} catch (...) {
+			}
+		}
+	}
+	if (reader.joinable()) reader.join();
+	delete source;
+	source = nullptr;
+	std::function<void()> cb;
+	try {
+		source = reopen_cb(cb);
+	} catch (const std::exception&) {
+	}
+	std::lock_guard<std::mutex> lock(mtx);
+	setg(nullptr, nullptr, nullptr);
+	window.clear();
+	window_pos = 0;
+	ring_head = ring_tail = ring_count = 0;
+	g_netstream_buffered.store(0, std::memory_order_relaxed);
+	restarting = false;
+	source_done = source == nullptr;
+	window_closed = source_done;
+	if (source_done || stopping) return false;
+	cancel_cb = std::move(cb);
+	window.reserve(detect_window);
+	reader = std::thread(&prebuffer_istreambuf::reader_loop, this);
+	return true;
+}
 std::size_t prebuffer_istreambuf::buffered() const {
 	std::lock_guard<std::mutex> lock(mtx);
 	return ring_count;
@@ -211,8 +255,8 @@ void prebuffer_istreambuf::reader_loop() {
 	while (true) {
 		{
 			std::unique_lock<std::mutex> lock(mtx);
-			drained.wait(lock, [this] { return stopping || ring_count + READ_CHUNK <= ring.size(); });
-			if (stopping) return;
+			drained.wait(lock, [this] { return stopping || restarting || ring_count + READ_CHUNK <= ring.size(); });
+			if (stopping || restarting) return;
 		}
 		// Read outside the lock so network I/O never stalls the consumer draining the ring.
 		std::size_t got = 0;
@@ -223,7 +267,7 @@ void prebuffer_istreambuf::reader_loop() {
 			got = 0;
 		}
 		std::lock_guard<std::mutex> lock(mtx);
-		if (stopping) return;
+		if (stopping || restarting) return;
 		if (got > 0) {
 			std::size_t first = std::min(got, ring.size() - ring_head);
 			std::memcpy(ring.data() + ring_head, chunk.data(), first);
@@ -326,10 +370,10 @@ std::streampos prebuffer_istreambuf::seekpos(std::streampos pos, std::ios_base::
 		window_pos = reached;
 		setg(nullptr, nullptr, nullptr);
 	}
-	// Window is closed: rewinding is impossible, but seeking to or ahead of the reader's current position can still be satisfied by advancing/discarding.
+	// Window is closed: rewinding means opening the source again if that is possible, but seeking to or ahead of the reader's current position can still be satisfied by advancing/discarding.
 	std::size_t buffered_in_base = static_cast<std::size_t>(egptr() - gptr());
 	std::size_t consumed = window_pos - buffered_in_base;
-	if (target < consumed) return -1;
+	if (target < consumed) return restart() ? seekpos(pos, which) : std::streampos(-1);
 	if (target <= window_pos) {
 		if (target > consumed) gbump(static_cast<int>(target - consumed));
 		return pos;
@@ -354,6 +398,11 @@ std::istream& prebuffer_istream::own_source(bool owns) {
 std::istream& prebuffer_istream::set_cancel_callback(std::function<void()> cb) {
 	prebuffer_istreambuf* buf = static_cast<prebuffer_istreambuf*>(rdbuf());
 	if (buf != nullptr) buf->set_cancel_callback(std::move(cb));
+	return *this;
+}
+std::istream& prebuffer_istream::set_reopen_callback(std::function<std::istream*(std::function<void()>&)> cb) {
+	prebuffer_istreambuf* buf = static_cast<prebuffer_istreambuf*>(rdbuf());
+	if (buf != nullptr) buf->set_reopen_callback(std::move(cb));
 	return *this;
 }
 void prebuffer_istream::cancel() {
@@ -585,7 +634,6 @@ void datastream::write_7bit_encoded(UInt64 integer) {
 		w->write7BitEncoded(integer);
 }
 bool datastream::can_write() {
-	// Todo: Cache whether most of the logic in this function needs to be performed so it doesn't happen on consequtive writes.
 	if (!w)
 		return false;
 	// if (r && w) _ostr->seekp(_istr->tellg()); // Make sure that read and write pointers are in sync.
@@ -941,6 +989,8 @@ bool file_stream_open(datastream* ds, const std::string& path, const std::string
 		return open_new_stream(ds, new FileStream(path, m), (m & std::ios::in) != 0, (m & std::ios::out) != 0, p_streamargs);
 	} catch (FileException& e) {
 		return false; // Todo: get_last_error or similar.
+	} catch (PathSyntaxException& e) {
+		return false; // The filename contains characters that the system doesn't allow.
 	}
 }
 datastream* file_stream_factory(const std::string& path, const std::string& mode, f_streamargs) {

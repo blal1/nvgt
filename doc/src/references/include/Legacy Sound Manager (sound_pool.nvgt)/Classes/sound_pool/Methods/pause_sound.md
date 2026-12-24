@@ -10,4 +10,4 @@ Pause a sound.
 bool: true if the sound was paused, false if the slot is not in use, the sound has finished or it is already paused.
 
 ## Remarks:
-Use `resume_sound()` to continue the sound. The slot of a paused sound that neither loops nor is persistent can be taken by the next sound that is played.
+Use `resume_sound()` to continue the sound. A paused sound keeps its slot until it is destroyed, or until it has been resumed and finishes.

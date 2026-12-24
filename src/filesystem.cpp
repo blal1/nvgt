@@ -57,8 +57,6 @@ CScriptArray* FindFiles(const string& path) {
 	asIScriptContext* ctx = asGetActiveContext();
 	asIScriptEngine* engine = ctx->GetEngine();
 
-	// TODO: This should only be done once
-	// TODO: This assumes that CScriptArray was already registered
 	asITypeInfo* arrayType = get_array_type("array<string>");
 
 	// Create the array object
@@ -137,7 +135,6 @@ CScriptArray* FindDirectories(const string& path) {
 	asIScriptContext* ctx = asGetActiveContext();
 	asIScriptEngine* engine = ctx->GetEngine();
 
-	// TODO: This assumes that CScriptArray was already registered
 	asITypeInfo* arrayType = get_array_type("array<string>");
 
 	// Create the array object

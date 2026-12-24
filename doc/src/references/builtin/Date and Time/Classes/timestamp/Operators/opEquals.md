@@ -1,7 +1,7 @@
 # opEquals
 Check if two timestamps are equal.
 
-`bool timestamp::opEquals(const timestamp&in other);`
+`bool timestamp::opEquals(const timestamp&in other) const;`
 
 ## Arguments:
 * const timestamp&in other: the timestamp to compare against.

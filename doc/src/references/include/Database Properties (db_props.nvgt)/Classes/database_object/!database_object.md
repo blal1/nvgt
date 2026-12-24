@@ -16,6 +16,15 @@ This is the base class you extend to create your own database objects:
 3. Change any settings of the properties, such as `type_extra`.
 4. Call `postconstruct(s)` last, where `s` is an optional sqlite3statement to load from.
 
+## Properties:
+* `sqlite3@ database`: the database passed to the constructor.
+* `string table`: the name of the table.
+* `string primary_column`: the name of the column that identifies the row.
+* `string primary_column_value`: the value of that column, remembered once it is known. `commit()` and `drop()` use it to find the row, which is therefore still found after you change the primary column.
+* `string row_filter`: the SQL condition that selects the row, such as `id='3'`, or an empty string if the row isn't known. Read only.
+* `database_property@[] properties`: all the properties, in the order in which they were declared.
+* `dictionary property_names`: the index in `properties` for each column name.
+
 ## Example:
 
 ```NVGT

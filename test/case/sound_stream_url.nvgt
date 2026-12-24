@@ -156,3 +156,31 @@ void test_sound_stream_url_readahead() {
 	assert(energy > 10.0, "streamed WAV with read-ahead should decode audio cleanly, got energy " + energy);
 	assert(directory_delete("tmp/stream_url_readahead"));
 }
+
+void test_sound_stream_url_loop() { // Files larger than the rewind window stopped at their end instead of looping.
+	assert(directory_create("tmp/stream_url_loop"));
+	uint[] lengths = {1, 5}; // seconds, 86 and 431 KiB
+	for (uint i = 0; i < lengths.length(); i++) {
+		string path = "tmp/stream_url_loop/" + lengths[i] + ".wav";
+		file f;
+		assert(f.open(path, "wb"));
+		f.write(build_pcm_wav(44100, lengths[i]));
+		f.close();
+		audio_engine e(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+		sound@ s = e.sound();
+		assert(s.stream_url(path_to_file_uri(path)));
+		assert(s.play_looped());
+		uint heard = 0;
+		uint wanted = 44100 * 2 * (lengths[i] * 2 + 1); // samples in two and a half rounds
+		timer t;
+		while (heard < wanted and s.playing and t.elapsed < 15000) {
+			float[]@ samples = e.read(4096);
+			uint before = heard;
+			for (uint j = 0; j < samples.length(); j++) if (samples[j] > 0.1) heard++;
+			if (heard == before) wait(1); // the loader thread is behind
+		}
+		assert(s.playing and heard >= wanted, "a file of " + lengths[i] + " seconds should loop, heard " + heard + " samples of " + wanted);
+		s.close();
+	}
+	assert(directory_delete("tmp/stream_url_loop"));
+}

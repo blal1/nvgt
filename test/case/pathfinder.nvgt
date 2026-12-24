@@ -52,3 +52,115 @@ void test_pathfinder_large_coordinates() {
 	assert(path.length() > 0, "pathfinder should support coordinates in the hundreds of thousands");
 	assert(path[path.length() - 1].x == 300010 && path[path.length() - 1].y == -299990);
 }
+
+
+int flat_pfc(int x, int y, int z, any@ d = null) {
+	return z == 0 && abs(x) <= 30 && abs(y) <= 30 ? 0 : 10;
+}
+int wall_pfc(int x, int y, int z, any@ d = null) {
+	return z != 0 || x == 2 && y < 8 ? 10 : 0; // The way around the wall leads through y 8.
+}
+void test_pathfinder_search_range() {
+	pathfinder pf;
+	pf.search_range = 10;
+	pf.set_callback_function(flat_pfc);
+	assert(pf.find(0, 0, 0, 6, 6, 0).length() == 12); // The distances on all axes were once added up.
+	assert(pf.find(0, 0, 0, 10, 0, 0).length() == 10); // Looking at a tile beyond the range once made the search fail.
+	assert(pf.find(0, 0, 0, 11, 0, 0).length() == 0);
+	pf.allow_diagonals = true;
+	assert(pf.find(0, 0, 0, 10, 10, 0).length() == 10); // Without a reset after changing the setting, and further away than 10 in a straight line.
+	assert(pf.find(0, 0, 0, 10, 11, 0).length() == 0);
+	pf.search_range = 0;
+	assert(pf.find(0, 0, 0, 20, 20, 0).length() == 20);
+	pathfinder walls;
+	walls.set_callback_function(wall_pfc);
+	walls.search_range = 7;
+	assert(walls.find(0, 0, 0, 4, 0, 0).length() == 0);
+	walls.search_range = 8;
+	assert(walls.find(0, 0, 0, 4, 0, 0).length() == 20);
+	assert(walls.find(1, -1, 0, 4, 0, 0).length() == 0); // The range is measured from the new start, so the cached path must not be used.
+	assert(walls.find(0, 0, 0, 4, 0, 0).length() == 20);
+}
+
+int one_way_pfc(int x, int y, int z, int px, int py, int pz, any@ d = null) {
+	if (z != 0 || x < 0 || x > 4 || y < 0 || y > 2) return 10;
+	return x == 2 && y == 0 && px == 1 ? 10 : 0; // The tile at 2, 0 can't be entered from the west.
+}
+int one_way_legacy_pfc(int x, int y, int px, int py, string d) {
+	return one_way_pfc(x, y, 0, px, py, 0);
+}
+int enter_from_north_pfc(int x, int y, int z, int px, int py, int pz, any@ d = null) {
+	if (z != 0 || x < 0 || x > 4 || y < 0 || y > 2) return 10;
+	return x == 2 && y == 0 && py != 1 || x == 2 && y == 2 || x == 3 && y == 1 ? 10 : 0;
+}
+void test_pathfinder_parent_dependent_cost() {
+	// The first answer for a tile was once used no matter from which tile it was entered.
+	pathfinder pf(1024, false);
+	pf.set_callback_function(enter_from_north_pfc);
+	vector[]@ path = pf.find(0, 0, 0, 4, 0, 0);
+	assert(path.length() == 6 && path[2] == vector(2, 1, 0) || path.length() == 6 && path[1] == vector(1, 1, 0));
+	pf.set_callback_function(one_way_pfc);
+	assert(pf.find(0, 0, 0, 2, 0, 0).length() == 4);
+	assert(pf.find(4, 0, 0, 2, 0, 0).length() == 2);
+	pf.set_callback_function(one_way_legacy_pfc);
+	assert(pf.find(0, 0, 2, 0).length() == 4);
+}
+
+// Compares the cost of paths with an exhaustive calculation, because the search is only exact if its estimate of the remaining cost is never too high.
+const int grid_size = 5;
+int[] grid_tiles(grid_size * grid_size * grid_size);
+int grid_difficulty(int x, int y, int z) {
+	if (x < 0 || y < 0 || z < 0 || x >= grid_size || y >= grid_size || z >= grid_size) return 10;
+	return grid_tiles[(z * grid_size + y) * grid_size + x];
+}
+int grid_pfc(int x, int y, int z, any@ d = null) { return grid_difficulty(x, y, z); }
+int grid_parent_pfc(int x, int y, int z, int px, int py, int pz, any@ d = null) {
+	int v = grid_difficulty(x, y, z);
+	return v < 10 ? (v + abs(px * 3 + py * 5 + pz * 7)) % 10 : 10;
+}
+double grid_cheapest(bool diagonals, int desperation, bool parent_aware) { // From one corner to the opposite one, or -1.
+	double[] cost(grid_tiles.length(), 1e9);
+	cost[0] = 0;
+	bool changed = true;
+	while (changed) {
+		changed = false;
+		for (uint i = 0; i < grid_tiles.length(); i++) {
+			if (cost[i] >= 1e9) continue;
+			int x = i % grid_size, y = i / grid_size % grid_size, z = i / (grid_size * grid_size);
+			for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) for (int dz = -1; dz <= 1; dz++) {
+				int axes = abs(dx) + abs(dy) + abs(dz);
+				if (axes == 0 || axes > (diagonals ? 2 : 1)) continue;
+				int v = parent_aware ? grid_parent_pfc(x + dx, y + dy, z + dz, x, y, z) : grid_difficulty(x + dx, y + dy, z + dz);
+				if (v > 9) continue;
+				v -= desperation;
+				double c = cost[i] + ((v < 0 ? 0 : v) + 1) * (axes == 2 ? sqrt(2.0) : 1.0);
+				uint target = i + (dz * grid_size + dy) * grid_size + dx;
+				if (c < cost[target] - 0.000001) {
+					cost[target] = c;
+					changed = true;
+				}
+			}
+		}
+	}
+	return cost[cost.length() - 1] < 1e9 ? cost[cost.length() - 1] : -1.0;
+}
+void test_pathfinder_finds_cheapest_path() {
+	random_pcg rng;
+	rng.seed(293);
+	for (int i = 0; i < 24; i++) {
+		bool parent_aware = i % 2 == 1, diagonals = i % 4 > 1;
+		int desperation = i % 3 * 4;
+		for (uint t = 0; t < grid_tiles.length(); t++) grid_tiles[t] = rng.range(0, 3) == 0 ? 10 : i < 8 ? 0 : rng.range(0, 9);
+		grid_tiles[0] = 0;
+		grid_tiles[grid_tiles.length() - 1] = 0;
+		pathfinder pf(1024, !parent_aware);
+		pf.allow_diagonals = diagonals;
+		pf.desperation_factor = desperation;
+		if (parent_aware) pf.set_callback_function(grid_parent_pfc);
+		else pf.set_callback_function(grid_pfc);
+		double expected = grid_cheapest(diagonals, desperation, parent_aware);
+		bool found = pf.find(0, 0, 0, grid_size - 1, grid_size - 1, grid_size - 1).length() > 0;
+		assert(found == (expected >= 0), "map " + i);
+		assert(!found || abs(pf.total_cost - expected) < 0.001, "map " + i + " cost " + pf.total_cost + " instead of " + expected);
+	}
+}

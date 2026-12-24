@@ -99,8 +99,8 @@ Options can be written in a short form with one dash or a long form with two. Th
 ### Other options
 
 * `-q`, `--quiet`: do not show anything when a compilation succeeds.
-* `-Q`, `--silent`: do not show anything at all. The exit code tells whether it worked.
-* `-P`, `-Ppath`, `--generate-predefined`, `--generate-predefined=path`: write an as.predefined file, which editors such as VS Code can use for code completion.
+* `-Q`, `--silent`: do not show anything about compilation, not even errors, nor the message about an exception that was not caught. The exit code tells whether it worked.
+* `-P`, `-Ppath`, `--generate-predefined`, `--generate-predefined=path`: write an as.predefined file, which editors such as VS Code can use for code completion. With a script, as in `nvgt -P mygame.nvgt`, it includes the plugins that the script loads.
 * `-V`, `--version`: print version information and exit.
 * `-h`, `--help`: list the options and exit.
 
@@ -165,22 +165,24 @@ Any configuration property can be given with `-s`, for example `-s build.windows
 * The nearest file named .nvgtrc, in INI format, in the directory of the script or a directory above it. This is handy when a project has several scripts.
 * Files given with `-S`.
 
-The properties, and which file wins if several set the same one, are described in Toolkit Configuration.
+`#pragma config` lines in the script are applied last and win over all of these. The properties, and which file wins if several set the same one, are described in Toolkit Configuration.
 
 ### UI Launcher
 
 If you start nvgtw on Windows, or the application on a Mac, without telling it what to run, it shows a small menu with which you can run a script, compile one in release or debug mode, read the version and the command line options, visit nvgt.dev, or exit.
 
-### Exit Codes
+### Errors and Exit Codes
+
+Errors and warnings are written to the standard error stream (stderr), so they don't mix with what a script prints. nvgtw shows them in a window instead.
 
 * 0: success.
 * 64: no script was given.
-* 65: the script contains errors and could not be run.
+* 65: the script contains errors and could not be run, or its as.predefined file could not be made.
 * 70: the script could not be compiled into an executable, stopped because of an unhandled exception, or returned a negative number.
 * 73: the as.predefined file could not be written.
 * 78: there is a mistake in the options or configuration, for example an unknown option or a script file that doesn't exist.
 
-If the script runs to its end, the exit code is what `int main()` returned, or what was passed to `exit()`, or 0 if `main` returns nothing. A compiled program ends with 65 instead of 70 when an exception isn't handled.
+If the script runs to its end, the exit code is what `int main()` returned, or what was passed to `exit()`, or 0 if `main` returns nothing. A compiled program also ends with 70 when an exception isn't handled, and with 65 if its code could not be loaded, for example because it was compiled with a stub from another version of NVGT.
 
 In a build script:
 

@@ -2,10 +2,10 @@
 Waits for the function running on the thread to finish.
 
 1. `void join();`
-2. `bool join(uint milliseconds);`
+2. `bool join(uint ms);`
 
 ## Arguments (2):
-* uint milliseconds: the longest time to wait.
+* uint ms: the longest time to wait.
 
 ## Returns (2):
 bool: true if the thread has finished, false if it was still running when the time ran out.

@@ -1753,6 +1753,52 @@ public:
 		return result;
 	}
 
+	// Runs a GEORADIUS or GEORADIUSBYMEMBER command, asking for everything the server knows about each place.
+	CScriptArray* georadius_details(Array cmd, int64_t count) {
+		asIScriptEngine* engine = asGetActiveContext()->GetEngine();
+		CScriptArray* result = CScriptArray::Create(engine->GetTypeInfoByDecl("array<dictionary@>"));
+		if (!is_connected()) {
+			m_last_error = "Not connected";
+			return result;
+		}
+		cmd.add("WITHCOORD").add("WITHDIST").add("WITHHASH");
+		if (count > 0) cmd.add("COUNT").add(NumberFormatter::format(count));
+		Array reply;
+		if (!execute_command(cmd, reply) || reply.isNull()) return result;
+		for (size_t i = 0; i < reply.size(); ++i) {
+			std::string member;
+			double distance, longitude, latitude;
+			int64_t hash;
+			try { // The server always sends the distance, the hash and the coordinates in this order.
+				Array item = reply.get<Array>(i);
+				Array position = item.get<Array>(3);
+				member = item.get<BulkString>(0).value();
+				distance = std::stod(item.get<BulkString>(1).value());
+				hash = item.get<Int64>(2);
+				longitude = std::stod(position.get<BulkString>(0).value());
+				latitude = std::stod(position.get<BulkString>(1).value());
+			} catch (const std::exception&) {
+				m_last_error = "Unexpected reply";
+				continue;
+			}
+			CScriptDictionary* place = CScriptDictionary::Create(engine);
+			place->Set("member", &member, g_StringTypeid);
+			place->Set("distance", &distance, asTYPEID_DOUBLE);
+			place->Set("hash", &hash, asTYPEID_INT64);
+			place->Set("longitude", &longitude, asTYPEID_DOUBLE);
+			place->Set("latitude", &latitude, asTYPEID_DOUBLE);
+			result->InsertLast(&place);
+			place->Release();
+		}
+		return result;
+	}
+	CScriptArray* georadius_places(const std::string& key, double longitude, double latitude, double radius, const std::string& unit, int64_t count) {
+		return georadius_details(make_command("GEORADIUS", key, longitude, latitude, radius, unit), count);
+	}
+	CScriptArray* georadiusbymember_places(const std::string& key, const std::string& member, double radius, const std::string& unit, int64_t count) {
+		return georadius_details(make_command("GEORADIUSBYMEMBER", key, member, radius, unit), count);
+	}
+
 	std::string geohash(const std::string& key, const std::string& member) {
 		if (!is_connected()) {
 			m_last_error = "Not connected";
@@ -2694,6 +2740,8 @@ void RegisterRedis(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("redis_client", "double geodist(const string&in, const string&in, const string&in, const string&in = \"m\")", asMETHOD(redis_client, geodist), asCALL_THISCALL);
 	engine->RegisterObjectMethod("redis_client", "array<string>@ georadius(const string&in, double, double, double, const string&in, bool = false, bool = false, bool = false, int64 = -1)", asMETHOD(redis_client, georadius), asCALL_THISCALL);
 	engine->RegisterObjectMethod("redis_client", "array<string>@ georadiusbymember(const string&in, const string&in, double, const string&in, bool = false, bool = false, bool = false, int64 = -1)", asMETHOD(redis_client, georadiusbymember), asCALL_THISCALL);
+	engine->RegisterObjectMethod("redis_client", "array<dictionary@>@ georadius_places(const string&in, double, double, double, const string&in, int64 = -1)", asMETHOD(redis_client, georadius_places), asCALL_THISCALL);
+	engine->RegisterObjectMethod("redis_client", "array<dictionary@>@ georadiusbymember_places(const string&in, const string&in, double, const string&in, int64 = -1)", asMETHOD(redis_client, georadiusbymember_places), asCALL_THISCALL);
 	engine->RegisterObjectMethod("redis_client", "string geohash(const string&in, const string&in)", asMETHOD(redis_client, geohash), asCALL_THISCALL);
 	// HyperLogLog commands
 	engine->RegisterObjectMethod("redis_client", "bool pfadd(const string&in, const string&in)", asMETHODPR(redis_client, pfadd, (const std::string&, const std::string&), bool), asCALL_THISCALL);

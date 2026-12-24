@@ -1,0 +1,60 @@
+// Tests string_encrypt_authenticated, and that string_aes_decrypt checks the padding without refusing older data. AI-generated.
+void test_encrypt_authenticated() {
+	string all;
+	for (uint i = 0; i < 256; i++) all += ascii_to_character(i);
+	string[] texts = {"", "a", "level 5, 300 coins", all, all * 50};
+	string decrypted;
+	foreach (string text : texts) {
+		string encrypted = string_encrypt_authenticated(text, all);
+		assert(encrypted.length() == text.length() + 64);
+		assert(string_decrypt_authenticated(encrypted, all, decrypted) and decrypted == text);
+	}
+	assert(string_encrypt_authenticated("same", "key") != string_encrypt_authenticated("same", "key"));
+	bool caught = false;
+	try { string_encrypt_authenticated("text", ""); }
+	catch { caught = true; }
+	assert(caught);
+}
+void test_encrypt_authenticated_vector() {
+	// Made in Python with the Argon2id and ChaCha20-Poly1305 of the cryptography module (OpenSSL), and HChaCha20 written from the XChaCha draft.
+	string encrypted = hex_to_string("4e564754454e4301000102030405060708090a0b0c0d0e0f6465666768696a6b6c6d6e6f707172737475767778797a7b8fd12f59ae2e34c9a4052de51f15ccce35e8720d20ab75c536ba3583fb0a3b436db9");
+	string decrypted;
+	assert(string_decrypt_authenticated(encrypted, "my password", decrypted) and decrypted == "level 5, 300 coins");
+}
+void test_encrypt_authenticated_modified() {
+	string encrypted = string_encrypt_authenticated("level 5", "key");
+	uint[] positions = {0, 7, 8, 23, 24, 47, 48, 63, 64, encrypted.length() - 1}; // The first and last byte of the header, salt, nonce, authentication code and text.
+	string decrypted;
+	foreach (uint position : positions) {
+		string modified = encrypted;
+		modified[position] = ascii_to_character(character_to_ascii(modified[position]) ^ 1);
+		assert(modified != encrypted);
+		decrypted = "unchanged";
+		assert(!string_decrypt_authenticated(modified, "key", decrypted) and decrypted.empty());
+	}
+	assert(!string_decrypt_authenticated(encrypted, "Key", decrypted));
+	assert(!string_decrypt_authenticated(encrypted, "", decrypted));
+	assert(!string_decrypt_authenticated("", "key", decrypted));
+	assert(!string_decrypt_authenticated(encrypted + "a", "key", decrypted));
+	assert(!string_decrypt_authenticated(encrypted.substr(0, encrypted.length() - 1), "key", decrypted));
+	assert(!string_decrypt_authenticated(encrypted.substr(0, 63), "key", decrypted));
+	assert(!string_decrypt_authenticated(string_aes_encrypt("level 5" * 20, "key"), "key", decrypted));
+	assert(string_decrypt_authenticated(encrypted, "key", decrypted) and decrypted == "level 5");
+}
+void test_aes_padding() {
+	// Encrypted by the version before the padding was checked completely. The format must never change.
+	string text = "Hello, I am a string!", encrypted = string_base64_decode("KBrj6kzCLZwqCWt5UKWAaVzMlkpaHQi3B7iaBd/WYfg=");
+	assert(string_aes_encrypt(text, "key") == encrypted and string_aes_decrypt(encrypted, "key") == text);
+	text = "0123456789abcdef"; // Followed by a whole block of padding.
+	encrypted = string_base64_decode("WK4bTYiNafTX120ChW31iraARY8+y7dkGJY5jFvOkDA=");
+	assert(string_aes_encrypt(text, "key") == encrypted and string_aes_decrypt(encrypted, "key") == text);
+	encrypted = string_base64_decode("X2B6GtFwXDI/YJx2Ep3RqA==");
+	assert(string_aes_encrypt("a", "") == encrypted and string_aes_decrypt(encrypted, "") == "a");
+	// The padding of a wrong key once passed 138 times out of 2000. Valid padding still appears by chance about once in 256.
+	encrypted = string_aes_encrypt("Hello, I am a string!", "key");
+	uint accepted = 0;
+	for (uint i = 0; i < 2000; i++) {
+		if (!string_aes_decrypt(encrypted, "bad" + i).empty()) accepted++;
+	}
+	assert(accepted < 30, accepted + " wrong keys accepted");
+}
