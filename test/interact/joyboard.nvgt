@@ -1,0 +1,23 @@
+/* Interactive test for joyboard.nvgt, usable with the keyboard, a controller or both.
+ * NVGT - NonVisual Gaming Toolkit
+ * Copyright (c) 2022-2026 Sam Tupy
+ * License: zlib (see license.md in the root of the NVGT distribution)
+*/
+
+#include "joyboard.nvgt"
+
+void main() {
+	show_window("joyboard test");
+	string text = joyboard_run("Keyboard only. Type your name with the arrow keys and enter");
+	alert("Result", text.empty() ? "nothing was typed" : text);
+	joystick pad;
+	if (!pad.active) {
+		alert("joyboard test", "No controller is connected, so that part of the test is skipped.");
+		return;
+	}
+	joyboard kb;
+	kb.configure_joystick(pad);
+	kb.layout = JOYBOARD_QWERTY_FULL;
+	text = kb.run("Controller. The selection should not move while the sticks are at rest. The left stick and d-pad move, a types, b deletes, the right stick moves the cursor, start confirms and back cancels", "edit me");
+	alert("Result", text.empty() ? "nothing was typed" : text);
+}

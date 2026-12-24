@@ -1,0 +1,83 @@
+// Drives joyboard with simulated keys, speech is captured so that no screen reader is needed.
+#include "joyboard.nvgt"
+
+class joyboard_tester : joyboard {
+	string spoken;
+	int[] keys; // Pressed one after another, each one once the result of the previous one was spoken.
+	uint next_key = 0;
+	void speak(const string&in text) override {
+		spoken += "[" + text + "]";
+		if (next_key >= keys.length()) return;
+		simulate_key_down(keys[next_key]);
+		simulate_key_up(keys[next_key]);
+		next_key++;
+		refresh_window(); // wait() only gathers input when there is a window.
+	}
+	string play(const int[]&in to_press, const string&in text = "") {
+		keys = to_press;
+		next_key = 0;
+		spoken = "";
+		return run("", text);
+	}
+	// Activates a key of the layout directly, updating the given state like run() does.
+	string type(const string[]&in names, const string&in text = "", int cursor = -1) {
+		string buffer = text;
+		int position = cursor < 0 ? int(text.length()) : cursor;
+		bool shift = false, caps = false, confirmed = false;
+		spoken = "";
+		for (uint i = 0; i < names.length(); i++) activate_key(names[i], buffer, position, shift, caps, confirmed);
+		assert(position >= 0 and position <= int(buffer.length()));
+		return buffer.substr(0, position) + "|" + buffer.substr(position) + (confirmed ? "!" : "");
+	}
+}
+
+void test_joyboard_typing() {
+	joyboard_tester kb;
+	assert(kb.type({"h", "i", "space", "5"}) == "hi 5|");
+	assert(kb.type({"shift", "a", "b"}) == "Ab|", "shift should only last for one character");
+	assert(kb.type({"caps", "a", "b", "1", "caps", "c"}) == "AB1c|");
+	assert(kb.type({"caps", "shift", "a", "b"}) == "aB|", "shift should invert caps lock");
+	assert(kb.type({"lshift", "1", "rshift", "/", "lshift", "'"}) == "!?\"|");
+	assert(kb.type({"shift", "é"}) == "É|" and kb.spoken == "[shift on][cap é]", kb.spoken);
+	assert(kb.type({"backspace", "backspace"}, "aé") == "|", "backspace should delete whole characters");
+	assert(kb.spoken == "[deleted é][deleted a]", kb.spoken);
+	assert(kb.type({"backspace"}) == "|");
+	assert(kb.type({"x", "space"}, "ab", 1) == "ax |b", "typing should happen at the cursor");
+	assert(kb.type({"clear", "enter"}, "text") == "|!");
+	kb.max_length = 3;
+	assert(kb.type({"a", "b", "c", "d", "space"}) == "abc|");
+	assert(kb.type({"é"}, "ab") == "ab|", "the limit is in bytes");
+	// Every punctuation key has a shifted form.
+	assert(JOYBOARD_PUNCT_KEYS.length() == JOYBOARD_PUNCT_SHIFTED.length());
+}
+
+void test_joyboard_layouts() {
+	string[][][] layouts = {JOYBOARD_QWERTY, JOYBOARD_NUMPAD, JOYBOARD_ALPHABET, JOYBOARD_AZERTY, JOYBOARD_QWERTZ, JOYBOARD_DVORAK, JOYBOARD_COLEMAK, JOYBOARD_QWERTY_FULL, JOYBOARD_FREQUENCY};
+	for (uint i = 0; i < layouts.length(); i++) {
+		string all = " ";
+		for (uint row = 0; row < layouts[i].length(); row++) {
+			assert(layouts[i][row].length() > 0);
+			all += join(layouts[i][row], " ") + " ";
+		}
+		assert(all.find(" enter ") > -1 and all.find(" backspace ") > -1, "layout " + i + " can't be used without enter and backspace");
+		if (i == JOYBOARD_LAYOUT_NUMPAD) continue;
+		for (int c = 0; c < 26; c++) assert(all.find(" " + ascii_to_character(97 + c) + " ") > -1, "layout " + i + " has no " + ascii_to_character(97 + c));
+	}
+}
+
+void test_joyboard_navigation() {
+	clipboard_get_text(); // Initializes the input system without needing to show a window.
+	joyboard_tester kb;
+	// Down to q, activate it, right to w, activate it, left twice to wrap around to p, up to 0.
+	string result = kb.play({KEY_DOWN, KEY_RETURN, KEY_RIGHT, KEY_RETURN, KEY_LEFT, KEY_LEFT, KEY_UP, KEY_ESCAPE});
+	assert(kb.spoken == "[1][q][q][w][w][q][p][0]", kb.spoken);
+	assert(result == "", "escape should return an empty string");
+	// Up wraps to the last row, and the column is kept within a shorter row.
+	kb.layout = JOYBOARD_NUMPAD;
+	result = kb.play({KEY_RIGHT, KEY_RETURN, KEY_BACK, KEY_RETURN, KEY_UP, KEY_RETURN}, "4");
+	assert(kb.spoken == "[7][8][8][deleted 8][8][enter]", kb.spoken);
+	assert(result == "48", result);
+	kb.wrap = false;
+	result = kb.play({KEY_LEFT, KEY_UP, KEY_ESCAPE});
+	assert(kb.spoken == "[7][7][7]", kb.spoken);
+}

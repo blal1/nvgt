@@ -1,0 +1,496 @@
+/* joyboard.nvgt - Virtual keyboard navigable by arrow keys or joystick controller
+ * Provides a QWERTY (or custom layout) on-screen keyboard for controller input.
+ * Navigate with arrow keys or D-pad/analog stick, select with Enter or the A button.
+ * Returns the typed string, or an empty string if the user cancelled.
+ *
+ * Controls (keyboard):
+ *   Arrow keys        - move between keys on the virtual keyboard
+ *   Enter             - activate the selected key
+ *   Ctrl+Enter        - confirm from anywhere without navigating to the Enter key
+ *   Ctrl+Left/Right   - move the text cursor within the typed buffer
+ *   Backspace         - delete character before the text cursor (works from anywhere)
+ *   Escape            - cancel and return ""
+ *
+ * Controls (joystick):
+ *   D-pad / left stick  - move between keys on the virtual keyboard
+ *   Right stick         - move the text cursor within the typed buffer
+ *   A button            - activate the selected key
+ *   B button            - delete character before the text cursor
+ *   Start button        - confirm immediately
+ *   Back/Select button  - cancel and return ""
+ *
+ * Written by Tunmi13 Productions, this is an altered version for NVGT of the original at https://github.com/tunmi13productions/joyboard which has the following license:
+ *
+ * MIT License
+ *
+ * Copyright (c) 2026 Tunmi13 Productions
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ *
+ * The original file also carries this notice:
+ *
+ * NVGT - NonVisual Gaming Toolkit
+ * Copyright (c) 2022-2024 Sam Tupy
+ * https://nvgt.gg
+ * This software is provided "as-is", without any express or implied warranty. In no event will the authors be held liable for any damages arising from the use of this software.
+ * Permission is granted to anyone to use this software for any purpose, including commercial applications, and to alter it and redistribute it freely, subject to the following restrictions:
+ * 1. The origin of this software must not be misrepresented; you must not claim that you wrote the original software. If you use this software in a product, an acknowledgment in the product documentation would be appreciated but is not required.
+ * 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+ * 3. This notice may not be removed or altered from any source distribution.
+*/
+
+// Special key name constants recognised by joyboard
+const string JOYBOARD_KEY_SPACE = "space";
+const string JOYBOARD_KEY_BACKSPACE = "backspace";
+const string JOYBOARD_KEY_ENTER = "enter";
+const string JOYBOARD_KEY_SHIFT  = "shift";
+const string JOYBOARD_KEY_LSHIFT = "lshift";
+const string JOYBOARD_KEY_RSHIFT = "rshift";
+const string JOYBOARD_KEY_CLEAR  = "clear";
+const string JOYBOARD_KEY_CAPS   = "caps";
+
+// Built-in layouts. Each inner array is one row of keys.
+// Use the JOYBOARD_KEY_* constants above for special keys in custom layouts.
+const string[][] JOYBOARD_QWERTY = {
+	{"1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "backspace"},
+	{"q", "w", "e", "r", "t", "y", "u", "i", "o", "p"},
+	{"a", "s", "d", "f", "g", "h", "j", "k", "l", "enter"},
+	{"shift", "z", "x", "c", "v", "b", "n", "m"},
+	{"space", ".", ",", "'", "-", "?", "!", "caps", "clear"}
+};
+
+const string[][] JOYBOARD_NUMPAD = {
+	{"7", "8", "9"},
+	{"4", "5", "6"},
+	{"1", "2", "3"},
+	{".", "0", "backspace"},
+	{"enter"}
+};
+
+const string[][] JOYBOARD_ALPHABET = {
+	{"a", "b", "c", "d", "e", "f", "g"},
+	{"h", "i", "j", "k", "l", "m", "n"},
+	{"o", "p", "q", "r", "s", "t", "u"},
+	{"shift", "v", "w", "x", "y", "z", "backspace"},
+	{"space", "clear", "enter"}
+};
+
+// French AZERTY layout. Standard AZERTY has symbols on the unshifted number row;
+// this layout uses digits for simplicity. Accented characters have their own row.
+const string[][] JOYBOARD_AZERTY = {
+	{"1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "backspace"},
+	{"a", "z", "e", "r", "t", "y", "u", "i", "o", "p"},
+	{"q", "s", "d", "f", "g", "h", "j", "k", "l", "m", "enter"},
+	{"shift", "w", "x", "c", "v", "b", "n"},
+	{"é", "è", "à", "ç", "ù", "ê", "î", "ô", "û", "ë"},
+	{"space", ".", ",", "-", "?", "!", "clear"}
+};
+
+// German/Central European QWERTZ layout. Z and Y are swapped vs QWERTY. Includes ä, ö, ü, ß.
+const string[][] JOYBOARD_QWERTZ = {
+	{"1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "backspace"},
+	{"q", "w", "e", "r", "t", "z", "u", "i", "o", "p", "ü"},
+	{"a", "s", "d", "f", "g", "h", "j", "k", "l", "ö", "ä", "enter"},
+	{"shift", "y", "x", "c", "v", "b", "n", "m", "ß"},
+	{"space", ".", ",", "-", "?", "!", "clear"}
+};
+
+// Dvorak layout. Vowels cluster on the left home row: a o e u i.
+const string[][] JOYBOARD_DVORAK = {
+	{"1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "backspace"},
+	{"'", ",", ".", "p", "y", "f", "g", "c", "r", "l"},
+	{"a", "o", "e", "u", "i", "d", "h", "t", "n", "s", "enter"},
+	{"shift", ";", "q", "j", "k", "x", "b", "m", "w", "v", "z"},
+	{"space", "-", "?", "!", "clear"}
+};
+
+// Colemak layout. Keeps Z X C V in place; moves common letters to the home row.
+const string[][] JOYBOARD_COLEMAK = {
+	{"1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "backspace"},
+	{"q", "w", "f", "p", "g", "j", "l", "u", "y", ";"},
+	{"a", "r", "s", "t", "d", "h", "n", "e", "i", "o", "enter"},
+	{"shift", "z", "x", "c", "v", "b", "k", "m"},
+	{"space", ".", ",", "-", "?", "!", "clear"}
+};
+
+// Full US keyboard layout: punctuation in standard positions, shift on both sides.
+// Shift layer covers all punctuation pairs (e.g. , → <, . → >, / → ?, ' → ", etc.).
+// Space row is wide with clear at the far right, mirroring a physical space bar.
+const string[][] JOYBOARD_QWERTY_FULL = {
+	{"1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "backspace"},
+	{"q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "[", "]", "\\"},
+	{"caps", "a", "s", "d", "f", "g", "h", "j", "k", "l", ";", "'", "enter"},
+	{"lshift", "z", "x", "c", "v", "b", "n", "m", ",", ".", "/", "rshift"},
+	{"space", "space", "space", "space", "space", "space", "space", "space", "space", "clear"}
+};
+
+// Letters arranged by English frequency so the most common keys are reached first.
+// Row 1: top 10 (e t a o i n s h r d), row 2: next 10 (l c u m w f g y p b), row 3: remainder.
+const string[][] JOYBOARD_FREQUENCY = {
+	{"1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "backspace"},
+	{"e", "t", "a", "o", "i", "n", "s", "h", "r", "d"},
+	{"l", "c", "u", "m", "w", "f", "g", "y", "p", "b", "enter"},
+	{"shift", "v", "k", "j", "x", "q", "z"},
+	{"space", ".", ",", "-", "?", "!", "clear"}
+};
+
+// Characters produced by number keys 1-0 when shift is active
+const string[] JOYBOARD_SHIFT_NUMBERS = {"!", "@", "#", "$", "%", "^", "&", "*", "(", ")"};
+
+// Punctuation shift pairs for standard US keyboard positions.
+// Each character in JOYBOARD_PUNCT_KEYS maps to the same-index character in JOYBOARD_PUNCT_SHIFTED.
+const string JOYBOARD_PUNCT_KEYS    = "-=[];',./\\";
+const string JOYBOARD_PUNCT_SHIFTED = "_+{}:\"<>?|";
+
+class joyboard {
+	// Layout to display. Assign a JOYBOARD_* constant or a custom 2D array before calling run().
+	string[][] layout;
+	// Whether navigation wraps around at the edges of each row and at the top/bottom rows.
+	bool wrap;
+	// Whether pressing Escape or the Back button cancels and returns an empty string.
+	bool allow_escape;
+	// Optional joystick. Assign with configure_joystick(). If null, only keyboard input is used.
+	joystick@ stick;
+	// How far an analog stick must be from its center to register a movement, up to 32767.
+	int stick_threshold;
+	// Maximum number of bytes the buffer may hold. 0 = unlimited.
+	// For ASCII-only input this equals character count. For Unicode, size accented chars as 2 bytes.
+	int max_length;
+
+	joyboard() {
+		layout = JOYBOARD_QWERTY;
+		wrap = true;
+		allow_escape = true;
+		stick_threshold = 8000;
+		max_length = 0;
+		@stick = null;
+	}
+
+	void configure_joystick(joystick@ j) {
+		@stick = @j;
+	}
+
+	// Everything this class says goes through here. Override it to use another form of speech.
+	void speak(const string&in text) {
+		screen_reader_speak(text, true);
+	}
+
+	// Show the keyboard and return the typed string.
+	// title    - spoken once at startup; pass "" to skip.
+	// default_text - pre-fills the buffer so the user can edit an existing value.
+	string run(const string&in title = "", const string&in default_text = "") {
+		if (layout.length() == 0) return "";
+
+		int cur_row = 0, cur_col = 0;
+		string buffer = default_text;
+		int cursor_pos = int(default_text.length()); // byte offset into buffer; starts at end
+		bool shift_active = false;
+		bool caps_lock = false;
+		bool confirmed = false;
+		// Analog stick edge-detection: require return to neutral between moves.
+		bool stick_x_neutral = true, stick_y_neutral = true;
+		bool right_stick_neutral = true;
+
+		if (title != "")
+			speak(title);
+		speak_key(cur_row, cur_col, shift_active, caps_lock);
+
+		while (true) {
+			bool move_left = false, move_right = false, move_up = false, move_down = false;
+			bool cursor_left = false, cursor_right = false;
+			bool do_select = false, do_backspace = false, do_cancel = false;
+
+			// Keyboard: Ctrl+arrows move the text cursor; plain arrows navigate the keyboard.
+			bool ctrl_held = (keyboard_modifiers & KEYMOD_CTRL) != 0;
+			if (ctrl_held) {
+				if (key_pressed(KEY_LEFT) or key_repeating(KEY_LEFT)) cursor_left = true;
+				if (key_pressed(KEY_RIGHT) or key_repeating(KEY_RIGHT)) cursor_right = true;
+				if (key_pressed(KEY_RETURN)) confirmed = true;
+			} else {
+				if (key_pressed(KEY_LEFT) or key_repeating(KEY_LEFT)) move_left = true;
+				if (key_pressed(KEY_RIGHT) or key_repeating(KEY_RIGHT)) move_right = true;
+				if (key_pressed(KEY_UP) or key_repeating(KEY_UP)) move_up = true;
+				if (key_pressed(KEY_DOWN) or key_repeating(KEY_DOWN)) move_down = true;
+				if (key_pressed(KEY_RETURN)) do_select = true;
+			}
+			if (key_pressed(KEY_BACK) or key_repeating(KEY_BACK)) do_backspace = true;
+			if (allow_escape and key_pressed(KEY_ESCAPE)) do_cancel = true;
+
+			// Joystick input — skip entirely if disconnected
+			if (@stick != null and stick.active) {
+				// D-pad (fires once per press via button_pressed)
+				if (stick.button_pressed(JOYSTICK_CONTROL_DPAD_LEFT)) move_left = true;
+				if (stick.button_pressed(JOYSTICK_CONTROL_DPAD_RIGHT)) move_right = true;
+				if (stick.button_pressed(JOYSTICK_CONTROL_DPAD_UP)) move_up = true;
+				if (stick.button_pressed(JOYSTICK_CONTROL_DPAD_DOWN)) move_down = true;
+				// Face buttons
+				if (stick.button_pressed(JOYSTICK_BUTTON_A)) do_select = true;
+				if (stick.button_pressed(JOYSTICK_BUTTON_B)) do_backspace = true;
+				if (stick.button_pressed(JOYSTICK_BUTTON_START)) confirmed = true;
+				if (allow_escape and stick.button_pressed(JOYSTICK_BUTTON_BACK)) do_cancel = true;
+				// Left stick: navigate keyboard keys (edge-triggered)
+				int ax = stick.x - 32768, ay = stick.y - 32768; // axes go from 0 to 65535 and rest at 32768
+				if (ax < -stick_threshold) {
+					if (stick_x_neutral) move_left = true;
+					stick_x_neutral = false;
+				} else if (ax > stick_threshold) {
+					if (stick_x_neutral) move_right = true;
+					stick_x_neutral = false;
+				} else {
+					stick_x_neutral = true;
+				}
+				if (ay < -stick_threshold) {
+					if (stick_y_neutral) move_up = true;
+					stick_y_neutral = false;
+				} else if (ay > stick_threshold) {
+					if (stick_y_neutral) move_down = true;
+					stick_y_neutral = false;
+				} else {
+					stick_y_neutral = true;
+				}
+				// Right stick: move text cursor (edge-triggered)
+				int rx = stick.r_x - 32768;
+				if (rx < -stick_threshold) {
+					if (right_stick_neutral) cursor_left = true;
+					right_stick_neutral = false;
+				} else if (rx > stick_threshold) {
+					if (right_stick_neutral) cursor_right = true;
+					right_stick_neutral = false;
+				} else {
+					right_stick_neutral = true;
+				}
+			}
+
+			// Apply cursor movement. Up/down clamps column so the cursor stays as
+			// close as possible to its horizontal position when rows differ in length.
+			if (move_left) {
+				if (cur_col > 0) cur_col--;
+				else if (wrap) cur_col = int(layout[cur_row].length()) - 1;
+				speak_key(cur_row, cur_col, shift_active, caps_lock);
+			}
+			if (move_right) {
+				if (cur_col < int(layout[cur_row].length()) - 1) cur_col++;
+				else if (wrap) cur_col = 0;
+				speak_key(cur_row, cur_col, shift_active, caps_lock);
+			}
+			if (move_up) {
+				if (cur_row > 0) cur_row--;
+				else if (wrap) cur_row = int(layout.length()) - 1;
+				cur_col = clamp(cur_col, 0, int(layout[cur_row].length()) - 1);
+				speak_key(cur_row, cur_col, shift_active, caps_lock);
+			}
+			if (move_down) {
+				if (cur_row < int(layout.length()) - 1) cur_row++;
+				else if (wrap) cur_row = 0;
+				cur_col = clamp(cur_col, 0, int(layout[cur_row].length()) - 1);
+				speak_key(cur_row, cur_col, shift_active, caps_lock);
+			}
+
+			// Move text cursor within the buffer
+			if (cursor_left) {
+				if (cursor_pos > 0) {
+					int prev = utf8prev(buffer, cursor_pos);
+					string ch = buffer.substr(prev, cursor_pos - prev);
+					cursor_pos = prev;
+					speak(announce_char(ch));
+				} else {
+					speak("beginning");
+				}
+			}
+			if (cursor_right) {
+				if (cursor_pos < int(buffer.length())) {
+					int next = utf8next(buffer, cursor_pos);
+					string ch = buffer.substr(cursor_pos, next - cursor_pos);
+					cursor_pos = next;
+					speak(announce_char(ch));
+				} else {
+					speak("end");
+				}
+			}
+
+			// Activate the selected key
+			if (do_select) {
+				bool old_shift = shift_active;
+				bool old_caps = caps_lock;
+				activate_key(layout[cur_row][cur_col], buffer, cursor_pos, shift_active, caps_lock, confirmed);
+				// Re-announce current key after a shift or caps toggle so the user hears its new case
+				if (!confirmed and (shift_active != old_shift or caps_lock != old_caps))
+					speak_key(cur_row, cur_col, shift_active, caps_lock);
+			}
+
+			// Backspace shortcut: only applies when select wasn't also triggered this frame
+			// (prevents double-action when the cursor happens to be on the backspace key)
+			if (do_backspace and !do_select) {
+				if (cursor_pos > 0) {
+					int prev = utf8prev(buffer, cursor_pos);
+					string deleted = buffer.substr(prev, cursor_pos - prev);
+					buffer = buffer.substr(0, prev) + buffer.substr(cursor_pos);
+					cursor_pos = prev;
+					speak("deleted " + (deleted == " " ? "space" : key_display_name(deleted)));
+				}
+			}
+
+			if (do_cancel) return "";
+			if (confirmed) return buffer;
+
+			wait(5);
+		}
+		return "";
+	}
+
+	protected void activate_key(const string&in key, string&inout buffer, int&inout cursor_pos, bool&inout shift_active, bool&inout caps_lock, bool&inout confirmed) {
+		if (key == JOYBOARD_KEY_ENTER) {
+			confirmed = true;
+		} else if (key == JOYBOARD_KEY_BACKSPACE) {
+			if (cursor_pos > 0) {
+				int prev = utf8prev(buffer, cursor_pos);
+				string deleted = buffer.substr(prev, cursor_pos - prev);
+				buffer = buffer.substr(0, prev) + buffer.substr(cursor_pos);
+				cursor_pos = prev;
+				speak("deleted " + (deleted == " " ? "space" : key_display_name(deleted)));
+			}
+		} else if (key == JOYBOARD_KEY_SPACE) {
+			if (max_length > 0 and int(buffer.length()) >= max_length) {
+				speak("maximum length reached");
+			} else {
+				buffer = buffer.substr(0, cursor_pos) + " " + buffer.substr(cursor_pos);
+				cursor_pos++;
+				speak("space");
+			}
+		} else if (key == JOYBOARD_KEY_SHIFT or key == JOYBOARD_KEY_LSHIFT or key == JOYBOARD_KEY_RSHIFT) {
+			shift_active = !shift_active;
+			string side = (key == JOYBOARD_KEY_LSHIFT ? "left " : (key == JOYBOARD_KEY_RSHIFT ? "right " : ""));
+			speak(side + (shift_active ? "shift on" : "shift off"));
+		} else if (key == JOYBOARD_KEY_CAPS) {
+			caps_lock = !caps_lock;
+			speak(caps_lock ? "caps lock on" : "caps lock off");
+		} else if (key == JOYBOARD_KEY_CLEAR) {
+			buffer = "";
+			cursor_pos = 0;
+			speak("cleared");
+		} else {
+			string ch = resolve_char(key, shift_active, caps_lock);
+			if (max_length > 0 and int(buffer.length()) + int(ch.length()) > max_length) {
+				speak("maximum length reached");
+			} else {
+				buffer = buffer.substr(0, cursor_pos) + ch + buffer.substr(cursor_pos);
+				cursor_pos += ch.length();
+				speak(announce_char(ch));
+				if (shift_active) shift_active = false; // one-shot shift
+			}
+		}
+	}
+
+	protected string announce_char(const string&in ch) {
+		// If the character has a different lowercase form it is an uppercase letter.
+		// Prefix with "cap " so screen readers that don't pitch-shift capitals still convey the case.
+		if (ch.length() > 0 and ch != ch.lower()) return "cap " + ch.lower();
+		return key_display_name(ch);
+	}
+
+	protected string key_display_name(const string&in key) {
+		if (key == ".") return "period";
+		if (key == ",") return "comma";
+		if (key == "'") return "apostrophe";
+		if (key == "-") return "dash";
+		if (key == "?") return "question mark";
+		if (key == "!") return "exclamation mark";
+		if (key == ";") return "semicolon";
+		if (key == ":") return "colon";
+		if (key == "=") return "equals";
+		if (key == "[") return "open bracket";
+		if (key == "]") return "close bracket";
+		if (key == "/") return "slash";
+		if (key == "@") return "at sign";
+		if (key == "#") return "hash";
+		if (key == "$") return "dollar";
+		if (key == "%") return "percent";
+		if (key == "^") return "caret";
+		if (key == "&") return "ampersand";
+		if (key == "*") return "asterisk";
+		if (key == "(") return "open paren";
+		if (key == ")") return "close paren";
+		if (key == "_") return "underscore";
+		if (key == "+") return "plus";
+		if (key == "<") return "less than";
+		if (key == ">") return "greater than";
+		if (key == "`") return "backtick";
+		if (key == "~") return "tilde";
+		if (key == "|") return "pipe";
+		if (key == "\\") return "backslash";
+		if (key == "\"") return "double quote";
+		if (key == "{") return "open brace";
+		if (key == "}") return "close brace";
+		return key;
+	}
+
+	protected string resolve_char(const string&in key, bool shift, bool caps = false) {
+		if (key.length() == 0) return key;
+		if (shift and key.length() == 1) {
+			// Numbers and punctuation respond to shift only (caps lock does not affect them)
+			int idx = "1234567890".find_first(key);
+			if (idx >= 0 and idx < int(JOYBOARD_SHIFT_NUMBERS.length())) return JOYBOARD_SHIFT_NUMBERS[idx];
+			int pidx = JOYBOARD_PUNCT_KEYS.find_first(key);
+			if (pidx >= 0) return JOYBOARD_PUNCT_SHIFTED.substr(pidx, 1);
+		}
+		// Letters: uppercase when shift XOR caps (they cancel each other, matching real keyboard behaviour).
+		// upper() is Unicode-aware and handles accented chars (ü→Ü, é→É etc.)
+		if (shift != caps) return key.upper();
+		return key;
+	}
+
+	protected void speak_key(int row, int col, bool shift, bool caps = false) {
+		string key = layout[row][col];
+		string spoken;
+		if (key == JOYBOARD_KEY_SHIFT) spoken = shift ? "shift on" : "shift";
+		else if (key == JOYBOARD_KEY_LSHIFT) spoken = shift ? "left shift on" : "left shift";
+		else if (key == JOYBOARD_KEY_RSHIFT) spoken = shift ? "right shift on" : "right shift";
+		else if (key == JOYBOARD_KEY_CAPS) spoken = caps ? "caps lock on" : "caps lock";
+		else if (key == JOYBOARD_KEY_SPACE or key == JOYBOARD_KEY_BACKSPACE or key == JOYBOARD_KEY_ENTER or key == JOYBOARD_KEY_CLEAR) spoken = key;
+		else spoken = announce_char(resolve_char(key, shift, caps));
+		speak(spoken);
+	}
+}
+
+// Layout selector constants for use with joyboard_run()
+const int JOYBOARD_LAYOUT_QWERTY      = 0;
+const int JOYBOARD_LAYOUT_NUMPAD      = 1;
+const int JOYBOARD_LAYOUT_ALPHABET    = 2;
+const int JOYBOARD_LAYOUT_AZERTY      = 3;
+const int JOYBOARD_LAYOUT_QWERTZ      = 4;
+const int JOYBOARD_LAYOUT_DVORAK      = 5;
+const int JOYBOARD_LAYOUT_COLEMAK     = 6;
+const int JOYBOARD_LAYOUT_QWERTY_FULL = 7;
+const int JOYBOARD_LAYOUT_FREQUENCY   = 8;
+
+// Convenience function. Pass a JOYBOARD_LAYOUT_* constant to select the layout.
+// max_length: maximum buffer size in bytes (0 = unlimited).
+string joyboard_run(const string&in title = "", const string&in default_text = "", int layout = JOYBOARD_LAYOUT_QWERTY, int max_length = 0) {
+	joyboard kb;
+	if (layout == JOYBOARD_LAYOUT_NUMPAD) kb.layout = JOYBOARD_NUMPAD;
+	else if (layout == JOYBOARD_LAYOUT_ALPHABET) kb.layout = JOYBOARD_ALPHABET;
+	else if (layout == JOYBOARD_LAYOUT_AZERTY) kb.layout = JOYBOARD_AZERTY;
+	else if (layout == JOYBOARD_LAYOUT_QWERTZ) kb.layout = JOYBOARD_QWERTZ;
+	else if (layout == JOYBOARD_LAYOUT_DVORAK) kb.layout = JOYBOARD_DVORAK;
+	else if (layout == JOYBOARD_LAYOUT_COLEMAK) kb.layout = JOYBOARD_COLEMAK;
+	else if (layout == JOYBOARD_LAYOUT_QWERTY_FULL) kb.layout = JOYBOARD_QWERTY_FULL;
+	else if (layout == JOYBOARD_LAYOUT_FREQUENCY) kb.layout = JOYBOARD_FREQUENCY;
+	kb.max_length = max_length;
+	return kb.run(title, default_text);
+}
