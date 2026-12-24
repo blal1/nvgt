@@ -1064,20 +1064,29 @@ spatializer_component_node* create_plugin_spatializer_component(audio_plugin_spa
 
 class basic_panner_impl : public spatializer_component_node_impl, public virtual basic_panner {
 	ma_panner panner;
+	float max_step; // How far the pan moves per frame, crossing from one side to the other within 10ms so that moving quickly doesn't click.
+	bool initialized = false;
 public:
-	basic_panner_impl(audio_spatializer* spatializer, audio_engine* e) : spatializer_component_node_impl(spatializer, e, 0, 2) {
+	basic_panner_impl(audio_spatializer* spatializer, audio_engine* e) : spatializer_component_node_impl(spatializer, e, 0, 2), max_step(200.0f / e->get_sample_rate()) {
 		ma_panner_config panner_config = ma_panner_config_init(ma_format_f32, 2);
 		if (ma_panner_init(&panner_config, &panner) != MA_SUCCESS) throw std::runtime_error("Failed to initialize panner");
 	}
 	~basic_panner_impl() { destroy_node(); }
 	void process(const float** frames_in, unsigned int* frame_count_in, float** frames_out, unsigned int* frame_count_out) override {
-		ma_uint32 frameCount = *frame_count_out;
+		ma_uint32 frameCount = *frame_count_out, frame = 0;
+		float pan;
 		if (!spatializer) goto fail;
 		audio_spatialization_parameters params;
 		if (!spatializer->get_parameters(params)) goto fail;
-		ma_panner_set_pan(&panner, pan_db_to_linear((params.listener_direction_x * params.listener_distance) * params.directional_attenuation_factor * 1.75));
+		pan = pan_db_to_linear((params.listener_direction_x * params.listener_distance) * params.directional_attenuation_factor * 1.75);
+		if (!initialized) ma_panner_set_pan(&panner, pan);
+		initialized = true;
 		if (frameCount > *frame_count_in) frameCount = *frame_count_in;
-		ma_panner_process_pcm_frames(&panner, frames_out[0], frames_in[0], frameCount);
+		for (; frame < frameCount && ma_panner_get_pan(&panner) != pan; frame++) {
+			ma_panner_set_pan(&panner, clamp(pan, ma_panner_get_pan(&panner) - max_step, ma_panner_get_pan(&panner) + max_step));
+			ma_panner_process_pcm_frames(&panner, frames_out[0] + frame * 2, frames_in[0] + frame * 2, 1);
+		}
+		ma_panner_process_pcm_frames(&panner, frames_out[0] + frame * 2, frames_in[0] + frame * 2, frameCount - frame);
 		return;
 		fail:
 			ma_copy_pcm_frames(frames_out[0], frames_in[0], *frame_count_in, ma_format_f32, get_engine()->get_channels());
