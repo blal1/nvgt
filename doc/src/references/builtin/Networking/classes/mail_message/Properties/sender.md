@@ -1,7 +1,7 @@
 # sender
 Who the message is from.
 
-`const string mail_message::sender;`
+`string mail_message::sender;`
 
 ## Remarks:
-Use set_sender() to change it.
+Assigning to it is the same as calling set_sender().
