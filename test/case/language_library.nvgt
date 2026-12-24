@@ -1,0 +1,69 @@
+// AI generated tests for errors in the AngelScript library itself, which NVGT corrects with the patches in vcpkg/ports/angelscript.
+void test_language_int64_enum_constants() { // Only variables of such enums could be converted once.
+	string[] errors;
+	string code = "enum e : int64 { X = 5000000000, N = -5000000000 } enum s : int8 { S = -5 } enum u : uint64 { U = 5000000000 }\n" +
+		"int64 same(int64 v) { return v; }\n" +
+		"bool run() {\n" +
+		"e v = X; int64 a = X; uint64 b = X; double d = X; int sum = 0;\n" +
+		"assert(a == 5000000000 and b == 5000000000 and d == 5000000000.0 and int64(N) == -5000000000);\n" +
+		"assert(v == X and X == v and X != N and X > 5 and N < 0 and same(X) == a and X + 1 == 5000000001 and (X | 1) == 5000000001 and -N == a);\n" +
+		"assert(int64(U) == a and U + 1 == 5000000001);\n" +
+		"switch (v) { case N: sum = 1; break; case X: sum = 2; }\n" +
+		"assert(sum == 2);\n" +
+		"assert(int64(e(-1)) == -1 and int64(e(S)) == -5 and int64(s(-1)) == -1);\n" + // Negative numbers were taken as unsigned.
+		"return true; }";
+	dictionary@ result;
+	assert(language_build(code) == "", language_build(code));
+	@result = language_run_module(code, errors);
+	assert(@result != null, join(errors, "\n"));
+}
+void test_language_ambiguous_enum_values() { // These once compiled, and gave invalid values.
+	string enums = "enum a { X } enum b { X } ";
+	string message = "Found multiple matching enum values";
+	language_refused(enums + "void f() { println(X); }", message);
+	language_refused(enums + "void f() { auto v = X; }", message);
+	language_refused(enums + "auto v = X;", message);
+	language_refused(enums + "void f() { println(true ? X : X); }", message);
+	language_accepted(enums + "void f() { b v = X; println(v == X); println(a::X); b[] l = {X}; }");
+	string output = language_run_program({"#pragma console\n" + enums + "void main() { dictionary d = {{\"x\", X}}; }"}); // The compiler crashed.
+	assert(output.find(message) > -1, output);
+}
+void test_language_constant_overflow() {
+	string message = "Overflow in integer division";
+	language_refused("int v = (-2147483647 - 1) / -1;", message);
+	language_refused("int v = (-2147483647 - 1) % -1;", message);
+	language_refused("int64 v = (-9223372036854775807 - 1) / -1;", message);
+	language_refused("int64 v = (-9223372036854775807 - 1) % -1;", message);
+	assert(uint(0x80000000) % uint(0xffffffff) == 0x80000000 and uint(0x80000000) / uint(0xffffffff) == 0); // The remainder was 0.
+	assert(uint64(0x8000000000000000) % uint64(0xffffffffffffffff) == 0x8000000000000000);
+	assert(-7 / -1 == 7 and -7 % -1 == 0 and (-2147483647 - 1) / 2 == -1073741824);
+}
+void test_language_variadic_parameters() { // Only NVGT itself can have such functions. The compiler crashed.
+	for (int i = 0; i < 4; i++) {
+		string code = (string[] = {"void f(int ...) {}", "class c { void f(int a, string&in ...) {} }", "interface c { void f(int ...); }", "funcdef void f(int ...);"})[i];
+		string output = language_run_program({"#pragma console\n" + code + "\nvoid main() {}"});
+		assert(output.find("Instead found '...'") > -1, code + ": " + output);
+	}
+}
+void test_language_call_stack_limit() {
+	string code = "int depth = 0;\nvoid f() { depth++; f(); }\nvoid main() {\ntry { f(); } catch { print(get_exception_info() + \" \" + (depth >= 5000 and depth < 5050) + \" \"); }\n" +
+		"depth = 0; int[] l = {2, 1}; try { l.sort(function(a, b) { f(); return false; }); } catch {} print(depth > 4000);\n}";
+	string output = language_run_program({"#pragma console\n#pragma config \"scripting.max_call_stack_size=5000\"\n" + code});
+	assert(output == "Stack overflow true true", output);
+}
+void test_language_saved_integers() { // The lowest int64 was saved as 0 in compiled programs.
+	string code = "bool run() { int64 low = -9223372036854775807 - 1; uint64 bit = 0x8000000000000000; int64[] values = {-9223372036854775807, 9223372036854775807, -1, 0, 63, -64, 8192, 1048576, 134217728, -17179869184, 2199023255552, -281474976710656};\n" +
+		"int64 sum = 0; for (uint i = 0; i < values.length(); i++) sum += values[i];\n" +
+		"int low32 = -2147483647 - 1; return low < -9223372036854775807 and bit >> 63 == 1 and low32 < -2147483647 and sum == -279292998049794; }";
+	script_module@ m = script_get_module("language_library_test", 2);
+	m.add_section("test", code);
+	assert(m.build() >= 0);
+	string bytecode = m.get_bytecode(true);
+	m.discard();
+	@m = script_get_module("language_library_test", 2);
+	bool stripped;
+	assert(m.set_bytecode(bytecode, stripped) >= 0);
+	bool result = bool(m.get_function_by_name("run").call({})["0"]);
+	m.discard();
+	assert(result);
+}
