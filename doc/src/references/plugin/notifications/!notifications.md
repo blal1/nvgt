@@ -33,5 +33,12 @@ void main() {
 }
 ```
 
+## Requirements
+A compiled game contains the library of the plugin (notifications.dll on Windows). It needs no other libraries.
+
+Windows reports clicks in the background, and the plugin stores them until your script asks for them. So nothing is lost if you call `get_action()` less often, but call it regularly, as in this example.
+
 ## Credits
 This plugin is based on the notifications plugin of Power Plugins for NVGT by Aman Kumar Gupta and Aryan Choudhary, and was altered for its inclusion in NVGT.
+
+It is under the zlib license. You may use it in any game without mentioning it, but may not claim to have written it.
