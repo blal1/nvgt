@@ -23,7 +23,9 @@
 #include "misc_functions.h" // is_valid_utf8
 #include <angelscript.h>
 #include <Poco/Path.h>
+#include <algorithm>
 #include <iostream>
+#include <vector>
 #include "crypto.h" // chacha_stream
 #include "datastreams.h"
 #include <scriptarray.h>
@@ -522,11 +524,15 @@ section_istream::~section_istream() {
 }
 
 struct embedded_pack { uint64_t offset; uint64_t size; };
-std::unordered_map<std::string, std::string> embedding_packs; // embed_filename:disc_filename
-std::unordered_map<std::string, embedded_pack> embedded_packs; // embed_filename:embed_offset/size
+// These are in the order of the #pragma embed directives, because "*" opens the first pack.
+std::vector<std::pair<std::string, std::string>> embedding_packs; // embed_filename:disc_filename
+std::vector<std::pair<std::string, embedded_pack>> embedded_packs; // embed_filename:embed_offset/size
+template <typename T> static typename T::const_iterator find_pack_by_name(const T& packs, const std::string& name) {
+	return std::find_if(packs.begin(), packs.end(), [&name](const auto& p) { return p.first == name; });
+}
 void embed_pack(const std::string& disc_filename, const std::string& embed_filename) {
-	if (embedding_packs.find(embed_filename) != embedding_packs.end()) return;
-	embedding_packs[embed_filename] = disc_filename;
+	if (find_pack_by_name(embedding_packs, embed_filename) != embedding_packs.end()) return;
+	embedding_packs.emplace_back(embed_filename, disc_filename);
 }
 bool load_embedded_packs(Poco::BinaryReader& br) {
 	unsigned int total;
@@ -536,7 +542,7 @@ bool load_embedded_packs(Poco::BinaryReader& br) {
 		br >> name;
 		unsigned int size;
 		br >> size;
-		embedded_packs[name] = embedded_pack {uint64_t(br.stream().tellg()), size};
+		embedded_packs.emplace_back(name, embedded_pack {uint64_t(br.stream().tellg()), size});
 		br.stream().seekg(size, std::ios::cur);
 	}
 	return true;
@@ -556,11 +562,12 @@ bool find_embedded_pack(std::string& filename, uint64_t& file_offset, uint64_t& 
 	if (filename.empty() || filename[0] != '*') return false;
 	#ifndef NVGT_STUB
 	// If running from nvgt's compiler the packs are not actually embedded, translate the user input back to a valid filename.
-	if (filename == "*" && embedding_packs.size() > 0) filename = embedding_packs.begin()->second; // BGT compatibility
-	else filename = embedding_packs[filename.substr(1)];
+	const auto it = filename == "*" ? embedding_packs.begin() : find_pack_by_name(embedding_packs, filename.substr(1)); // A single asterisk is for BGT compatibility.
+	if (it == embedding_packs.end()) return false;
+	filename = it->second;
 	return true;
 	#else
-	const auto& it = filename == "*" ? embedded_packs.begin() : embedded_packs.find(filename.substr(1));
+	const auto it = filename == "*" ? embedded_packs.begin() : find_pack_by_name(embedded_packs, filename.substr(1));
 	if (it == embedded_packs.end()) return false;
 	filename = get_data_location();
 	file_offset = it->second.offset;
