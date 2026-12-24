@@ -1,0 +1,30 @@
+#pragma plugin nvgt_sqlite
+// Every sound loaded from a sqlite_pack opens its own connection, which used to be leaked (nvgt_extra issue 5).
+void test_sqlite_pack_connections() {
+	string path = "tmp/sqlite_pack_test.dat";
+	if (file_exists(path)) file_delete(path);
+	sqlite_pack p;
+	assert(p.create(path));
+	datastream wav; // A tenth of a second of silence.
+	wav.binary = true;
+	wav.write("RIFF"); wav.write_uint(36 + 8820);
+	wav.write("WAVEfmt "); wav.write_uint(16); wav.write_uint16(1); wav.write_uint16(1); wav.write_uint(44100); wav.write_uint(88200); wav.write_uint16(2); wav.write_uint16(16);
+	wav.write("data"); wav.write_uint(8820); wav.write(string(8820, 0));
+	assert(p.add_memory("silence.wav", wav.str()));
+	assert(p.active);
+	{
+		audio_engine e(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+		for (uint i = 0; i < 20; i++) {
+			sound@ s = e.sound();
+			assert(s.load("silence.wav", p), "load " + i);
+			s.close();
+		}
+	}
+	assert(p.close());
+	assert(!p.active);
+	assert(!p.close());
+	assert(p.open(path) and p.file_exists("silence.wav"));
+	assert(p.close());
+	if (PLATFORM.starts_with("Windows")) garbage_collect(); // Windows doesn't delete a file that a connection still has open.
+	assert(file_delete(path), "a connection to the pack is still open");
+}
