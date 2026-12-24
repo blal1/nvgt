@@ -1,7 +1,7 @@
 # allow_passthrough
-Determines whether gestures should continue to be processed by other interfaces after this one handles them.
+Should gestures that this interface receives also be passed on to older interfaces that cover the same point?
 
-```bool allow_passthrough = false;```
+`bool touch_interface::allow_passthrough = false;`
 
 ## Remarks:
-When set to true, gesture events will be passed to the next interface in the chain even after this interface processes them. This allows multiple interfaces to respond to the same gesture.
+This makes it possible for several interfaces to react to the same gesture, for example one that plays a click for every touch in addition to the one that controls the game.

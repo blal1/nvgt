@@ -1,14 +1,14 @@
 # set_link_url
-Sets the URL of the link control.
+Sets the address of a link.
 
 `bool audio_form::set_link_url(int control_index, string new_url);`
 
 ## Arguments:
-* int control_index: the index of the control.
-* string new_url: the URL to set.
+* int control_index: the index of the link.
+* string new_url: the address to open when the link is activated.
 
 ## Returns:
-bool: true on success, false on failure.
+bool: true if the address was successfully set, false otherwise.
 
 ## Remarks:
-This method only works on link control.
+The address isn't checked until the user activates the link. See `create_link` for what is accepted.

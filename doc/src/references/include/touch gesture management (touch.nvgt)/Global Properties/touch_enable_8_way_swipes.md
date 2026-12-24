@@ -1,7 +1,7 @@
 # touch_enable_8_way_swipes
-```
-bool touch_enable_8_way_swipes = false;
-```
+Should diagonal swipes be detected as well?
+
+`bool touch_enable_8_way_swipes = false;`
 
 ## Remarks:
-When set to true, enables detection of 8-way directional swipes (including diagonals: up_left, up_right, down_left, down_right). When false, only 4-way swipes are detected (up, down, left, right).
+If this is false, every swipe is reported as left, right, up or down, whichever is closest. Keep it that way unless you need the diagonals, because users then don't have to swipe as precisely.

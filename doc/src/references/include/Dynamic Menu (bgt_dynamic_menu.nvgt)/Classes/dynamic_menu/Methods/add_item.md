@@ -1,31 +1,28 @@
 # add_item
-Adds an audio-based menu item.
+Adds an item that is a sound file.
 
 `int dynamic_menu::add_item(string filename, string name = "");`
 
 ## Arguments:
-* string filename: path to the audio file to play for this item.
-* string name = "": optional identifier for this item.
+* string filename: the sound file to play when the user moves to this item.
+* string name = "": a name that identifies the item. The user never hears it.
 
 ## Returns:
-int: the 1-based position of the new item, or -1 if the menu is running.
+int: the position of the new item, starting from 1, or -1 if the menu is running.
 
 ## Remarks:
-Cannot be called while the menu is running. The audio file is played when the user navigates to this item.
+The file isn't checked until the user moves to the item. If it can't be loaded, the menu closes and `run` returns -1.
 
-## Example:
-
+## Example
 ```NVGT
 #include "bgt_dynamic_menu.nvgt"
 
 void main() {
-	show_window("Audio Menu");
-	
+	show_window("Audio menu");
 	dynamic_menu m;
-	m.add_item("sounds/option1.ogg", "play");
-	m.add_item("sounds/option2.ogg", "options");
+	m.add_item("sounds/play.ogg", "play");
 	m.add_item("sounds/exit.ogg", "exit");
-	
 	int result = m.run("sounds/intro.ogg", false);
+	if (result == -1) alert("Error", "A sound of the menu is missing.");
 }
 ```

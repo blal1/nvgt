@@ -1,13 +1,10 @@
 # get_link_url
-Retrieves the URL of the link control.
+Returns the address of a link.
 
 `string audio_form::get_link_url(int control_index);`
 
 ## Arguments:
-* int control_index: the index of the control.
+* int control_index: the index of the link.
 
 ## Returns:
-string: the URL.
-
-## Remarks:
-This method only works on link control.
+string: the address, or an empty string if there was an error.

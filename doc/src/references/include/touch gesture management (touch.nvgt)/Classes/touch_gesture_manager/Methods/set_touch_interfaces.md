@@ -1,14 +1,16 @@
 # set_touch_interfaces
-Sets the list of interfaces that will receive touch events.
+Replaces the list of interfaces that receive gestures, or adds several to it.
 
-```bool set_touch_interfaces(touch_interface@[] interfaces, bool append = false);```
+`bool touch_gesture_manager::set_touch_interfaces(touch_interface@[] interfaces, bool append = false);`
 
 ## Arguments:
-* touch_interface@[]@ interfaces: A list of interfaces that will receive touch events.
-* bool append = false: Determines whether to append to the list of existing interfaces vs. replacing it.
+* touch_interface@[] interfaces: the interfaces.
+* bool append = false: if this is true they are added to the existing ones, otherwise they replace them.
 
 ## Returns:
-bool: True if a change was made to the interface list, false otherwise.
+bool: true on success, false if `append` is true and the array is empty.
 
 ## Remarks:
-You can pass multiple interfaces to a gesture manager because different interfaces can receive different events for various parts of the screen. An interface can simply return false in its is_bounds method at any time to pass the gesture event to the next handler in the chain. Gesture interfaces are evaluated from newest to oldest.
+The last interface of the array has the highest priority. See `add_touch_interface`.
+
+This is the easiest way to change the controls between parts of a game, such as from a menu to the action. As with `clear_touch_interfaces`, do this while no finger is on the screen.

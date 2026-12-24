@@ -1,10 +1,10 @@
 # get_list_count
-Get the number of items contained in a list control.
+Returns the number of items in a list.
 
 `int audio_form::get_list_count(int control_index);`
 
 ## Arguments:
-* int control_index: index of the list control to query.
+* int control_index: the index of the list to query.
 
 ## Returns:
-int: the number of items in the list.
+int: the number of items, or -1 if there was an error.

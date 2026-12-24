@@ -1,33 +1,30 @@
 # virtual_message_box
-Displays a dialog with custom buttons.
+Displays a message with buttons of your choice.
 
 `int virtual_message_box(const string title, const string caption, string[]@ buttons, const int flags = 0);`
 
 ## Arguments:
-* const string title: the title of the dialog window.
-* const string caption: the message to display (spoken aloud).
-* string[]@ buttons: array of button labels.
-* const int flags = 0: reserved for future use.
+* const string title: the title of the dialog.
+* const string caption: the message, which is spoken.
+* string[]@ buttons: the captions of the buttons. Put a tilde (`~`) at the beginning of the one that escape should press.
+* const int flags = 0: ignored.
 
 ## Returns:
-int: the index of the pressed button (1-based), or -1 if the dialog was canceled.
+int: the number of the button that was pressed, starting from 1. If the user pressed escape, this is the number of the button marked with a tilde, or -1 if there is none.
 
 ## Remarks:
-Prefix button labels with ` (backtick) to make it the primary button, or ~ to make it the cancel button.
+See `virtual_dialogs::message_box` for more about the captions.
 
-## Example:
-
+## Example
 ```NVGT
 #include "virtual_dialogs.nvgt"
 
 void main() {
-	string[] options = {"`Retry", "Skip", "~Abort"};
-	int result = virtual_message_box("Error", "An error occurred. What would you like to do?", options);
-	
-	if (result == 1) {
-		// Retry
-	} else if (result == 2) {
-		// Skip
-	}
+	show_window("Message box");
+	string[] buttons = {"Save", "Don't save", "~Cancel"};
+	int result = virtual_message_box("Unsaved changes", "Do you want to save your changes?", buttons);
+	if (result == 1) virtual_alert("Result", "Saved.");
+	else if (result == 2) virtual_alert("Result", "Discarded.");
+	else virtual_alert("Result", "You continue to edit."); // Cancel or escape.
 }
 ```

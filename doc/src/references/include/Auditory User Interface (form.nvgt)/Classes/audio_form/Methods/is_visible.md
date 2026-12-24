@@ -1,5 +1,5 @@
 # is_visible
-Determine if a particular control is visible or not.
+Determines whether a control is visible, meaning that the user can move to it.
 
 `bool audio_form::is_visible(int control_index);`
 
@@ -7,4 +7,4 @@ Determine if a particular control is visible or not.
 * int control_index: the index of the control to query.
 
 ## Returns:
-bool: true if the control is visible, false if it's invisible.
+bool: true if the control is visible, false if it's hidden or there was an error.

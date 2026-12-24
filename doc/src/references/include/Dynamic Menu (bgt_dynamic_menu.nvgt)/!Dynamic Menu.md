@@ -1,46 +1,31 @@
 # Dynamic Menu
-This include provides a fully dynamic and extendable menu system originally from BGT. It supports both audio files and text-to-speech for menu items, joystick input, callbacks, and various navigation options.
+This include provides the `dynamic_menu` class of BGT, so that older games can be ported with few changes. The items of a menu can be sound files, spoken text, or a mixture of both.
 
 `#include "bgt_dynamic_menu.nvgt"`
 
 ## Example
-
 ```NVGT
 #include "bgt_dynamic_menu.nvgt"
 
 void main() {
-	show_window("Menu Example");
-	
-	dynamic_menu menu;
-	menu.wrap = true;
-	menu.allow_escape = true;
-	
-	// Add items using TTS
-	menu.add_item_tts("Start Game", "start");
-	menu.add_item_tts("Options", "options");
-	menu.add_item_tts("Exit", "exit");
-	
-	int result = menu.run("Main Menu", true);
-	
-	if (result == 0) {
-		// Escape pressed
-	} else {
-		string item_name = menu.get_item_name(result);
-		if (item_name == "exit") {
-			exit();
-		}
-	}
+	show_window("Menu example");
+	dynamic_menu m;
+	m.add_item_tts("Start game", "start");
+	m.add_item_tts("Options", "options");
+	m.add_item_tts("Exit", "exit");
+	int result = m.run("Main menu. Use the up and down arrow keys, then press enter.", true);
+	if (result == 0) return; // Escape was pressed.
+	alert("Result", "You chose item " + result + ", named " + m.get_item_name(result));
 }
 ```
 
-## Features
-* Audio file or TTS-based menu items
-* Keyboard and joystick navigation
-* Wrapping and home/end key support
-* User callback functions for custom behavior
-* Screen reader output support
+## Remarks:
+Items are numbered from 1. `run` returns 0 if the user pressed escape, and -1 if there was an error.
 
-## Remarks
-The menu uses 1-based indexing for items. A return value of 0 indicates the user pressed Escape (if `allow_escape` is true), and -1 indicates an error.
+For new projects, consider the `menu` class of menu.nvgt instead. It speaks through the screen reader without any configuration, and adds sounds, first letter navigation, searching and a mode that doesn't block your program.
 
-You can mix audio and TTS items in the same menu. Audio items are added with `add_item()`, and TTS items with `add_item_tts()`.
+These are the differences with BGT:
+* The file is called bgt_dynamic_menu.nvgt instead of dynamic_menu.bgt.
+* Positions and results are of type int instead of double.
+* `add_multiple_items` is new.
+* All the screen reader modes of `set_speech_mode` do the same thing.

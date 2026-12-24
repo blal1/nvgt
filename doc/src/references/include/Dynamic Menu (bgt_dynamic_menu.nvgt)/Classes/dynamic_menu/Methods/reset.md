@@ -1,40 +1,13 @@
 # reset
-Clears all menu items and optionally resets all settings.
+Removes all the items, and optionally restores the default settings.
 
 `bool dynamic_menu::reset(bool completely);`
 
 ## Arguments:
-* bool completely: if true, also resets all settings to defaults.
+* bool completely: if this is true, the settings are reset too. If it's false, only the items are removed.
 
 ## Returns:
-bool: true on success, false if menu is currently running.
+bool: true on success, false if the menu is running.
 
 ## Remarks:
-When `completely` is true, the following are reset:
-* wrap = true
-* allow_escape = true
-* enable_home_and_end = false
-* speech_output = 0
-* All object handles (tts, sound, callback, joystick) are cleared
-
-## Example:
-
-```NVGT
-#include "bgt_dynamic_menu.nvgt"
-
-void main() {
-	show_window("Reset Menu");
-	
-	dynamic_menu m;
-	m.add_item_tts("Item 1");
-	m.add_item_tts("Item 2");
-	
-	m.run("First run", true);
-	
-	m.reset(false); // Keep settings
-	m.add_item_tts("New Item 1");
-	m.add_item_tts("New Item 2");
-	
-	m.run("Second run", true);
-}
-```
+A complete reset sets `wrap` and `allow_escape` to true, `enable_home_and_end` to false and the speech mode to 0, and forgets the voice, sound object, callback and joystick.

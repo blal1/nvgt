@@ -1,7 +1,7 @@
 # allow_escape
-Controls whether pressing Escape exits the menu.
+Can the user leave the menu with escape or the cancel button of the joystick?
 
 `bool dynamic_menu::allow_escape;`
 
 ## Remarks:
-When true (default), pressing Escape or the joystick cancel button exits the menu and returns 0. When false, the user must select an item.
+This is true by default, and `run` returns 0 in that case. When it's false, the user must choose an item.

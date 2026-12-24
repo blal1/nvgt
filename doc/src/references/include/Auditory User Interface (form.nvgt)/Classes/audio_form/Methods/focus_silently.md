@@ -1,5 +1,5 @@
 # focus_silently
-Set a particular control to have the keyboard focus, without notifying the user.
+Moves the keyboard focus to a control without speaking anything.
 
 `bool audio_form::focus_silently(int control_index);`
 
@@ -8,3 +8,6 @@ Set a particular control to have the keyboard focus, without notifying the user.
 
 ## Returns:
 bool: true if the control was successfully focused, false otherwise.
+
+## Remarks:
+Use this when you speak something of your own instead, or to choose which control of a subform the user will land on when they enter it.

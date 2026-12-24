@@ -1,13 +1,10 @@
 # is_multiline
-Determine if a particular control is multiline or not.
+Determines whether an input box was created as a multiline one.
 
 `bool audio_form::is_multiline(int control_index);`
 
 ## Arguments:
-* int control_index: the index of the control to query.
+* int control_index: the index of the input box to query.
 
 ## Returns:
-bool: true if the control is multiline, false otherwise.
-
-## Remarks:
-This function only works on input boxes.
+bool: true if the input box is multiline, false if it isn't or if there was an error.

@@ -1,30 +1,29 @@
 # set_speech_mode
-Sets the speech output mode.
+Chooses whether text is spoken by a voice or by the screen reader.
 
 `bool dynamic_menu::set_speech_mode(int speech_output);`
 
 ## Arguments:
-* int speech_output: speech mode (0-4).
+* int speech_output: 0 for a `tts_voice` object, or a number from 1 to 4 for the screen reader.
 
 ## Returns:
-bool: true if the mode was valid, false otherwise.
+bool: true on success, false if the number is out of range.
 
 ## Remarks:
-Speech modes:
-* 0: Use TTS object (SAPI)
-* 1-4: Use screen_reader_speak with the given priority/mode
+In BGT, each number stood for a particular screen reader. In NVGT all four use whichever one is running.
 
-## Example:
+If no screen reader is running, `run` returns -1 at the first text it should speak. For this reason, only choose this mode after checking for one, as in the example.
 
+## Example
 ```NVGT
 #include "bgt_dynamic_menu.nvgt"
 
 void main() {
-	show_window("Speech Mode");
-	
+	show_window("Speech mode");
 	dynamic_menu m;
-	m.set_speech_mode(1); // Use screen reader
-	m.add_item_tts("Option 1");
-	m.run("Menu", true);
+	if (screen_reader_detect() != "") m.set_speech_mode(1);
+	m.add_item_tts("Play");
+	m.add_item_tts("Exit");
+	m.run("Main menu", true);
 }
 ```

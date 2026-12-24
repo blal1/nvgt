@@ -1,7 +1,7 @@
 # on_swipe_right
-Handles swipe right gestures.
+Called when the user has swiped to the right.
 
-`void on_swipe_right(touch_screen_finger@ finger);`
+`void touch_interface::on_swipe_right(touch_screen_finger@ finger);`
 
 ## Arguments:
-* touch_screen_finger@ finger: The primary finger that triggered this gesture.
+* touch_screen_finger@ finger: the finger that performed the swipe.

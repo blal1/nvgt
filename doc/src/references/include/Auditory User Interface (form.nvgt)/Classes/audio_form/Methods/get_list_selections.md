@@ -1,5 +1,5 @@
 # get_list_selections
-Get a list of all items currently selected in a list control.
+Returns the selected items of a list, whether or not it's a multiselect one.
 
 `int[]@ audio_form::get_list_selections(int control_index);`
 
@@ -7,7 +7,9 @@ Get a list of all items currently selected in a list control.
 * int control_index: the index of the list to query.
 
 ## Returns:
-int[]@: handle to an array containing the index of every selected item in the list (see remarks).
+int[]@: the indexes of the selected items (see remarks). The array is empty if nothing is selected or if there was an error.
 
 ## Remarks:
-In the context of this function, a selected item is any item that  is checked (if the list supports multiselection), as well as the currently selected item. If you want to only get the state of checked list items, see the `get_checked_list_items()` function.
+In a multiselect list the selected items are those that are checked. If none is, or if the list isn't a multiselect one, the focused item is returned as the only element. This way the user can act on a single item without checking it first.
+
+If you only want checked items, use `get_checked_list_items`.

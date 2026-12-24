@@ -1,4 +1,4 @@
 # edge_sound
-The sound which plays when the user attempts moving beyond the border of a menu while wrapping is disabled.
+The sound played when the user tries to move beyond the first or last item while `wrap` is false.
 
 `string menu::edge_sound;`

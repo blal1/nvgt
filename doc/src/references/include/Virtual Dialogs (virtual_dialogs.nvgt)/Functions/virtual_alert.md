@@ -1,26 +1,27 @@
 # virtual_alert
-Displays a simple alert dialog with an OK button.
+Displays a message with an OK button.
 
 `int virtual_alert(const string title, const string text, const bool can_cancel = false, const int flags = 0);`
 
 ## Arguments:
-* const string title: the title of the dialog window.
-* const string text: the message to display (spoken aloud).
-* const bool can_cancel = false: if true, adds a Cancel button.
-* const int flags = 0: reserved for future use.
+* const string title: the title of the dialog.
+* const string text: the message, which is spoken.
+* const bool can_cancel = false: should there be a cancel button too?
+* const int flags = 0: ignored.
 
 ## Returns:
-int: the button index that was pressed (1 for OK, -1 for Cancel).
+int: 1 if OK was pressed, 2 if the cancel button was pressed, or -1 if escape was pressed.
 
 ## Remarks:
-This is a convenience wrapper that creates a temporary `virtual_dialogs` object internally.
+Escape works even if `can_cancel` is false. To find out whether the user agreed, compare the result with 1.
 
-## Example:
-
+## Example
 ```NVGT
 #include "virtual_dialogs.nvgt"
 
 void main() {
-	virtual_alert("Information", "The operation completed successfully.");
+	show_window("Alert");
+	if (virtual_alert("Danger", "You are entering the haunted forest.", true) == 1)
+		virtual_alert("Forest", "You are very brave.");
 }
 ```

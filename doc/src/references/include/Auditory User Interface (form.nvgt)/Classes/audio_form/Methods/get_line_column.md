@@ -1,13 +1,13 @@
 # get_line_column
-Get the current line column of an input box. 
+Returns the column of the cursor in an input box.
 
 `int audio_form::get_line_column(int control_index);`
 
 ## Arguments:
-* int control_index: the index of the input box to retrieve the line column from.
+* int control_index: the index of the input box.
 
 ## Returns:
-int: The line column of the input box, or -1 if there was an error.
+int: the column in the current line, starting from 1, or -1 if there was an error.
 
 ## Remarks:
-This method only works on input boxes.
+Columns are counted in bytes, so characters outside of ASCII count for more than one.

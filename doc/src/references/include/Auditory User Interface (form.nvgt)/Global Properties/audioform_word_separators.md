@@ -1,4 +1,4 @@
 # audioform_word_separators
-A list of characters that should be considered word boundaries for navigation in an input box.
+The characters that are considered boundaries between words in input boxes, both for moving by word and for speaking words as they are typed.
 
-`string audioform_word_separators;`
+`string audioform_word_separators = "_ .,!\\\"/[{()}]=\n";`

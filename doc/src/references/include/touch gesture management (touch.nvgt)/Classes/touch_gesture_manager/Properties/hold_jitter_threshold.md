@@ -1,7 +1,7 @@
 # hold_jitter_threshold
-The maximum distance (normalized 0.0-1.0) a finger can move while still being considered stationary for long press detection.
+How far a finger can move from where it was put down and still count as being held still, as a fraction of the screen.
 
-```float hold_jitter_threshold = 0.05f;```
+`float touch_gesture_manager::hold_jitter_threshold = 0.05f;`
 
 ## Remarks:
-If a finger moves more than this distance from its starting position, long press and hold events will not trigger.
+Once a finger has moved further than this, it can no longer cause a long press or hold.

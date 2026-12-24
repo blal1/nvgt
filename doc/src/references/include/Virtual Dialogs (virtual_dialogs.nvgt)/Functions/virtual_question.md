@@ -1,27 +1,27 @@
 # virtual_question
-Displays a yes/no question dialog.
+Asks the user a question that can be answered with yes or no.
 
 `int virtual_question(const string title, const string text, const bool can_cancel = false, const int flags = 0);`
 
 ## Arguments:
-* const string title: the title of the dialog window.
-* const string text: the question to ask (spoken aloud).
-* const bool can_cancel = false: if true, adds a Cancel button.
-* const int flags = 0: reserved for future use.
+* const string title: the title of the dialog.
+* const string text: the question, which is spoken.
+* const bool can_cancel = false: should there be a cancel button too?
+* const int flags = 0: ignored.
 
 ## Returns:
-int: the button index that was pressed (1 for Yes, 2 for No, 3 for Cancel if present, -1 if dialog was closed).
+int: 1 for yes, 2 for no, 3 for the cancel button, or -1 if escape was pressed.
 
-## Example:
+## Remarks:
+Escape works even if `can_cancel` is false, so don't assume that the result is always 1 or 2.
 
+## Example
 ```NVGT
 #include "virtual_dialogs.nvgt"
 
 void main() {
-	int answer = virtual_question("Confirm", "Delete this file?", true);
-	
-	if (answer == 1) {
-		// Delete the file
-	}
+	show_window("Question");
+	if (virtual_question("Delete", "Do you really want to delete this character?") == 1)
+		virtual_alert("Delete", "The character is gone.");
 }
 ```

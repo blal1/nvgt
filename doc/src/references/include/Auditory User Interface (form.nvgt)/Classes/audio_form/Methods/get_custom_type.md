@@ -1,10 +1,10 @@
 # get_custom_type
-Get the custom type of the control, if available.
+Returns the custom type of a control that was set with `set_custom_type`.
 
 `string audio_form::get_custom_type(int control_index);`
 
 ## Arguments:
-* int control_index: the control you want to check.
+* int control_index: the index of the control to query.
 
 ## Returns:
-string: the custom type set on this control if available, an empty string otherwise.
+string: the custom type, or an empty string if the control has none.

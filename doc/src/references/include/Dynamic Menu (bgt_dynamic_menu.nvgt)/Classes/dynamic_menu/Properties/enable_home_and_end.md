@@ -1,7 +1,7 @@
 # enable_home_and_end
-Controls whether Home and End keys navigate to first/last items.
+Can the user go to the first and last item with home and end?
 
 `bool dynamic_menu::enable_home_and_end;`
 
 ## Remarks:
-When true, Home jumps to the first item and End jumps to the last. Defaults to false.
+This is false by default.

@@ -1,5 +1,7 @@
 # wrap
-If the user moves beyond an edge of the menu, set this to true to jump them to the other edge, or false to play an edge sound and repeat the last item.
-By default this is set to false.
+Should the user be taken from the last item to the first when moving beyond it, and the other way around?
 
 `bool menu::wrap;`
+
+## Remarks:
+This is false by default. In that case, `edge_sound` is played and the cursor stays where it is.

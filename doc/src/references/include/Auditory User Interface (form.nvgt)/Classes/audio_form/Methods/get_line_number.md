@@ -1,13 +1,10 @@
 # get_line_number
-Get the current line number of an input box. 
+Returns the number of the line on which the cursor of an input box is.
 
 `int audio_form::get_line_number(int control_index);`
 
 ## Arguments:
-* int control_index: the index of the input box to retrieve the line number from.
+* int control_index: the index of the input box.
 
 ## Returns:
-int: The line number of the input box, or -1 if there was an error.
-
-## Remarks:
-This method only works on input boxes.
+int: the line number, starting from 1, or -1 if there was an error.

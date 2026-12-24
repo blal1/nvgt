@@ -1,21 +1,24 @@
 /**
-	Creates a window to show audio form controls.
+	Activates the form so that controls can be created on it, and optionally announces a title.
 	1. void audio_form::create_window();
 	2. void audio_form::create_window(string window_title, bool change_screen_title = true, bool say_dialog = true, bool silent = false);
 	## Arguments (2):
-		* string window_title: the title of the window.
-		* bool change_screen_title = true: whether or not the main window's title should be set as well.
-		* bool say_dialog = true: whether or not the window should be reported as a dialog (in the context of the audio form).
-		* bool silent = false: should this window be shown silently?
+		* string window_title: the title of the form.
+		* bool change_screen_title = true: if this is true, show_window is called with the title, which creates the game window if there isn't one yet and renames it otherwise.
+		* bool say_dialog = true: if this is true, the word dialog is spoken after the title.
+		* bool silent = false: if this is true, or if the title is empty, nothing is spoken and the game window isn't touched.
+	## Remarks:
+		This must be called before any control can be created.
+		The first version is the same as calling the second with an empty title. It suits forms that need no announcement, such as those embedded in others with create_subform. It doesn't create a game window, so make sure that your program has one.
+		Calling this method on a form that is already active keeps the existing controls. You can do so to announce a new title. To start again with an empty form, call reset first.
 */
 
 // Example:
 #include "form.nvgt"
-#include "speech.nvgt"
 
 void main() {
 	audio_form f;
-	f.create_window("Test");
+	f.create_window("Test"); // Creates the game window as well.
 	wait(50); // Give screen readers time to speak the window title.
 	int f_exit = f.create_button("exit");
 	f.focus(f_exit);

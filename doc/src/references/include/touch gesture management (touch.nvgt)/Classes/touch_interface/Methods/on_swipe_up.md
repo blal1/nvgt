@@ -1,7 +1,7 @@
 # on_swipe_up
-Handles swipe up gestures.
+Called when the user has swiped up.
 
-`void on_swipe_up(touch_screen_finger@ finger);`
+`void touch_interface::on_swipe_up(touch_screen_finger@ finger);`
 
 ## Arguments:
-* touch_screen_finger@ finger: The primary finger that triggered this gesture.
+* touch_screen_finger@ finger: the finger that performed the swipe.

@@ -1,16 +1,14 @@
 # swipe_touch_directions
-```
-enum swipe_touch_directions {
-    swipe_touch_direction_left = 0,
-    swipe_touch_direction_right,
-    swipe_touch_direction_up,
-    swipe_touch_direction_down,
-    swipe_touch_direction_up_left,
-    swipe_touch_direction_up_right,
-    swipe_touch_direction_down_left,
-    swipe_touch_direction_down_right
-}
-```
+The directions of a swipe.
+
+* swipe_touch_direction_left: 0
+* swipe_touch_direction_right: 1
+* swipe_touch_direction_up: 2
+* swipe_touch_direction_down: 3
+* swipe_touch_direction_up_left: 4
+* swipe_touch_direction_up_right: 5
+* swipe_touch_direction_down_left: 6
+* swipe_touch_direction_down_right: 7
 
 ## Remarks:
-These values represent the possible directions for swipe gestures. The diagonal directions are only used when `touch_enable_8_way_swipes` is enabled.
+The diagonal directions are only used if `touch_enable_8_way_swipes` is true. `get_swipe_name` turns a direction into text.

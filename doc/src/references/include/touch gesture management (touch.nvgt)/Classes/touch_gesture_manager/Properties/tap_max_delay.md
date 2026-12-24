@@ -1,7 +1,9 @@
 # tap_max_delay
-The maximum time in milliseconds between a finger going down and up to be considered a tap.
+How long to wait after a tap for another one before the tap is reported, in milliseconds.
 
-```uint tap_max_delay = 250;```
+`uint touch_gesture_manager::tap_max_delay = 250;`
 
 ## Remarks:
-Default value is 250 milliseconds. Increase this if users are having trouble registering taps.
+When an interface supports both single and double taps, a single tap can't be reported until it's certain that no second one follows. This is the time that is waited. Higher values make double taps easier, but the response to a single tap slower.
+
+There is no wait if the interface has no use for a longer sequence of taps, as `is_tap_chain_supported` tells the manager.

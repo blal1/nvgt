@@ -1,5 +1,5 @@
 # clear_list
-Clear a list control of all its items.
+Removes all the items from a list.
 
 `bool audio_form::clear_list(int control_index);`
 
@@ -8,3 +8,6 @@ Clear a list control of all its items.
 
 ## Returns:
 bool: true if the list was successfully cleared, false otherwise.
+
+## Remarks:
+Nothing is spoken. The next item that you add receives the cursor, unless you pass false for the `focus_if_first` argument of `add_list_item`.

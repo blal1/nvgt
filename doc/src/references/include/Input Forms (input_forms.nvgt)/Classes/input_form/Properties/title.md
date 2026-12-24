@@ -1,7 +1,7 @@
 # title
-The title of the form window.
+The title of the form, which is spoken when it opens.
 
 `string input_form::title;`
 
 ## Remarks:
-Set in the constructor. This text appears as the window title when the form is displayed.
+It's set by the constructor. It isn't used as the title of the game window.

@@ -1,13 +1,10 @@
 # has_custom_type
-Determines whether the control has its custom type set.
+Determines whether a control has a custom type.
 
 `bool audio_form::has_custom_type(int control_index);`
 
 ## Arguments:
-* int control_index: the control you want to check.
+* int control_index: the index of the control to query.
 
 ## Returns:
-bool: true if the control has its custom type set, false otherwise.
-
-## Remarks:
-Please note that this method is equivalent to `audio_form::get_custom_type(control_index).empty()`
+bool: true if a custom type has been set with `set_custom_type`, false otherwise.

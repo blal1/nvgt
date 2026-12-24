@@ -1,7 +1,7 @@
 # wrap
-Controls whether the menu wraps around at the edges.
+Should the user be taken from the last item to the first when moving beyond it, and the other way around?
 
 `bool dynamic_menu::wrap;`
 
 ## Remarks:
-When true (default), navigating past the last item moves to the first, and vice versa. When false, navigation stops at the edges.
+This is true by default. When it's false, nothing happens at the ends of the menu.

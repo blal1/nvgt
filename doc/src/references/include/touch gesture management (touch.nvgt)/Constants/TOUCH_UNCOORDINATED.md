@@ -1,7 +1,4 @@
 # TOUCH_UNCOORDINATED
-```
-const float TOUCH_UNCOORDINATED = -10.0f;
-```
+The value that means that no area was given for a touch interface, so that it covers the whole screen.
 
-## Remarks:
-Special value used to indicate that a touch interface should respond to the entire screen rather than a specific bounded region.
+`const float TOUCH_UNCOORDINATED = -10.0f;`

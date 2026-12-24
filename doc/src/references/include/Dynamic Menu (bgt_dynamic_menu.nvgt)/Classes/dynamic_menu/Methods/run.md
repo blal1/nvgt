@@ -1,36 +1,16 @@
 # run
-Displays and runs the menu.
+Runs the menu until the user chooses an item or leaves.
 
 `int dynamic_menu::run(string intro, bool is_intro_tts);`
 
 ## Arguments:
-* string intro: introductory text or audio filename.
-* bool is_intro_tts: true if intro is text to speak, false if it's an audio filename.
+* string intro: the text to speak or sound file to play first, or an empty string for nothing.
+* bool is_intro_tts: true if the intro is text, false if it's a sound file.
 
 ## Returns:
-int: the 1-based index of the selected item, 0 if Escape was pressed, or -1 on error.
+int: the position of the chosen item, starting from 1, 0 if the user pressed escape, or -1 if there was an error.
 
 ## Remarks:
-This is a blocking method that runs until the user makes a selection or cancels (if `allow_escape` is true).
+Nothing else in your program happens in the meantime, except for the function set with `set_callback`. If that returns something other than 0, the menu closes and this method returns the same value.
 
-## Example:
-
-```NVGT
-#include "bgt_dynamic_menu.nvgt"
-
-void main() {
-	show_window("Run Menu");
-	
-	dynamic_menu m;
-	m.add_item_tts("Play");
-	m.add_item_tts("Quit");
-	
-	int choice = m.run("Select an option", true);
-	
-	if (choice == 1) {
-		// Play
-	} else if (choice == 2 || choice == 0) {
-		exit();
-	}
-}
-```
+The possible errors are that the menu has no items, that it's already running, that a sound can't be loaded, or that a text can't be spoken. The latter happens if the speech mode is set to a screen reader and none is running.

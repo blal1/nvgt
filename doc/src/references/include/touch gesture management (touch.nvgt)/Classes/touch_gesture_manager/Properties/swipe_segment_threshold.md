@@ -1,7 +1,9 @@
 # swipe_segment_threshold
-The minimum distance (normalized 0.0-1.0) before detecting a new swipe direction in a compound swipe.
+How far a finger must move for a swipe to be recognized, as a fraction of the screen.
 
-```float swipe_segment_threshold = 0.1f;```
+`float touch_gesture_manager::swipe_segment_threshold = 0.1f;`
 
 ## Remarks:
-This controls how sensitive the system is to direction changes during compound swipes (e.g., L-shaped swipes).
+This applies to every segment of a swipe: the first one, and those that follow a change of direction in a compound swipe.
+
+A finger that moves less than this and is lifted before the time of a long press counts as a tap.

@@ -1,41 +1,47 @@
 /**
-	Detects and then converts raw touch screen finger data into gesture events which can be detected by your application or even converted to keyboard input.
+	Turns the raw positions of the fingers on a touch screen into gestures such as taps and swipes, and passes them on to interfaces that react to them.
 	touch_gesture_manager();
 	## Remarks:
-		This is the highest level interface NVGT offers to accessing touch screens. It looks at what fingers are touching the screen and where, and by monitoring that data over time, derives gestures such as swipes and taps from that data before passing them along to whatever interface you register to receive them.
-		An interface is included by default (see the touch_keyboard_interface class), which convertes these events into simulated keyboard input for you so that adding touch support to your game becomes as simple as mapping gesture names to keycode lists.
-		The basic usage of this class is to create an instatnce of it somewhere, before attaching any number of touch_interface instances to the manager and finally calling manager.monitor() within the loops of your programs to receive gesture events.
+		To use touch in a game, include touch.nvgt, create one manager as a global variable, attach one or more interfaces to it with add_touch_interface, and call the monitor method in every loop of your program.
+		An interface is an object that receives the gestures. There are two ways to get one. The touch_keyboard_interface class turns gestures into simulated key presses, so that a game written for the keyboard can be played by touch with hardly any changes. For everything else, extend the touch_interface class and write methods that react to the gestures.
+		Interfaces can cover the whole screen or a part of it. Each gesture belongs to the interface in which the finger was put down, even if it then leaves the area. If several interfaces cover that point, the one that was added last receives the gesture, and the others don't unless its allow_passthrough property is true.
+		Positions and distances are normalized: x goes from 0.0 at the left to 1.0 at the right, y from 0.0 at the top to 1.0 at the bottom.
+		Creating a manager also stops the system from turning touches into mouse events.
+		A manager stays registered until the program ends, so don't create new ones over and over.
+		Besides the members that have a page of their own, these are available:
+		* touch_interface@[] interfaces: the interfaces that are attached.
+		* uint current_finger_count: the number of fingers on the screen, wherever they are.
+		* int64 last_input_time: the value of ticks() at the last touch event, or -1 if there hasn't been any. Read only.
+		* bool was_last_instant_input: true if there was a touch event in the last 100 milliseconds. Read only.
+		* bool available: the same as is_available(). Read only.
+		The methods internal_on_down, internal_on_up, internal_on_move, internal_on_cancel and dispatch_release are called by the include and shouldn't be used directly.
 */
 
 // Example:
-#include"touch.nvgt"
-#include"speech.nvgt"
+#include "touch.nvgt"
+#include "speech.nvgt"
+
 touch_gesture_manager touch;
+
 void main() {
-	show_window("touch screen test");
-	//attach multiple keys to a single gesture.
-	int[] t = {KEY_TAB, KEY_LSHIFT};
-	touch_keyboard_interface testsim(touch, {{"swipe_left1f", KEY_LEFT}, {"swipe_right1f", KEY_RIGHT}, {"swipe_up1f", KEY_UP}, {"swipe_down1f", KEY_DOWN}, {"double_tap1f", KEY_RETURN}, {"tripple_tap1f", t}, {"swipe_left2f", KEY_ESCAPE}, {"swipe_right2f", KEY_Q}, {"double_tap2f", KEY_SPACE}});
-	touch.add_touch_interface(testsim);
-	dictionary@d = {{"double_tap1f", KEY_X}, {"double_tap2f", KEY_Z}};
-	// Demonstrate registering an interface for only a portion of the screen.
-	touch.add_touch_interface(touch_keyboard_interface(touch, d, 0.5, 1.0, 0.5, 1.0));
+	show_window("Touch screen test");
+	int[] shift_tab = {KEY_LSHIFT, KEY_TAB}; // A gesture can press several keys at once.
+	touch_keyboard_interface keys(touch, {{"swipe_left1f", KEY_LEFT}, {"swipe_right1f", KEY_RIGHT}, {"swipe_up1f", KEY_UP}, {"swipe_down1f", KEY_DOWN}, {"double_tap1f", KEY_RETURN}, {"tripple_tap1f", shift_tab}, {"swipe_left2f", KEY_ESCAPE}, {"swipe_right2f", KEY_Q}, {"double_tap2f", KEY_SPACE}});
+	touch.add_touch_interface(keys);
+	// Another interface for the bottom right quarter of the screen only. It was added last, so it has priority there.
+	touch.add_touch_interface(touch_keyboard_interface(touch, {{"double_tap1f", KEY_X}, {"double_tap2f", KEY_Z}}, 0.5, 1.0, 0.5, 1.0));
 	while (!key_pressed(KEY_ESCAPE) and !key_pressed(KEY_AC_BACK)) {
 		wait(5);
 		touch.monitor();
-		if (key_pressed(KEY_LEFT)) speak("left");
-		if (key_pressed(KEY_RIGHT)) speak("right");
-		if (key_pressed(KEY_DOWN)) speak("down");
-		if (key_pressed(KEY_UP)) speak("up");
-		if (key_pressed(KEY_TAB)) {
-			speak("tripple tap");
-			if (key_down(KEY_LSHIFT) or key_down(KEY_RSHIFT)) speak("you are holding down shift", false);
-		}
-		if (key_pressed(KEY_SPACE)) speak("double tap 2 fingers");
-		if (key_pressed(KEY_ESCAPE)) exit();
-		if (key_pressed(KEY_Q)) speak("swipe right 2 fingers");
-		if (key_pressed(KEY_RETURN)) speak("you just double tapped the screen!", false);
-		if (key_pressed(KEY_X)) speak("You just double tapped another part of the screen!");
-		if (key_pressed(KEY_Z)) speak("You just double tapped with 2 fingers on another part of the screen!");
+		if (key_pressed(KEY_LEFT)) speak("Left");
+		if (key_pressed(KEY_RIGHT)) speak("Right");
+		if (key_pressed(KEY_UP)) speak("Up");
+		if (key_pressed(KEY_DOWN)) speak("Down");
+		if (key_pressed(KEY_RETURN)) speak("Double tap");
+		if (key_pressed(KEY_TAB)) speak(key_down(KEY_LSHIFT) ? "Triple tap, shift is held down" : "Tab");
+		if (key_pressed(KEY_Q)) speak("Swipe right with 2 fingers");
+		if (key_pressed(KEY_SPACE)) speak("Double tap with 2 fingers");
+		if (key_pressed(KEY_X)) speak("Double tap in the bottom right quarter");
+		if (key_pressed(KEY_Z)) speak("Double tap with 2 fingers in the bottom right quarter");
 	}
 }

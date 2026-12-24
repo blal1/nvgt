@@ -1,49 +1,60 @@
 # input_field
-Base class for all input field types.
+The base class of all the types of fields.
 
 `input_field(input_form@ parent, string name, string label, bool required = false);`
 
-## Remarks:
-This is the base class that all field types inherit from. You typically don't create instances of this class directly; instead, use the specialized field classes or the `add_*` methods on input_form.
+## Arguments:
+* input_form@ parent: the form to which the field will be added.
+* string name: the key of the field in the dictionary of results.
+* string label: the caption of the control. An ampersand (`&`) before a letter makes a shortcut.
+* bool required = false: must the field be filled in correctly before the form can be submitted?
 
-To create a custom field type, extend this class and override:
-* `configure()`: Create the control in the audio_form
-* `is_ok()`: Validate the field's input
-* `set_value(dictionary@ d)`: Store the field's value in the result dictionary
+## Remarks:
+You only need this class to create a type of field that isn't included. Extend it and override these methods:
+* `bool configure()`: create the control on `parent.main_form`, store its index in `control_id`, and return true on success.
+* `bool is_ok()`: return true if the content is acceptable. This is only called if the field is required.
+* `bool set_value(dictionary@ d)`: store the value in the dictionary under `name` and return true. If this returns false, the form isn't submitted.
+
+Then create an object of your class and append it to the `fields` array of the form.
+
+The other members are called by the form: `bool fill(dictionary@ d)` checks the field and calls `set_value`, and the property `valid_input` is true if the field isn't required or if `is_ok` returns true.
 
 ## Properties:
-* `control_id`: The audio_form control ID for this field
-* `name`: Unique identifier used as the dictionary key
-* `label`: Display label for the field
-* `required`: Whether the field must be filled
-* `input_form@ parent`: Reference to the parent form
+* int control_id: the index of the control on the audio form.
+* string name: the key of the field in the dictionary of results.
+* string label: the caption of the control.
+* bool required: must the field be filled in?
+* input_form@ parent: the form that contains the field.
 
-## Example:
-
+## Example
 ```NVGT
 #include "input_forms.nvgt"
 
-// Custom slider field
+// A field that asks for a number with a slider.
 class slider_field : input_field {
-	int min_val, max_val, default_val;
-	
-	slider_field(input_form@ parent, string name, string label, int min_val, int max_val, int default_val) {
-		super(parent, name, label, false);
-		this.min_val = min_val;
-		this.max_val = max_val;
-		this.default_val = default_val;
+	int minimum, maximum, default_value;
+	slider_field(input_form@ parent, string name, string label, int minimum, int maximum, int default_value) {
+		super(parent, name, label);
+		this.minimum = minimum;
+		this.maximum = maximum;
+		this.default_value = default_value;
 	}
-	
 	bool configure() {
-		control_id = parent.main_form.create_slider(label, default_val, min_val, max_val);
-		return control_id >= 0;
+		control_id = parent.main_form.create_slider(label, default_value, minimum, maximum);
+		return control_id > -1;
 	}
-	
 	bool is_ok() { return true; }
-	
 	bool set_value(dictionary@ d) {
 		d.set(name, parent.main_form.get_slider(control_id));
 		return true;
 	}
+}
+
+void main() {
+	show_window("Custom field");
+	input_form form("Settings");
+	form.fields.insert_last(slider_field(form, "volume", "&Volume", 0, 100, 80));
+	dictionary@ result = form.run();
+	if (!form.user_canceled) alert("Volume", "" + int(result["volume"]));
 }
 ```

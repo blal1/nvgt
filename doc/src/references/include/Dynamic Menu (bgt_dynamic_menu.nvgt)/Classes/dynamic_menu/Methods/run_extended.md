@@ -1,40 +1,34 @@
 # run_extended
-Displays and runs the menu with additional options.
+Runs the menu, beginning at a certain item.
 
 `int dynamic_menu::run_extended(string intro, bool is_intro_tts, int start_position, bool auto_speak_first);`
 
 ## Arguments:
-* string intro: introductory text or audio filename.
-* bool is_intro_tts: true if intro is text, false if audio.
-* int start_position: 1-based item to start on (0 for none).
-* bool auto_speak_first: if true and start_position > 0, speak that item when intro finishes.
+* string intro: the text to speak or sound file to play first, or an empty string for nothing.
+* bool is_intro_tts: true if the intro is text, false if it's a sound file.
+* int start_position: the position of the item to start on, starting from 1, or 0 for none.
+* bool auto_speak_first: should this item be spoken after the intro? This must be false if `start_position` is 0.
 
 ## Returns:
-int: the 1-based index of the selected item, 0 if Escape was pressed, or -1 on error.
+int: the position of the chosen item, starting from 1, 0 if the user pressed escape, or -1 if there was an error.
 
 ## Remarks:
-Use this method when you want to resume a menu at a specific position or customize the initial state.
+In addition to the errors described for `run`, -1 is returned if `start_position` is higher than the number of items, or if `auto_speak_first` is true and `start_position` is 0.
 
-## Example:
-
+## Example
 ```NVGT
 #include "bgt_dynamic_menu.nvgt"
 
-int last_position = 1;
-
 void main() {
-	show_window("Extended Menu");
-	
+	show_window("Extended menu");
+	int speed = 2;
 	dynamic_menu m;
-	m.add_item_tts("Option A");
-	m.add_item_tts("Option B");
-	m.add_item_tts("Option C");
-	
-	// Start at the last selected position
-	int choice = m.run_extended("Menu", true, last_position, true);
-	
-	if (choice > 0) {
-		last_position = choice;
-	}
+	m.add_item_tts("Slow");
+	m.add_item_tts("Normal");
+	m.add_item_tts("Fast");
+	// Start on the current setting.
+	int choice = m.run_extended("Game speed", true, speed, true);
+	if (choice > 0) speed = choice;
+	alert("Speed", "The game speed is now " + speed);
 }
 ```

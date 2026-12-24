@@ -1,12 +1,12 @@
 # on_flick
-Handles flick gestures.
+Called when the user has swiped quickly.
 
-`void on_flick(touch_screen_finger@ finger, int direction, float velocity);`
+`void touch_interface::on_flick(touch_screen_finger@ finger, int direction, float velocity);`
 
 ## Arguments:
-* touch_screen_finger@ finger: The finger that performed the flick.
-* int direction: The direction of the flick (see swipe_touch_directions enum).
-* float velocity: The velocity of the flick in normalized units per second.
+* touch_screen_finger@ finger: the finger that performed the flick.
+* int direction: the direction (see `swipe_touch_directions`).
+* float velocity: the speed in screens per second.
 
 ## Remarks:
-Flicks are detected when a swipe's velocity exceeds `flick_velocity_threshold`.
+A flick is a swipe that is faster than `touch_gesture_manager::flick_velocity_threshold`. `on_swipe` isn't called for it. If speed doesn't matter to you, override this method and call `on_swipe(finger, direction)` in it.

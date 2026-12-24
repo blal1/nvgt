@@ -1,43 +1,37 @@
 # Virtual Dialogs
-This include provides high-level accessible dialog boxes implemented using audio forms. These dialogs work without requiring a visible window and are fully accessible to screen reader users.
-
-The module provides both a class-based interface (`virtual_dialogs`) and convenient global functions that mirror the standard NVGT dialog functions.
+This include provides the usual message, question and input dialogs as audio forms inside the game window, instead of the dialogs of the operating system.
 
 `#include "virtual_dialogs.nvgt"`
 
 ## Example
-
 ```NVGT
 #include "virtual_dialogs.nvgt"
 
 void main() {
-	// Use the global convenience functions
-	int choice = virtual_question("Confirm", "Do you want to continue?", true);
-	
-	if (choice == 1) { // Yes
-		string name = virtual_input_box("Name", "Enter your name:");
-		if (name != "") {
-			virtual_alert("Hello", "Hello, " + name + "!");
-		}
-	} else if (choice == 2) { // No
-		virtual_alert("Goodbye", "See you later!");
-	} else { // Canceled
-		virtual_alert("Canceled", "Operation was canceled.");
-	}
+	show_window("Virtual dialogs");
+	int choice = virtual_question("Welcome", "Do you want to tell us your name?", true);
+	if (choice == 1) {
+		string name = virtual_input_box("Name", "Enter your name");
+		if (!name.empty()) virtual_alert("Hello", "Hello, " + name + "!");
+	} else if (choice == 2) virtual_alert("Welcome", "As you like.");
+	else virtual_alert("Welcome", "You canceled the question.");
 }
 ```
 
-## Global Functions
-* `virtual_alert`: Display a simple message with OK button
-* `virtual_question`: Ask a yes/no question
-* `virtual_input_box`: Get text input from the user
-* `virtual_message_box`: Display a message with custom buttons
-* `virtual_info_box`: Display a read-only text box with content
+## Remarks:
+There is a function for each dialog:
+* `virtual_alert`: a message with an OK button.
+* `virtual_question`: a question with the buttons yes and no.
+* `virtual_message_box`: a message with buttons of your choice.
+* `virtual_input_box`: asks for a line of text.
+* `virtual_info_box`: a longer text that can be read line by line.
 
-## Remarks
-These dialogs are particularly useful when:
-* Running in environments without a GUI window
-* Building accessible applications for screen reader users
-* Needing consistent dialog behavior across platforms
+The `virtual_dialogs` class has the same dialogs as methods.
 
-The dialogs support arrow key navigation between buttons and handle window creation/destruction automatically.
+They work in the same way as the built-in functions `alert`, `question`, `message_box`, `input_box` and `info_box`. Use them if the game must keep the keyboard focus, for example in full screen, or if the dialogs should speak with the voice chosen in the game. Because they are made with `audio_form`, they speak through the screen reader or the `tts` object of speech.nvgt.
+
+The user moves between the buttons with tab or the arrow keys, and presses enter or space. Escape always closes the dialog.
+
+If there is no game window, one is created for the dialog and destroyed afterwards. If the window is hidden, it's shown during the dialog.
+
+The functions block your program until the dialog is closed.

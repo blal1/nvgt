@@ -1,7 +1,7 @@
 # get_cancel_button
-Get the control index of the cancel button (e.g. the button activated when pressing escape anywhere on an audio form).
+Returns the index of the cancel button, which is pressed by escape.
 
 `int audio_form::get_cancel_button();`
 
 ## Returns:
-int: the control index of the cancel button.
+int: the control index of the cancel button, or -1 if the form has none.

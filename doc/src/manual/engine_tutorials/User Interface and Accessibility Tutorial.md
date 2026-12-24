@@ -2,945 +2,917 @@
 
 ## Introduction
 
-NVGT is designed from the ground up to create accessible games, particularly audio games for blind and visually impaired players. This tutorial covers the user interface and accessibility features that make NVGT games playable by everyone.
+Most people who play games made with NVGT can't see the screen. Everything that a sighted player would read must therefore be spoken or represented by a sound, and everything must be possible from the keyboard. This tutorial shows how to do that, from speaking one sentence to a complete options dialog that remembers its settings.
 
-The key accessibility features include:
+You'll learn how to:
+* open a game window and read the keyboard, the mouse and gamepads,
+* speak through the player's screen reader or a synthetic voice,
+* build menus with menu.nvgt,
+* build dialogs with form.nvgt,
+* ask short questions with ready-made dialogs.
 
-* **Screen reader integration**: Automatic output to running screen readers (NVDA, JAWS, VoiceOver, etc.)
-* **Text-to-speech**: Built-in speech synthesis when no screen reader is available
-* **Accessible menus**: The `menu.nvgt` include provides keyboard-navigable menus with audio feedback
-* **Accessible forms**: The `form.nvgt` include provides full dialog systems with various control types
-* **Keyboard-first design**: All interactions can be accomplished with keyboard alone
+You should already know the basics of the language, such as variables, functions and loops. Every example below is a complete program. Copy it into a file with the extension .nvgt and run it.
 
-## Screen Reader Output
-
-NVGT can communicate directly with screen readers for speech and braille output.
-
-### Basic Screen Reader Functions
-
-```nvgt
-void main() {
-	show_window("Screen Reader Demo");
-	
-	// Speak text through the screen reader
-	screen_reader_speak("Hello, welcome to the game!");
-	
-	// Speak text, interrupting any current speech
-	screen_reader_speak("This interrupts previous speech", true);
-	
-	// Output to braille display
-	screen_reader_braille("Braille output text");
-	
-	// Combined speech and braille
-	screen_reader_output("This goes to both speech and braille");
-	
-	// Stop all current speech
-	screen_reader_silence();
-	
-	// Check if a screen reader is available for speech
-	if (screen_reader_has_speech()) {
-		screen_reader_speak("Screen reader detected!");
-	}
-	
-	wait(5000);
-}
-```
-
-### The speak() Function
-
-The `speech.nvgt` include provides a higher-level `speak()` function that automatically uses the screen reader if available, falling back to the built-in TTS:
-
-```nvgt
-#include "speech.nvgt"
-
-void main() {
-	show_window("Speech Demo");
-	
-	// speak() automatically routes to screen reader or TTS
-	speak("Hello, world!");
-	
-	// Interrupt previous speech
-	speak("This interrupts", true);
-	
-	// Don't interrupt
-	speak("This queues after", false);
-	
-	// Stop all speech
-	stop_speech();
-	
-	wait(3000);
-}
-```
-
-## Text-to-Speech (TTS)
-
-When no screen reader is running, NVGT provides built-in text-to-speech through the `tts_voice` class.
-
-### Basic TTS Usage
-
-```nvgt
-void main() {
-	show_window("TTS Demo");
-	
-	tts_voice voice;
-	
-	// Get available voices
-	string[]@ voices = voice.list_voices();
-	for (uint i = 0; i < voices.length(); i++) {
-		println(i + ": " + voices[i]);
-	}
-	
-	// Set the voice
-	if (voices.length() > 0) {
-		voice.set_voice(0);
-	}
-	
-	// Adjust voice properties (-10 to 10 for rate and pitch)
-	voice.set_rate(0);     // Normal speed
-	voice.set_pitch(0);    // Normal pitch
-	voice.set_volume(-10); // Slightly quieter
-	
-	// Speak text
-	voice.speak("Hello, this is the text to speech system.");
-	
-	// Speak and wait for completion
-	voice.speak_wait("This line waits until finished speaking.");
-	
-	// Check if still speaking
-	while (voice.speaking) {
-		wait(10);
-	}
-	
-	// Stop speech
-	voice.stop();
-}
-```
-
-### TTS Configuration
-
-The `speech.nvgt` include provides a configuration dialog for TTS settings:
-
-```nvgt
-#include "speech.nvgt"
-
-void main() {
-	show_window("TTS Configuration");
-	
-	// Open the TTS configuration dialog
-	// Users can select voice, adjust rate, pitch, and volume
-	tts_config(tts);
-	
-	speak("Configuration complete!");
-	wait(2000);
-}
-```
-
-### Saving TTS Settings
-
-```nvgt
-#include "speech.nvgt"
-
-void main() {
-	show_window("TTS Settings");
-	
-	// Save current TTS configuration to a string
-	string config = tts_dump_config(tts, true); // true = include screen reader preference
-	
-	// Save to file
-	file_put_contents("tts_settings.txt", config);
-	
-	// Later, load settings
-	string saved = file_get_contents("tts_settings.txt");
-	if (!saved.empty()) {
-		tts_load_config(saved, tts);
-	}
-	
-	speak("Settings loaded!");
-	wait(2000);
-}
-```
+Several examples use files that begin with `#include`. Those files come with NVGT and contain code that you can use as if you had written it yourself.
 
 ## Game Windows
 
-Before handling input or displaying UI, you typically create a game window.
+A program only receives key presses while it has a window and the player is in it. So the first thing that nearly every game does is to open one.
 
 ### Creating a Window
 
-```nvgt
+```NVGT
 void main() {
-	// Create a window with the given title
-	show_window("My Game");
-	
-	// The window is now active and can receive input
-	
-	while (true) {
+	show_window("My first game");
+	while (!key_pressed(KEY_ESCAPE)) {
 		wait(5);
-		if (key_pressed(KEY_ESCAPE)) break;
 	}
 }
 ```
+
+`show_window` takes the title, which the screen reader speaks when the window appears. You can call it again later to change the title.
+
+The loop is the heart of the program. It goes round until escape is pressed. `wait(5)` pauses for 5 milliseconds in each round, and it's also the moment when NVGT receives new key presses from the system. A loop without `wait` uses a processor core completely and never notices a key.
+
+Your program decides when it ends. In a program that begins with `main`, like all of these, alt+f4 has no effect unless you check for it:
+
+```NVGT
+void main() {
+	show_window("My first game");
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		if (key_down(KEY_LALT) and key_pressed(KEY_F4)) exit(); // Ends the program from anywhere.
+	}
+}
+```
+
+The other examples leave this out to stay short. They all end with escape or a button.
 
 ### Window Properties
 
-```nvgt
+These functions are useful once in a while:
+* `is_window_active()` returns true while the player is in the window. Use it to pause the game when they switch to another program.
+* `set_window_fullscreen(true)` makes the window fill the screen.
+* `hide_window()` hides it and `destroy_window()` removes it.
+* `get_window_text()` returns the current title.
+
+This program notices when the player leaves:
+
+```NVGT
+#include "speech.nvgt"
+
 void main() {
-	// Create window with specific flags (WINDOW_FLAG_RESIZABLE, WINDOW_FLAG_FULLSCREEN, etc.)
-	game_window@ win = show_window("My Game", WINDOW_FLAG_RESIZABLE);
-	
-	// Get window properties
-	string title = win.title;
-	int width = 0, height = 0;
-	win.get_size(width, height);
-	
-	// Modify window
-	win.set_title("New Title");
-	win.set_size(800, 600);
-	
-	// Bring window to front
-	win.raise();
-	
-	// Hide/show
-	win.hide();
-	win.show();
-	
-	while (true) {
+	show_window("Pause test");
+	bool paused = false;
+	while (!key_pressed(KEY_ESCAPE)) {
 		wait(5);
-		if (key_pressed(KEY_ESCAPE)) break;
+		if (!is_window_active()) paused = true; // The game would stop its sounds and timers here.
+		else if (paused) {
+			paused = false;
+			speak("Welcome back.");
+		}
 	}
 }
 ```
+
+## Screen Reader Output
+
+### The speak() Function
+
+The include speech.nvgt contains a function called `speak`. It uses the player's screen reader if one is running and otherwise a synthetic voice, and it sends the text to a braille display too. It's all you need in most games.
+
+```NVGT
+#include "speech.nvgt"
+
+void main() {
+	show_window("Speech test");
+	speak("Press space to hear your score, or escape to exit.");
+	int score = 0;
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		if (key_pressed(KEY_SPACE)) {
+			score += 10;
+			speak("Your score is " + score);
+		}
+	}
+}
+```
+
+By default, new speech interrupts what is being said. This is what you want in reaction to a key, since a player who presses keys quickly doesn't want to wait for old messages. For something that should be heard to the end, pass false as the second argument, and it will be spoken after the current message:
+
+```NVGT
+#include "speech.nvgt"
+
+void main() {
+	show_window("Queue");
+	speak("You open the chest.");
+	speak("It contains 20 gold coins.", false); // Waits for the first sentence.
+	speak("A monster jumps out!", false);
+	while (!key_pressed(KEY_ESCAPE)) wait(5);
+	stop_speech(); // Silence.
+}
+```
+
+`speak` doesn't wait until the text has been spoken. The program goes on at once while the player listens.
+
+### Basic Screen Reader Functions
+
+`speak` is built on functions that are always available, without any include. You may need them if you want to know more about the screen reader or use it alone:
+* `screen_reader_detect()` returns the name of the screen reader, or an empty string if none was found.
+* `screen_reader_has_speech()` and `screen_reader_has_braille()` tell what it can do.
+* `screen_reader_speak(text, interrupt)` speaks. The second argument is true if you leave it out.
+* `screen_reader_braille(text)` shows text on the braille display.
+* `screen_reader_output(text, interrupt)` does both.
+* `screen_reader_silence()` stops the speech.
+
+```NVGT
+void main() {
+	show_window("Screen reader test");
+	if (!screen_reader_has_speech()) {
+		alert("Screen reader test", "No screen reader is running.");
+		return;
+	}
+	screen_reader_output("You are using " + screen_reader_detect() + ". Press escape to exit.");
+	while (!key_pressed(KEY_ESCAPE)) wait(5);
+}
+```
+
+If you use these functions directly, players without a screen reader hear nothing. That's the reason to prefer `speak`.
+
+## Text-to-Speech (TTS)
+
+A synthetic voice that belongs to the game speaks at its own rate and volume, independently of the screen reader. You need one for players who don't use a screen reader, and it can also give a voice to a character.
+
+### Basic TTS Usage
+
+Voices are objects of the class `tts_voice`:
+
+```NVGT
+void main() {
+	show_window("Voices");
+	tts_voice voice;
+	string[]@ names = voice.list_voices();
+	if (names.length() == 0) {
+		alert("Voices", "No voice is installed.");
+		return;
+	}
+	voice.speak_wait("There are " + names.length() + " voices.");
+	for (uint i = 0; i < names.length(); i++) {
+		voice.set_voice(i);
+		voice.speak_wait("I am " + names[i]);
+		if (key_pressed(KEY_ESCAPE)) return;
+	}
+}
+```
+
+`speak_wait` returns when the voice has finished, while `speak` returns at once. Avoid `speak_wait` in the middle of a game, because nothing else happens in the meantime.
+
+### TTS Configuration
+
+A voice has three settings:
+* `rate`: the speed, from -10 for very slow to 10 for very fast. 0 is normal.
+* `pitch`: from -10 to 10. Not every voice supports this.
+* `volume`: from -100 for silent to 0 for the loudest. Note that 0 is the maximum, not silence.
+
+In speech.nvgt there is already a voice, a global variable called `tts`, which `speak` uses when there is no screen reader. Change its settings and everything that your game says will follow. The variable `use_sr` decides whether the screen reader is preferred. In this program the arrow keys change the voice:
+
+```NVGT
+#include "speech.nvgt"
+
+void main() {
+	show_window("Voice settings");
+	use_sr = false; // Always use the voice, so that you can hear the changes.
+	speak("Left and right change the rate, up and down the volume.");
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		if (key_repeating(KEY_LEFT)) {
+			tts.rate = tts.rate - 1;
+			speak("Rate " + tts.rate);
+		}
+		if (key_repeating(KEY_RIGHT)) {
+			tts.rate = tts.rate + 1;
+			speak("Rate " + tts.rate);
+		}
+		if (key_repeating(KEY_DOWN)) {
+			tts.volume = tts.volume - 5;
+			speak("Volume " + tts.volume);
+		}
+		if (key_repeating(KEY_UP)) {
+			tts.volume = tts.volume + 5;
+			speak("Volume " + tts.volume);
+		}
+	}
+}
+```
+
+Speech.nvgt also contains `tts_config(tts)`, which opens a finished dialog for the voice and rate. Its volume slider isn't usable at the moment, as it goes from 0 to 100 while voices expect -100 to 0. The complete example at the end of this tutorial shows how to make a dialog of your own.
+
+### Saving TTS Settings
+
+`tts_dump_config` turns the voice, rate and volume into a string that you can store in a file. `tts_load_config` applies such a string.
+
+```NVGT
+#include "speech.nvgt"
+
+void main() {
+	show_window("Saved voice");
+	if (file_exists("voice.txt")) tts_load_config(file_get_contents("voice.txt"), tts);
+	use_sr = false;
+	speak("This is your voice. Press right arrow to make it faster, left arrow for slower.");
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		int change = 0;
+		if (key_repeating(KEY_LEFT)) change = -1;
+		if (key_repeating(KEY_RIGHT)) change = 1;
+		if (change == 0) continue;
+		tts.rate = tts.rate + change;
+		speak("Rate " + tts.rate);
+	}
+	file_put_contents("voice.txt", tts_dump_config(tts)); // Used the next time that the program runs.
+}
+```
+
+If you pass true as another argument to `tts_dump_config`, the value of `use_sr` is saved and restored as well.
 
 ## Input Handling
 
-NVGT provides comprehensive input handling for keyboard, mouse, touch, and gamepads.
-
 ### Keyboard Input
 
-```nvgt
+These functions tell you about a key. The names of the keys all begin with `KEY_`, such as `KEY_A`, `KEY_SPACE` or `KEY_RETURN`.
+* `key_pressed(key)`: has the key been pressed? True once for each press.
+* `key_down(key)`: is the key being held down right now? True for as long as it is.
+* `key_released(key)`: has the key been released? True once.
+* `key_up(key)`: is the key not down?
+* `key_repeating(key)`: explained in the next section.
+
+Use `key_pressed` for actions such as jumping, and `key_down` for things that last, like walking, and for modifiers such as shift:
+
+```NVGT
 #include "speech.nvgt"
 
 void main() {
-	show_window("Keyboard Demo");
-	
-	while (true) {
+	show_window("Keyboard test");
+	speak("Hold right arrow to walk. Hold shift as well to run. Space jumps.");
+	int position = 0;
+	timer step_timer;
+	while (!key_pressed(KEY_ESCAPE)) {
 		wait(5);
-		
-		// key_pressed: True only on the frame the key is first pressed
-		if (key_pressed(KEY_SPACE)) {
-			speak("Space pressed!");
+		if (key_pressed(KEY_SPACE)) speak("Jump");
+		int step_time = 400; // Milliseconds between two steps.
+		if (key_down(KEY_LSHIFT) or key_down(KEY_RSHIFT)) step_time = 200;
+		if (key_down(KEY_RIGHT) and step_timer.elapsed >= step_time) {
+			step_timer.restart();
+			position++;
+			speak("" + position); // A real game would play a footstep instead.
 		}
-		
-		// key_down: True while the key is held
-		if (key_down(KEY_UP)) {
-			speak("Moving forward...", true);
-		}
-		
-		// key_released: True only on the frame the key is released
-		if (key_released(KEY_A)) {
-			speak("A released");
-		}
-		
-		// Check for modifier keys
-		if (key_down(KEY_LCTRL) and key_pressed(KEY_S)) {
-			speak("Control+S: Save");
-		}
-		
-		if (key_pressed(KEY_ESCAPE)) break;
 	}
 }
 ```
+
+By default, `key_pressed` forgets a key press once it has told you about it. If you ask twice in the same round of the loop, the second answer is false. When you need the answer in several places, store it in a variable:
+
+```NVGT
+#include "speech.nvgt"
+
+void main() {
+	show_window("One press, two reactions");
+	int shots = 0;
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		bool fire = key_pressed(KEY_SPACE);
+		if (fire) shots++;
+		if (fire) speak(shots + " shots");
+	}
+}
+```
+
+To find out what the player types, for example a name, use a form with an input box, which is covered below. It takes care of capital letters, accents, and the clipboard.
 
 ### Key Repeating
 
-For menu navigation, you often want keys to repeat when held:
+When you hold a key in a text editor, it's repeated after a short time. `key_repeating` works like that: it's true when the key is pressed, and then again and again while it's held. The speed is the one that the player has chosen in the settings of their system. This suits lists and numbers.
 
-```nvgt
+Don't check `key_pressed` for the same key as well. `key_repeating` already includes the first press, and whichever function you call first takes it away from the other.
+
+```NVGT
 #include "speech.nvgt"
 
 void main() {
-	show_window("Key Repeat Demo");
-	
-	int value = 0;
-	
-	// Set key repeat delay (ms) and interval (ms)
-	// First repeat after 500ms, then every 50ms
-	set_key_repeat(500, 50);
-	
-	while (true) {
+	show_window("Key repeating");
+	speak("Hold the up or down arrow.");
+	int number = 0;
+	while (!key_pressed(KEY_ESCAPE)) {
 		wait(5);
-		
-		// key_repeating: True when key repeats (not on first press)
-		if (key_pressed(KEY_UP) or key_repeating(KEY_UP)) {
-			value++;
-			speak("" + value, true);
-		}
-		if (key_pressed(KEY_DOWN) or key_repeating(KEY_DOWN)) {
-			value--;
-			speak("" + value, true);
-		}
-		
-		if (key_pressed(KEY_ESCAPE)) break;
+		if (key_repeating(KEY_UP)) speak("" + (++number));
+		if (key_repeating(KEY_DOWN)) speak("" + (--number));
 	}
 }
 ```
+
+If the speed is a part of your game, form.nvgt has a version in which you choose it. The call `key_repeating(KEY_UP, 200, 500)` repeats every 200 milliseconds, after an initial delay of 500. Including speech.nvgt or menu.nvgt is enough to have it, because they include form.nvgt.
 
 ### Mouse Input
 
-```nvgt
-void main() {
-	show_window("Mouse Demo");
-	
-	while (true) {
-		wait(5);
-		
-		// Mouse position
-		float x = MOUSE_X;
-		float y = MOUSE_Y;
-		
-		// Mouse buttons (1 = left, 2 = middle, 3 = right)
-		if (mouse_pressed(1)) {
-			println("Left click at " + x + ", " + y);
-		}
-		if (mouse_down(3)) {
-			println("Right button held");
-		}
-		
-		// Mouse wheel (cumulative scroll position)
-		if (MOUSE_Z != 0) {
-			println("Wheel: " + MOUSE_Z);
-		}
-		
-		if (key_pressed(KEY_ESCAPE)) break;
-	}
-}
-```
+The mouse isn't of much use for pointing in an audio game, but its movement can turn the player and its buttons can fire. Call `mouse_update()` in each round of the loop. The variables `MOUSE_X` and `MOUSE_Y` then contain the distance that the mouse has moved since the last time, and `MOUSE_Z` that of the wheel. Buttons are numbered: 1 is the left one, 2 the middle and 3 the right.
 
-### Gamepad/Joystick Input
-
-```nvgt
+```NVGT
 #include "speech.nvgt"
 
 void main() {
-	show_window("Gamepad Demo");
-	
-	// Get number of connected joysticks
-	int count = joystick_count();
-	speak(count + " joystick(s) connected");
-	
-	if (count == 0) return;
-	
-	joystick@ pad = joystick(0); // First joystick
-	
-	while (true) {
+	show_window("Mouse test");
+	speak("Move the mouse to turn, click to hear where you are facing.");
+	float angle = 0;
+	while (!key_pressed(KEY_ESCAPE)) {
 		wait(5);
-		
-		// Buttons
-		if (pad.button_pressed(0)) speak("Button A");
-		if (pad.button_pressed(1)) speak("Button B");
-		
-		// Analog sticks (typically -32768 to 32767)
-		int left_x = pad.axis(0);
-		int left_y = pad.axis(1);
-		
-		// D-pad (often reported as a hat)
-		if (pad.pov() == 0) speak("D-pad Up");
-		if (pad.pov() == 90) speak("D-pad Right");
-		if (pad.pov() == 180) speak("D-pad Down");
-		if (pad.pov() == 270) speak("D-pad Left");
-		
-		if (key_pressed(KEY_ESCAPE)) break;
+		mouse_update();
+		angle += MOUSE_X * 0.2;
+		while (angle < 0) angle += 360;
+		while (angle >= 360) angle -= 360;
+		if (mouse_pressed(1)) speak(round(angle, 0) + " degrees");
+		if (mouse_pressed(3)) {
+			angle = 0;
+			speak("Facing north");
+		}
 	}
 }
 ```
+
+There are also `mouse_down`, `mouse_released` and `mouse_up`, which work like the functions for keys. Always offer a way to play with the keyboard alone.
+
+### Gamepad/Joystick Input
+
+A `joystick` object gives access to a gamepad. It connects to the first one that it finds. If `active` is false, there is none.
+
+The left stick is read through the properties `x` and `y`. They go from 0 to 65535, and are at about 32768 when the stick isn't touched. Up and left are the low values. Sticks rarely return exactly to the middle, so ignore small movements.
+
+Buttons are read with `button_pressed`, `button_down`, `button_released` and `button_up`. There are constants for them, like `JOYSTICK_BUTTON_A`. They are named after their position on an Xbox controller, so on other gamepads A is whatever button is at the bottom. The directional pad consists of buttons as well.
+
+```NVGT
+#include "speech.nvgt"
+
+void main() {
+	show_window("Gamepad test");
+	joystick pad;
+	if (!pad.active) {
+		alert("Gamepad test", "Please connect a gamepad and start again.");
+		return;
+	}
+	speak(pad.name + " is ready. Press start to exit.");
+	const int middle = 32768, dead_zone = 8000;
+	string last_direction = "";
+	while (!key_pressed(KEY_ESCAPE) and !pad.button_pressed(JOYSTICK_BUTTON_START)) {
+		wait(5);
+		string direction = "";
+		if (pad.x < middle - dead_zone) direction = "left";
+		else if (pad.x > middle + dead_zone) direction = "right";
+		else if (pad.y < middle - dead_zone) direction = "up";
+		else if (pad.y > middle + dead_zone) direction = "down";
+		if (direction != last_direction) {
+			if (direction != "") speak(direction);
+			last_direction = direction;
+		}
+		if (pad.button_pressed(JOYSTICK_BUTTON_A)) speak("Button A");
+		if (pad.button_pressed(JOYSTICK_CONTROL_DPAD_UP)) speak("Directional pad up");
+	}
+}
+```
+
+For touch screens, see the documentation of touch.nvgt, which can turn gestures into key presses.
 
 ## The menu Class
 
-The `menu.nvgt` include provides accessible menus with keyboard navigation and audio feedback.
+A menu is a list of choices through which the player moves with the arrow keys. The include menu.nvgt contains a class that does all the work.
 
 ### Basic Menu Usage
 
-```nvgt
+Create a menu, add items, and call `run`. It returns when the player has made a choice. The result is the number of the item, beginning with 0 for the first, or -1 if escape was pressed.
+
+```NVGT
 #include "menu.nvgt"
 
 void main() {
-	show_window("Menu Demo");
-	
+	show_window("My game");
 	menu m;
-	
-	// Set the intro text spoken when the menu opens
-	m.intro_text = "Welcome! Select an option.";
-	
-	// Add items to the menu
-	m.add_item("Start Game");
-	m.add_item("Options");
+	m.intro_text = "Main menu. Use the up and down arrow keys, then press enter.";
+	m.wrap = true; // Going down from the last item leads to the first.
+	m.focus_first_item = true; // Start on the first item.
+	m.add_item("Start game");
 	m.add_item("Exit");
-	
-	// Optional: Set sounds
-	m.sounds_prefix = "sounds/";
-	m.sounds_suffix = ".ogg";
-	m.click_sound = "menu_click";
-	m.select_sound = "menu_select";
-	m.edge_sound = "menu_edge";
-	
-	// Optional: Enable wrapping (jump from last to first item)
-	m.wrap = true;
-	m.wrap_sound = "menu_wrap";
-	
-	// Run the menu (blocks until selection or escape)
-	int result = m.run();
-	
-	if (result == 0) {
-		speak("Starting game!");
-	} else if (result == 1) {
-		speak("Opening options!");
-	} else if (result == 2 or result < 0) {
-		speak("Goodbye!");
-	}
-	
-	wait(2000);
+	int choice = m.run();
+	if (choice == 0) alert("My game", "The game would begin here.");
 }
 ```
+
+Set the options before adding the items. If you leave out `focus_first_item`, the player hears the intro and must press an arrow key to reach the first item. Both styles are common.
+
+Besides the arrow keys, the player can press home and end, type the first letters of an item, or press control+f to search. You don't have to do anything for that.
+
+To add sounds, assign filenames to the properties `click_sound`, `select_sound`, `open_sound`, `close_sound`, `edge_sound` and `wrap_sound`.
 
 ### Menu with Item IDs
 
-You can assign string IDs to menu items for more robust handling:
+With numbers, your program must change whenever you insert an item in the middle. It's safer to give each item an ID, a short text that the player never hears, and to look at `selected_item_id`. That is an empty string after escape.
 
-```nvgt
+A main menu normally comes back when a part of the game is over, so put it in a loop. Setting `automatic_intro` to true makes the menu introduce itself again.
+
+```NVGT
 #include "menu.nvgt"
 
 void main() {
-	show_window("Menu with IDs");
-	
+	show_window("My game");
 	menu m;
-	m.intro_text = "Main Menu";
-	
-	// Add items with IDs (second parameter)
-	m.add_item("New Game", "new");
-	m.add_item("Continue", "continue");
-	m.add_item("Settings", "settings");
-	m.add_item("Quit", "quit");
-	
-	int result = m.run();
-	
-	// Use the ID instead of the index
-	string selected_id = m.selected_item_id;
-	
-	if (selected_id == "new") {
-		speak("Starting new game!");
-	} else if (selected_id == "continue") {
-		speak("Loading saved game!");
-	} else if (selected_id == "settings") {
-		speak("Opening settings!");
-	} else if (selected_id == "quit") {
-		speak("Exiting!");
-	}
-	
-	wait(2000);
-}
-```
-
-### Non-Blocking Menu
-
-For menus that need to coexist with game logic:
-
-```nvgt
-#include "menu.nvgt"
-
-void main() {
-	show_window("Non-Blocking Menu");
-	
-	menu m;
-	m.intro_text = "Press arrows to navigate, enter to select";
-	m.add_item("Option 1");
-	m.add_item("Option 2");
-	m.add_item("Option 3");
-	
-	// Don't auto-speak the intro immediately
-	m.automatic_intro = false;
-	m.intro();  // Manually trigger intro
-	
+	m.intro_text = "Main menu";
+	m.focus_first_item = true;
+	m.add_item("Start game", "start");
+	m.add_item("Read the instructions", "help");
+	m.add_item("Exit", "exit");
 	while (true) {
-		wait(5);
-		
-		// monitor() returns true if the menu is still active
-		bool active = m.monitor();
-		
-		if (!active) {
-			// Menu was exited or an item was selected
-			if (m.selected_item >= 0) {
-				speak("You selected: " + m.get_item_text(m.selected_item));
-			}
-			break;
-		}
-		
-		// You can do other processing here
+		m.automatic_intro = true;
+		m.run();
+		string choice = m.selected_item_id;
+		if (choice == "start") alert("My game", "The game would begin here.");
+		else if (choice == "help") info_box("Instructions", "How to play", "Use the arrow keys to move.\r\nPress space to fire.");
+		else break; // Exit or escape.
 	}
 }
 ```
 
 ### Dynamic Menu Updates
 
-```nvgt
+Items can change. This menu contains settings that show their value. The player stays on the same item after pressing enter, because the menu keeps its position when it's run again.
+
+```NVGT
 #include "menu.nvgt"
 
 void main() {
-	show_window("Dynamic Menu");
-	
+	show_window("Options");
+	string[] levels = {"easy", "normal", "hard"};
+	bool music = true;
+	int level = 1;
 	menu m;
-	m.intro_text = "Inventory";
-	
-	// Initial items
-	m.add_item("Sword");
-	m.add_item("Shield");
-	m.add_item("Potion");
-	
-	m.automatic_intro = false;
-	m.intro();
-	
+	m.intro_text = "Options";
+	m.focus_first_item = true;
+	m.add_item("Music: on", "music");
+	m.add_item("Difficulty: normal", "difficulty");
+	m.add_item("Go back", "back");
 	while (true) {
-		wait(5);
-		
-		if (!m.monitor()) {
-			if (m.selected_item >= 0) {
-				string item = m.get_item_text(m.selected_item);
-				m.delete_item(m.selected_item);
-				speak("Used " + item);
-				
-				if (m.item_count == 0) {
-					speak("Inventory empty!");
-					break;
-				}
-			} else {
-				break;
-			}
-		}
-		
-		// Add item with 'A' key
-		if (key_pressed(KEY_A)) {
-			m.add_item("New Item " + random(1, 100));
-			speak("Item added");
-		}
+		int item = m.run();
+		if (m.selected_item_id == "music") {
+			music = !music;
+			m.set_item_text(item, "Music: " + (music ? "on" : "off"));
+		} else if (m.selected_item_id == "difficulty") {
+			level = (level + 1) % levels.length();
+			m.set_item_text(item, "Difficulty: " + levels[level]);
+		} else break;
+		speak(m.get_item_text(item));
 	}
 }
 ```
 
-## The audio_form Class
+`delete_item` removes an item, and `reset` removes all of them so that you can fill the menu with something else.
 
-For more complex dialogs with multiple control types, use `audio_form` from `form.nvgt`.
+### Non-Blocking Menu
 
-### Basic Form with Controls
+While `run` is active, the rest of your program stands still. If something must go on, such as the music, a countdown or a network connection, write the loop yourself and call `monitor`. It returns true for as long as the menu is open.
 
-```nvgt
-#include "form.nvgt"
+```NVGT
+#include "menu.nvgt"
 
 void main() {
-	show_window("Form Demo");
-	
-	audio_form f;
-	f.create_window("Character Creation", true, true);
-	
-	// Create controls (returns control index)
-	int name_input = f.create_input_box("Character &Name:", "Hero");
-	int class_list = f.create_list("Select &Class:");
-	int strength_slider = f.create_slider("&Strength:", 10, 1, 20);
-	int hardcore_check = f.create_checkbox("&Hardcore mode", false);
-	int create_btn = f.create_button("&Create", true);  // primary button
-	int cancel_btn = f.create_button("Cancel", false, true);  // cancel button
-	
-	// Add items to the list
-	f.add_list_item(class_list, "Warrior");
-	f.add_list_item(class_list, "Mage");
-	f.add_list_item(class_list, "Rogue");
-	f.set_list_position(class_list, 0);
-	
-	// Focus the first control
-	f.focus(name_input);
-	
-	while (true) {
+	show_window("Quick decision");
+	menu m;
+	m.intro_text = "A troll blocks the way! You have 10 seconds.";
+	m.add_items({"Fight", "Flee", "Offer cheese"});
+	timer countdown;
+	bool warned = false;
+	while (m.monitor()) {
 		wait(5);
-		f.monitor();
-		
-		// Check for button presses
-		if (f.is_pressed(create_btn)) {
-			string name = f.get_text(name_input);
-			string char_class = f.get_list_item(class_list, f.get_list_position(class_list));
-			int str = f.get_slider(strength_slider);
-			bool hardcore = f.is_checked(hardcore_check);
-			
-			speak("Creating " + name + " the " + char_class + " with " + str + " strength!");
-			if (hardcore) speak("Hardcore mode enabled!");
-			break;
+		if (countdown.elapsed > 7000 and !warned) {
+			warned = true;
+			speak("3 seconds left!");
 		}
-		
-		if (f.is_pressed(cancel_btn)) {
-			speak("Cancelled");
-			break;
+		if (countdown.elapsed > 10000) {
+			alert("Too late", "The troll eats you.");
+			return;
 		}
 	}
-}
-```
-
-### Form Control Types
-
-The `audio_form` supports these control types:
-
-| Control | Creation Method | Description |
-|---------|-----------------|-------------|
-| Button | `create_button()` | Clickable button |
-| Input Box | `create_input_box()` | Text entry field |
-| Checkbox | `create_checkbox()` | On/off toggle |
-| List | `create_list()` | Selectable list of items |
-| Slider | `create_slider()` | Numeric value slider |
-| Progress Bar | `create_progress_bar()` | Shows completion progress |
-| Status Bar | `create_status_bar()` | Displays status text |
-| Link | `create_link()` | Clickable hyperlink |
-
-### Input Box Options
-
-```nvgt
-#include "form.nvgt"
-
-void main() {
-	show_window("Input Options");
-	
-	audio_form f;
-	f.create_window("Input Demo");
-	
-	// Basic text input
-	int name = f.create_input_box("Name:");
-	
-	// Password field (characters masked)
-	int password = f.create_input_box("Password:", "", "*");
-	
-	// Limited length
-	int code = f.create_input_box("Code (4 digits):", "", "", 4);
-	
-	// Read-only field
-	int info = f.create_input_box("Info:", "This cannot be edited", "", 0, true);
-	
-	// Multiline text area
-	int notes = f.create_input_box("Notes:", "", "", 0, false, true);
-	
-	int ok = f.create_button("OK", true, true);
-	
-	f.focus(name);
-	
-	while (true) {
-		wait(5);
-		f.monitor();
-		if (f.is_pressed(ok)) break;
-	}
-}
-```
-
-### Lists and Tab Panels
-
-```nvgt
-#include "form.nvgt"
-
-void main() {
-	show_window("List Demo");
-	
-	audio_form f;
-	f.create_window("Lists");
-	
-	// Standard list
-	int items = f.create_list("Items:");
-	f.add_list_item(items, "Sword");
-	f.add_list_item(items, "Shield", "shield_id");  // With ID
-	f.add_list_item(items, "Potion");
-	
-	// Tab panel (like a list but announced as "tab")
-	int tabs = f.create_tab_panel("Sections:");
-	f.add_list_item(tabs, "General");
-	f.add_list_item(tabs, "Audio");
-	f.add_list_item(tabs, "Controls");
-	
-	// Enable first-letter navigation in lists
-	f.set_list_multinavigation(items, true, true);  // letters, numbers
-	
-	// Allow search with Ctrl+F
-	f.set_enable_search(items, true);
-	
-	int ok = f.create_button("OK", true, true);
-	
-	while (true) {
-		wait(5);
-		f.monitor();
-		
-		if (f.is_pressed(ok)) {
-			int pos = f.get_list_position(items);
-			if (pos >= 0) {
-				speak("Selected: " + f.get_list_item(items, pos));
-			}
-			break;
-		}
-	}
-}
-```
-
-### Sliders
-
-```nvgt
-#include "form.nvgt"
-
-void main() {
-	show_window("Slider Demo");
-	
-	audio_form f;
-	f.create_window("Settings");
-	
-	// Basic slider (label, default, min, max)
-	int volume = f.create_slider("Volume:", 80, 0, 100);
-	
-	// Slider with text values
-	int quality = f.create_slider("Quality:", 1, 0, 2);
-	f.set_slider_text_value(quality, 0, "Low");
-	f.set_slider_text_value(quality, 1, "Medium");
-	f.set_slider_text_value(quality, 2, "High");
-	
-	int ok = f.create_button("OK", true, true);
-	
-	while (true) {
-		wait(5);
-		f.monitor();
-		
-		if (f.is_pressed(ok)) {
-			speak("Volume: " + f.get_slider(volume) + "%, Quality: " + f.get_slider_text_value(quality));
-			break;
-		}
-	}
-}
-```
-
-### Form Navigation
-
-The form automatically handles keyboard navigation:
-
-* **Tab / Shift+Tab**: Move between controls
-* **Arrow keys**: Navigate within lists/sliders
-* **Enter**: Activate buttons, select items
-* **Escape**: Press the cancel button (if one exists)
-* **Alt+Letter**: Jump to control with that hotkey (e.g., Alt+N for "&Name")
-
-### Keyboard Shortcuts (Hotkeys)
-
-Add hotkeys to control labels with the `&` character:
-
-```nvgt
-#include "form.nvgt"
-
-void main() {
-	show_window("Hotkeys");
-	
-	audio_form f;
-	f.create_window("Form with Hotkeys");
-	
-	// Alt+N focuses the name field
-	int name = f.create_input_box("&Name:");
-	
-	// Alt+C toggles the checkbox
-	int check = f.create_checkbox("&Confirm", false);
-	
-	// Alt+S activates the save button
-	int save = f.create_button("&Save", true);
-	
-	// Alt+X activates the cancel button
-	int cancel = f.create_button("E&xit", false, true);
-	
-	f.focus(name);
-	
-	while (true) {
-		wait(5);
-		f.monitor();
-		if (f.is_pressed(save) or f.is_pressed(cancel)) break;
-	}
+	if (m.selected_item == 2) alert("Well done", "The troll likes cheese.");
+	else alert("Oh no", "The troll is faster than you.");
 }
 ```
 
 ## Helper Menus
 
-The `menu.nvgt` include provides useful helper menus:
+Menu.nvgt also contains functions for menus that many games need.
 
 ### Yes/No Prompt
 
-```nvgt
+`yes_no` asks a question and returns true if the player chose yes. The question is also the first item of the menu, so it can be heard again. Escape means no.
+
+```NVGT
 #include "menu.nvgt"
 
 void main() {
-	show_window("Yes/No Demo");
-	
-	bool result = yes_no("Are you sure you want to continue?");
-	
-	if (result) {
-		speak("You chose yes!");
-	} else {
-		speak("You chose no or cancelled!");
+	show_window("Exit?");
+	while (!yes_no("Do you want to leave the game?")) {
+		alert("The game goes on", "You decided to stay.");
 	}
-	
-	wait(2000);
 }
 ```
+
+`choose_number` lets the player pick a number from a range: `int players = choose_number("How many players?", 2, 8, 4);` begins on 4. It returns -1 after escape.
 
 ### Learn Game Sounds Menu
 
-Help players learn your game's sounds:
+In an audio game, players must know what each sound means. `learn_game_sounds_menu` creates a menu in which they can listen to them. You give it the descriptions and the filenames.
 
-```nvgt
+```NVGT
 #include "menu.nvgt"
 
 void main() {
-	show_window("Learn Sounds");
-	
-	// Define sounds with descriptions
+	show_window("Learn game sounds");
 	name_value_collection sounds;
-	sounds["Footstep"] = "footstep.ogg";
-	sounds["Door opening"] = "door_open.ogg";
-	sounds["Enemy attack"] = "enemy_attack.ogg";
-	sounds["Health pickup"] = "health_pickup.ogg";
-	
-	// Show the learn sounds menu
-	learn_game_sounds_menu(sounds, "sounds/");
+	sounds.add("Your footsteps", "step1.ogg,step2.ogg"); // One of them is chosen each time.
+	sounds.add("A treasure", "treasure.ogg");
+	sounds.add("A river", "~river.ogg"); // The tilde means that the sound is looped.
+	menu m;
+	m.intro_text = "Learn game sounds";
+	m.automatic_intro = false; // The function introduces the menu itself.
+	learn_game_sounds_menu(sounds, "sounds/", m); // The files are in the folder sounds.
 }
 ```
+
+## The audio_form Class
+
+Menus are good for choices. When the player should type something or change several settings at once, use a form. It works like a dialog of the operating system: tab moves between the controls, and each control is announced with its name, type and value. Form.nvgt contains the class `audio_form`.
+
+### Basic Form with Controls
+
+Using a form takes these steps:
+1. Call `create_window` with a title.
+2. Create the controls. Each `create` method returns a number, which you store in a variable to refer to the control later.
+3. Call `focus` to choose where the player begins.
+4. In a loop, call `monitor` and check whether a button has been pressed.
+5. Read the values from the controls.
+
+```NVGT
+#include "form.nvgt"
+
+void main() {
+	show_window("My game");
+	audio_form f;
+	f.create_window("New character", false);
+	int name = f.create_input_box("&Name");
+	int magic = f.create_checkbox("Can use &magic");
+	int ok = f.create_button("&OK", true); // Enter presses this one.
+	int cancel = f.create_button("Cancel", false, true); // Escape presses this one.
+	f.focus(name);
+	while (true) {
+		wait(5);
+		f.monitor();
+		if (f.is_pressed(cancel)) return;
+		if (f.is_pressed(ok)) {
+			if (f.get_text(name) != "") break;
+			speak("Please enter a name.");
+			f.focus(name);
+		}
+	}
+	string text = f.get_text(name);
+	if (f.is_checked(magic)) text += " the wizard";
+	alert("Welcome", text);
+}
+```
+
+The second argument of `create_window` is false because the game window already has a title that shouldn't change.
+
+### Form Control Types
+
+These are the types of controls, with the method that creates each and the ones that you'll need most often:
+* Input box: `create_input_box`, then `get_text` and `set_text`.
+* Button: `create_button`, then `is_pressed`.
+* Checkbox: `create_checkbox`, then `is_checked` and `set_checkbox_mark`.
+* List: `create_list` and `add_list_item`, then `get_list_position` and `set_list_position`.
+* Tab panel: `create_tab_panel`. This is a horizontal list used to switch between pages, with the same methods as a list.
+* Slider: `create_slider`, then `get_slider` and `set_slider`.
+* Progress bar: `create_progress_bar`, then `set_progress`.
+* Status bar: `create_status_bar`, then `set_text`.
+* Link: `create_link`. Space opens the address in the browser.
+* Keyboard area: `create_keyboard_area`. It leaves nearly all keys to your program, for a game board for instance.
+* Subform: `create_subform`. It contains another form.
+
+The reference page of each method has a complete example.
+
+### Form Navigation
+
+The player uses these keys:
+* Tab and shift+tab to move between controls.
+* Alt and a letter to jump to a control directly.
+* Enter to press the focused button, or the primary button from a list or a single line input box.
+* Escape to press the cancel button.
+* Space to press a button, toggle a checkbox or check an item of a list.
+* The arrow keys inside lists, sliders and text.
+
+### Keyboard Shortcuts (Hotkeys)
+
+An ampersand in a caption, as in `"&Name"`, makes alt plus the following letter a shortcut. The form announces it along with the control.
+
+A shortcut moves the focus, nothing more. It doesn't press a button or toggle a checkbox. The player presses space or enter afterwards.
+
+Give each control of a form a different letter. If two have the same one, only the first can be reached. Buttons that respond to enter and escape don't need a shortcut.
+
+### Input Box Options
+
+`create_input_box` has several optional arguments: the initial text, a character to hide a password, the maximum length, whether the text is read only, and whether it can have several lines. In NVGT you can name an argument to skip those before it:
+
+```NVGT
+#include "form.nvgt"
+
+void main() {
+	show_window("Input boxes");
+	audio_form f;
+	f.create_window("Create an account", false);
+	int rules = f.create_input_box("&Rules", "Be kind.\nDon't cheat.", read_only: true, multiline: true);
+	int name = f.create_input_box("&User name", maximum_length: 20);
+	int password = f.create_input_box("&Password", password_mask: "*");
+	int age = f.create_input_box("&Age", maximum_length: 3);
+	f.set_disallowed_chars(age, "0123456789", true, "Only digits"); // True means that only these are allowed.
+	int ok = f.create_button("OK", true);
+	int cancel = f.create_button("Cancel", false, true);
+	f.focus(rules);
+	while (true) {
+		wait(5);
+		f.monitor();
+		if (f.is_pressed(cancel)) return;
+		if (f.is_pressed(ok)) break;
+	}
+	alert("Account", f.get_text(name) + ", " + parse_int(f.get_text(age)) + " years old");
+}
+```
+
+A read only text with several lines is the best way to present instructions. The player can go through it line by line, spell words and copy it.
+
+### Lists and Tab Panels
+
+Items of a list are numbered from 0, and `get_list_position` tells which one the player is on. If you pass true as the third argument of `create_list`, several items can be checked with space.
+
+A tab panel is meant to divide a large dialog into pages. It only tells you which page the player wants. Showing the right controls is up to you, with `set_state`:
+
+```NVGT
+#include "form.nvgt"
+
+void main() {
+	show_window("Lists");
+	audio_form f;
+	f.create_window("Character", false);
+	int pages = f.create_tab_panel("&Page");
+	f.add_list_item(pages, "Class");
+	f.add_list_item(pages, "Equipment");
+	int character = f.create_list("&Class"); // On the first page.
+	f.add_list_item(character, "Warrior");
+	f.add_list_item(character, "Thief");
+	int items = f.create_list("E&quipment", 0, true); // On the second page. Several items can be checked.
+	f.add_list_item(items, "Torch");
+	f.add_list_item(items, "Rope");
+	f.add_list_item(items, "Lamp");
+	int ok = f.create_button("OK", true, true);
+	f.focus(pages);
+	int page = -1; // No page is shown yet.
+	while (!f.is_pressed(ok)) {
+		wait(5);
+		f.monitor();
+		if (f.get_list_position(pages) != page) {
+			page = f.get_list_position(pages);
+			f.set_state(character, true, page == 0); // The third argument makes a control visible.
+			f.set_state(items, true, page == 1);
+		}
+	}
+	string text = f.get_list_item(character, f.get_list_position(character));
+	int[]@ checked = f.get_checked_list_items(items);
+	for (uint i = 0; i < checked.length(); i++) text += ", " + f.get_list_item(items, checked[i]);
+	alert("Character", text);
+}
+```
+
+### Sliders
+
+A slider is a number that the player changes with the arrow keys. The arguments are the caption, the initial value, the minimum and the maximum, in that order. Then come an optional text to speak after the number and the size of a step.
+
+You can replace numbers by words with `set_slider_text_value`:
+
+```NVGT
+#include "form.nvgt"
+
+void main() {
+	show_window("Sliders");
+	audio_form f;
+	f.create_window("Settings", false);
+	int volume = f.create_slider("&Volume", 80, 0, 100, " percent", 5);
+	int speed = f.create_slider("&Speed", 1, 0, 2);
+	f.set_slider_text_value(speed, 0, "Slow");
+	f.set_slider_text_value(speed, 1, "Normal");
+	f.set_slider_text_value(speed, 2, "Fast");
+	int ok = f.create_button("OK", true, true);
+	f.focus(volume);
+	while (!f.is_pressed(ok)) {
+		wait(5);
+		f.monitor();
+	}
+	alert("Settings", "Volume " + f.get_slider(volume) + ", speed " + f.get_slider(speed));
+}
+```
+
+### Reacting to Changes
+
+Normally it's enough to read the controls when the player presses OK. If something should happen while they change a setting, there are two ways. You can compare the value with the previous one in your loop, as was done with the tab panel above. Or you can let the form call a function of yours each time that something happens, which is called an event callback:
+
+```NVGT
+#include "form.nvgt"
+
+int on_event(audio_form@ f, int control, control_event_type event, dictionary@ args) {
+	if (event == event_slider) tts.rate = f.get_slider(control); // The next words are spoken at the new rate.
+	return 0; // 0 means that the change is accepted, 1 cancels it.
+}
+
+void main() {
+	show_window("Speech rate");
+	use_sr = false;
+	audio_form f;
+	f.create_window("Speech", false);
+	int rate = f.create_slider("&Rate", tts.rate, -10, 10);
+	f.set_event_callback(rate, on_event);
+	int ok = f.create_button("OK", true, true);
+	f.focus(rate);
+	while (!f.is_pressed(ok)) {
+		wait(5);
+		f.monitor();
+	}
+}
+```
+
+The page about `control_event_type` lists all the events.
 
 ## Dialog Functions
 
-NVGT provides simple dialog functions for quick user interaction:
+For a single message or question you don't need a form. These functions open a dialog of the operating system, which screen readers know well, and wait for the answer:
+* `alert(title, text)`: a message.
+* `question(title, text)`: returns 1 for yes and 2 for no.
+* `message_box(title, text, buttons)`: a message with your own buttons. Returns the number of the button, from 1.
+* `input_box(title, text, default_value)`: asks for a line of text. Returns an empty string if the player cancels.
+* `info_box(title, label, text)`: a longer text that can be read line by line.
+* `open_file_dialog(filters, folder)`, `save_file_dialog(filters, folder)` and `select_folder_dialog(folder)`: let the player choose a file or folder. They return an empty string if the player cancels.
 
-```nvgt
-#include "speech.nvgt"
-
+```NVGT
 void main() {
 	show_window("Dialogs");
-	
-	// Simple alert box
-	int result = alert("Information", "This is a message!");
-	// Returns 1 for OK, 2 for Cancel, -1 for error
-	
-	// Yes/No/Cancel question
-	result = question("Save changes?", "Do you want to save before exiting?", true);
-	// Returns 1 for Yes, 2 for No, 3 for Cancel
-	
-	// Text input
-	string name = input_box("Enter Name", "What is your character's name?", "Hero");
-	
-	// Info box (read-only text display)
-	info_box("License", "Terms and conditions...", "Long text here...");
-	
-	// File dialogs
-	string file = simple_file_open_dialog("Audio files:*.ogg;*.wav|All files:*.*", "");
-	string save_path = simple_file_save_dialog("Save file:*.sav", "");
-	string folder = simple_folder_select_dialog("");
-	
-	// Message box with custom buttons
-	string[] buttons = {"`OK", "~Cancel", "Help"};  // ` = default, ~ = escape
-	result = message_box("Title", "Message text", buttons);
+	string name = input_box("Name", "What is your name?", "Hero");
+	if (name == "") return;
+	if (question("Hello " + name, "Do you want to load a text file?") != 1) return;
+	string path = open_file_dialog("Text files:txt|All files:*");
+	if (path == "") return;
+	info_box("File", path, file_get_contents(path));
 }
 ```
+
+If you prefer these dialogs to speak with the voice of your game, include virtual_dialogs.nvgt. It contains `virtual_alert`, `virtual_question` and others that are used in the same way. To ask for several pieces of information in one go, look at input_forms.nvgt, which creates a form from a list of fields.
 
 ## Accessibility Best Practices
 
 ### Speech Output Guidelines
 
-1. **Be concise**: Don't overwhelm players with excessive speech.
-2. **Prioritize important information**: Interrupt for critical events.
-3. **Provide context**: New players should understand what's happening.
-4. **Allow skipping**: Let players interrupt and skip speech.
+1. Be brief, and put the important word first. "Health 20" is better than "The amount of your health is now 20".
+2. Let answers to keys interrupt, and let messages about the story wait for their turn.
+3. Don't speak what a sound can say. A footstep is faster than the word step, and speech covers other sounds.
+4. Let the player hear a message again. A key that repeats the last message is easy to add: the variable `speechbuff` of speech.nvgt contains it.
+5. Never rely on speech to be finished at a certain time. Every player uses a different rate.
 
 ### Menu Design
 
-1. **Consistent navigation**: Use the same keys throughout your game.
-2. **Audio feedback**: Provide sounds for navigation, selection, and edges.
-3. **Announce position**: Include position info (e.g., "1 of 10").
-4. **Keyboard shortcuts**: Provide hotkeys for common actions.
+1. Tell the player in the intro which keys to use, at least in the main menu.
+2. Let escape go back everywhere.
+3. Put the most common choice first.
+4. Say what the result of an action is, for example "Settings saved".
 
 ### Game Design
 
-1. **Audio cues**: Use distinct sounds for different events and objects.
-2. **Stereo positioning**: Place sounds in 3D space for navigation.
-3. **Repeatable information**: Let players check status at any time.
-4. **Configurable speech**: Let players adjust TTS rate and volume.
+1. Provide keys for information such as health, position and time, so that nothing has to be remembered.
+2. Give every object and event its own sound, and offer a menu to learn them.
+3. Use the position of sounds to show where things are. The audio tutorial explains how.
+4. Let the player adjust the volume of speech, music and effects separately.
+5. Don't require more than two or three keys at the same time, since many keyboards can't report them all.
+6. Try your game with a screen reader and without one, and with your eyes closed.
 
 ## Complete Example: Options Menu
 
-```nvgt
-#include "form.nvgt"
-#include "speech.nvgt"
+This program brings together most of what you've learned: a main menu, a form with several types of controls, an event callback that lets the player hear changes at once, and settings that are saved in a file.
 
-void main() {
-	show_window("Options Menu");
-	run_options_menu();
+```NVGT
+#include "menu.nvgt"
+
+// The settings, with their default values.
+int music_volume = 80;
+int effects_volume = 100;
+int difficulty = 1;
+bool auto_save = true;
+string[] difficulties = {"Easy", "Normal", "Hard"};
+const string filename = "settings.txt";
+
+void load_settings() {
+	if (!file_exists(filename)) return; // Keep the defaults.
+	string[]@ values = file_get_contents(filename).split("\n");
+	if (values.length() < 5) return;
+	music_volume = parse_int(values[0]);
+	effects_volume = parse_int(values[1]);
+	difficulty = parse_int(values[2]);
+	if (difficulty < 0 or difficulty >= int(difficulties.length())) difficulty = 1; // The file may be damaged.
+	auto_save = values[3] == "1";
+	tts_load_config(values[4], tts);
 }
 
-void run_options_menu() {
+bool save_settings() {
+	string text = music_volume + "\n" + effects_volume + "\n" + difficulty + "\n" + (auto_save ? "1" : "0") + "\n";
+	return file_put_contents(filename, text + tts_dump_config(tts, true));
+}
+
+// Applies the speech rate while the slider is being moved.
+int rate_changed(audio_form@ f, int control, control_event_type event, dictionary@ args) {
+	if (event == event_slider) tts.rate = f.get_slider(control);
+	return 0;
+}
+
+void options_dialog() {
+	string old_speech = tts_dump_config(tts, true); // To undo the changes if the player cancels.
 	audio_form f;
-	f.create_window("Game Options", true, true);
-	
-	// Audio settings
-	int master_vol = f.create_slider("&Master Volume:", 100, 0, 100);
-	int music_vol = f.create_slider("M&usic Volume:", 80, 0, 100);
-	int sfx_vol = f.create_slider("&Sound Effects:", 100, 0, 100);
-	
-	// Speech settings
-	int use_sr = f.create_checkbox("Use &screen reader when available", true);
-	int speech_rate = f.create_slider("Speech &Rate:", 0, -10, 10);
-	
-	// Gameplay settings
-	int difficulty = f.create_list("&Difficulty:");
-	f.add_list_item(difficulty, "Easy");
-	f.add_list_item(difficulty, "Normal");
-	f.add_list_item(difficulty, "Hard");
-	f.set_list_position(difficulty, 1);
-	
-	int auto_save = f.create_checkbox("&Auto-save", true);
-	
-	// Navigation
-	int key_repeat = f.create_slider("&Key Repeat Speed:", 50, 20, 200);
-	
-	// Buttons
-	int save_btn = f.create_button("Sa&ve", true);
-	int cancel_btn = f.create_button("&Cancel", false, true);
-	int defaults_btn = f.create_button("&Defaults");
-	
-	f.focus(master_vol);
-	
+	f.create_window("Options", false);
+	int f_music = f.create_slider("&Music volume", music_volume, 0, 100, " percent");
+	int f_effects = f.create_slider("&Effects volume", effects_volume, 0, 100, " percent");
+	int f_difficulty = f.create_list("&Difficulty");
+	for (uint i = 0; i < difficulties.length(); i++) f.add_list_item(f_difficulty, difficulties[i]);
+	f.set_list_position(f_difficulty, difficulty);
+	int f_auto_save = f.create_checkbox("&Automatic saving", auto_save);
+	int f_use_sr = f.create_checkbox("Use a screen &reader if available", use_sr);
+	int f_rate = f.create_slider("&Speech rate without a screen reader", tts.rate, -10, 10);
+	f.set_event_callback(f_rate, rate_changed);
+	int f_save = f.create_button("Save", true);
+	int f_defaults = f.create_button("Restore de&faults");
+	int f_cancel = f.create_button("Cancel", false, true);
+	f.focus(f_music);
 	while (true) {
 		wait(5);
 		f.monitor();
-		
-		if (f.is_pressed(save_btn)) {
-			// Save settings
-			speak("Settings saved!");
-			// Here you would actually save to a file
-			break;
+		if (use_sr != f.is_checked(f_use_sr)) use_sr = f.is_checked(f_use_sr); // Heard at once as well.
+		if (f.is_pressed(f_defaults)) {
+			f.set_slider(f_music, 80);
+			f.set_slider(f_effects, 100);
+			f.set_list_position(f_difficulty, 1);
+			f.set_checkbox_mark(f_auto_save, true);
+			f.set_checkbox_mark(f_use_sr, true);
+			f.set_slider(f_rate, 0);
+			tts.rate = 0; // The callback is only called for changes by the player.
+			speak("Defaults restored");
 		}
-		
-		if (f.is_pressed(cancel_btn)) {
+		if (f.is_pressed(f_cancel)) {
+			tts_load_config(old_speech, tts);
 			speak("Changes discarded");
-			break;
+			return;
 		}
-		
-		if (f.is_pressed(defaults_btn)) {
-			// Reset to defaults
-			f.set_slider(master_vol, 100);
-			f.set_slider(music_vol, 80);
-			f.set_slider(sfx_vol, 100);
-			f.set_checkbox_mark(use_sr, true);
-			f.set_slider(speech_rate, 0);
-			f.set_list_position(difficulty, 1);
-			f.set_checkbox_mark(auto_save, true);
-			f.set_slider(key_repeat, 50);
-			speak("Settings reset to defaults");
-		}
+		if (f.is_pressed(f_save)) break;
+	}
+	music_volume = f.get_slider(f_music);
+	effects_volume = f.get_slider(f_effects);
+	difficulty = f.get_list_position(f_difficulty);
+	auto_save = f.is_checked(f_auto_save);
+	if (save_settings()) speak("Settings saved");
+	else speak("The settings couldn't be saved");
+}
+
+void main() {
+	show_window("My game");
+	load_settings();
+	menu m;
+	m.intro_text = "Main menu";
+	m.focus_first_item = true;
+	m.add_item("Start game", "start");
+	m.add_item("Options", "options");
+	m.add_item("Exit", "exit");
+	while (true) {
+		m.automatic_intro = true;
+		m.run();
+		if (m.selected_item_id == "start") alert("My game", "The difficulty is " + difficulties[difficulty] + ".");
+		else if (m.selected_item_id == "options") {
+			options_dialog();
+			m.intro_interrupt = false; // Let the last message finish before the menu speaks.
+		} else return;
 	}
 }
 ```
 
+Things to notice:
+* The variables that hold the settings are only changed when the player presses save. That makes canceling easy. Only the speech settings are changed at once, so they are restored.
+* The shortcuts are all different.
+* `load_settings` doesn't trust the file. A player may have edited it, or an older version of the game may have written it.
+
 ## Conclusion
 
-NVGT's accessibility features make it straightforward to create games that are playable by everyone. The screen reader integration, TTS system, and accessible UI components provide the foundation for inclusive game design.
+You now have everything for the interface of an audio game. Begin with a menu and `speak`, and add forms when you need them. Test often with a screen reader, and ask players for their opinion.
 
-Start with simple menus and dialogs, then expand to more complex forms as your game requires. Always test with actual screen readers to ensure your game works well for all players.
-
-For more details on specific classes and methods, consult the reference documentation for `tts_voice`, `audio_form`, `menu`, and the screen reader functions.
+The reference pages of `menu`, `audio_form`, `tts_voice` and the includes speech.nvgt, virtual_dialogs.nvgt, input_forms.nvgt and touch.nvgt describe every detail. To make the world itself audible, continue with the Audio and 3D Spatialization Tutorial.

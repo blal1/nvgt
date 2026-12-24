@@ -1,10 +1,10 @@
 # on_swipe_down_right
-Handles swipe down-right gestures.
+Called when the user has swiped diagonally down and to the right.
 
-`void on_swipe_down_right(touch_screen_finger@ finger);`
+`void touch_interface::on_swipe_down_right(touch_screen_finger@ finger);`
 
 ## Arguments:
-* touch_screen_finger@ finger: The primary finger that triggered this gesture.
+* touch_screen_finger@ finger: the finger that performed the swipe.
 
 ## Remarks:
-These diagonal swipe methods are only triggered when `touch_enable_8_way_swipes` is set to true.
+Diagonal swipes are only detected if `touch_enable_8_way_swipes` is true.

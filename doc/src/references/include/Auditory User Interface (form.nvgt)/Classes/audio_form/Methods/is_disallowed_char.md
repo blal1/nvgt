@@ -1,15 +1,30 @@
 # is_disallowed_char
-Determines whether the text of a given control contains characters that are not allowed, set by the `audio_form::set_disallowed_chars` method.
+Determines whether a string contains characters that a control doesn't accept, according to `set_disallowed_chars`.
 
 `bool audio_form::is_disallowed_char(int control_index, string char, bool search_all = true);`
 
 ## Arguments:
-* int control_index: the index of the control.
-* string char: one or more characters to query
-* bool search_all = true: toggles whether to search character by character or to match the entire string.
+* int control_index: the index of the control whose rules to apply.
+* string char: the character or characters to check.
+* bool search_all = true: if this is true, each character of the string is checked. If it's false, the string is treated as a single character, so only use this for strings of length 1.
 
 ## Returns:
-bool: true if the text of the control contains disallowed characters, false otherwise.
+bool: true if at least one of the characters isn't allowed, false otherwise.
 
 ## Remarks:
-The `search_all` parameter will match the characters depending upon its state. If set to false, the entire string will be searched. If set to true, it will loop through each character and see if one of them contains disallowed character. Thus, you will usually set this to true. One example you might set to false is when the form only has 1 character length, but it is not required, it is looping each character already. However, it is also a good idea to turn this off for the maximum possible performance if you're sure that the input only requires 1 length of characters.
+This checks the string that you pass, not the text of the control. The form applies the rules itself when the user types or pastes, but not when you call `set_text`, which is when this method can be handy.
+
+## Example
+```NVGT
+#include "form.nvgt"
+
+void main() {
+	audio_form f;
+	f.create_window();
+	int age = f.create_input_box("Age");
+	f.set_disallowed_chars(age, "0123456789", true); // Only allow digits.
+	string saved = "12a"; // Perhaps read from a file.
+	if (f.is_disallowed_char(age, saved)) alert("Error", saved + " isn't a valid age.");
+	else f.set_text(age, saved);
+}
+```

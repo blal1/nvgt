@@ -1,7 +1,7 @@
 # get_default_button
-Get the control index of the default button (e.g. the button activated when pressing enter anywhere on an audio form).
+Returns the index of the primary button, which is pressed by enter in input boxes and lists.
 
 `int audio_form::get_default_button();`
 
 ## Returns:
-int: the control index of the default button.
+int: the control index of the primary button, or -1 if the form has none.

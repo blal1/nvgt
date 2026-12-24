@@ -1,22 +1,21 @@
 # ok_button_label
-The text displayed on the OK button.
+The caption of the OK button.
 
 `string input_form::ok_button_label;`
 
 ## Remarks:
-Defaults to "&ok". The ampersand indicates the keyboard shortcut (Alt+O).
+The default is "&ok", which means that alt+o moves to the button. Choose another caption if a field uses the same letter.
 
-## Example:
-
+## Example
 ```NVGT
 #include "input_forms.nvgt"
 
 void main() {
-	show_window("Custom Buttons");
-	input_form form("Confirm Action");
-	form.ok_button_label = "&Submit";
-	form.cancel_button_label = "&Go Back";
-	form.add_checkbox_field("confirm", "I confirm this action", false, true);
+	show_window("Feedback");
+	input_form form("Feedback");
+	form.ok_button_label = "&Send";
+	form.cancel_button_label = "&Go back";
+	form.add_text_field("message", "&Message", "", true);
 	form.run();
 }
 ```

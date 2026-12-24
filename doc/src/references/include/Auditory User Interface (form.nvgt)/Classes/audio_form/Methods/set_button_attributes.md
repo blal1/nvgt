@@ -1,13 +1,18 @@
 # set_button_attributes
-Set the primary and cancel flags of a button.
+Sets whether a button is the primary button and whether it's the cancel button.
 
-`bool audio_form::set_button_attributes(int control_index, bool primary, bool cancel, bool overwrite = true);
+`bool audio_form::set_button_attributes(int control_index, bool primary, bool cancel, bool overwrite = true);`
 
 ## Arguments:
 * int control_index: the index of the button to update.
-* bool primary: should this button be made primary (e.g. pressing enter from anywhere on the form activates it)?
-* bool cancel: should this button be made the cancel button (e.g. should pressing escape from anywhere on the form always activate it?).
-* bool overwrite = true: should the previous primary and cancel buttons (if any) be overwritten?
+* bool primary: should this button be pressed when the user presses enter on a list or an input box?
+* bool cancel: should this button be pressed when the user presses escape anywhere on the form?
+* bool overwrite = true: if another button already has one of these roles, should this one take its place?
 
 ## Returns:
-bool: true if the attributes were successfully set, false otherwise.
+bool: true if the control is a button, false otherwise.
+
+## Remarks:
+If `overwrite` is false and another button has the role, nothing changes but this method still returns true. Use `get_default_button` and `get_cancel_button` to find out who has the roles.
+
+To set both roles at once, see `set_default_controls`.

@@ -1,20 +1,42 @@
 # set_disallowed_chars
-Sets the whitelist/blacklist characters of a control.
+Restricts the characters that the user can type or paste into an input box.
 
 `bool audio_form::set_disallowed_chars(int control_index, string chars, bool use_only_disallowed_chars = false, string char_disallowed_description = "");`
 
 ## Arguments:
-* int control_index: the index of the control.
-* string chars: the characters to set.
-* bool use_only_disallowed_chars = false: sets whether the control should only use the characters in this list. true means use only characters that are in the list, and false means allow only characters that are not in the list.
-* string char_disallowed_description = "": the text to speak when an invalid character is inputted.
+* int control_index: the index of the input box.
+* string chars: the characters concerned. Pass an empty string to remove all those that were set before.
+* bool use_only_disallowed_chars = false: if this is false, the characters are forbidden. If it's true, they are the only ones that are allowed.
+* string char_disallowed_description = "": what to speak when the user types or pastes something that isn't allowed, or an empty string for silence.
 
 ## Returns:
 bool: true if the characters were successfully set, false otherwise.
 
 ## Remarks:
-Setting the `use_only_disallowed_chars` parameter to true will restrict all characters that are not in the list. This is useful to prevent other characters in number inputs.
+Characters are added to those of earlier calls on the same control. To replace them, first call this method with an empty string.
 
-Setting the chars parameter to empty will clear the characters and will switch back to default.
+Upper and lower case letters are different, so list both if necessary. In a multiline input box, a list of allowed characters must include `"\n"` if the user should be able to insert lines.
 
-Please note that these character sets will also restrict the text from being pasted if the clipboard contains disallowed characters.
+The text that you set yourself with `set_text` isn't checked. See `is_disallowed_char` for that.
+
+## Example
+```NVGT
+#include "form.nvgt"
+
+void main() {
+	show_window("Restricted text");
+	audio_form f;
+	f.create_window("Score", false);
+	int score = f.create_input_box("&Points", "", "", 6);
+	f.set_disallowed_chars(score, "0123456789", true, "Only digits");
+	int filename = f.create_input_box("&File name");
+	f.set_disallowed_chars(filename, "\\/:*?\"<>|", false, "Not allowed in file names");
+	int ok = f.create_button("&OK", true, true);
+	f.focus(score);
+	while (!f.is_pressed(ok)) {
+		wait(5);
+		f.monitor();
+	}
+	alert("Points", "" + parse_int(f.get_text(score)));
+}
+```

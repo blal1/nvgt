@@ -1,38 +1,22 @@
 # message_box
-Displays a dialog with custom buttons.
+Displays a message with buttons of your choice.
 
 `int virtual_dialogs::message_box(const string title, const string caption, string[]@ buttons, int flags = 0);`
 
 ## Arguments:
-* const string title: the title of the dialog window.
-* const string caption: the message to display (spoken aloud).
-* string[]@ buttons: array of button labels. Prefix with ` to make it the primary (default) button, or ~ for the cancel button.
-* int flags = 0: reserved for future use.
+* const string title: the title of the dialog.
+* const string caption: the message, which is spoken.
+* string[]@ buttons: the captions of the buttons (see remarks).
+* int flags = 0: ignored.
 
 ## Returns:
-int: the index of the pressed button (1-based), or -1 if the dialog was canceled without selecting a button.
+int: the number of the button that was pressed, starting from 1. If the user pressed escape, this is the number of the button marked with a tilde, or -1 if there is none.
 
 ## Remarks:
-Button label prefixes:
-* `` ` `` (backtick): Makes this the primary button (pressed with Enter)
-* `~`: Makes this the cancel button (pressed with Escape)
+A caption can begin with a character that isn't spoken:
+* A tilde (`~`) marks the button that escape presses.
+* A backtick marks the primary button. This is accepted for compatibility with the built-in `message_box`, but makes no difference here: the first button always has the focus at the beginning, and enter presses the focused button.
 
-## Example:
+The caption can also contain an ampersand to give the button a shortcut, as in `audio_form::create_button`.
 
-```NVGT
-#include "virtual_dialogs.nvgt"
-
-void main() {
-	virtual_dialogs vd;
-	
-	string[] buttons = {"`Save", "Don't Save", "~Cancel"};
-	int result = vd.message_box("Unsaved Changes", "You have unsaved changes. What would you like to do?", buttons);
-	
-	if (result == 1) {
-		// Save
-	} else if (result == 2) {
-		// Don't save
-	}
-	// result == 3 or -1: Cancel
-}
-```
+See `virtual_message_box` for the equivalent function and an example.

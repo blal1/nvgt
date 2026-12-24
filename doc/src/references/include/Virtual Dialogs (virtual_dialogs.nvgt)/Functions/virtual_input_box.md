@@ -1,27 +1,28 @@
 # virtual_input_box
-Displays a dialog for text input.
+Asks the user for a line of text.
 
 `string virtual_input_box(const string title, const string text, const string default_text = "", const int flags = 0);`
 
 ## Arguments:
-* const string title: the title of the dialog window.
-* const string text: the prompt label for the input field.
-* const string default_text = "": initial text in the input field.
-* const int flags = 0: reserved for future use.
+* const string title: the title of the dialog.
+* const string text: the caption of the input box.
+* const string default_text = "": the initial text.
+* const int flags = 0: ignored.
 
 ## Returns:
-string: the text entered by the user, or an empty string if canceled.
+string: the text that the user entered, or an empty string if they canceled.
 
-## Example:
+## Remarks:
+There is no way to tell the difference between a user who canceled and one who entered nothing.
 
+## Example
 ```NVGT
 #include "virtual_dialogs.nvgt"
 
 void main() {
-	string filename = virtual_input_box("Save As", "Enter filename:", "untitled.txt");
-	
-	if (filename != "") {
-		// Save the file
-	}
+	show_window("Input box");
+	string name = virtual_input_box("New character", "Name", "Hero");
+	if (name.empty()) return;
+	virtual_alert("New character", name + " is ready for adventure.");
 }
 ```

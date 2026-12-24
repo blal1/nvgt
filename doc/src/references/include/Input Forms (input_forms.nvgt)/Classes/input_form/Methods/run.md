@@ -1,30 +1,24 @@
 # run
-Displays the form and waits for user completion.
+Opens the form and waits until the user submits or cancels it.
 
 `dictionary@ input_form::run();`
 
 ## Returns:
-dictionary@: a dictionary containing field values keyed by field names, or an empty dictionary if the user canceled.
+dictionary@: the results, with the names of the fields as keys, or an empty dictionary if the user canceled.
 
 ## Remarks:
-This is a blocking method that displays the form and processes user input until the user clicks OK (and all validation passes) or Cancel. Check `user_canceled` to determine how the form was closed.
+Check `user_canceled` before using the results. The type of each result depends on the field: string for text and choices, double for numbers and bool for checkboxes. Convert them as in `string(result["name"])`.
 
-## Example:
-
+## Example
 ```NVGT
 #include "input_forms.nvgt"
 
 void main() {
-	show_window("Form Demo");
-	input_form form("Contact Info");
-	form.add_text_field("email", "Email", "", true);
-	
+	show_window("Contact");
+	input_form form("Contact information");
+	form.add_text_field("email", "&Email", "", true);
 	dictionary@ result = form.run();
-	
-	if (form.user_canceled) {
-		alert("Canceled", "Form was canceled.");
-	} else {
-		alert("Submitted", "Email: " + string(result["email"]));
-	}
+	if (form.user_canceled) alert("Canceled", "Nothing was submitted.");
+	else alert("Submitted", "Email: " + string(result["email"]));
 }
 ```
