@@ -15,7 +15,7 @@ This folder contains all editable documentation sources and the generator for th
   - `references/` — Complete API Reference:
     - `builtin/` — All built-in C++ engine classes, methods, properties, operators, enums, functions, and constants.
     - `include/` — All bundled AngelScript includes (`release/include/*.nvgt` and `nvgt_extra/includes/*.nvgt`).
-    - `plugin/` — Official plugins (`nvgt_phonon`, `nvgt_sqlite`, `git2nvgt`, `nvgt_curl`, `redis`, `unicode`, `legacy_sound`, `systemd_notify`).
+    - `plugin/` — Official plugins (`nvgt_phonon`, `nvgt_sqlite`, `git2nvgt`, `nvgt_curl`, `redis`, `unicode`, `legacy_sound`, `notifications`, `systemd_notify`).
   - `advanced/` — C++ developer guides (building NVGT on Windows/Linux/macOS/Android, plugin creation, debugging, `docgen.py` rules).
   - `appendix/` — Key codes & constants, operator precedence & CLI reference, changelog, contributors, license, to-do list.
 - **`OSL/`** — Third-party Open Source License files and attribution generator (`make_osl_document.py`).

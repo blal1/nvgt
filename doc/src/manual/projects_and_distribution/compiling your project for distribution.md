@@ -85,6 +85,7 @@ At time of writing, the files are:
 * phonon.dll is Steam Audio, which is used by the nvgt_phonon plugin for its geometric reverb, occlusion and Steam Audio HRTF. NVGT's own built in HRTF (sound_global_hrtf) doesn't need it, so you only need it if your script includes the line #pragma plugin nvgt_phonon.
 * TrueAudioNext.dll is more optional GPU acceleration for steam audio.
 * nvgt_phonon.dll is the plugin for nvgt itself that provides sound_environment and Steam Audio's HRTF, and is only needed if #pragma plugin nvgt_phonon is defined.
+* notifications.dll is the plugin that shows Windows toast notifications, and is only needed if #pragma plugin notifications is defined.
 * systemd_notify.dll is a plugin wrapping the sd_notify linux function which can be useful if you are writing a systemd service. You probably do not need this otherwise.
 
 These are organized here roughly in order of most critical to least, but it all depends generally on your project. The first few items are required for the game to even run, but the rest are only necessary if you're using them, and the documentation for using those plugins will ideally make that apparent.
