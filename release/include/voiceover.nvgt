@@ -1,0 +1,229 @@
+/* voiceover.nvgt - self-voicing with recorded phrases, numbers and spelling, falling back to synthesized speech
+ *
+ * NVGT - NonVisual Gaming Toolkit
+ * Copyright (c) 2022-2025 Sam Tupy
+ * https://nvgt.dev
+ * This software is provided "as-is", without any express or implied warranty. In no event will the authors be held liable for any damages arising from the use of this software.
+ * Permission is granted to anyone to use this software for any purpose, including commercial applications, and to alter it and redistribute it freely, subject to the following restrictions:
+ * 1. The origin of this software must not be misrepresented; you must not claim that you wrote the original software. If you use this software in a product, an acknowledgment in the product documentation would be appreciated but is not required.
+ * 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+ * 3. This notice may not be removed or altered from any source distribution.
+*/
+
+
+#include "speech.nvgt"
+
+// Called repeatedly by voiceover::speak_wait, return false to stop speaking and return early.
+funcdef bool voiceover_callback(voiceover@ v);
+
+// One entry in the queue, either a sound name without directory and extension or text to synthesize.
+class voiceover_item {
+	string text;
+	bool synthesized;
+	voiceover_item(const string&in text, bool synthesized = false) {
+		this.text = text;
+		this.synthesized = synthesized;
+	}
+}
+
+class voiceover {
+	string directory; // Prepended to sound names as is, so it should end with a slash.
+	string extension = ".wav";
+	pack_file@ pack = null; // When null, sound_default_pack or else the filesystem is used.
+	string delimiter = "|"; // Splits the text passed to speak into phrases, blank to disable.
+	uint overlap = 25; // Start the next sound this many milliseconds before the current one ends.
+	bool include_and = false; // Whether numbers contain the word and.
+	bool speech_fallback = false; // Synthesize phrases that have no recording instead of spelling them.
+	bool passthrough = false; // Send everything to the speak function in speech.nvgt instead.
+	tts_voice@ voice = null; // When null, synthesized phrases use the speak function in speech.nvgt.
+	uint screen_reader_character_time = 50; // Many screen readers can't report when they finish speaking, so the queue is held for at least this many milliseconds per character.
+
+	voiceover_item@[] queue;
+
+	voiceover() { sounds.resize(2); }
+	voiceover(const string&in directory, const string&in extension = ".wav", pack_file@ pack = null) {
+		sounds.resize(2);
+		this.directory = directory;
+		this.extension = extension;
+		@this.pack = pack;
+	}
+
+	bool speaking { get { return queue.length() > 0 or time_left() > 0; } }
+
+	// Queues one or more phrases, returning false if some of the text could not be voiced.
+	bool speak(const string&in text, bool interrupt = false) {
+		if (interrupt) stop();
+		string[] phrases = {text};
+		if (!delimiter.empty()) phrases = text.split(delimiter, true);
+		if (passthrough) return synthesize(join(phrases, " "), interrupt);
+		bool success = true;
+		for (uint i = 0; i < phrases.length(); i++) {
+			string phrase = phrases[i].trim_whitespace();
+			if (!phrase.empty() and !add_phrase(phrase)) success = false;
+		}
+		process();
+		return success;
+	}
+	// Queues text one character at a time.
+	bool spell(const string&in text, bool interrupt = false) {
+		if (interrupt) stop();
+		if (passthrough) return synthesize(join(split_characters(text), " "), interrupt);
+		bool success = add_spelling(text);
+		process();
+		return success;
+	}
+	// Queues text that is always synthesized, even if a recording of it exists.
+	bool speak_synthesized(const string&in text, bool interrupt = false) {
+		if (interrupt) stop();
+		if (passthrough) return synthesize(text, interrupt);
+		queue.insert_last(voiceover_item(text, true));
+		process();
+		return true;
+	}
+	// Blocks until everything in the queue has been spoken.
+	bool speak_wait(const string&in text, voiceover_callback@ callback = null, bool interrupt = false) {
+		bool success = speak(text, interrupt);
+		while (process()) {
+			if (callback !is null and !callback(this)) {
+				stop();
+				return false;
+			}
+			wait(5);
+		}
+		return success;
+	}
+
+	// Call this in your main loop to move through the queue, returns true while there is still something to speak.
+	bool process() {
+		while (queue.length() > 0) {
+			if (time_left() > (queue[0].synthesized ? 0 : overlap)) return true;
+			voiceover_item@ item = queue[0];
+			queue.remove_at(0);
+			if (play(item)) return true;
+		}
+		return time_left() > 0;
+	}
+
+	void stop() {
+		queue.resize(0);
+		for (uint i = 0; i < sounds.length(); i++) sounds[i].close();
+		if (!synthesizing) return;
+		synthesizing = false;
+		if (used_voice !is null) used_voice.stop();
+		else stop_speech();
+	}
+
+	// The following is private content and should not be modified from the outside.
+
+	sound[] sounds; // Used alternately so that one can start before the other has ended.
+	uint current_sound = 0;
+	bool synthesizing = false;
+	tts_voice@ used_voice;
+	timer speech_timer(0, MILLISECONDS);
+	uint speech_hold = 0;
+
+	bool sound_exists(const string&in name) {
+		pack_file@ p = source_pack();
+		string filename = directory + name + extension;
+		return p is null ? file_exists(filename) : p.file_exists(filename);
+	}
+	pack_file@ source_pack() {
+		return pack is null ? cast<pack_file>(sound_default_pack) : pack;
+	}
+
+	bool play(voiceover_item@ item) {
+		if (item.synthesized) return synthesize(item.text, false);
+		synthesizing = false;
+		current_sound = 1 - current_sound;
+		return sounds[current_sound].load(directory + item.text + extension, source_pack()) and sounds[current_sound].play();
+	}
+	bool synthesize(const string&in text, bool interrupt) {
+		@used_voice = passthrough ? null : voice;
+		synthesizing = true;
+		speech_hold = used_voice is null and use_sr and screen_reader_has_speech() ? text.length() * screen_reader_character_time : 0;
+		speech_timer.restart();
+		return used_voice is null ? ::speak(text, interrupt) : used_voice.speak(text, interrupt);
+	}
+	// Milliseconds until current output ends, or a very large value for synthesized speech as its duration isn't known.
+	uint64 time_left() {
+		if (synthesizing) {
+			bool active = used_voice !is null ? used_voice.speaking : tts.speaking or screen_reader_is_speaking() or speech_timer.elapsed < speech_hold;
+			if (active) return ~uint64(0);
+		}
+		uint64 left = 0;
+		for (uint i = 0; i < sounds.length(); i++) {
+			if (!sounds[i].playing) continue;
+			uint64 length = sounds[i].length_in_milliseconds, position = sounds[i].position_in_milliseconds;
+			uint64 remaining = length > position ? length - position : 1;
+			if (remaining > left) left = remaining;
+		}
+		return left;
+	}
+
+	bool add_phrase(const string&in phrase) {
+		if (add_sound(phrase) or add_words(number_to_word_list(phrase))) return true;
+		if (!speech_fallback) return add_spelling(phrase);
+		queue.insert_last(voiceover_item(phrase, true));
+		return true;
+	}
+	bool add_sound(const string&in name) {
+		string found = sound_exists(name) ? name : name.lower();
+		if (!sound_exists(found)) return false;
+		queue.insert_last(voiceover_item(found));
+		return true;
+	}
+	// Queues words using the longest recordings available, so fifty_six is preferred over fifty and six just like in number_speaker. Queues nothing if a word is missing.
+	bool add_words(const string[]&in words) {
+		uint original_length = queue.length(), start = 0;
+		while (start < words.length()) {
+			uint end = words.length();
+			while (end > start) {
+				string name = words[start];
+				for (uint i = start + 1; i < end; i++) name += "_" + words[i];
+				if (add_sound(name)) break;
+				end--;
+			}
+			if (end == start) {
+				queue.resize(original_length);
+				return false;
+			}
+			start = end;
+		}
+		return words.length() > 0;
+	}
+	bool add_spelling(const string&in text) {
+		bool success = true;
+		string[]@ characters = split_characters(text);
+		for (uint i = 0; i < characters.length(); i++) {
+			if (!add_sound(characters[i]) and !add_words(number_to_word_list(characters[i]))) success = false;
+		}
+		return success;
+	}
+	string[]@ split_characters(const string&in text) {
+		string[] characters;
+		for (int i = 0, next = 0; i < int(text.length()); i = next) {
+			next = utf8next(text, i);
+			string character = text.substr(i, next - i);
+			if (!character.is_whitespace()) characters.insert_last(character);
+		}
+		return characters;
+	}
+	// Returns the words of a whole or decimal number, or an empty array if the text isn't one.
+	string[]@ number_to_word_list(string text) {
+		if (!regexp_match(text, "^-?[0-9]+(\\.[0-9]+)?$")) return {};
+		string[] words;
+		if (text.starts_with("-")) {
+			words.insert_last("minus");
+			text = text.substr(1);
+		}
+		string[] parts = text.split(".", true);
+		for (uint i = 0; i < parts.length(); i++) {
+			if (i > 0) words.insert_last("point");
+			// Read decimals, numbers with leading zeros and those too large for number_to_words digit by digit.
+			if (i > 0 or parts[i].length() > 18 or parts[i].length() > 1 and parts[i].starts_with("0")) {
+				for (uint j = 0; j < parts[i].length(); j++) words.insert_last(number_to_words(parse_int(parts[i].substr(j, 1)), false));
+			} else words.extend(number_to_words(parse_int(parts[i]), include_and).split(" ", true));
+		}
+		return words;
+	}
+}
