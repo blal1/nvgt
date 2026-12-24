@@ -1,7 +1,7 @@
 # commit
-The current commit in the iteration.
+The commit that the iterator is at.
 
-`git_repository_commit@ commit;`
+`const git_repository_commit@ git_repository_commit_iterator::commit;`
 
 ## Remarks:
-Access this property after successfully advancing the iterator with ++. It is null before that.
+This is null until you have advanced the iterator with `iterator++` for the first time.

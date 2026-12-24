@@ -7,17 +7,15 @@ If you wish to support serialization and deserialization of your own custom obje
 
 ## Constructors
 
-| Signature | Purpose | Notes |
-| --- | --- | --- |
-| `mp_value()` | Constructs the nil value, a value that corresponds to the msgpack nil type. |
-| `mp_value(bool)` | Wraps the bool primitive. |
-| `mp_value(float)` | Wraps the float primitive. |
-| `mp_value(double)` | Wraps the double primitive. | (1) |
-| `mp_value(string, bool is_bin = false)` | Wraps the string primitive. | (2) |
-| `mp_value(mp_value@[]&)` | Wraps an array of value types into the msgpack array type. | (3) |
-| `mp_value(mp_map&)` | Wraps a map object into the msgpack map type. | (3) |
-| `mp_value(mp_ext&)` | Wraps an ext object into the msgpack extension type. | (4) |
-| `mp_value(integer)` | Wraps any of the primitive integer types (u)int8/16/32/64. | (5) |
+- `mp_value()`: Constructs the nil value, a value that corresponds to the msgpack nil type.
+- `mp_value(bool)`: Wraps the bool primitive.
+- `mp_value(float)`: Wraps the float primitive.
+- `mp_value(double)`: Wraps the double primitive. (1)
+- `mp_value(string, bool is_bin = false)`: Wraps the string primitive. (2)
+- `mp_value(mp_value@[]&)`: Wraps an array of value types into the msgpack array type. (3)
+- `mp_value(mp_map&)`: Wraps a map object into the msgpack map type. (3)
+- `mp_value(mp_ext&)`: Wraps an ext object into the msgpack extension type. (4)
+- `mp_value(integer)`: Wraps any of the primitive integer types (u)int8/16/32/64. (5)
 
 ### Notes
 
@@ -51,12 +49,12 @@ Type-specific get methods, the explicit way to get that type from a value.
 10. `int16 get_int16();` (3)
 11. `uint8 get_uint8();` (3)
 12. `int8 get_int8();` (3)
-13. `mp_value@[]@ get_array();` (4)
-14. `mp_map@ get_map();` (4)
-15. `mp_ext@ get_ext();`
+13. `mp_value@[]@ get_array(bool needs_throw = true);` (4)
+14. `mp_map@ get_map(bool needs_throw = true);` (4)
+15. `mp_ext@ get_ext(bool needs_throw = true);`
 
 #### Returns
-The specified type if possible. If not possible, `MP_TYPE_MISMATCH_EXCEPTION` will be thrown.
+The specified type if possible. If not possible, `MP_TYPE_MISMATCH_EXCEPTION` will be thrown. The last three methods return null instead if `needs_throw` is false.
 
 #### Notes
 1. This get method is used for both the str and bin types, as the function of these methods is based on the NVGT types they return. The value's type property will determine whether this should be treated as a text or binary string.
@@ -68,19 +66,19 @@ The specified type if possible. If not possible, `MP_TYPE_MISMATCH_EXCEPTION` wi
 ### type
 The type (format family) of this value expressed as a value from the **mp_type** enumeration.
 ```nvgt
-const int type;
+const mp_type type;
 ```
 
 ### format
 The format (specific representation) of this value expressed as a value from the **mp_format** enumeration.
 ```nvgt
-const int format;
+const mp_format format;
 ```
 
 ### signed
 Whether the format is a signed numeric value. Useful only for integers.
 ```nvgt
-const int signed;
+const int8 signed;
 ```
 This property returns one of three possible values.
 
@@ -95,3 +93,26 @@ Different formats of the same type, however, such as **MPF_FLOAT32** and **MPF_F
 Value objects support implicit and explicit conversion to `bool`, `float`, `double`, `string`, (u)int8/16/32/64, `mp_value@[]`, `mp_map`, and `mp_ext`. They also support implicit and explicit casting to `mp_value@[]@`, `mp_map@`, and `mp_ext@`. In the case of casting to the wrong type, the cast will simply return null, standard for an invalid cast, rather than the type mismatch exception being thrown.
 
 In the case of implicit or explicit conversion to string, all but array, map, and ext are supported. The others will yield a string representation suitable for their format. String and bin will be represented as-is, Floating point types will be stringified from double, integers will be stringified from uint64 or int64 depending on their sign, booleans will be represented by the strings "true" or "false", and nil will be represented by the string "null". Attempting to convert an array, map or ext to string will throw the type mismatch exception.
+
+## Example
+```NVGT
+#include "msgpack.nvgt"
+
+string describe(mp_value@ v) {
+	if (v.is_nil()) return "nil";
+	if (v.type == MPT_INT) return "the integer " + v.get_int64();
+	if (v.type == MPT_FLOAT) return "the number " + v.get_double();
+	if (v.type == MPT_STRING) return "the text " + v.get_string();
+	if (v.type == MPT_ARRAY) return "an array with " + v.get_array().length() + " items";
+	return "something else";
+}
+
+void main() {
+	mp_value@[] list = {mp_value(5), mp_value(2.5), mp_value("abc"), mp_value()};
+	mp_value@ received = mp_loads(mp_dumps(mp_value(list)));
+	string text = "Received " + describe(received) + ":";
+	mp_value@[]@ items = received.get_array();
+	for (uint i = 0; i < items.length(); i++) text += "\n" + describe(items[i]);
+	alert("Values", text);
+}
+```

@@ -10,5 +10,6 @@ Continue a sound that was paused with `pause_sound()`.
 bool: true if the slot is in use and was paused, false otherwise.
 
 ## Remarks:
+The sound continues from where it was paused.
 
 If the listener has moved out of range since the sound was paused, the sound starts when the listener comes back.

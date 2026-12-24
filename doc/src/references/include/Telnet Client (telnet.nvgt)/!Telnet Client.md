@@ -22,7 +22,7 @@ These rules keep both ends from answering each other forever:
 Telnet isn't encrypted. Anybody on the way can read the text, including a password that is typed in.
 
 ## Example
-This client handles the parts of telnet that most text games need by itself, to show how the protocol works. See TelnetHandler for an example that uses the include.
+This example handles the telnet protocol by itself, which is enough for many text games. See TelnetHandler for an example that uses the include.
 ```NVGT
 // A small telnet client that refuses every option. It doesn't use the include.
 const uint8 IAC = 255, DONT = 254, DO = 253, WONT = 252, WILL = 251, SB = 250, SE = 240;

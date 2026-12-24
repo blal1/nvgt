@@ -39,7 +39,7 @@ As with `mp_map.set`, a null handle will be automatically converted to the nil v
 If the maximum recursion depth is exceeded while encoding, **MP_RECURSION_LIMIT_EXCEPTION** will be thrown.  
 If strict key mode is enabled and a map is encountered with a key type other than str or bin, the exception **MP_INVALID_KEY_TYPE_EXCEPTION** will be thrown.
 
-This method handles any recursion present in values that hold maps or arrays, but has no facilities for allevatinging cycles. Any cycles will result in either a stack overflow or the recursion limit exceeded exception being thrown.
+This method handles any recursion present in values that hold maps or arrays, but has no facilities for detecting cycles. Any cycles will result in either a stack overflow or the recursion limit exceeded exception being thrown.
 
 If any exception is thrown from this or any of the other writing functions, the content of the internal stream is undefined, and is likely to contain partial data. Any fully written values from prior calls can be recovered, but especially in the case of recursion limit exceeded, recovery is likely unfeasible for the partial value written with this call.
 
@@ -47,11 +47,13 @@ If any exception is thrown from this or any of the other writing functions, the 
 Serialize a value to the stream, automatically guessing what type to serialize.
 ```nvgt
 void write(? v);
+void write(string v, bool is_bin);
 ```
 
 #### Arguments
 
 - `? v`: An argument of type `bool`, `float`, `double`, `string`, `(u)int8/16/32/64`, `mp_value@[]`, `mp_map`, or `mp_ext`. This is the value to be serialized.
+- `bool is_bin`: true to store a string as the binary (bin) type rather than as text. Defaults to false.
 
 #### Remarks
 This method guesses the type via a full set of overloads, just as `mp_map.set` does, and internally calls `write_value(@mp_value(v))`.
@@ -60,9 +62,9 @@ This method guesses the type via a full set of overloads, just as `mp_map.set` d
 Write methods with named types, rather than mere deduction based on their argument.
 
 1. `void write_nil();` (1)
-2. `void write_array(mp_value@[]& v);` (2)
-3. `void write_map(mp_map& v);` (2)
-4. `void write_ext(mp_ext& v);` (2)
+2. `void write_array(mp_value@[]& v, bool sort_map_keys = false);` (2)
+3. `void write_map(mp_map& v, bool sort_map_keys = false);` (2)
+4. `void write_ext(mp_ext& v);` (2) or `void write_ext(int8 ext_type, string ext_data);`
 5. `void write_string(string v);` (3)
 6. `void write_bin(string v);` (4)
 7. `void write_bool(bool v);`
@@ -133,3 +135,19 @@ The following properties are defined which map directly to the underlying stream
 - `bool eof;`
 - `int64 rpos;`
 - `int64 wpos;`
+
+## Example
+```NVGT
+#include "msgpack.nvgt"
+
+void main() {
+	mp_encoder encoder;
+	encoder.write("score");
+	encoder.write(1500);
+	mp_value@[] items = {mp_value(10), mp_value("bonus"), mp_value(true)};
+	encoder.write_array(items);
+	string data = encoder.flush();
+	mp_value@[]@ values = mp_loads_chain(data);
+	alert("Encoder", data.length() + " bytes with " + values.length() + " values. The first one is " + values[0].get_string() + ".");
+}
+```

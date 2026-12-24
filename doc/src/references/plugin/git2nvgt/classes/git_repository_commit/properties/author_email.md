@@ -1,4 +1,4 @@
 # author_email
-The author's email address.
+The email address of the person who made the change.
 
-`const string author_email;`
+`const string git_repository_commit::author_email;`

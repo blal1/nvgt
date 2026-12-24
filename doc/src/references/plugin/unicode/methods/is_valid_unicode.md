@@ -1,27 +1,21 @@
 # is_valid_unicode
-Checks if a string contains valid UTF-8 encoded text.
+Checks whether a string is valid UTF-8.
 
-`bool string.is_valid_unicode();`
+`bool string::is_valid_unicode() const;`
 
-## Return Value:
-True if the string is valid UTF-8, false otherwise.
+## Returns:
+bool: true if the whole string is valid UTF-8, false otherwise.
 
 ## Remarks:
-This method validates that every byte sequence in the string forms valid UTF-8. Invalid UTF-8 can occur when reading binary data, corrupted files, or text encoded in a different character set.
-
-This check is useful before performing Unicode operations on strings from untrusted sources.
+Strings in NVGT can hold any bytes, so text that comes from a file, the network or another program isn't always valid. Text in an older encoding usually isn't, if it contains accented letters. In that case, `string_recode(text, "windows-1252", "UTF-8")` can convert it, if this is the encoding that was used.
 
 ## Example:
-```nvgt
+```NVGT
+#pragma console
 #pragma plugin unicode
+
 void main() {
-	string valid = "Hello, World!";
-	string also_valid = "éèê"; // Various accented e's
-	
-	alert("ASCII valid?", valid.is_valid_unicode() ? "Yes" : "No"); // Yes
-	alert("Accented valid?", also_valid.is_valid_unicode() ? "Yes" : "No"); // Yes
-	
-	// Most strings in NVGT are valid UTF-8, but you might encounter
-	// invalid data when reading from external sources
+	println("éè".is_valid_unicode()); // true
+	println("caf\xE9".is_valid_unicode()); // false, this is how older encodings store é
 }
 ```

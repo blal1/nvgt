@@ -1,7 +1,7 @@
 # body
-The body of the commit message (everything after the first line).
+The commit message without its summary.
 
-`const string body;`
+`const string git_repository_commit::body;`
 
 ## Remarks:
-Returns an empty string if the commit has no body.
+This is an empty string if the message only has a summary.

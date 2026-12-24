@@ -1,11 +1,11 @@
 # execute
 Execute one or more SQL statements.
 
-`int sqlite3::execute(const string&in sql, string[][]@ results = null);`
+`int sqlite3::execute(const string&in sql, string[][]@+ results = null);`
 
 ## Arguments:
 * const string&in sql: one or more SQL statements separated by semicolons.
-* string[][]@ results = null: optional 2D array to receive query results. Each inner array represents a row.
+* string[][]@+ results = null: optional 2D array to receive query results. Each inner array represents a row.
 
 ## Returns:
 int: SQLITE_OK on success, or an error code. If no database is open, this is SQLITE_MISUSE.

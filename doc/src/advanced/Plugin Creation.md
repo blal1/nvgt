@@ -1,10 +1,10 @@
 # Plugin Creation
-Does NVGT not provide the function you need, and do you know a bit of c++? If so, perhaps NVGT plugins are exactly what you're looking for!
+If NVGT doesn't provide a function that you need and you know some C++, you can add it with a plugin. This page describes how to create plugins, both as shared libraries and linked into NVGT.
 
-This document will describe all there is to know about creating nvgt plugins, both dynamically and statically.
+A script loads a plugin with the line `#pragma plugin` followed by its name, for example `#pragma plugin test_plugin`. When the script is compiled, the plugin is included with the game.
 
 ## What is a plugin in the context of NVGT?
-An NVGT plugin, in it's most basic form, is simply a module of code that is executed during the script loading part of the engine initialization process, one which can extend the functionality of NVGT by directly gaining access to and registering functions with it's internal Angelscript engine.
+An NVGT plugin is a module of native code that is executed while a script is being loaded. It gets access to NVGT's AngelScript engine and can register functions with it, which the script can then call.
 
 Plugins are not just limited to functions, but classes, enums, funcdefs and anything else one could register normally using the Angelscript scripting library.
 
@@ -22,7 +22,7 @@ In short, the idea here stems from a pretty simple base. The user creates a .cpp
 
 This plugin entry point always takes one argument, which is a structure of data passed to it by NVGT. The structure contains the Angelscript engine pointer as well as pointers to several other Angelscript functions that may be useful, and may be expanded with pointers to other useful interfaces from NVGT as well. One just simply needs to call a function provided by nvgt_plugin.h called prepare_plugin passing to it a pointer to the aforementioned structure before their own plugin initialization code begins to execute.
 
-To link a static plugin with the engine assuming the nvgt's build script knows about the static library file, one need only add a line such as static_plugin(\<plugname\>) to the nvgt_config.h file where \<plugname\> should be replaced with the name of your plugin.
+To link a plugin statically, name it in the option NVGT_STATIC_PLUGINS or in the file user/static_plugins when you build NVGT, as described below. The build then registers it by itself.
 
 ## small example plugin
 ```
@@ -34,7 +34,7 @@ void do_test() {
 }
 
 plugin_main(nvgt_plugin_shared* shared) {
-	prepare_plugin(shared);
+	if (!prepare_plugin(shared)) return false;
 	shared->script_engine->RegisterGlobalFunction("void do_test()", asFUNCTION(do_test), asCALL_CDECL);
 	return true;
 }
@@ -47,7 +47,40 @@ The first thing that you probably noticed was this include directive which inclu
 
 The next oddity here, why doesn't the plugin_main function declaration include a return type? This is because it is a macro defined in nvgt_plugin.h. It is required because the name of the entry point will internally change based on whether you are compiling your plugin statically or dynamically. If you are building your plugin as a shared library, the function that ends up exporting is called nvgt_plugin. However since one of course cannot link 2 static libraries with the same symbol names in each to a final executable, the entry point for a static plugin ends up being called nvgt_plugin_\<plugname\> where \<plugname\> is replaced with the value of the NVGT_PLUGIN_STATIC preprocessor define (set at plugin build time). In the future even dynamic libraries may possibly contain the plugin name in their entry point function signatures such that more than one plugin could be loaded from one dll file, but for now we instead recommend simply registering functions from multiple plugins in one common entry point if you really want to do that.
 
-Finally, remember to call prepare_plugin(shared) as the first thing in your plugin, and note that if your entry point does not return true, this indicates an error condition and your plugin is not loaded.
+Finally, call prepare_plugin(shared) before anything else in your entry point. It makes the functions of AngelScript and NVGT available to your plugin. If your entry point returns false, the plugin isn't loaded and the script doesn't start.
+
+This example uses the Windows API. A version of it is in plugin/test_plugin of the repository. It is only built if you configure NVGT with `-DNVGT_TEST_PLUGIN=ON`.
+
+### Trying it out
+Put the file release/lib/test_plugin.dll into the lib folder of your NVGT installation, unless you run NVGT from the release folder, and run this script:
+```
+#pragma plugin test_plugin
+void main() {
+	do_test();
+}
+```
+
+## How NVGT finds a plugin
+If a plugin with the name was linked into NVGT statically, that one is used. Otherwise NVGT loads the shared library with the name and the extension .dll on Windows, .dylib on macOS or .so on other systems. If there is none, it tries again with lib in front of the name, such as libtest_plugin.so.
+
+## API version
+The header nvgt_plugin.h contains the number NVGT_PLUGIN_API_VERSION, which is increased whenever the interface between NVGT and its plugins changes. A plugin remembers the version it was compiled with, and NVGT refuses to load it if this isn't its own version, with a message that names both numbers. You must therefore compile your plugin again with the header of the new version when this happens. NVGT's own plugins are always built with it, so don't mix the libraries of different releases.
+
+## Functions that NVGT provides
+Besides the functions of AngelScript, a plugin can call some functions of NVGT after prepare_plugin has succeeded. They are listed with their arguments in the macro NVGT_PLUGIN_FUNCTIONS in src/nvgt_plugin.h. The most useful ones are:
+* nvgt_wait: the same as `wait` in a script.
+* refresh_window: updates the window and its input.
+* ticks and microticks: the time in milliseconds and microseconds.
+* nvgt_datastream_create: makes a `datastream` for the script from a C++ stream. nvgt_datastream_get_ios does the opposite.
+* nvgt_bundle_shared_library: includes a further shared library with the game when a script is compiled. The library of the plugin itself is included automatically.
+* find_embedded_pack: finds a pack that is embedded in the executable.
+* string_aes_encrypt and string_aes_decrypt: the functions of the same name in a script.
+* running_on_mobile: true on Android and iOS.
+* nvgt_register_shutdown_notification: see the next section.
+
+The remaining ones let a plugin add audio effects, panners, attenuators and 3d reverbs, or trace rays through the world of a game. The comments in nvgt_plugin.h describe them, and the plugin in plugin/phonon is an example. The header also declares pack_interface and audio_plugin_node_interface, the classes from which a plugin derives its own kinds of pack or audio effect.
+
+To report an error to the script from a registered function, call `asGetActiveContext()->SetException("message");` and return. The script then stops with this message unless it catches the exception.
 
 ## Cleaning up when NVGT shuts down
 If your plugin starts background threads, opens connections or initializes an external library, it can ask to be notified when NVGT shuts down by passing a function to nvgt_register_shutdown_notification, usually from its entry point:
@@ -57,7 +90,7 @@ void on_shutdown() {
 }
 
 plugin_main(nvgt_plugin_shared* shared) {
-	prepare_plugin(shared);
+	if (!prepare_plugin(shared)) return false;
 	nvgt_register_shutdown_notification(on_shutdown);
 	return true;
 }
@@ -67,12 +100,12 @@ This works the same way for both static and shared plugins. Each registered func
 The notification arrives after the script has finished, its on_exit function (if any) has run and its module has been discarded, but before any of NVGT's subsystems are shut down. The Angelscript engine, sound, input, screen reader output and other NVGT functions are all still usable during the callback, though no more script code will run. NVGT doesn't unload a shared plugin's library after notifying it, the operating system does that when the process exits.
 
 ## NVGT's plugin building infrastructure
-As mentioned a couple of times above, NVGT's official repository already contains the infrastructure required to build plugins and integrate them with NVGT's existing build system, complete with the ability to exclude some of your more private plugins from being picked up by the repository. While it is not required that one use this setup and in fact one may not want to if they have a better workspace set up for themselves, we certainly recommend it especially if you are making a plugin that you may want to share with the NVGT community.
+NVGT's repository contains the infrastructure required to build plugins and integrate them with NVGT's existing build system, complete with the ability to exclude some of your more private plugins from being picked up by the repository. While it is not required that one use this setup and in fact one may not want to if they have a better workspace set up for themselves, we certainly recommend it especially if you are making a plugin that you may want to share with the NVGT community.
 
 ### The plugin directory
-In nvgt's main repository, the plugin directory contains all publicly available plugins. Either if you have downloaded NVGT's repository outside of version control (such as a public release artifact) or if you intend to contribute your plugin to the community by submitting a pull request, you can feel free to use this directory as well.
+Plugins are in two directories of the repository: plugin, and extra/plugin/integrated, which contains those that came from the former nvgt_extra repository, such as curl, git, sqlite and unicode. Both are treated in the same way by the build. If you intend to contribute your plugin by submitting a pull request, put it into one of them.
 
-Here, each directory is typically one plugin. It is not required that this be the case, other directories that are not plugins can also exist here, however any directory within the plugin folder that contains a file called CMakeLists.txt will automatically be considered as a plugin by the CMakeLists.txt that builds NVGT, and gets an `NVGT_PLUGIN_<name>` option that can turn it off.
+Here, each directory is typically one plugin. It is not required that this be the case, other directories that are not plugins can also exist here, however any directory within these two that contains a file called CMakeLists.txt is considered a plugin by the build, and gets an `NVGT_PLUGIN_<NAME>` option, with the name in capitals, that can turn it off.
 
 The source code in these plugins can be arranged any way you like, as it is the CMakeLists.txt file you provide that instructs the system how to build your plugin. Most plugins need only a call to `nvgt_add_plugin`, which builds the plugin both as a shared library in release/lib and as a static library that NVGT can link. An example CMakeLists.txt file for such a plugin might look like this:
 ```
@@ -89,14 +122,14 @@ nvgt_add_plugin(test_plugin
 
 The static version is compiled with `NVGT_PLUGIN_STATIC` defined to the plugin's name, test_plugin here. If the plugin registers itself under a different name, pass it as `STATIC_NAME`. Use `LIBRARIES` for libraries both versions need. Library names are looked up in NVGT's dependencies folder (such as windev) first and otherwise passed to the linker as they are, and CMake targets work too. The full list of arguments, such as `DEFINITIONS`, `INCLUDE_DIRECTORIES`, `COMPILE_OPTIONS` and `SHARED_LINK_OPTIONS`, is documented at the top of cmake/NvgtPlugin.cmake, and a CMakeLists.txt can of course use any other CMake commands it needs.
 
-Note that while the above example gives NVGT the user32 library for the static version of the plugin, it should be noted that most system libraries are already linked into nvgt's builds. The example exists to show how an extra library would be passed to NVGT from a plugin if required, but this should only be done either as a reaction to a linker error or if you know for sure that your plugin requires a dependency that is not automatically linked to NVGT, examples in the git2, curl or sqlite3 plugins.
+Note that while the above example gives NVGT the user32 library for the static version of the plugin, it should be noted that most system libraries are already linked into nvgt's builds. The example exists to show how an extra library would be passed to NVGT from a plugin if required, but this should only be done either as a reaction to a linker error or if you know for sure that your plugin requires a dependency that is not automatically linked to NVGT, examples in the git, curl and sqlite plugins.
 
-To link plugins into NVGT statically, name them by their directory name or their `nvgt_add_plugin` name in the `NVGT_STATIC_PLUGINS` option, or list one per line in a file called user/static_plugins.
+To link plugins into NVGT statically, name them by their directory name or their `nvgt_add_plugin` name in the `NVGT_STATIC_PLUGINS` option, for example `"-DNVGT_STATIC_PLUGINS=sqlite;unicode"`, or list one per line in a file called user/static_plugins. In that file, lines that begin with # are ignored.
 
 ### the user directory
 NVGT's github repository also contains another root folder called user. This is a private scratchpad directory that exists so that a user can add plugins or any other code to NVGT that they do not want included in the repository.
 
-First, the repository's .gitignore file ignores everything in here accept for readme.md, meaning that you can do anything you like here with the peace of mind that you won't accidentally commit your private encryption plugin to the public repository when you try contributing a bugfix to the engine.
+First, the repository's .gitignore file ignores everything in here except for readme.md, meaning that you can do anything you like here with the peace of mind that you won't accidentally commit your private encryption plugin to the public repository when you try contributing a bugfix to the engine.
 
 Second, if a CMakeLists.txt file is present in this directory, NVGT's main build script will add it with add_subdirectory before it links NVGT. It can call `nvgt_add_plugin` for private plugins, and it can add to 2 interface targets: anything linked to `nvgt_engine` with target_link_libraries or target_link_options is linked into nvgt.exe and the stubs, and anything added to `nvgt_plugin_options` applies to every plugin.
 
@@ -124,15 +157,15 @@ add_subdirectory(nvgt_user)
 
 Now, user/nvgt_user/nvgt_config.h and user/nvgt_user/CMakeLists.txt will be loaded as they should be, respectively.
 
-In the nvgt_user folder itself we have CMakeLists.txt, nvgt_plugin.h, and some folders containing private plugins as well as an unimportant folder called setup we'll describe near the end of the example.
+In the nvgt_user folder itself we have CMakeLists.txt, nvgt_config.h, and some folders containing private plugins as well as an unimportant folder called setup we'll describe near the end of the example.
 
-nvgt_config.h contains the custom encryption routines / static plugin configuration that is used to build the version of NVGT used for Survive the Wild.
+nvgt_config.h contains the custom encryption routines that are used to build the version of NVGT used for Survive the Wild. Because the plugins below are built without `nvgt_add_plugin`, NVGT doesn't know them by itself, so their names are also listed in user/static_plugins, which makes the build register them.
 
 The user/nvgt_user/CMakeLists.txt file looks something like this:
 ```
 add_subdirectory(plugname1)
 add_subdirectory(plugname2)
-# nvgt_user/nvgt_config.h statically links with the git2 plugin, lets delay load that dll on windows so that users won't get errors if it's not found.
+# user/static_plugins links the git plugin statically, so delay load that dll on windows so that users won't get errors if it's not found.
 if(WIN32)
 	target_link_options(nvgt_engine INTERFACE /delayload:git2.dll)
 endif()
@@ -147,7 +180,7 @@ target_link_libraries(nvgt_engine INTERFACE plugname2 ${somelib})
 ```
 As you can see, the decision regarding the custom plugins used for Survive the Wild is to simply not support building them as shared libraries, as that will never be needed from the context of that game.
 
-The only other item in the private nvgt_user repository used for Survive the Wild is a folder called setup, and it's nothing but a tiny all be it useful convenience mechanism. The setup folder simply contains copies of the user/CMakeLists.txt and user/nvgt_config.h files that were described at the beginning of this example, meaning that if nvgt's repository ever needs to be cloned from scratch to continue STW development (such as on a new workstation), the following commands can be executed without worrying about creating the extra files that are outside of the nvgt_user repository in the root of the user folder:
+The only other item in the private nvgt_user repository used for Survive the Wild is a folder called setup, and it's nothing but a tiny but useful convenience. The setup folder simply contains copies of the user/CMakeLists.txt and user/nvgt_config.h files that were described at the beginning of this example, meaning that if nvgt's repository ever needs to be cloned from scratch to continue STW development (such as on a new workstation), the following commands can be executed without worrying about creating the extra files that are outside of the nvgt_user repository in the root of the user folder:
 
 ```bash
 git clone https://github.com/samtupy/nvgt
@@ -156,7 +189,7 @@ git clone https://github.com/samtupy/nvgt_user
 cp nvgt_user/setup/* .
 ```
 
-And with that, nvgt is ready for the private development of STW all with the custom plugins still being safely in version control! So long as the cwd is outside of the nvgt_user directory the root nvgt repository is effected, and once inside the nvgt_user directory, that much smaller repository is the only thing that will be touched by git commands.
+And with that, nvgt is ready for the private development of STW all with the custom plugins still being safely in version control! So long as the cwd is outside of the nvgt_user directory the root nvgt repository is affected, and once inside the nvgt_user directory, that much smaller repository is the only thing that will be touched by git commands.
 
 Remember, you should use this example as a possible idea as to how you could potentially make use of NVGT's user directory, not as a guide you must follow exactly. Feel free to create your own entirely different workspace in here or if you want, forgo use of the user directory entirely.
 
@@ -166,17 +199,17 @@ When creating a shared/dynamic plugin made up of more than 1 cpp file, you must 
 When compiling a static plugin, you do not need to bother linking with these addon shims, because in that case your plugin's static library will be linked with NVGT when NVGT is next recompiled, and NVGT already contains working addons.
 
 ## plugin dll loading
-A common sanario is that you may wish to make a plugin that then loads another shared library. This happens already in nvgt, particularly with the git2 plugin. The plugin itself is called git2nvgt, but it loads git2.dll. This calls for some consideration.
+A common scenario is that you may wish to make a plugin that then loads another shared library. This happens already in nvgt, particularly with the git2 plugin. The plugin itself is called git2nvgt, but it loads git2.dll. This calls for some consideration.
 
 NVGT applications generally put their libraries in a lib folder to reduce clutter in the applications main directory. This isn't required, and in fact if you want to move all shared objects out of the lib folder and put them along side your game executable, you actually tend to avoid the small issue mentioned here. The problem is that sometimes, we need to explicitly tell the operating system about the lib directory at runtime (right now true on windows) in order for it to find the shared libraries there.
 
 For shared/dynamic plugins, this isn't really an issue. NVGT has launched, informed the system of the lib directory, and loaded your plugin in that order meaning that any dll your plugin imports can already be located and imported just fine.
 
-With static plugins, on the other hand, we must work around the fact that the operating system will generally try loading all libraries that the program uses before any of that program's code executes, and will show the user an error message and abort the program if it can't find one. Returning to the git2 example from earlier, if you were to ship this plugin with your game, a file would exist called lib/git2.dll on windows. When the static library git2nvgt.lib is created, it will add git2.dll to it's import table but with no knowledge of the lib folder at that point. When the custom build of NVGT which includes this plugin tries to run, an error message will appear because git2.dll can't be found, on account of NVGT never being able to tell the system about the lib directory before the operating system evaluates nvgt's import table and tries to load the libraries found within.
+With static plugins, on the other hand, we must work around the fact that the operating system will generally try loading all libraries that the program uses before any of that program's code executes, and will show the user an error message and abort the program if it can't find one. Returning to the git2 example from earlier, if you were to ship this plugin with your game, a file would exist called lib/git2.dll on windows. When the static library git2nvgt.lib is created, it will add git2.dll to its import table but with no knowledge of the lib folder at that point. When the custom build of NVGT which includes this plugin tries to run, an error message will appear because git2.dll can't be found, on account of NVGT never being able to tell the system about the lib directory before the operating system evaluates nvgt's import table and tries to load the libraries found within.
 
-The solution, at least on windows, is delayed dll loading. It is demonstrated above in the user directory example, but it's easy to gloss over considering it's level of importants. If you add the linkflag `/delayload:libname.dll` to your static plugin's build script, now NVGT's code is allowed to execute meaning it can tell the system about the lib directory, and then the dll will load the first time a function is called from it. On MacOS/clang, there is the linkflag -weak_library which does something similar, used like `-weak_library /path/to/library.dylib`.
+The solution, at least on windows, is delayed dll loading. It is demonstrated above in the user directory example, but it's easy to gloss over although it is important. If you add the linkflag `/delayload:libname.dll` to your static plugin's build script, now NVGT's code is allowed to execute meaning it can tell the system about the lib directory, and then the dll will load the first time a function is called from it. On MacOS/clang, there is the linkflag -weak_library which does something similar, used like `-weak_library /path/to/library.dylib`.
 
-Delay loading does has the disadvantage that the app tends to crash if the dll is not present when it is needed rather than giving the user a nice error message, but you can work around that by manually loading the dll with the LoadLibrary function on windows / similar facilities on other platforms then immediately unloading it just to see if the system will be able to find it, and you can choose to show an error message in that case if you wish.
+Delay loading has the disadvantage that the app tends to crash if the dll is not present when it is needed rather than giving the user a nice error message, but you can work around that by manually loading the dll with the LoadLibrary function on windows / similar facilities on other platforms then immediately unloading it just to see if the system will be able to find it, and you can choose to show an error message in that case if you wish.
 
 ## cross platform considerations
 If you are only building plugins for projects that are intended to run on one platform, this section may be safely skipped. However if your game runs on multiple platforms and if you intend to introduce custom plugins, you probably don't want to miss this.
@@ -186,12 +219,10 @@ There are a couple of things that should be considered when creating plugins int
 The reasoning is that Angelscript may sometimes store indexes or offsets to internal functions or engine registrations in compiled bytecode rather than the names of them. This makes sense and allows for much smaller/faster compiled programs, but what it does mean is that NVGT's registered interface must appear exactly the same both when compiling and when running a script. Maybe your plugin with foo and bar functions get registered into the engine as functions 500 and 501, then maybe the user loads a plugin after that with boo and bas functions that get registered as functions 502 and 503. Say the user makes a call to the bas function at index 503. Well, if the foo bar plugin doesn't include a bar function on linux builds of it, now we can compile the script on windows and observe that the function call to bas at index 503 is successful. But if I run that compiled code on linux, since the bar function is not registered (as it only works on windows), the bas function is now at index 502 instead of 503 where the bytecode is instructing the program to call a function. Oh no, program panic, invalid bytecode! The solution is to instead register an empty version of the bar function on non-windows builds of such a plugin that does nothing.
 
 ## Angelscript registration
-Hopefully this document has helped you gather the knowledge required to start making some great plugins! The last pressing question we'll end with is "how does one register things with NVGT's Angelscript engine?" The angelscript engine is a variable in the nvgt_plugin_shared structure passed to your plugins entry point, it's called script_engine.
+The last question is how to register things with NVGT's AngelScript engine. The angelscript engine is a variable in the nvgt_plugin_shared structure passed to your plugin's entry point. It's called script_engine.
 
 The best reference for how to register things with Angelscript is the Angelscript documentation itself, and as such, the following are just a couple of useful links from there which should help get you on the right track:
 * [registering the application interface](https://www.angelcode.com/angelscript/sdk/docs/manual/doc_register_api_topic.html)
 * [registering a function](https://www.angelcode.com/angelscript/sdk/docs/manual/doc_register_func.html)
 * [registering global properties](https://www.angelcode.com/angelscript/sdk/docs/manual/doc_register_prop.html)
 * [registering an object type](https://www.angelcode.com/angelscript/sdk/docs/manual/doc_register_type.html)
-
-Good luck creating NVGT plugins, and feel free to share some of them to the community if you deem them worthy!

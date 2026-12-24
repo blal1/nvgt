@@ -1,33 +1,29 @@
 # uppercase
-Converts a string to uppercase using Unicode case mapping rules.
+Converts a string to uppercase.
 
-`string string.uppercase();`
+1. `string string::uppercase() const;`
+2. `string string::uppercase(const string& locale) const;`
 
-`string string.uppercase(const string& locale);`
+## Arguments (2):
+* const string& locale: a language such as "tr", or a language and region such as "tr-TR".
 
-## Arguments (locale overload):
-* const string& locale: a locale identifier (e.g., "tr" for Turkish, "lt" for Lithuanian) for language-specific case mapping rules.
-
-## Return Value:
-A new string with all characters converted to uppercase.
+## Returns:
+string: the converted string.
 
 ## Remarks:
-This method performs full Unicode case mapping, correctly handling characters beyond ASCII. The locale-aware overload applies language-specific rules; for example, the German sharp s (eszett) may expand to "SS", and Turkish has special handling for dotted and dotless i.
+The plugin follows the case rules of the Unicode standard for all scripts. The result can have more characters than the original, as the German letter ß becomes SS.
+
+The second version also applies the rules of a language. Those of Turkish (tr), Azerbaijani (az), Lithuanian (lt) and Greek (el) differ from the general ones. For example, a small i becomes a capital I with a dot in Turkish, and accents are removed in Greek. Any other locale gives the same result as the first version.
 
 ## Example:
-```nvgt
+```NVGT
+#pragma console
 #pragma plugin unicode
+
 void main() {
-	string text = "hello world!";
-	alert("Uppercase", text.uppercase()); // "HELLO WORLD!"
-	
-	// German sharp s expansion
-	string german = "straße"; // strasse with eszett
-	alert("German uppercase", german.uppercase()); // "STRASSE"
-	
-	// Turkish locale - special handling of i
-	string turkish_i = "i";
-	alert("Standard uppercase", turkish_i.uppercase()); // "I"
-	alert("Turkish uppercase", turkish_i.uppercase("tr")); // Dotted I
+	println("hello world!".uppercase()); // HELLO WORLD!
+	println("straße".uppercase()); // STRASSE
+	println("i".uppercase()); // I
+	println("i".uppercase("tr")); // İ, with a dot
 }
 ```

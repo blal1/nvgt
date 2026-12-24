@@ -1,36 +1,22 @@
 # get_script
-Returns the Unicode script of the first codepoint in a string.
+Returns the script (writing system) of the first character in a string.
 
-`string string.get_script();`
+`string string::get_script() const;`
 
-## Return Value:
-A four-letter ISO 15924 script code identifying the writing system of the character.
+## Returns:
+string: the four letter ISO 15924 code of the script, such as "Latn" for Latin.
 
 ## Remarks:
-Every Unicode character belongs to a script (writing system). This method returns the script as a four-letter code such as "Latn" (Latin), "Cyrl" (Cyrillic), "Grek" (Greek), "Arab" (Arabic), "Hans"/"Hant" (Chinese), "Jpan" (Japanese), etc.
-
-Common script codes include:
-* "Latn" - Latin (A-Z, a-z, and extended Latin)
-* "Cyrl" - Cyrillic
-* "Grek" - Greek
-* "Arab" - Arabic
-* "Hebr" - Hebrew
-* "Deva" - Devanagari (Hindi, Sanskrit)
-* "Zyyy" - Common (numbers, punctuation shared across scripts)
-* "Zinh" - Inherited (combining marks that inherit the script of the base)
+Most programs need to know whether a character belongs to a certain script, for which has_script() is better suited. It also handles characters that are used in several scripts, and its documentation lists common codes.
 
 ## Example:
-```nvgt
+```NVGT
+#pragma console
 #pragma plugin unicode
+
 void main() {
-	alert("A script", "A".get_script()); // "Latn"
-	alert("Alpha script", "α".get_script()); // "Grek" (Greek alpha)
-	alert("Cyrillic A", "А".get_script()); // "Cyrl"
-	alert("Arabic Alef", "ا".get_script()); // "Arab"
-	alert("Chinese", "中".get_script()); // CJK script code
-	
-	// Numbers and punctuation are "Common"
-	alert("5 script", "5".get_script()); // "Zyyy" (Common)
-	alert("! script", "!".get_script()); // "Zyyy" (Common)
+	println("A".get_script()); // Latn
+	println("\u03B1".get_script()); // Grek, a Greek alpha
+	println("5".get_script()); // Zyyy, a common character
 }
 ```

@@ -1,43 +1,30 @@
 # compare
-Compares two strings lexicographically using Unicode comparison rules.
+Compares 2 strings by the numbers of their characters.
 
-`int string.compare(const string& other, const bool case_sensitive);`
+`int string::compare(const string& other, const bool case_sensitive) const;`
 
 ## Arguments:
-* const string& other: the string to compare against.
-* const bool case_sensitive: if true, comparison is case-sensitive; if false, comparison ignores case differences.
+* const string& other: the string to compare with.
+* const bool case_sensitive: whether upper and lower case letters are different.
 
-## Return Value:
-* A negative integer if this string comes before the other string.
-* Zero if the strings are equal.
-* A positive integer if this string comes after the other string.
+## Returns:
+int: a negative number if this string comes before the other one, 0 if they are equal, or a positive number if this string comes after the other one.
 
 ## Remarks:
-This method performs Unicode-aware string comparison. For case-insensitive comparison, it internally uses case folding, which correctly handles special cases like the German eszett.
+The order is that of the character numbers in Unicode, in which all capital English letters come before the small ones, and accented letters come after z. To sort text for people to read, use collate().
 
-For locale-aware sorting order (collation), use the `collate()` method instead.
+If case_sensitive is false, both strings are case-folded first, see casefold().
+
+The same letter can be written in several ways in Unicode, for example é as a single character or as an e followed by an accent. This method treats these as different. Use to_nfc() on both strings first if that matters.
 
 ## Example:
-```nvgt
+```NVGT
+#pragma console
 #pragma plugin unicode
+
 void main() {
-	string a = "apple";
-	string b = "banana";
-	string c = "Apple";
-	
-	// Case-sensitive comparison
-	int result = a.compare(b, true);
-	if (result < 0)
-		alert("Compare", "apple comes before banana");
-	
-	// Case-insensitive comparison
-	result = a.compare(c, false);
-	if (result == 0)
-		alert("Compare", "apple and Apple are equal (case-insensitive)");
-	
-	// Case-sensitive comparison shows difference
-	result = a.compare(c, true);
-	if (result != 0)
-		alert("Compare", "apple and Apple differ (case-sensitive)");
+	println("apple".compare("banana", true) < 0); // true
+	println("apple".compare("Apple", true) == 0); // false
+	println("apple".compare("Apple", false) == 0); // true
 }
 ```

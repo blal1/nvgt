@@ -1,4 +1,4 @@
 # active
-Whether a repository is currently open.
+Whether a repository is open.
 
-`const bool active;`
+`const bool git_repository::active;`

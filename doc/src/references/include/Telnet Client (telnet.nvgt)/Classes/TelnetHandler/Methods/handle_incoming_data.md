@@ -13,4 +13,4 @@ All of the data is parsed first. Then the callbacks are called in this order, wh
 * the subnegotiation callback, once for each complete subnegotiation.
 * the data callback, once with all of the ordinary data together, if there was any.
 
-The parser remembers between calls what it was in the middle of, so it doesn't matter where the data is split.
+The parser remembers between calls what it was in the middle of, so a command, negotiation or subnegotiation may be split between two calls at any point.

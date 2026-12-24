@@ -1,7 +1,10 @@
 # git_last_error_class
-Get the error class of the last libgit2 error.
+Find out which part of libgit2 the last error came from.
 
 `int git_last_error_class();`
 
 ## Returns:
-int: an error class constant indicating the type of error (e.g., GIT_ERROR_NONE, GIT_ERROR_NOMEMORY, GIT_ERROR_OS, etc.).
+int: a value of the git_error_t enum of libgit2, or 0 if there was no error.
+
+## Remarks:
+Some values are 2 for errors from the operating system, 3 for invalid arguments, 6 for repositories, 10 for the index and 11 for objects. The plugin has no constants for them. This is a different number from the error code that a method returned.

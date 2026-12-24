@@ -8,7 +8,7 @@
 	## Remarks:
 		The number is converted to words, and the class looks for the longest filename that matches them, with an underscore between words. For 72 it first tries seventy_two.wav, and if that does not exist, seventy.wav and then two.wav. The `prepend` and `append` properties are added to each filename.
 		The range is from -999999999 to 999999999, and digits after the decimal point are not spoken.
-		For negative numbers, the first word is "negative" or "minus", so you need a file named negative.wav or, as in BGT, minus.wav. If both exist, negative.wav is used.
+		For negative numbers, the first word is "negative", so you need a file named negative.wav. If there is none, minus.wav is used instead.
 		Your game does not run while this method waits. If it should, use `speak()` and `speak_next()`.
 */
 

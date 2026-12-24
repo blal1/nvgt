@@ -67,6 +67,7 @@ cmake --preset windows -DNVGT_STUBS=OFF
 * NVGT_UPX, default OFF: also make stubs compressed with UPX, which must be installed.
 * NVGT_COPY_LIBS, default ON: copy the shared libraries from the dependencies to release/lib.
 * NVGT_USER, default ON: use the files in the user directory, see Plugin Creation.
+* NVGT_STUB_OBFUSCATION, default OFF: obfuscate some of the texts with which NVGT registers its functions in the stubs, which can make the stubs larger.
 * NVGT_WARNINGS and NVGT_WARNINGS_AS_ERRORS, default OFF: show compiler warnings, or stop because of them.
 * NVGT_DEPS, default download: where the dependencies come from, see below.
 * NVGT_DEPS_PATH: the directory of the dependencies, if it isn't the usual one.

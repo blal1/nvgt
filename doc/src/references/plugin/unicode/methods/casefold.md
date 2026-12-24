@@ -1,32 +1,24 @@
 # casefold
-Converts a string to its case-folded form for case-insensitive comparison.
+Converts a string to a form in which strings that only differ in case are equal.
 
-`string string.casefold();`
+`string string::casefold() const;`
 
-## Return Value:
-A new string with all characters converted to their case-folded form.
+## Returns:
+string: the case-folded string.
 
 ## Remarks:
-Case folding is similar to lowercase conversion but designed specifically for case-insensitive string comparison. It handles special cases like the German sharp s (eszett), which casefolds to "ss". Two strings that differ only in case will have identical case-folded forms.
+Use this to compare strings regardless of case, for example to find out whether a name is taken. It is similar to lowercase(), but also makes letters equal whose case conversion isn't reversible. For example, the German letter ß becomes ss.
 
-This is the recommended way to compare strings case-insensitively: casefold both strings and compare the results with `==`.
+The result is meant for comparing, not for showing it to the user. If you only want to compare 2 strings once, compare() with case_sensitive set to false does this for you.
 
 ## Example:
-```nvgt
+```NVGT
+#pragma console
 #pragma plugin unicode
+
 void main() {
-	string a = "Hello World";
-	string b = "HELLO WORLD";
-	string c = "hello world";
-	
-	// All casefold to the same result
-	if (a.casefold() == b.casefold() && b.casefold() == c.casefold())
-		alert("Match", "All strings match case-insensitively!");
-	
-	// German eszett casefolds to "ss"
-	string german1 = "Straße"; // With eszett
-	string german2 = "Strasse"; // With double s
-	if (german1.casefold() == german2.casefold())
-		alert("German", "Eszett and ss match when casefolded!");
+	string first = "Straße";
+	string second = "STRASSE";
+	if (first.casefold() == second.casefold()) println("These are the same word.");
 }
 ```

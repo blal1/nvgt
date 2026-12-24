@@ -26,13 +26,11 @@ The name `SQLITE3_TEXT` really contains a 3, unlike the others. This is the same
 #include "sqlite3constants.nvgt"
 
 string describe_type(int type) {
-	switch (type) {
-		case SQLITE_INTEGER: return "an integer";
-		case SQLITE_FLOAT: return "a floating-point number";
-		case SQLITE3_TEXT: return "text";
-		case SQLITE_BLOB: return "binary data";
-		case SQLITE_NULL: return "NULL";
-	}
+	if (type == SQLITE_INTEGER) return "an integer";
+	if (type == SQLITE_FLOAT) return "a floating-point number";
+	if (type == SQLITE3_TEXT) return "text";
+	if (type == SQLITE_BLOB) return "binary data";
+	if (type == SQLITE_NULL) return "NULL";
 	return "unknown";
 }
 

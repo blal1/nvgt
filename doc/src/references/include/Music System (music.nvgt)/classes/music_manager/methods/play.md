@@ -26,6 +26,7 @@ These options add an introduction:
 
 These options control how the track starts:
 * f=milliseconds: fade the track in.
+* startpos=seconds: start the track at this position.
 * p=pitch: the pitch in percent. The default is 100.
 * v=volume: the volume, where 0 is the original volume. Values below -50 are treated as -50.
 * startpos=seconds: begin at this position. If there is an intro, the position is in the intro.

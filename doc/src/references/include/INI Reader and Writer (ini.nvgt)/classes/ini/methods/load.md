@@ -11,4 +11,4 @@ Load an INI file.
 bool: true if the ini data was successfully loaded, false otherwise.
 
 ## Remarks:
-Any data the object held before is replaced. This also fails if the file is empty. If it fails, `get_error_text()` returns the reason, and `get_error_line()` the line that could not be parsed.
+Any data the object held before is replaced. If the file contains an error, the object is empty afterwards. If the file doesn't exist, can't be opened or is empty, this fails too, but the object keeps its data. If it fails, `get_error_text()` returns the reason, and `get_error_line()` the line that could not be parsed.

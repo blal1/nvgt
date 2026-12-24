@@ -1,10 +1,10 @@
 # create_section
 Creates a new INI section with the given name.
 
-`bool ini::create_section(string section_name);`
+`bool ini::create_section(const string&in section_name);`
 
 ## Arguments:
-* string section_name: the name of the section to create.
+* const string&in section_name: the name of the section to create.
 
 ## Returns:
 bool: true if the section was created, false if it already exists or the name is empty or invalid.

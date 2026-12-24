@@ -1,7 +1,7 @@
 # message
-The full commit message.
+The whole commit message.
 
-`const string message;`
+`const string git_repository_commit::message;`
 
 ## Remarks:
-Includes both the summary (first line) and body (remaining text).
+It usually ends with a line break. See `summary` and `body` for its parts.

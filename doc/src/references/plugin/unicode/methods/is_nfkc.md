@@ -1,22 +1,21 @@
 # is_nfkc
-Checks if a string is already in Unicode Normalization Form KC (NFKC).
+Checks whether a string is in the normalization form NFKC.
 
-`bool string.is_nfkc();`
+`bool string::is_nfkc() const;`
 
-## Return Value:
-True if the string is in NFKC form, false otherwise.
+## Returns:
+bool: true if the string is in NFKC, which means that to_nfkc() would not change it, false otherwise.
 
 ## Remarks:
-This method checks whether a string is already normalized to NFKC without actually performing the normalization.
+See to_nfkc() for what this form is.
 
 ## Example:
-```nvgt
+```NVGT
+#pragma console
 #pragma plugin unicode
+
 void main() {
-	string regular = "ABC"; // Already NFKC
-	string fullwidth = "ＡＢＣ"; // Fullwidth ABC (not NFKC)
-	
-	alert("Regular is NFKC?", regular.is_nfkc() ? "Yes" : "No"); // Yes
-	alert("Fullwidth is NFKC?", fullwidth.is_nfkc() ? "Yes" : "No"); // No
+	println("ABC".is_nfkc()); // true
+	println("\uFF21\uFF22\uFF23".is_nfkc()); // false, wide forms of A, B and C
 }
 ```

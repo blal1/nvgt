@@ -1,31 +1,22 @@
 # to_nfd
-Converts a string to Unicode Normalization Form D (NFD), the canonical decomposed form.
+Converts a string to the normalization form NFD, in which accented letters are split into the letter and its accents.
 
-`string string.to_nfd();`
+`string string::to_nfd() const;`
 
-## Return Value:
-A new string normalized to NFD form.
+## Returns:
+string: the string in NFD.
 
 ## Remarks:
-NFD (Normalization Form Canonical Decomposition) converts a string to its canonical decomposed form. This means precomposed characters like e-acute become "e" followed by a combining acute accent. NFD is useful for text processing where you need to examine or manipulate individual combining marks.
+This is the opposite of to_nfc(). It is useful if you want to examine or remove accents yourself. To just remove them, use to_unaccented().
 
 ## Example:
-```nvgt
+```NVGT
+#pragma console
 #pragma plugin unicode
+
 void main() {
-	// Precomposed e-acute
-	string composed = "é";
-	
-	// Convert to decomposed form
-	string decomposed = composed.to_nfd();
-	
-	// Now it's e + combining acute
-	alert("Length", "Composed: " + composed.length() + " bytes, Decomposed: " + decomposed.length() + " bytes");
-	
-	// Useful for stripping accents (combined with to_unaccented)
-	// or for detailed text analysis
-	string text = "café";
-	string nfd = text.to_nfd();
-	alert("NFD", "Original: " + text + ", NFD form has " + nfd.length() + " bytes");
+	string composed = "\u00E9"; // é as a single character
+	println(composed.length()); // 2 bytes
+	println(composed.to_nfd().length()); // 3 bytes, the e and its accent
 }
 ```

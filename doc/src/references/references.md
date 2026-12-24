@@ -1,2 +1,12 @@
 # API References
-This section contains several complete class and function API references that allow the creation of games and other applications. To see examples of how any of these objects or functions work together with any great detail, you should look in the NVGT User Manual instead of the API references. However if you are trying to find the name of a specific function or browse the complete list of what this engine has to offer, you have come to the right place!
+This section describes the classes, functions and constants that you can use in a script. It is meant for looking things up. If you are learning NVGT, begin with the tutorials and the user manual, which explain how the parts work together.
+
+It has 3 parts:
+
+* The builtin script API is available in every script without any preparation.
+* The bundled includes are scripts that come with NVGT, such as menus and audio forms. To use one, write a line like `#include "form.nvgt"` at the top of your script.
+* The plugins are libraries that add features which most games don't need, such as databases. To use one, write a line like `#pragma plugin nvgt_sqlite` at the top of your script. A game that uses a plugin must be distributed with its library.
+
+Most pages have the same layout: what the item does, how it is declared, its arguments, what it returns, remarks, and an example.
+
+In a declaration, an equals sign after an argument shows its default value, so you can leave that argument out. The words const and &in tell you that a function only reads the argument, while &out means that it stores a result in the variable that you give. If something has several versions, they are numbered, and each list of arguments says which version it belongs to.

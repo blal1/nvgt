@@ -9,6 +9,7 @@ A new object is not active. Call the `setup` method first, with the names of you
 * Each value has a key, which is a name that you choose. Values can be strings, numbers and booleans.
 * The file is saved after each change. If you change many values at once, set `instant_save` to false and call `dump()` when you are done.
 * You can also access values with the index operator, as in `cfg["volume"] = 80;`. This throws an exception if the object isn't active, or if the value isn't a string, a number or a boolean. Reading a key that doesn't exist gives an empty var.
+* The index operator has to guess the type when it reads. In the ini format, 1, 0 and words such as yes, no, on and off come back as booleans, and numbers with a sign or a fraction as strings. In the nvgt format such words come back as booleans too, and booleans as numbers. Use `read_string`, `read_number` and `read_bool` if you want to be sure of the type.
 * To encrypt the file, set `encryption_key` before you call `setup`. Somebody who takes your game apart may still find the key in it.
 
 BGT has an object of the same name that stores its values in the Windows registry. This one always uses a file, and works on every platform. The third argument of `setup` has another meaning as well: in BGT it chose whether the values were shared by all users of the computer.

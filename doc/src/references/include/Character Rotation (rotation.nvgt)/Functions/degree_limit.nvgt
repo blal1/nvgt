@@ -4,7 +4,7 @@
 	## Arguments:
 		* double deg: the angle in degrees, which may be negative or larger than 360.
 	## Returns:
-		double: the same direction as an angle from 0 up to but not including 360.
+		double: the same direction as an angle from 0 to less than 360.
 */
 
 // Example:

@@ -1,4 +1,4 @@
 # path
-The relative path of the file within the repository.
+The path to the file, relative to the working directory of the repository and with forward slashes.
 
-`const string path;`
+`const string git_repository_entry::path;`

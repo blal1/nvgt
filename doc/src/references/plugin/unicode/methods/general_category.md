@@ -1,36 +1,23 @@
 # general_category
-Returns the Unicode General Category of the first codepoint in a string.
+Finds out what kind of character a string begins with.
 
-`unicode::general_category string.general_category();`
+`unicode::general_category string::general_category() const;`
 
-## Return Value:
-A `unicode::general_category` enum value representing the character's category.
+## Returns:
+unicode::general_category: the category of the first character, see the documentation of the enum.
 
 ## Remarks:
-This method examines only the first Unicode codepoint in the string and returns its general category according to the Unicode standard. The general category classifies characters into groups like uppercase letters (LU), lowercase letters (LL), decimal digits (ND), punctuation, symbols, etc.
-
-See the `unicode::general_category` enum documentation for a complete list of category values.
+Only the first character of the string is examined. An empty string is treated like a string that begins with a null character, for which this returns unicode::CC.
 
 ## Example:
-```nvgt
+```NVGT
+#pragma console
 #pragma plugin unicode
+
 void main() {
-	// Letters
-	unicode::general_category upper = "A".general_category();
-	unicode::general_category lower = "a".general_category();
-	alert("A category", upper == unicode::LU ? "Uppercase letter" : "Other");
-	alert("a category", lower == unicode::LL ? "Lowercase letter" : "Other");
-	
-	// Numbers
-	unicode::general_category digit = "5".general_category();
-	alert("5 category", digit == unicode::ND ? "Decimal digit" : "Other");
-	
-	// Punctuation
-	unicode::general_category punct = "!".general_category();
-	alert("! category", punct == unicode::PO ? "Other punctuation" : "Other");
-	
-	// Symbols
-	unicode::general_category currency = "$".general_category();
-	alert("$ category", currency == unicode::SC ? "Currency symbol" : "Other");
+	println("A".general_category() == unicode::LU); // true, an uppercase letter
+	println("5".general_category() == unicode::ND); // true, a digit
+	println("!".general_category() == unicode::PO); // true, punctuation
+	println("$".general_category() == unicode::SC); // true, a currency symbol
 }
 ```

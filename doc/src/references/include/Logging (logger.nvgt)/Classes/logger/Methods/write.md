@@ -23,6 +23,7 @@ If `reset_text` is false, the entries stay in memory and are written again the n
 ## Example:
 
 ```NVGT
+#pragma console
 #include "logger.nvgt"
 
 void main() {

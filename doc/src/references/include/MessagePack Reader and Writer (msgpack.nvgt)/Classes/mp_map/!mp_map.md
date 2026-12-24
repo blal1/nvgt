@@ -161,7 +161,7 @@ bool has_key(mp_value@ key);
 `bool`: True if this key is in the map, false otherwise.
 
 #### Remarks
-This method functions similarly to `exists`, but whereas `exists` will return true if the given string key is found in the map, `has_key` will only return true if the key found under that string coersion is equal to the passed key. Thus it may return false where `exists` would return true, because the raw values do not agree. This method is useful for validation and to detect string collisions.
+This method functions similarly to `exists`, but whereas `exists` will return true if the given string key is found in the map, `has_key` will only return true if the key found under that string coercion is equal to the passed key. Thus it may return false where `exists` would return true, because the raw values do not agree. This method is useful for validation and to detect string collisions.
 
 ## Supported Operations
-Map objects support equality comparison (`==`), which compares recursively by contents. Importantly this applies to the bare types of keys as well, not their string coersion. Two maps will only compare equal if every detail of their keys and values agree.
+Map objects support equality comparison (`==`), which compares recursively by contents. Importantly this applies to the bare types of keys as well, not their string coercion. Two maps will only compare equal if every detail of their keys and values agree.

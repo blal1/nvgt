@@ -1,4 +1,4 @@
 # committer_email
-The committer's email address.
+The email address of the person who created the commit.
 
-`const string committer_email;`
+`const string git_repository_commit::committer_email;`

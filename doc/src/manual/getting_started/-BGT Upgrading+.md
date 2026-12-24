@@ -209,7 +209,7 @@ If you make several calls for different screen readers one after the other, as m
 * string_compress, string_decompress: compat, now `string_deflate` and `string_inflate`.
 * string_distance: the same, with optional costs.
 * string_split: compat, now the method `split`.
-* string_to_number: compat, now `parse_int` or `parse_float`. Unlike the other two, `parse_float` gives 0 for a number with a plus sign in front.
+* string_to_number: compat, now `parse_int` or `parse_float`. The compatibility function also accepts a plus sign in front of the number, as in BGT, while `parse_float` gives 0 for it.
 
 The following are provided by compat, and became methods of the string:
 

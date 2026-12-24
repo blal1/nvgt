@@ -17,6 +17,7 @@ You should configure the properties as needed before adding entries and writing 
 ## Example:
 
 ```NVGT
+#pragma console
 #include "logger.nvgt"
 
 void main() {

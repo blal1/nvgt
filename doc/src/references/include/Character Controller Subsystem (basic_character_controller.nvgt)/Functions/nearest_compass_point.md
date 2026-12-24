@@ -17,4 +17,4 @@ float nearest_compass_point(const float deg, const float step = 2.8125);
 
 ## Remarks
 
-The result is the nearest multiple of `step`, so 47 with a step of 45 gives 45, and 350 gives 0.
+For example, 47 with a step of 45 gives 45, and 350 gives 0. To choose from a list of angles that aren't evenly spaced, use `snap_to_degree()`.

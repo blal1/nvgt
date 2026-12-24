@@ -1,22 +1,21 @@
 # is_nfkd
-Checks if a string is already in Unicode Normalization Form KD (NFKD).
+Checks whether a string is in the normalization form NFKD.
 
-`bool string.is_nfkd();`
+`bool string::is_nfkd() const;`
 
-## Return Value:
-True if the string is in NFKD form, false otherwise.
+## Returns:
+bool: true if the string is in NFKD, which means that to_nfkd() would not change it, false otherwise.
 
 ## Remarks:
-This method checks whether a string is already normalized to NFKD without actually performing the normalization.
+See to_nfkd() for what this form is.
 
 ## Example:
-```nvgt
+```NVGT
+#pragma console
 #pragma plugin unicode
+
 void main() {
-	string plain = "abc"; // Already NFKD
-	string ligature = "ﬁ"; // fi ligature (not NFKD)
-	
-	alert("Plain is NFKD?", plain.is_nfkd() ? "Yes" : "No"); // Yes
-	alert("Ligature is NFKD?", ligature.is_nfkd() ? "Yes" : "No"); // No
+	println("fi".is_nfkd()); // true
+	println("\uFB01".is_nfkd()); // false, f and i joined into a single character
 }
 ```

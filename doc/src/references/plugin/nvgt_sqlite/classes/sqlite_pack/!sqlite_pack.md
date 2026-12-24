@@ -15,7 +15,7 @@ An object of this class can be used wherever NVGT accepts a pack, for example in
 
 Names of files in a pack are case-sensitive text. A slash in a name has no special meaning, but makes it easy to keep the names of a directory.
 
-A pack always needs a file on the disk, it can't be created in memory. Most methods throw an exception if no pack is open.
+If the filename that you give to `create()` is ":memory:", the pack is kept in memory and is lost when you close it. Such a pack can't be used for playing sounds, as these open the file of the pack again. Most methods throw an exception if no pack is open.
 
 In the database, the files are in a table called pack_files with the columns file_name and data.
 

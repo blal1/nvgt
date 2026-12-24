@@ -20,8 +20,10 @@ Supported placeholders:
 * `<hh>`: 12-hour time (with leading zero)
 * `<H>`: 24-hour time (no leading zero)
 * `<HH>`: 24-hour time (with leading zero)
-* `<n>`, `<N>`, `<nn>`, `<NN>`: minutes
-* `<s>`, `<S>`, `<ss>`, `<SS>`: seconds
+* `<n>`, `<N>`: minutes (no leading zero)
+* `<nn>`, `<NN>`: minutes (with leading zero)
+* `<s>`, `<S>`: seconds (no leading zero)
+* `<ss>`, `<SS>`: seconds (with leading zero)
 * `<tt>`: am/pm (lowercase)
 * `<TT>`: AM/PM (uppercase)
 

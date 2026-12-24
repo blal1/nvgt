@@ -6,6 +6,7 @@ This include provides a simple logging class for writing timestamped entries to 
 ## Example
 
 ```NVGT
+#pragma console
 #include "logger.nvgt"
 
 void main() {

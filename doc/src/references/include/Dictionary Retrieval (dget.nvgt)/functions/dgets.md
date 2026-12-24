@@ -1,10 +1,10 @@
 # dgets
 Get a string value out of a dictionary.
 
-`string dgets(dictionary@ the_dictionary, const string&in key, string def = "");`
+`string dgets(dictionary@ d, const string&in key, string def = "");`
 
 ## Arguments:
-* dictionary@ the_dictionary: a handle to the dictionary to get the value from.
+* dictionary@ d: a handle to the dictionary to get the value from.
 * const string&in key: the key of the value to look up.
 * string def = "": the value to return if the key wasn't found.
 

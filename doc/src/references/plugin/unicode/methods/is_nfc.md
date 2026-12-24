@@ -1,28 +1,21 @@
 # is_nfc
-Checks if a string is already in Unicode Normalization Form C (NFC).
+Checks whether a string is in the normalization form NFC.
 
-`bool string.is_nfc();`
+`bool string::is_nfc() const;`
 
-## Return Value:
-True if the string is in NFC form, false otherwise.
+## Returns:
+bool: true if the string is in NFC, which means that to_nfc() would not change it, false otherwise.
 
 ## Remarks:
-This method checks whether a string is already normalized to NFC without actually performing the normalization. This is useful when you want to conditionally normalize strings only when needed, avoiding unnecessary processing for already-normalized text.
+See to_nfc() for what this form is.
 
 ## Example:
-```nvgt
+```NVGT
+#pragma console
 #pragma plugin unicode
+
 void main() {
-	string composed = "é"; // Precomposed e-acute (already NFC)
-	string decomposed = "é"; // e + combining acute (not NFC)
-	
-	alert("Composed is NFC?", composed.is_nfc() ? "Yes" : "No"); // Yes
-	alert("Decomposed is NFC?", decomposed.is_nfc() ? "Yes" : "No"); // No
-	
-	// Conditionally normalize
-	string input = decomposed;
-	if (!input.is_nfc())
-		input = input.to_nfc();
-	alert("Normalized", input);
+	println("\u00E9".is_nfc()); // true, é as a single character
+	println("e\u0301".is_nfc()); // false, an e followed by an accent
 }
 ```

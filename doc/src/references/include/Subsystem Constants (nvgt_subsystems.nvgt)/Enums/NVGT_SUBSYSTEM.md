@@ -1,7 +1,7 @@
 # NVGT_SUBSYSTEM
 The parts of NVGT that a script module can be given access to.
 
-* NVGT_SUBSYSTEM_GENERAL: the basic types and functions, such as strings, arrays, dictionaries, math, random numbers and exceptions.
+* NVGT_SUBSYSTEM_GENERAL: the basic types and functions, such as strings, arrays, dictionaries, math, random numbers and exceptions, but also the physics engine.
 * NVGT_SUBSYSTEM_FS: files, directories and packs.
 * NVGT_SUBSYSTEM_DATA: compression, encryption, hashes, encodings and data formats such as JSON.
 * NVGT_SUBSYSTEM_SOUND: the sound system.

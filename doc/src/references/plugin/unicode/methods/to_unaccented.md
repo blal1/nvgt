@@ -1,31 +1,24 @@
 # to_unaccented
-Removes accents and diacritical marks from a string.
+Removes accents and similar marks from the letters of a string.
 
-`string string.to_unaccented();`
+`string string::to_unaccented() const;`
 
-## Return Value:
-A new string with accents and diacritical marks removed.
+## Returns:
+string: the string without accents.
 
 ## Remarks:
-This method strips combining marks from characters, effectively converting accented letters to their base forms. For example, e-acute becomes "e", n-tilde becomes "n", and u-umlaut becomes "u".
+This is useful to let users find something without typing its accents.
 
-This is useful for creating ASCII-safe versions of text, for search indexing where accent-insensitive matching is desired, or for generating URL slugs.
+Only marks that Unicode considers separate from the letter are removed. Letters such as ø, ł, đ, ß and æ are unchanged, so the result isn't always ASCII.
 
 ## Example:
-```nvgt
+```NVGT
+#pragma console
 #pragma plugin unicode
+
 void main() {
-	string accented = "café crème brûlée";
-	string plain = accented.to_unaccented();
-	alert("Unaccented", plain); // "cafe creme brulee"
-	
-	// Useful for search indexing
-	string name = "José García";
-	string searchable = name.to_unaccented().lowercase();
-	alert("Searchable", searchable); // "jose garcia"
-	
-	// Works with various scripts
-	string vietnamese = "Việt Nam";
-	alert("Vietnamese", vietnamese.to_unaccented()); // "Viet Nam"
+	println("crème brûlée".to_unaccented()); // creme brulee
+	println("Việt Nam".to_unaccented()); // Viet Nam
+	println("José García".to_unaccented().casefold()); // jose garcia
 }
 ```

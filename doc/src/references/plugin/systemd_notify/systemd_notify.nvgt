@@ -1,20 +1,35 @@
 /**
-	Wrapper for the sd_notify Linux function which can be useful if you are writing a systemd service. On Windows you can include this plugin and compile your game, this function will do nothing. On Linux though, values will be sent to systemd as described in the sd_notify man page (see remarks) when this function is called.
-	int systemd_notify(string state);
+	Sends a message to systemd, the program that manages services on most Linux systems. This is useful if your script runs as a systemd service, for example a game server.
+	int systemd_notify(const string&in state);
 	## Arguments:
-		* string state: the message to send to systemd.
+		* const string&in state: the message to send, which consists of one or more assignments separated by line breaks.
 	## Returns:
-		int: the value returned by sd_notify.
+		int: a positive number if the message was sent, 0 if the program was not started by systemd with notifications turned on, or a negative number if an error occurred.
 	## Remarks:
-		For more information about systemd, see its man page: https://man7.org/linux/man-pages/man3/sd_notify.3.html
+		Some common messages are:
+		* "READY=1": the service has finished starting. If the service file contains Type=notify, systemd waits for this.
+		* "STATUS=" followed by a text: a description of what the service is doing, which systemctl status displays.
+		* "WATCHDOG=1": the service is still working. If the service file sets WatchdogSec, send this more often than that, or else systemd considers the service to have failed. It can then restart it.
+		* "STOPPING=1": the service is shutting down.
+		For all others, see the man page of the function that this wraps: https://man7.org/linux/man-pages/man3/sd_notify.3.html
+		You can use this plugin on every platform. Where systemd isn't available, such as on Windows, the function does nothing and returns 0.
 */
 
 // Example:
+#pragma console
 #pragma plugin systemd_notify
-#pragma platform linux
 void main() {
-	if (PLATFORM.lower() == "linux")
-		systemd_notify("WATCHDOG=1"); // Only useful within a systemd service.
-	else
-		alert("Info", "This example only works on Linux");
+	// Load the data of the server here, then tell systemd that it is ready.
+	int result = systemd_notify("READY=1\nSTATUS=Waiting for players");
+	if (result == 0) println("This program was not started by systemd.");
+	else if (result < 0) println("The message could not be sent.");
+	timer watchdog;
+	while (result > 0) {
+		wait(5);
+		// Handle network events here. If this loop ever hangs, systemd notices that the messages stop.
+		if (watchdog.elapsed >= 5000) {
+			watchdog.restart();
+			systemd_notify("WATCHDOG=1");
+		}
+	}
 }

@@ -1,7 +1,7 @@
 # raw_header
-The raw header of the commit object.
+The header of the commit as Git stores it.
 
-`const string raw_header;`
+`const string git_repository_commit::raw_header;`
 
 ## Remarks:
-Contains the internal Git object header with tree, parent, author, and committer information.
+It contains the ids of the tree and the parents, and the author and committer with their times. The message isn't part of it.

@@ -13,4 +13,4 @@ The pack must be open for writing.
 
 `rename_file()` throws an exception if there is a file with the new name already.
 
-`allocate_file()` adds a file that consists of the given number of zero bytes. It throws an exception if the name is taken and allow_replace is false. It is meant to be filled through a stream afterwards, which doesn't work at this time, see `get_file()`.
+`allocate_file()` adds a file that consists of the given number of zero bytes. It throws an exception if the name is taken and allow_replace is false. It is meant to be filled through a stream afterwards, see `get_file()`.

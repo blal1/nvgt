@@ -1,23 +1,25 @@
 # is_control
-Checks if the first codepoint in a string is a control character.
+Checks whether a string begins with a control character.
 
-`bool string.is_control();`
+`bool string::is_control() const;`
 
-## Return Value:
-True if the first codepoint is a control character, false otherwise.
+## Returns:
+bool: true if the first character is a control character, false otherwise.
 
 ## Remarks:
-Control characters are non-printing characters used for text formatting and device control, including characters like tab, newline, carriage return, and the ASCII control codes (0x00-0x1F and 0x7F-0x9F).
+Control characters are the characters from 0 to 31, among them the tab and line breaks, and those from 127 to 159.
+
+Only the first character of the string is examined. An empty string is treated like a string that begins with a null character, for which this returns true.
 
 ## Example:
-```nvgt
+```NVGT
+#pragma console
 #pragma plugin unicode
+
 void main() {
-	alert("Tab control?", "\t".is_control() ? "Yes" : "No"); // Yes
-	alert("Newline control?", "\n".is_control() ? "Yes" : "No"); // Yes
-	alert("Carriage return?", "\r".is_control() ? "Yes" : "No"); // Yes
-	alert("Escape control?", "\x1b".is_control() ? "Yes" : "No"); // Yes
-	alert("Space control?", " ".is_control() ? "Yes" : "No"); // No
-	alert("A control?", "A".is_control() ? "Yes" : "No"); // No
+	println("\t".is_control()); // true
+	println("\n".is_control()); // true
+	println(" ".is_control()); // false
+	println("A".is_control()); // false
 }
 ```

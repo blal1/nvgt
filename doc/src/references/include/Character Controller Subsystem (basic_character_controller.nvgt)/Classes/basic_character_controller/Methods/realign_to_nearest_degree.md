@@ -12,5 +12,5 @@ void realign_to_nearest_degree(const float step=2.8125) final;
 
 ## Remarks
 
-The target yaw becomes the nearest multiple of `step`. With a `step` of 45, for example, a character facing 47 degrees turns to 45.
+For example, a character that faces 47 degrees turns to 45 if `step` is 45. To choose from a list of angles that aren't evenly spaced, use `snap_to_degree()` and assign the result to `target_yaw`.
 

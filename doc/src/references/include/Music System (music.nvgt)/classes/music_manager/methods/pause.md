@@ -12,7 +12,7 @@ Pause the music and continue it later.
 bool: true on success. `pause()` returns false if no music is playing, and `resume()` returns false if there is no track or it is already playing.
 
 ## Remarks:
-The music stops once it has faded out, so `resume()` continues from the place where it became silent. This happens in `loop()`, so keep calling it while the music is paused.
+The music resumes from where it was paused. With a fade, the music only stops once it has become silent, which `loop()` takes care of, so keep calling it.
 
 If a stinger has finished, `resume()` plays it again.
 

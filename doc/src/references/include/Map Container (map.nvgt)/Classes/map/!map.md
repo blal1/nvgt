@@ -50,6 +50,7 @@ For anything the class doesn't offer, such as finding all areas near the player 
 ## Example
 
 ```nvgt
+#pragma console
 #include "map.nvgt"
 
 void main() {

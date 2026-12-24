@@ -21,7 +21,7 @@ map@: A handle to the loaded map, or null if loading failed.
 
 This method handles both source code and bytecode. When `allow_compilation` is true and the code doesn't start with bytecode markers (`\x00` or `\x01`), it compiles the source code first.
 
-With `allow_compilation` set to false, source code is refused: null is returned and the reason is added to err. Bytecode is not checked when it is loaded, so damaged bytecode can crash the program. Never load any from a source you don't trust, see the introduction to this include.
+With `allow_compilation` set to false, null is returned for source code, and the reason is added to err. Damaged bytecode can still crash the program. Bytecode is not checked when it is loaded, so never load any from a source you don't trust, see the introduction to this include.
 
 The map script must contain a `void map()` function which will be executed to populate the map with areas. Null is returned if the code doesn't compile, if there is no such function, or if it throws an exception. The reason is added to err.
 
