@@ -300,9 +300,9 @@ class database_string : database_property {
 	int find(const string& in text, int start = 0) { fetch(); return val.find(text, start); }
 	int find_first_of(const string& in text, int start = 0) { fetch(); return val.find_first_of(text, start); }
 	int find_first_not_of(const string& in text, int start = 0) { fetch(); return val.find_first_not_of(text, start); }
-	int rfind(const string& in text, int start = 0) { fetch(); return val.rfind(text, start); }
-	int find_last_of(const string& in text, int start = 0) { fetch(); return val.find_last_of(text, start); }
-	int find_last_not_of(const string& in text, int start = 0) { fetch(); return val.find_last_not_of(text, start); }
+	int rfind(const string& in text, int start = -1) { fetch(); return val.rfind(text, start); }
+	int find_last_of(const string& in text, int start = -1) { fetch(); return val.find_last_of(text, start); }
+	int find_last_not_of(const string& in text, int start = -1) { fetch(); return val.find_last_not_of(text, start); }
 	string substr(uint start = 0, int count = -1) { fetch(); return val.substr(start, count); }
 	string get_opIndex(int idx) property { fetch(); return this.val[idx]; }
 	void set_opIndex(int idx, const string& in char) { fetch(); modified = true; this.val[idx] = char; }

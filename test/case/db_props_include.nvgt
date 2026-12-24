@@ -57,6 +57,11 @@ void test_db_props_include() {
 	assert(b.tags[2] == "z");
 	b.tags.reserve(20);
 	assert(b.tags.length() == 3);
+	// The searches from the end start at the end, like those of the string class.
+	b.title = "abcabc";
+	assert(b.title.rfind("abc") == 3);
+	assert(b.title.find_last_of("a") == 3);
+	assert(b.title.find_last_not_of("c") == 4);
 	// The rowid isn't part of the schema, wherever it is declared.
 	db_props_note n(db);
 	assert(db.execute(n.schema) == SQLITE_OK);

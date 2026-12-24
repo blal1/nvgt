@@ -76,3 +76,5 @@ There are 2 ways to get an object for a row that already exists:
 * Create an object, set its primary column, then read the other properties. Each one is fetched by a query of its own when you first use it. Such an object is still considered new, so `commit()` would try to insert it as another row.
 
 The `schema` property generates a CREATE TABLE statement based on your defined properties, making it easy to set up tables that match your class structure.
+
+The objects and the database they use aren't protected against use from several threads at once. Constructing an object uses a global variable, so create the objects in one thread or protect this with a mutex.

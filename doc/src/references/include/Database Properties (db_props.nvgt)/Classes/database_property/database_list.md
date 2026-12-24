@@ -18,7 +18,25 @@ Stored as BLOB in the database. The array is joined with the delimiter for stora
 
 An item must not contain the delimiter, or else it is split in 2 when the list is read again.
 
-Supports standard array operations (insert_at, insert_last, remove_at, etc.).
+A row whose column is empty results in an empty list.
+
+## Methods:
+The list is read from the database first if needed. These behave like the methods of an array, and those that change the list mark the property as modified.
+
+* `uint length()`: the number of items.
+* `bool is_empty()`: true if there are no items.
+* `void insert_at(uint pos, const string&in v)`: inserts an item at a position.
+* `void insert_last(const string&in v)`: adds an item to the end.
+* `void remove_at(uint pos)`: removes the item at a position.
+* `void remove_last()`: removes the last item.
+* `void remove_range(uint start, uint count)`: removes several items.
+* `void resize(uint count)`: changes the number of items. New ones are empty.
+* `void reserve(uint count)`: prepares memory for this number of items without changing the list.
+* `void reverse()`: puts the items in the opposite order.
+* `int find(const string&in v)` and `int find(int start, const string&in v)`: the position of the first item with this text, or -1. The second form begins at a position.
+* `string text()`: the items in one string, for display. This isn't the form that is stored.
+
+The `[]` operator reads or replaces an item, `=` assigns a whole array and `==` compares with one. To use another method of arrays, get the array itself with `string[]@ items = tags;`. Changes to that array aren't noticed, so set `tags.modified = true` after making some.
 
 ## Example:
 

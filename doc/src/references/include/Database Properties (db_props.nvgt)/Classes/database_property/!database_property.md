@@ -22,6 +22,17 @@ All property types support:
 * `retrieved`: Whether the value has been loaded from the database. This is managed by the include
 * `modified`: Whether the value has been changed since the last commit. Assigning or changing the property sets this for you
 
+* `parent`: a weak reference to the object that the property belongs to
+* `type`: the SQL type used in the schema, such as TEXT or INTEGER. It can't be set
+
+## Common Methods:
+* `bool retrieve()`: reads the value from the database again, replacing the one in the object. Returns false if the row can't be found or there is another error, which `_last_query_error` of the object then describes. This is called for you when you first use a property.
+* `string text()`: the value as a string.
+
+There are other forms of `retrieve`, and a method `bind`, with which `database_object` passes values from and to a statement. You only need them to write a property type of your own: derive a class from `database_property` and override `string get_type() property`, `bool bind(sqlite3statement@ s, int idx)`, `bool retrieve(sqlite3statement@ s, int idx, sqlite3@ db)` and `string text()`.
+
+Every property type can also be created as a copy of another, as in `database_int copy(user.score);`. The copy has the value but isn't registered as a column of any object.
+
 Set `type_extra` in the constructor of your class, before postconstruct() and before you use the schema.
 
 ## Example:

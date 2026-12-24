@@ -17,7 +17,17 @@ When used with the "auto" modifier on the primary column, leave the property alo
 
 The value is an int64 while you use it in the script.
 
-Supports all standard integer operators (+, -, *, /, %, ++, --, bitwise operations).
+The usual operators for integers work directly: `=`, the comparisons, `+`, `-`, `*`, `/`, `%`, `**`, `++`, `--`, the bitwise operators, and the forms that assign, such as `+=`. The ones that change the property mark it as modified.
+
+The property converts to an int64 by itself where one is needed. Functions that accept any type, such as `println()`, need `value.get()`.
+
+## Properties:
+* `bool autoincrementing`: true if the property was created with the "auto" modifier.
+
+## Methods:
+* `int64 get()`: the value.
+* `string text()`: the value as a string.
+* `void set_autoincrement_value(int64 v)`: called by `commit()` to store the id that the database chose. It does nothing without the "auto" modifier, and you don't need to call it.
 
 ## Example:
 
