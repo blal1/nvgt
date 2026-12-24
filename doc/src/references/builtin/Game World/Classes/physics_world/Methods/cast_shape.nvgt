@@ -1,0 +1,37 @@
+/**
+	Find the first body that a moving shape would touch.
+	1. bool physics_world::cast_shape(physics_shape@ shape, const vector&in origin, const quaternion&in rotation, const vector&in direction, physics_body_id&out hit_body, float&out hit_fraction, const physics_body_id&in ignore = physics_body_id()) const;
+	2. bool physics_world::cast_shape(physics_shape@ shape, const vector&in origin, const quaternion&in rotation, const vector&in direction, physics_body_id&out hit_body, float&out hit_fraction, vector&out hit_point, vector&out hit_normal, const physics_body_id&in ignore = physics_body_id()) const;
+	## Arguments:
+		* physics_shape@ shape: the shape to move, which doesn't need to belong to a body.
+		* const vector&in origin: where the shape starts.
+		* const quaternion&in rotation: how the shape is turned, `IDENTITY_QUATERNION` if it isn't.
+		* const vector&in direction: the direction the shape moves in, whose length is also the distance it moves.
+		* physics_body_id&out hit_body: receives the first body that is touched.
+		* float&out hit_fraction: receives how much of the way the shape can move before it touches the body, from 0 to 1.
+		* vector&out hit_point (2): receives the point in the world where the two touch.
+		* vector&out hit_normal (2): receives the direction from the body towards the shape at that point.
+		* const physics_body_id&in ignore = physics_body_id(): a body that the shape passes through, usually the one that would move.
+	## Returns:
+		bool: true if something is in the way, false if the shape can move the whole distance.
+	## Remarks:
+		This is like `cast_ray()`, but with the width of the shape. It answers whether a player fits through a gap, whether a thrown ball reaches its target, or how far a vehicle can drive. Nothing in the world is moved.
+		The shape is at `origin + direction * hit_fraction` when it touches the body. If it already touches one at the start, the fraction is 0.
+		The shape doesn't turn on its way. A physics_plane_shape can't be moved, so false is returned for it.
+*/
+
+// Example:
+void main() {
+	physics_world world;
+	physics_box_shape@ post = physics_box_shape_create(vector(0.5, 0.5, 2));
+	world.create_and_add_body(post, vector(-1.2, 5, 0), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
+	world.create_and_add_body(post, vector(1.2, 5, 0), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING); // The gap between the posts is 1.4 meters wide.
+	physics_body_id hit;
+	float fraction;
+	string results;
+	for (float radius = 0.5; radius < 1; radius += 0.4) {
+		if (world.cast_shape(physics_sphere_shape_create(radius), vector(0, 0, 0), IDENTITY_QUATERNION, vector(0, 10, 0), hit, fraction)) results += "A ball with a radius of " + round(radius, 1) + " stops after " + round(fraction * 10, 1) + " meters.\n";
+		else results += "A ball with a radius of " + round(radius, 1) + " fits through.\n";
+	}
+	alert("Gap", results);
+}

@@ -257,7 +257,9 @@ void main() {
 
 The fraction says how much of the ray was used, from 0 to 1. Multiply the direction by it and add the result to the starting point to get the point that was hit.
 
-Be careful if the ray starts inside a body, because that body is then the first one to be hit. This happens when you cast a ray from the position of a player who has a body of their own. Start it a little outside of that body.
+Be careful if the ray starts inside a body, because that body is then the first one to be hit. This happens when you cast a ray from the position of a player who has a body of their own. Start it a little outside of that body, or pass the id of the body as the last argument of `cast_ray()`, which then ignores it.
+
+A ray has no width. To find out whether the player fits through a gap, move a whole shape with `cast_shape()`. To find everything within an area, such as the range of an explosion, use `get_overlapping_bodies()`.
 
 ## Characters
 

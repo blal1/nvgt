@@ -11,6 +11,7 @@
 */
 
 #include <cfloat>
+#include <algorithm>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -68,7 +69,9 @@
 #include <Jolt/Physics/Collision/NarrowPhaseQuery.h>
 #include <Jolt/Physics/Collision/PhysicsMaterial.h>
 #include <Jolt/Physics/Body/BodyLock.h>
+#include <Jolt/Physics/Body/BodyFilter.h>
 #include <Jolt/Physics/Collision/RayCast.h>
+#include <Jolt/Physics/Collision/ShapeCast.h>
 #include <Jolt/Physics/Collision/CastResult.h>
 #include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
 #include <Jolt/Physics/Collision/BroadPhase/BroadPhaseLayer.h>
@@ -805,15 +808,56 @@ static void jolt_world_move_kinematic(jolt_physics_world* w, const BodyID& id, c
 }
 
 // Raycast: returns true if hit, fills out_body_id and out_fraction
-static bool jolt_world_cast_ray(jolt_physics_world* w, const Vec3& origin, const Vec3& direction, BodyID& out_body, float& out_fraction) {
+static bool jolt_world_cast_ray(jolt_physics_world* w, const Vec3& origin, const Vec3& direction, BodyID& out_body, float& out_fraction, const BodyID& ignore) {
 	RRayCast ray(origin, direction);
 	RayCastResult result;
-	if (w->system.GetNarrowPhaseQuery().CastRay(ray, result)) {
+	if (w->system.GetNarrowPhaseQuery().CastRay(ray, result, {}, {}, IgnoreSingleBodyFilter(ignore))) {
 		out_body = result.mBodyID;
 		out_fraction = result.mFraction;
 		return true;
 	}
 	return false;
+}
+// Shape casts and overlap queries. Shapes are positioned by their origin like bodies are, not by their center of mass.
+static bool jolt_world_cast_shape(jolt_physics_world* w, jolt_shape_ref* shape, const Vec3& origin, const Quat& rotation, const Vec3& direction, BodyID& out_body, float& out_fraction, Vec3& out_point, Vec3& out_normal, const BodyID& ignore) {
+	if (!shape || !shape->shape || shape->shape->MustBeStatic()) return false; // Jolt can't move a plane.
+	ShapeCastSettings settings;
+	settings.mReturnDeepestPoint = true; // Otherwise the normal is meaningless if the shape already touches something at the start.
+	ClosestHitCollisionCollector<CastShapeCollector> collector;
+	w->system.GetNarrowPhaseQuery().CastShape(RShapeCast::sFromWorldTransform(shape->shape.GetPtr(), Vec3::sOne(), RMat44::sRotationTranslation(rotation, origin), direction), settings, origin, collector, {}, {}, IgnoreSingleBodyFilter(ignore));
+	if (!collector.HadHit()) return false;
+	out_body = collector.mHit.mBodyID2;
+	out_fraction = collector.mHit.mFraction;
+	out_point = origin + collector.mHit.mContactPointOn2;
+	out_normal = -collector.mHit.mPenetrationAxis.NormalizedOr(Vec3::sZero());
+	return true;
+}
+static bool jolt_world_cast_shape_simple(jolt_physics_world* w, jolt_shape_ref* shape, const Vec3& origin, const Quat& rotation, const Vec3& direction, BodyID& out_body, float& out_fraction, const BodyID& ignore) {
+	Vec3 point, normal;
+	return jolt_world_cast_shape(w, shape, origin, rotation, direction, out_body, out_fraction, point, normal, ignore);
+}
+static CScriptArray* body_id_array(vector<BodyID>& ids) { // Sorted, so that the order doesn't depend on that of the broadphase, and without the duplicates that shapes with several parts cause.
+	sort(ids.begin(), ids.end());
+	ids.erase(unique(ids.begin(), ids.end()), ids.end());
+	CScriptArray* array = CScriptArray::Create(g_ScriptEngine->GetTypeInfoByDecl("array<physics_body_id>"), (asUINT)ids.size());
+	for (asUINT i = 0; i < ids.size(); i++) array->SetValue(i, &ids[i]);
+	return array;
+}
+static CScriptArray* jolt_world_get_overlapping_bodies(jolt_physics_world* w, jolt_shape_ref* shape, const Vec3& position, const Quat& rotation, const BodyID& ignore) {
+	vector<BodyID> ids;
+	if (shape && shape->shape) {
+		AllHitCollisionCollector<CollideShapeCollector> collector;
+		w->system.GetNarrowPhaseQuery().CollideShape(shape->shape.GetPtr(), Vec3::sOne(), RMat44::sRotationTranslation(rotation, position).PreTranslated(shape->shape->GetCenterOfMass()), CollideShapeSettings(), position, collector, {}, {}, IgnoreSingleBodyFilter(ignore));
+		for (const auto& hit : collector.mHits) ids.push_back(hit.mBodyID2);
+	}
+	return body_id_array(ids);
+}
+static CScriptArray* jolt_world_get_bodies_at(jolt_physics_world* w, const Vec3& point, const BodyID& ignore) {
+	AllHitCollisionCollector<CollidePointCollector> collector;
+	w->system.GetNarrowPhaseQuery().CollidePoint(point, collector, {}, {}, IgnoreSingleBodyFilter(ignore));
+	vector<BodyID> ids;
+	for (const auto& hit : collector.mHits) ids.push_back(hit.mBodyID);
+	return body_id_array(ids);
 }
 
 // -- physics_material factory and accessors --
@@ -1680,7 +1724,13 @@ static void RegisterJoltWorld(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("physics_world", "bool were_bodies_in_contact(const physics_body_id&in a, const physics_body_id&in b) const", asFUNCTION(jolt_world_were_bodies_in_contact), asCALL_CDECL_OBJFIRST);
 
 	// Raycast
-	engine->RegisterObjectMethod("physics_world", "bool cast_ray(const vector&in origin, const vector&in direction, physics_body_id&out hit_body, float&out hit_fraction) const", asFUNCTION(jolt_world_cast_ray), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_world", "bool cast_ray(const vector&in origin, const vector&in direction, physics_body_id&out hit_body, float&out hit_fraction, const physics_body_id&in ignore = physics_body_id()) const", asFUNCTION(jolt_world_cast_ray), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_world", "bool cast_shape(physics_shape@+ shape, const vector&in origin, const quaternion&in rotation, const vector&in direction, physics_body_id&out hit_body, float&out hit_fraction, const physics_body_id&in ignore = physics_body_id()) const", asFUNCTION(jolt_world_cast_shape_simple), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_world", "bool cast_shape(physics_shape@+ shape, const vector&in origin, const quaternion&in rotation, const vector&in direction, physics_body_id&out hit_body, float&out hit_fraction, vector&out hit_point, vector&out hit_normal, const physics_body_id&in ignore = physics_body_id()) const", asFUNCTION(jolt_world_cast_shape), asCALL_CDECL_OBJFIRST);
+
+	// Overlap queries
+	engine->RegisterObjectMethod("physics_world", "physics_body_id[]@ get_overlapping_bodies(physics_shape@+ shape, const vector&in position, const quaternion&in rotation = IDENTITY_QUATERNION, const physics_body_id&in ignore = physics_body_id()) const", asFUNCTION(jolt_world_get_overlapping_bodies), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_world", "physics_body_id[]@ get_bodies_at(const vector&in point, const physics_body_id&in ignore = physics_body_id()) const", asFUNCTION(jolt_world_get_bodies_at), asCALL_CDECL_OBJFIRST);
 
 	// User data
 	engine->RegisterObjectMethod("physics_world", "void set_user_data(const physics_body_id&in id, any@+ data)", asFUNCTION(jolt_world_set_user_data), asCALL_CDECL_OBJFIRST);

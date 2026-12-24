@@ -1,0 +1,29 @@
+/**
+	Find every body that touches a shape.
+	physics_body_id[]@ physics_world::get_overlapping_bodies(physics_shape@ shape, const vector&in position, const quaternion&in rotation = IDENTITY_QUATERNION, const physics_body_id&in ignore = physics_body_id()) const;
+	## Arguments:
+		* physics_shape@ shape: the shape to look in, which doesn't need to belong to a body.
+		* const vector&in position: where the shape is.
+		* const quaternion&in rotation = IDENTITY_QUATERNION: how the shape is turned.
+		* const physics_body_id&in ignore = physics_body_id(): a body to leave out, usually the one that asks.
+	## Returns:
+		physics_body_id[]@: the bodies that are at least partly inside the shape, which is empty if there are none.
+	## Remarks:
+		Use this for things that happen at one moment, such as an explosion, a sword that is swung, or a check whether there is room for something. To be told whenever something enters an area, use a contact listener instead.
+		Walls between the shape and a body don't matter. Use `cast_ray()` to find out which of the bodies are in view.
+		Each body is listed once. The order has no meaning, but is the same every time.
+*/
+
+// Example:
+void main() {
+	physics_world world;
+	physics_box_shape@ crate = physics_box_shape_create(vector(0.5, 0.5, 0.5));
+	for (int i = 1; i <= 5; i++) world.create_and_add_body(crate, vector(i * 2, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	vector center(3, 0, 0);
+	physics_body_id[]@ hit = world.get_overlapping_bodies(physics_sphere_shape_create(4), center);
+	for (uint i = 0; i < hit.length(); i++) {
+		vector away = world.get_position(hit[i]) - center;
+		world.add_linear_velocity(hit[i], away.normalized() * 10); // Throw them away from the explosion.
+	}
+	alert("Explosion", hit.length() + " of 5 crates were hit.");
+}

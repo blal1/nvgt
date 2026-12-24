@@ -1,0 +1,62 @@
+// Tests for the shape casts and overlap queries of physics_world. AI-generated.
+physics_body_id physics_queries_box(physics_world@ w, const vector&in position, const vector&in half_extents = vector(0.5, 0.5, 0.5)) {
+	return w.create_and_add_body(physics_box_shape_create(half_extents), position, IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
+}
+bool physics_queries_near(const vector&in a, const vector&in b) { return (a - b).length() < 0.03; }
+void test_physics_world_cast_shape() {
+	physics_world w;
+	physics_body_id near = physics_queries_box(w, vector(5, 0, 0)), far = physics_queries_box(w, vector(8, 0, 0));
+	physics_sphere_shape@ ball = physics_sphere_shape_create(0.5);
+	physics_body_id hit;
+	float fraction = -1;
+	vector point, normal;
+	assert(w.cast_shape(ball, vector(0, 0, 0), IDENTITY_QUATERNION, vector(10, 0, 0), hit, fraction, point, normal));
+	assert(hit == near and abs(fraction - 0.4) < 0.002, "hit " + string(hit) + " at " + fraction);
+	assert(physics_queries_near(point, vector(4.5, 0, 0)) and physics_queries_near(normal, vector(-1, 0, 0)), "point " + point + ", normal " + normal);
+	// A ray passes beside the box, but the ball is too wide.
+	assert(!w.cast_ray(vector(0, 0.8, 0), vector(10, 0, 0), hit, fraction));
+	assert(w.cast_shape(ball, vector(0, 0.8, 0), IDENTITY_QUATERNION, vector(10, 0, 0), hit, fraction) and hit == near);
+	assert(!w.cast_shape(ball, vector(0, 1.1, 0), IDENTITY_QUATERNION, vector(10, 0, 0), hit, fraction));
+	assert(!w.cast_shape(ball, vector(0, 0, 0), IDENTITY_QUATERNION, vector(3.9, 0, 0), hit, fraction), "the cast ends before the box");
+	assert(w.cast_shape(ball, vector(0, 0, 0), IDENTITY_QUATERNION, vector(10, 0, 0), hit, fraction, near) and hit == far, "the ignored body is passed through");
+	assert(w.cast_ray(vector(0, 0, 0), vector(10, 0, 0), hit, fraction, near) and hit == far and abs(fraction - 0.75) < 0.002);
+	// Already touching something at the start.
+	assert(w.cast_shape(ball, vector(4.2, 0, 0), IDENTITY_QUATERNION, vector(1, 0, 0), hit, fraction, point, normal) and hit == near and fraction == 0);
+	assert(physics_queries_near(normal, vector(-1, 0, 0)), "the way out is to the left, not " + normal);
+	assert(w.cast_shape(ball, vector(4.2, 0, 0), IDENTITY_QUATERNION, vector(0, 0, 0), hit, fraction) and hit == near and fraction == 0);
+	assert(!w.cast_shape(ball, vector(0, 0, 0), IDENTITY_QUATERNION, vector(0, 0, 0), hit, fraction));
+	// The rotation counts. A rod along the y axis passes below a box at z 1.5, but not when it is upright.
+	physics_box_shape@ rod = physics_box_shape_create(vector(0.1, 2, 0.1));
+	physics_world high;
+	physics_queries_box(high, vector(5, 0, 1.5));
+	assert(!high.cast_shape(rod, vector(0, 0, 0), IDENTITY_QUATERNION, vector(10, 0, 0), hit, fraction));
+	assert(high.cast_shape(rod, vector(0, 0, 0), quaternion_from_axis_angle(vector(1, 0, 0), 1.5707963), vector(10, 0, 0), hit, fraction));
+	assert(!w.cast_shape(null, vector(0, 0, 0), IDENTITY_QUATERNION, vector(10, 0, 0), hit, fraction));
+	assert(!w.cast_shape(physics_plane_shape_create(plane()), vector(0, 0, 0), IDENTITY_QUATERNION, vector(10, 0, 0), hit, fraction), "a plane can't move");
+}
+void test_physics_world_overlap_queries() {
+	physics_world w;
+	physics_body_id a = physics_queries_box(w, vector(1, 0, 0)), b = physics_queries_box(w, vector(-1, 0, 0)), c = physics_queries_box(w, vector(0, 6, 0));
+	physics_sphere_shape@ blast = physics_sphere_shape_create(2);
+	physics_body_id[]@ found = w.get_overlapping_bodies(blast, vector(0, 0, 0));
+	assert(found.length() == 2 and found[0] == a and found[1] == b);
+	@found = w.get_overlapping_bodies(blast, vector(0, 0, 0), ignore: a);
+	assert(found.length() == 1 and found[0] == b);
+	assert(w.get_overlapping_bodies(blast, vector(0, 3, 0)).empty());
+	assert(w.get_overlapping_bodies(blast, vector(0, 4, 0)).length() == 1);
+	assert(w.get_overlapping_bodies(null, vector(0, 0, 0)).empty());
+	physics_box_shape@ rod = physics_box_shape_create(vector(0.1, 5.8, 0.1));
+	assert(w.get_overlapping_bodies(rod, vector(0, 0, 0)).length() == 1 and w.get_overlapping_bodies(rod, vector(0, 0, 0), quaternion_from_axis_angle(vector(0, 0, 1), 1.5707963)).length() == 2, "the rotation counts");
+	@found = w.get_bodies_at(vector(1.2, 0.2, 0));
+	assert(found.length() == 1 and found[0] == a);
+	assert(w.get_bodies_at(vector(1.2, 0.2, 0), a).empty() and w.get_bodies_at(vector(0, 0, 0)).empty());
+	w.remove_body(a);
+	assert(w.get_bodies_at(vector(1.2, 0.2, 0)).empty(), "a removed body isn't found");
+	// With a floor that is a plane, as a query against a shape of infinite size.
+	physics_body_id floor = w.create_and_add_body(physics_plane_shape_create(plane(vector(0, 0, 1), 0)), vector(0, 0, -1), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
+	@found = w.get_overlapping_bodies(blast, vector(30, 0, 0));
+	assert(found.length() == 1 and found[0] == floor);
+	physics_body_id hit;
+	float fraction;
+	assert(w.cast_shape(blast, vector(30, 0, 5), IDENTITY_QUATERNION, vector(0, 0, -8), hit, fraction) and hit == floor and abs(fraction - 0.5) < 0.002, "the ball reaches the floor at " + fraction);
+}

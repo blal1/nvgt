@@ -1,16 +1,18 @@
 /**
 	Find the first body hit by a ray.
-	bool physics_world::cast_ray(const vector&in origin, const vector&in direction, physics_body_id&out hit_body, float&out hit_fraction) const;
+	bool physics_world::cast_ray(const vector&in origin, const vector&in direction, physics_body_id&out hit_body, float&out hit_fraction, const physics_body_id&in ignore = physics_body_id()) const;
 	## Arguments:
 		* const vector&in origin: where the ray starts.
 		* const vector&in direction: the direction the ray travels, whose length is also the length of the ray.
 		* physics_body_id&out hit_body: receives the first body the ray hit.
 		* float&out hit_fraction: receives how far along the ray the hit was, from 0 at the origin to 1 at the end of the direction vector.
+		* const physics_body_id&in ignore = physics_body_id(): a body that the ray passes through, usually the one it starts from.
 	## Returns:
 		bool: true if a body was hit, false if the ray reached its end without touching anything.
 	## Remarks:
 		The point that was hit is `origin + direction * hit_fraction`. Casting a ray from a point towards another and checking whether anything is in the way is a simple line of sight check.
-		If the ray starts inside a body, that body is hit with a fraction of 0. This includes the body of a physics_character, so a ray that starts at the position of the player hits the player. Start it a little outside of the character's radius instead.
+		If the ray starts inside a body, that body is hit with a fraction of 0. This includes the body of a physics_character, so a ray that starts at the position of the player hits the player. Pass the player's body as the ignore argument to avoid this.
+		To find out whether something wider than a line fits through, use `cast_shape()`.
 */
 
 // Example:
