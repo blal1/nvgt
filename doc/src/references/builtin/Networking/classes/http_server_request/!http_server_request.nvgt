@@ -1,0 +1,20 @@
+/**
+	A request that an http_server has received. These objects are returned by http_server::get_request() and can't be created.
+	## Remarks:
+		Answer every request with respond(), or with accept_web_socket() if is_web_socket is true. This doesn't have to happen at once, as other requests can be fetched and answered meanwhile. The client receives the status 503 when the last handle to an unanswered request is released.
+*/
+
+// Example:
+void main() {
+	http_server server;
+	server.start(socket_address("127.0.0.1", 0));
+	http client;
+	client.post("http://" + string(server.address) + "/score", "player=Sam&points=20");
+	http_server_request@ r = server.get_request(2 * SECONDS);
+	if (@r == null) return;
+	string text = r.method + " " + r.path + ": " + r.get_parameter("player") + " has " + r.get_parameter("points") + " points";
+	r.set_header("Cache-Control", "no-store");
+	r.respond("{\"ok\": true}", 200, "application/json");
+	client.wait();
+	alert(text, client.response_body);
+}

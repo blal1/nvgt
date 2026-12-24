@@ -1,0 +1,29 @@
+/**
+	A server that answers HTTP requests and accepts web sockets.
+	http_server();
+	## Remarks:
+		After start(), requests are received in the background. The script fetches them one at a time with get_request(), usually in the game loop, and answers each with respond(). Everything in the script thus runs on its own thread, and nothing needs to be locked.
+		A client waits until its request is answered. If the script takes longer than response_timeout, or lets go of the last handle to a request without an answer, the client receives the status 503.
+		The server is meant for things like a page that shows the state of a game server, a local interface for other programs, a lobby or a test. It doesn't support HTTPS. If it should be reached from the internet, put a web server such as Caddy or nginx in front of it that does, and have the http_server listen on 127.0.0.1.
+		Whatever a request contains comes from the client and can be anything. Never use it as a file name without checking it, and pass text through an escaping function before putting it in HTML. Pages of any website can also send requests to a server on the user's own computer, so protect actions that change something with a secret, for example in a header.
+		The server stops when its last handle is released.
+*/
+
+// Example:
+void main() {
+	http_server server;
+	if (!server.start(socket_address("127.0.0.1", 0))) {
+		alert("Server", "The port can't be used.");
+		return;
+	}
+	http client; // Any browser could do this as well.
+	client.get("http://" + string(server.address) + "/greet?name=Sam");
+	while (client.running) {
+		wait(5);
+		http_server_request@ r = server.get_request();
+		if (@r == null) continue;
+		if (r.path == "/greet") r.respond("Hello " + r.get_parameter("name", "stranger") + "!");
+		else r.respond("There is nothing here.", 404);
+	}
+	alert("The server answered", client.response_body);
+}

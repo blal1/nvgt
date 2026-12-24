@@ -12,7 +12,7 @@
 		The address decides who can connect. `socket_address("127.0.0.1", 5000)` only accepts programs on the same computer, while `socket_address("0.0.0.0", 5000)` accepts anyone who can reach the computer, in which case the firewall may ask the user for permission. With the port 0 the system chooses a free one, which address.port then contains.
 		An exception is thrown if the address can't be used, for example because another program already listens on that port.
 		A server_socket only accepts connections. Each one is a stream_socket of its own, which continues to work when the server_socket is closed. A server_socket has every method and property of socket as well as the ones listed here, though those about sending and receiving are of no use.
-		For multiplayer games, the network class is usually a better fit.
+		For multiplayer games, the network class is usually a better fit. To answer HTTP requests, use http_server.
 */
 
 // Example:

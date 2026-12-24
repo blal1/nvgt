@@ -1078,6 +1078,7 @@ void RegisterInternet(asIScriptEngine* engine) {
 	RegisterWebSocket(engine);
 	RegisterDNS(engine);
 	RegisterHTTP(engine);
+	RegisterHTTPServer(engine);
 	engine->RegisterGlobalFunction("string url_request(const string&in method, const string&in url, const string&in data = \"\", http_response&out response = void)", asFUNCTION(url_request), asCALL_CDECL);
 	engine->RegisterGlobalFunction("string url_get(const string&in url, http_response&out response = void)", asFUNCTION(url_get), asCALL_CDECL);
 	engine->RegisterGlobalFunction("string url_post(const string&in url, const string&in data, http_response&out response = void)", asFUNCTION(url_post), asCALL_CDECL);

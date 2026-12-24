@@ -41,7 +41,7 @@ Several building blocks are rewritten in nearly every game and should be provide
 * Adaptive music: layers and transitions synchronized to beats or bars.
 
 ### Networking additions
-* An HTTP and web socket server. Only the client side is available today.
+* TLS for `http_server` and `server_socket`. Today a reverse proxy has to provide it.
 * Remote procedure calls and state replication on top of the `network` object, including interpolation helpers.
 
 ### Physics additions

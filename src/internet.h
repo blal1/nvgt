@@ -16,3 +16,4 @@
 #include <angelscript.h>
 
 void RegisterInternet(asIScriptEngine* engine);
+void RegisterHTTPServer(asIScriptEngine* engine);

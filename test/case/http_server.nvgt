@@ -1,0 +1,202 @@
+// Tests http_server and web sockets on the server side. Everything stays on this computer. AI-generated.
+const string http_server_host = "127.0.0.1";
+string hs_url(http_server@ s) { return "http://" + string(s.address); }
+http_server_request@ hs_next(http_server@ s) {
+	http_server_request@ r = s.get_request(10 * SECONDS);
+	assert(@r != null, "no request arrived");
+	return r;
+}
+
+void test_http_server() {
+	http_server s;
+	assert(!s.running and !s.start(socket_address("192.0.2.1", 1)) and !s.running); // Not an address of this computer.
+	assert(s.start(socket_address(http_server_host, 0)) and s.running and s.address.port > 0 and @s.get_request() == null);
+	http c;
+	c.get(hs_url(s) + "/a%20b/c?x=1&name=J%C3%B6+K&x=2");
+	http_server_request@ r = hs_next(s);
+	assert(r.method == "GET" and r.path == "/a b/c" and r.uri == "/a%20b/c?x=1&name=J%C3%B6+K&x=2" and r.body == "" and !r.is_web_socket and !r.answered);
+	assert(r.get_parameter("x") == "1" and r.get_parameter("name") == "Jö K" and r.get_parameter("y", "none") == "none", r.get_parameter("name"));
+	assert(r.client_address.host.is_loopback and r.get_header("HOST") == string(s.address) and r.get_header("X-None", "d") == "d");
+	r.set_header("X-Test", "yes");
+	assert(r.respond("he\0llo") and r.answered and !r.respond("again"));
+	c.wait();
+	assert(c.status_code == 200 and c.response_body == "he\0llo" and c.response_headers["X-Test"] == "yes" and c.response_headers.content_type == "text/plain; charset=utf-8");
+	c.post(hs_url(s) + "/login", "user=a%26b&pass=c+d");
+	@r = hs_next(s);
+	assert(r.method == "POST" and r.body == "user=a%26b&pass=c+d");
+	r.respond("{}", 404, "application/json");
+	c.wait();
+	assert(c.status_code == 404 and c.response_body == "{}" and c.response_headers.content_type == "application/json");
+}
+void test_http_server_raw() {
+	http_server s;
+	s.max_body_size = 10;
+	assert(s.start(socket_address(http_server_host, 0)));
+	stream_socket c(s.address);
+	c.send_bytes("POST /f HTTP/1.1\r\nHost: x\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 8\r\n\r\na=b+c%21");
+	http_server_request@ r = hs_next(s);
+	assert(r.get_parameter("a") == "b c!", r.get_parameter("a"));
+	r.respond("", 204);
+	assert(hs_receive(c, "\r\n\r\n").starts_with("HTTP/1.1 204"));
+	stream_socket big(s.address);
+	big.send_bytes("POST / HTTP/1.1\r\nHost: x\r\nContent-Length: 11\r\n\r\n");
+	assert(hs_receive(big, "\r\n\r\n").starts_with("HTTP/1.1 413"));
+	big.send_bytes("12345678901"); // Still arrives after the answer.
+	stream_socket chunked(s.address);
+	chunked.send_bytes("POST / HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n8\r\n12345678\r\n8\r\n12345678\r\n0\r\n\r\n");
+	assert(hs_receive(chunked, "\r\n\r\n").starts_with("HTTP/1.1 413"));
+	stream_socket head(s.address);
+	head.send_bytes("HEAD / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
+	hs_next(s).respond("12345");
+	string text = hs_receive(head, "never");
+	assert(text.find("Content-Length: 5") > 0 and text.ends_with("\r\n\r\n"), text);
+	assert(@s.get_request() == null);
+}
+string hs_receive(stream_socket@ c, const string&in end) {
+	string data;
+	while (!data.ends_with(end) and c.poll(5 * SECONDS, SOCKET_SELECT_READ)) {
+		string part = c.receive_bytes(4096);
+		if (part.is_empty()) break;
+		data += part;
+	}
+	return data;
+}
+void test_http_server_unanswered() {
+	http_server s;
+	assert(s.start(socket_address(http_server_host, 0)));
+	http a, b, c;
+	timer t;
+	a.get(hs_url(s));
+	hs_next(s); // The handle is lost at once.
+	a.wait();
+	assert(a.status_code == 503 and t.elapsed < 5000);
+	s.response_timeout = 100;
+	b.get(hs_url(s));
+	http_server_request@ late = hs_next(s);
+	b.wait();
+	assert(b.status_code == 503 and late.answered and !late.respond("x"));
+	s.response_timeout = 30000;
+	c.get(hs_url(s));
+	@late = hs_next(s);
+	bool caught = false;
+	try { late.set_header("X", "a\r\nSet-Cookie: b"); } catch { caught = true; }
+	assert(caught);
+	t.restart();
+	s.stop();
+	assert(t.elapsed < 5000 and !s.running and !late.respond("x") and late.path == "/", "stopping took " + t.elapsed); // The object survives its server.
+	c.wait();
+	assert(c.status_code != 200);
+	assert(s.start(socket_address(http_server_host, 0)) and s.running);
+}
+void test_http_server_many() {
+	http_server s;
+	assert(s.start(socket_address(http_server_host, 0), 8));
+	http@[] clients;
+	for (int i = 0; i < 40; i++) {
+		http c;
+		c.get(hs_url(s) + "/?i=" + i);
+		clients.insert_last(c);
+	}
+	timer t;
+	int answered = 0;
+	while (answered < 40 and t.elapsed < 20000) {
+		http_server_request@ r = s.get_request(100 * MILLISECONDS);
+		if (@r != null and r.respond(r.get_parameter("i"))) answered++;
+	}
+	for (uint i = 0; i < 40; i++) {
+		clients[i].wait();
+		assert(clients[i].response_body == "" + i, "client " + i + ": " + clients[i].status_code);
+	}
+}
+void hs_web_socket_client(string host, uint16 port, string&out result) {
+	http_client session(host, port);
+	http_request request(HTTP_GET, "/chat", HTTP_1_1);
+	http_response response;
+	web_socket ws(session, request, response);
+	ws.send_frame("hello");
+	int flags;
+	result = ws.receive_frame(flags) + (flags == WS_FRAME_TEXT);
+	ws.shutdown(WS_NORMAL_CLOSE);
+}
+void test_http_server_web_socket() {
+	http_server s;
+	assert(s.start(socket_address(http_server_host, 0)));
+	http plain;
+	plain.get(hs_url(s));
+	http_server_request@ r = hs_next(s);
+	assert(@r.accept_web_socket() == null and r.respond("no web socket", 400)); // An ordinary request.
+	plain.wait();
+	assert(plain.status_code == 400);
+	string result;
+	async<void> client(hs_web_socket_client, http_server_host, s.address.port, result);
+	@r = hs_next(s);
+	assert(r.is_web_socket and r.path == "/chat");
+	web_socket@ ws = r.accept_web_socket();
+	assert(@ws != null and r.answered and ws.mode == WS_SERVER);
+	@r = null;
+	int flags;
+	assert(ws.poll(5 * SECONDS, SOCKET_SELECT_READ) and ws.receive_frame(flags) == "hello" and flags == WS_FRAME_TEXT);
+	s.stop(); // Web sockets no longer belong to the server.
+	ws.send_frame("welcome");
+	assert(ws.poll(5 * SECONDS, SOCKET_SELECT_READ));
+	ws.receive_frame(flags);
+	assert(flags & WS_FRAME_OP_BITMASK == WS_FRAME_OP_CLOSE);
+	client.wait();
+	assert(!client.failed, client.exception);
+}
+void test_http_server_stop_while_busy() {
+	for (int round = 0; round < 8; round++) { // Stopping hung in some of the rounds when connections were closed while in use.
+		http_server s;
+		assert(s.start(socket_address(http_server_host, 0)));
+		stream_socket idle(s.address), partial(s.address);
+		partial.send_bytes("POST / HTTP/1.1\r\nHost: x\r\nContent-Length: 5\r\n\r\nab");
+		http@[] clients;
+		for (int i = 0; i < 6; i++) {
+			http c;
+			c.max_retries = 1;
+			c.get(hs_url(s));
+			clients.insert_last(c);
+		}
+		http_server_request@[] held;
+		for (int i = 0; i < 6; i++) held.insert_last(hs_next(s));
+		held[0].respond("x");
+		timer t;
+		s.stop();
+		assert(t.elapsed < 4000, "round " + round + ": stopping took " + t.elapsed);
+		for (int i = 0; i < 6; i++) {
+			clients[i].wait();
+			assert(clients[i].status_code == (clients[i].response_body == "x" ? 200 : 503), "client " + i + " got " + clients[i].status_code);
+		}
+		assert(t.elapsed < 5000, "the clients took " + t.elapsed);
+	}
+}
+void test_http_server_keep_alive() {
+	http_server s;
+	assert(s.start(socket_address(http_server_host, 0)));
+	stream_socket c(s.address);
+	for (int i = 0; i < 3; i++) {
+		c.send_bytes("GET /" + i + " HTTP/1.1\r\nHost: x\r\n\r\n");
+		http_server_request@ r = hs_next(s);
+		assert(r.path == "/" + i and r.respond("answer"));
+		assert(hs_receive(c, "answer").starts_with("HTTP/1.1 200"));
+	}
+	c.send_bytes(string("LONG") * 20 + " / HTTP/1.1\r\nHost: x\r\n\r\n"); // No method is this long.
+	string answer = hs_receive(c, "\r\n\r\n");
+	assert(answer.starts_with("HTTP/1.1 400"), answer);
+}
+void test_http_server_large() {
+	http_server s;
+	s.max_body_size = 3000000;
+	assert(s.start(socket_address(http_server_host, 0)));
+	http c;
+	string data = string("0123456789") * 200000;
+	c.post(hs_url(s), data);
+	http_server_request@ r = hs_next(s);
+	assert(r.body == data and r.respond(data + data));
+	c.wait();
+	assert(c.response_body == data + data);
+	c.max_retries = 1;
+	c.post(hs_url(s), data + data);
+	c.wait();
+	assert(c.status_code == 413, "got " + c.status_code);
+}
