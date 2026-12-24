@@ -109,24 +109,9 @@ const auto uchars = una::utf8to32u(chars);
 return una::codepoint::get_general_category(uchars[0]);
 }
 
-bool is_alphabetic(const std::string& chr) {
-const auto actual_chars = una::utf8to32u(chr);
-return una::codepoint::is_alphabetic(actual_chars[0]);
-}
-
 bool is_numeric(const std::string& chr) {
 const auto actual_chars = una::utf8to32u(chr);
 return una::codepoint::is_numeric(actual_chars[0]);
-}
-
-bool is_alphanumeric(const std::string& chr) {
-const auto actual_chars = una::utf8to32u(chr);
-return una::codepoint::is_alphanumeric(actual_chars[0]);
-}
-
-bool is_whitespace(const std::string& chr) {
-const auto actual_chars = una::utf8to32u(chr);
-return una::codepoint::is_whitespace(actual_chars[0]);
 }
 
 bool is_reserved(const std::string& chr) {
@@ -172,7 +157,9 @@ return una::codepoint::is_control(actual_chars[0]);
 std::string get_script(const std::string& chr) {
 const auto actual_chars = una::utf8to32u(chr);
 const char32_t script = una::codepoint::get_script(actual_chars[0]);
-return una::utf32to8(std::u32string(&script));
+std::string tag; // The 4 letters of an ISO 15924 code are packed into the value.
+for (int shift = 24; shift >= 0; shift -= 8) tag += static_cast<char>((script >> shift) & 0xff);
+return tag;
 }
 
 bool has_script(const std::string& chr, const std::string& script) {
@@ -236,10 +223,7 @@ shared->script_engine->RegisterObjectMethod("string", "bool is_nfd() const", asF
 shared->script_engine->RegisterObjectMethod("string", "bool is_nfkc() const", asFUNCTION(is_nfkc), asCALL_CDECL_OBJFIRST);
 shared->script_engine->RegisterObjectMethod("string", "bool is_nfkd() const", asFUNCTION(is_nfkd), asCALL_CDECL_OBJFIRST);
 shared->script_engine->RegisterObjectMethod("string", "unicode::general_category general_category() const", asFUNCTION(get_general_category), asCALL_CDECL_OBJFIRST);
-shared->script_engine->RegisterObjectMethod("string", "bool is_alphabetic() const", asFUNCTION(is_alphabetic), asCALL_CDECL_OBJFIRST);
 shared->script_engine->RegisterObjectMethod("string", "bool is_numeric() const", asFUNCTION(is_numeric), asCALL_CDECL_OBJFIRST);
-shared->script_engine->RegisterObjectMethod("string", "bool is_alphanumeric() const", asFUNCTION(is_alphanumeric), asCALL_CDECL_OBJFIRST);
-shared->script_engine->RegisterObjectMethod("string", "bool is_whitespace() const", asFUNCTION(is_whitespace), asCALL_CDECL_OBJFIRST);
 shared->script_engine->RegisterObjectMethod("string", "bool is_reserved() const", asFUNCTION(is_reserved), asCALL_CDECL_OBJFIRST);
 shared->script_engine->RegisterObjectMethod("string", "bool is_valid_char() const", asFUNCTION(is_valid_char), asCALL_CDECL_OBJFIRST);
 shared->script_engine->RegisterObjectMethod("string", "bool is_valid_scalar() const", asFUNCTION(is_valid_scalar), asCALL_CDECL_OBJFIRST);

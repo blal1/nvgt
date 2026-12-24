@@ -58,6 +58,7 @@ class map_loader {
 		for (uint i = 0; i < map_functions_list.length(); i++) map_loader_module.bind_imported_function(i, map_functions_list[i]);
 		script_function@ map_func = map_loader_module.get_function_by_decl("void map()");
 		if (@map_func == null) {
+			@g_loading_map = null;
 			if (@err != null) err.insert_last("No 'void map()' function found!");
 			return null;
 		}
@@ -100,7 +101,12 @@ class map_loader {
 		setup_map_loader_imports();
 		map_loader_module.set_access_mask(NVGT_SUBSYSTEM_SCRIPTING_SANDBOX);
 		int br;
-		if (allow_compilation and code[0] != "\x00" and code[0] != "\x01") { // source code
+		bool is_source = code[0] != "\x00" and code[0] != "\x01";
+		if (is_source and !allow_compilation) { // Loading source code as if it was bytecode can crash.
+			if (@err != null) err.insert_last("Compiling maps from source code is not allowed!");
+			return false;
+		}
+		if (is_source) {
 			map_loader_module.add_section("imports", map_loader_imports);
 			if (!map_header_code.empty()) map_loader_module.add_section("header", map_header_code);
 			map_loader_module.add_section("map", code);

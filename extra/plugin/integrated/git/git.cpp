@@ -28,10 +28,9 @@ int nvgt_git_default_match_callback(const char* path, const char* matched, void*
 		return GIT_EUSER;
 	}
 	std::string path_str(path, strlen(path));
-	std::string matched_str(matched, strlen(path));
-	ctx->SetArgObject(1, repo);
-	ctx->SetArgObject(2, &path_str);
-	ctx->SetArgObject(3, &repo->match_callback_payload);
+	ctx->SetArgObject(0, repo);
+	ctx->SetArgObject(1, &path_str);
+	ctx->SetArgObject(2, &repo->match_callback_payload);
 	int ret = GIT_EUSER;
 	if (ctx->Execute() == asEXECUTION_FINISHED)
 		ret = ctx->GetReturnDWord();
@@ -56,7 +55,7 @@ inline git_strarray as_strarray2git_strarray(CScriptArray* as_array) {
 }
 
 
-nvgt_git_repository::nvgt_git_repository() : repo(NULL), index(NULL), ref_count(1) {
+nvgt_git_repository::nvgt_git_repository() : repo(NULL), index(NULL), ref_count(1), match_callback(NULL) {
 	if (!libgit2_inited) {
 		git_libgit2_init();
 		libgit2_inited = true;
@@ -110,7 +109,6 @@ int nvgt_git_repository::add_all_cb(CScriptArray* paths, int flags, asIScriptFun
 	this->match_callback = match_callback;
 	this->match_callback_payload = match_callback_payload;
 	int ret = git_index_add_all(index, &paths_list, flags, this->match_callback ? nvgt_git_default_match_callback : NULL, this);
-	match_callback->Release();
 	this->match_callback = NULL;
 	free(paths_list.strings);
 	return ret;
@@ -132,7 +130,6 @@ int nvgt_git_repository::remove_all_cb(CScriptArray* paths, asIScriptFunction* m
 	this->match_callback = match_callback;
 	this->match_callback_payload = match_callback_payload;
 	int ret = git_index_remove_all(index, &paths_list, this->match_callback ? nvgt_git_default_match_callback : NULL, this);
-	match_callback->Release();
 	this->match_callback = NULL;
 	free(paths_list.strings);
 	return ret;
@@ -150,7 +147,6 @@ int nvgt_git_repository::update_all_cb(CScriptArray* paths, asIScriptFunction* m
 	this->match_callback = match_callback;
 	this->match_callback_payload = match_callback_payload;
 	int ret = git_index_update_all(index, &paths_list, this->match_callback ? nvgt_git_default_match_callback : NULL, this);
-	match_callback->Release();
 	this->match_callback = NULL;
 	free(paths_list.strings);
 	return ret;
@@ -162,9 +158,10 @@ nvgt_git_repository_commit* nvgt_git_repository::commit(const std::string& autho
 	git_reference* ref = NULL;
 	git_signature* signature_author;
 	git_signature* signature_committer;
+	if (!repo) return NULL;
 	int r = git_revparse_ext(&parent, &ref, repo, commit_ref.c_str());
 	if (r != GIT_OK && r != GIT_ENOTFOUND) return NULL;
-	if (git_index_write_tree(&tree_oid, index)) {
+	if (!index || git_index_write_tree(&tree_oid, index)) {
 		git_object_free(parent);
 		git_reference_free(ref);
 		return NULL;
@@ -207,14 +204,11 @@ nvgt_git_repository_commit* nvgt_git_repository::commit(const std::string& autho
 	return ret;
 }
 std::string nvgt_git_repository::commit_diff(nvgt_git_repository_commit* commit1, nvgt_git_repository_commit* commit2, unsigned int context_lines, unsigned int interhunk_lines, unsigned int flags, unsigned int format, CScriptArray* pathspec, const std::string& old_prefix, const std::string& new_prefix) {
-	if (!commit1 || !commit2) return "";
+	if (!repo || !commit1 || !commit2) return "";
 	git_tree* tree1 = NULL, * tree2 = NULL;
-	if (commit1 && git_commit_tree(&tree1, commit1->commit)) {
-		if (pathspec) pathspec->Release();
-		return "";
-	}
-	if (commit2 && git_commit_tree(&tree2, commit2->commit)) {
-		if (pathspec) pathspec->Release();
+	if (git_commit_tree(&tree1, commit1->commit)) return "";
+	if (git_commit_tree(&tree2, commit2->commit)) {
+		git_tree_free(tree1);
 		return "";
 	}
 	git_diff* diff = NULL;
@@ -237,12 +231,14 @@ std::string nvgt_git_repository::commit_diff(nvgt_git_repository_commit* commit1
 	if (!git_diff_to_buf(&output, diff, (git_diff_format_t)format))
 		ret = std::string(output.ptr, output.size);
 	git_buf_dispose(&output);
+	git_diff_free(diff);
 	if (tree1) git_tree_free(tree1);
 	git_tree_free(tree2);
 	if (opts.pathspec.strings) free(opts.pathspec.strings);
 	return ret;
 }
 nvgt_git_repository_commit* nvgt_git_repository::commit_lookup(const std::string& id) {
+	if (!repo) return NULL;
 	git_oid oid;
 	if (git_oid_fromstr(&oid, id.c_str())) return NULL;
 	git_commit* c;
@@ -251,7 +247,7 @@ nvgt_git_repository_commit* nvgt_git_repository::commit_lookup(const std::string
 }
 nvgt_git_repository_commit_iterator* nvgt_git_repository::commit_iterate(CScriptArray* path_filter, const std::string& author_filter, const std::string& message_filter, git_time_t min_time_filter, git_time_t max_time_filter, unsigned int start, unsigned int count) {
 	git_revwalk* w = NULL;
-	if (git_revwalk_new(&w, repo)) return NULL;
+	if (!repo || git_revwalk_new(&w, repo)) return NULL;
 	git_revwalk_push_head(w);
 	return new nvgt_git_repository_commit_iterator(w, path_filter, author_filter, message_filter, min_time_filter, max_time_filter, start, count);
 }
@@ -283,6 +279,7 @@ const std::string nvgt_git_repository::get_path() {
 const std::string nvgt_git_repository::get_workdir() {
 	if (!repo) return "";
 	const char* p = git_repository_workdir(repo);
+	if (!p) return ""; // A bare repository has none.
 	return std::string(p, strlen(p));
 }
 nvgt_git_repository* new_git_repository() {
@@ -312,6 +309,8 @@ bool nvgt_git_repository_commit_iterator::next() {
 	git_commit* c = NULL;
 	bool found_commit = false;
 	while (git_revwalk_next(&c_oid, walker) == GIT_OK) {
+		git_commit_free(c); // The previous one was filtered out.
+		c = NULL;
 		if (git_commit_lookup(&c, git_revwalk_repository(walker), &c_oid) != GIT_OK) return false;
 		if (dopts.pathspec.count) {
 			int parents = git_commit_parentcount(c);
@@ -357,7 +356,10 @@ bool nvgt_git_repository_commit_iterator::next() {
 		found_commit = true;
 		break;
 	}
-	if (!found_commit) return false;
+	if (!found_commit) {
+		git_commit_free(c);
+		return false;
+	}
 	if (commit) commit->release();
 	commit = new nvgt_git_repository_commit(c);
 	return true;
@@ -390,18 +392,18 @@ void RegisterGit(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("git_repository", "int create(const string&in path)", asMETHOD(nvgt_git_repository, create), asCALL_THISCALL);
 	engine->RegisterObjectMethod("git_repository", "bool close()", asMETHOD(nvgt_git_repository, close), asCALL_THISCALL);
 	engine->RegisterObjectMethod("git_repository", "int add(const string&in path)", asMETHOD(nvgt_git_repository, add), asCALL_THISCALL);
-	engine->RegisterObjectMethod("git_repository", "int add_all(string[]@ paths, int flags = 0)", asMETHOD(nvgt_git_repository, add_all), asCALL_THISCALL);
-	engine->RegisterObjectMethod("git_repository", "int add_all(string[]@ paths, int flags, git_repository_match_callback@ callback, const string&in callback_data = \"\")", asMETHOD(nvgt_git_repository, add_all_cb), asCALL_THISCALL);
-	engine->RegisterObjectMethod("git_repository", "int update_all(string[]@ paths)", asMETHOD(nvgt_git_repository, update_all), asCALL_THISCALL);
-	engine->RegisterObjectMethod("git_repository", "int update_all(string[]@ paths, git_repository_match_callback@ callback, const string&in callback_data = \"\")", asMETHOD(nvgt_git_repository, update_all_cb), asCALL_THISCALL);
+	engine->RegisterObjectMethod("git_repository", "int add_all(string[]@+ paths, int flags = 0)", asMETHOD(nvgt_git_repository, add_all), asCALL_THISCALL);
+	engine->RegisterObjectMethod("git_repository", "int add_all(string[]@+ paths, int flags, git_repository_match_callback@+ callback, const string&in callback_data = \"\")", asMETHOD(nvgt_git_repository, add_all_cb), asCALL_THISCALL);
+	engine->RegisterObjectMethod("git_repository", "int update_all(string[]@+ paths)", asMETHOD(nvgt_git_repository, update_all), asCALL_THISCALL);
+	engine->RegisterObjectMethod("git_repository", "int update_all(string[]@+ paths, git_repository_match_callback@+ callback, const string&in callback_data = \"\")", asMETHOD(nvgt_git_repository, update_all_cb), asCALL_THISCALL);
 	engine->RegisterObjectMethod("git_repository", "int remove(const string&in path)", asMETHOD(nvgt_git_repository, remove), asCALL_THISCALL);
-	engine->RegisterObjectMethod("git_repository", "int remove_all(string[]@ paths)", asMETHOD(nvgt_git_repository, remove_all), asCALL_THISCALL);
-	engine->RegisterObjectMethod("git_repository", "int remove_all(string[]@ paths, git_repository_match_callback@ callback, const string&in callback_data = \"\")", asMETHOD(nvgt_git_repository, remove_all_cb), asCALL_THISCALL);
+	engine->RegisterObjectMethod("git_repository", "int remove_all(string[]@+ paths)", asMETHOD(nvgt_git_repository, remove_all), asCALL_THISCALL);
+	engine->RegisterObjectMethod("git_repository", "int remove_all(string[]@+ paths, git_repository_match_callback@+ callback, const string&in callback_data = \"\")", asMETHOD(nvgt_git_repository, remove_all_cb), asCALL_THISCALL);
 	engine->RegisterObjectMethod("git_repository", "git_repository_commit@ commit(const string&in author, const string&in author_email, const string&in message, const string&in ref=\"HEAD\")", asMETHOD(nvgt_git_repository, commit_simple), asCALL_THISCALL);
 	engine->RegisterObjectMethod("git_repository", "git_repository_commit@ commit(const string&in author, const string&in author_email, const string&in committer, const string&in committer_email, const string&in message, const string&in ref=\"HEAD\")", asMETHOD(nvgt_git_repository, commit), asCALL_THISCALL);
 	engine->RegisterObjectMethod("git_repository", "string commit_diff(git_repository_commit@+ commit1, git_repository_commit@+ commit2, uint context_lines=3, uint interhunk_lines=0, uint flags=0, uint format=1, string[]@+ pathspec={}, const string&in old_prefix=\"a\", const string&in new_prefix=\"b\")", asMETHOD(nvgt_git_repository, commit_diff), asCALL_THISCALL);
 	engine->RegisterObjectMethod("git_repository", "git_repository_commit@ commit_lookup(const string&in oid)", asMETHOD(nvgt_git_repository, commit_lookup), asCALL_THISCALL);
-	engine->RegisterObjectMethod("git_repository", "git_repository_commit_iterator@ commit_iterate(string[]@ path_filter={}, const string&in author_filter='', const string&in message_filter='', uint64 min_time_filter=0, uint64 max_time_filter=0, uint start=0, uint count=0)", asMETHOD(nvgt_git_repository, commit_iterate), asCALL_THISCALL);
+	engine->RegisterObjectMethod("git_repository", "git_repository_commit_iterator@ commit_iterate(string[]@+ path_filter={}, const string&in author_filter='', const string&in message_filter='', uint64 min_time_filter=0, uint64 max_time_filter=0, uint start=0, uint count=0)", asMETHOD(nvgt_git_repository, commit_iterate), asCALL_THISCALL);
 	engine->RegisterObjectMethod("git_repository", "git_repository_entry@ get_entry(uint index)", asMETHOD(nvgt_git_repository, get_entry), asCALL_THISCALL);
 	engine->RegisterObjectMethod("git_repository", "int get_entry_count() property", asMETHOD(nvgt_git_repository, get_entry_count), asCALL_THISCALL);
 	engine->RegisterObjectMethod("git_repository", "int get_is_empty() property", asMETHOD(nvgt_git_repository, get_is_empty), asCALL_THISCALL);

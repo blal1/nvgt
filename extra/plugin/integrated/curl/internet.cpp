@@ -12,6 +12,12 @@
 
 #include <sstream>
 #include <cstring>
+#ifdef __ANDROID__
+	#include <filesystem>
+	#include <fstream>
+#elif defined(__linux__)
+	#include <unistd.h>
+#endif
 #include "internet.h"
 #ifndef NVGT_PLUGIN_STATIC
 	#define THREAD_IMPLEMENTATION
@@ -27,7 +33,7 @@ std::string url_encode(const std::string& url) {
 			r << "+";
 		else {
 			char tmp[4];
-			snprintf(tmp, 4, "%%%02X", url[i]);
+			snprintf(tmp, 4, "%%%02X", (unsigned char)url[i]);
 			r << tmp;
 		}
 	}
@@ -37,7 +43,7 @@ std::string url_decode(const std::string& url) {
 	std::stringstream r;
 	for (int i = 0; i < url.size(); i++) {
 		if (url[i] == '+') r << " ";
-		else if (url[i] == '%' && i < url.size() - 2) {
+		else if (url[i] == '%' && i + 2 < url.size()) {
 			char ch = strtol(url.substr(i + 1, 2).c_str(), NULL, 16);
 			r << ch;
 			i += 2;
@@ -55,6 +61,7 @@ int internet_request_curl_debug(CURL* handle, curl_infotype type, char* data, si
 	return 0;
 }
 size_t internet_request_curl_progress(internet_request* req, curl_off_t dltotal, curl_off_t dlnow, curl_off_t ultotal, curl_off_t ulnow) {
+	if (req->abort_request) return 1;
 	if (dlnow == 0x150 || dltotal == 0x150) return 0;
 	req->bytes_downloaded = (double)dlnow;
 	req->download_size = (double)dltotal;
@@ -62,7 +69,7 @@ size_t internet_request_curl_progress(internet_request* req, curl_off_t dltotal,
 	req->bytes_uploaded = (double)ulnow;
 	req->upload_size = (double)ultotal;
 	req->download_percent = (req->bytes_downloaded / req->download_size) * 100.0;
-	return req->abort_request ? 1 : 0;
+	return 0;
 }
 size_t internet_request_curl_write(void* ptr, size_t size, size_t nmemb, std::string* data) {
 	data->append((char*) ptr, size * nmemb);
@@ -94,18 +101,48 @@ size_t internet_request_curl_read(void* ptr, size_t isize, size_t nmemb, interne
 	req->payload_cursor += size;
 	return size;
 }
+// Verification is on by default in curl, this only makes sure that it finds the system's trusted certificates. On Windows that is Schannel's certificate store, on Apple systems SecTrust.
+static void set_trusted_certificates(CURL* curl) {
+	#ifdef _WIN32
+	curl_easy_setopt(curl, CURLOPT_SSL_OPTIONS, (long)CURLSSLOPT_REVOKE_BEST_EFFORT); // Still rejects revoked certificates, but not those whose revocation list can't be reached.
+	#elif defined(__ANDROID__)
+	// OpenSSL can't look certificates up in Android's folder because the file names use an older hash, so hand it all of them.
+	static const std::string certificates = []() {
+		std::stringstream all;
+		for (const char* path : {"/apex/com.android.conscrypt/cacerts", "/system/etc/security/cacerts"}) {
+			std::error_code error;
+			for (std::filesystem::directory_iterator it(path, error), end; !error && it != end; it.increment(error)) {
+				std::ifstream f(it->path(), std::ios::binary);
+				if (f.peek() != EOF) all << f.rdbuf() << "\n";
+			}
+			if (all.tellp() > 0) break;
+		}
+		return all.str();
+	}();
+	curl_blob blob = {(void*)certificates.data(), certificates.size(), CURL_BLOB_NOCOPY};
+	if (!certificates.empty()) curl_easy_setopt(curl, CURLOPT_CAINFO_BLOB, &blob);
+	#elif defined(__linux__)
+	// Curl remembers where the computer that built it keeps this file, but distributions differ.
+	const char* built_in = curl_version_info(CURLVERSION_NOW)->cainfo;
+	for (const char* path : {built_in, "/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt", "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem", "/etc/ssl/ca-bundle.pem", "/etc/ssl/cert.pem"}) {
+		if (!path || access(path, R_OK) != 0) continue;
+		curl_easy_setopt(curl, CURLOPT_CAINFO, path);
+		break;
+	}
+	#endif
+}
 int internet_request_thread(void* raw_request) {
 	if (!raw_request)
 		return 0;
 	internet_request* request = (internet_request*)raw_request;
 	CURL* curl = curl_easy_init();
 	if (curl) {
-		request->no_curl = false;
-		request->complete = false;
-		request->in_progress = true;
 		curl_slist* headers = NULL;
-		if (request->mail_to == "")
+		if (request->ssl_verify_certificates) set_trusted_certificates(curl);
+		else {
 			curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
+			curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
+		}
 		if (request->debug_file != "") {
 			curl_easy_setopt(curl, CURLOPT_VERBOSE, 1);
 			curl_easy_setopt(curl, CURLOPT_DEBUGFUNCTION, internet_request_curl_debug);
@@ -139,8 +176,6 @@ int internet_request_thread(void* raw_request) {
 		curl_easy_setopt(curl, CURLOPT_HEADERDATA, &request->response_headers);
 		curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, internet_request_curl_progress);
 		curl_easy_setopt(curl, CURLOPT_XFERINFODATA, request);
-		long proto;
-		curl_easy_getinfo(curl, CURLINFO_SCHEME, &proto);
 		curl_slist* mail_rcpt = NULL;
 		if (request->payload != "") {
 			if (request->mail_from == "" && request->mail_to == "" && !ftp) {
@@ -173,9 +208,11 @@ int internet_request_thread(void* raw_request) {
 			curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
 		else if (ftp && request->url.substr(request->url.size() - 1, 1) == "/")
 			curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "MLSD");
-		char* url;
+		char* url = NULL;
+		long status = 0; // Curl writes a long, which can be larger than status_code.
 		curl_easy_perform(curl);
-		curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &request->status_code);
+		curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+		request->status_code = (int)status;
 		curl_easy_getinfo(curl, CURLINFO_TOTAL_TIME, &request->total_time);
 		curl_easy_getinfo(curl, CURLINFO_EFFECTIVE_URL, &url);
 		if (url)
@@ -185,23 +222,20 @@ int internet_request_thread(void* raw_request) {
 			curl_slist_free_all(mail_rcpt);
 		curl_easy_cleanup(curl);
 		curl = NULL;
-		request->complete = true;
-		request->in_progress = false;
 		if (request->download_stream) {
 			fclose(request->download_stream);
 			request->download_stream = NULL;
 		}
-		return 0;
-	}
-	request->no_curl = true;
+	} else request->no_curl = true;
+	// From here on the request belongs to the script again and must not be touched, unless the script released it meanwhile.
+	if (request->state.exchange(request->no_curl ? internet_request::IDLE : internet_request::COMPLETE) == internet_request::RELEASED) delete request;
 	return 0;
 }
 
 void internet_request::initial_setup() {
 	curl = NULL;
 	no_curl = false;
-	complete = false;
-	in_progress = false;
+	state = IDLE;
 	abort_request = false;
 	bytes_downloaded = 0;
 	download_size = 0;
@@ -210,6 +244,7 @@ void internet_request::initial_setup() {
 	upload_size = 0;
 	upload_percent = 0;
 	follow_redirects = true;
+	ssl_verify_certificates = true;
 	keepalive = false;
 	max_redirects = 50;
 	status_code = 0;
@@ -262,37 +297,42 @@ void internet_request::AddRef() {
 void internet_request::Release() {
 	if (asAtomicDec(RefCount) < 1) {
 		abort_request = true;
-		delete this;
+		if (state.exchange(RELEASED) != RUNNING) delete this; // Otherwise the request's thread still uses it and deletes it when done.
 	}
 }
 bool internet_request::perform() {
-	if (in_progress)
+	if (get_in_progress())
 		return false;
-	if (complete) {
-		complete = false;
+	if (state == COMPLETE) {
 		response_headers = "";
 		response_body = "";
 		payload_cursor = 0;
 	}
-	if (thread_create(internet_request_thread, this, THREAD_STACK_SIZE_DEFAULT) == NULL)
+	no_curl = false;
+	state = RUNNING;
+	thread_ptr_t thread = thread_create(internet_request_thread, this, THREAD_STACK_SIZE_DEFAULT);
+	if (thread == NULL) {
+		state = IDLE;
 		return false;
+	}
+	thread_detach(thread);
 	return true;
 }
 bool internet_request::perform(const std::string& URL) {
-	if (in_progress)
+	if (get_in_progress())
 		return false;
 	this->url = URL;
 	return perform();
 }
 bool internet_request::perform(const std::string& URL, const std::string& path) {
-	if (in_progress)
+	if (get_in_progress())
 		return false;
 	this->url = URL;
 	this->path = path;
 	return perform();
 }
 bool internet_request::post(const std::string& URL, const std::string& payload, const std::string& path) {
-	if (in_progress)
+	if (get_in_progress())
 		return false;
 	this->url = URL;
 	this->payload = payload;
@@ -301,7 +341,7 @@ bool internet_request::post(const std::string& URL, const std::string& payload, 
 	return perform();
 }
 bool internet_request::mail(const std::string& URL, const std::string& from, const std::string& to, const std::string& payload) {
-	if (in_progress)
+	if (get_in_progress())
 		return false;
 	this->url = URL;
 	this->mail_from = from;
@@ -310,31 +350,31 @@ bool internet_request::mail(const std::string& URL, const std::string& from, con
 	return perform();
 }
 void internet_request::set_url(const std::string& url) {
-	if (in_progress) return;
+	if (get_in_progress()) return;
 	this->url = url;
 }
 void internet_request::set_path(const std::string& path) {
-	if (in_progress) return;
+	if (get_in_progress()) return;
 	this->path = path;
 }
 void internet_request::set_authentication(std::string username, std::string password) {
-	if (in_progress) return;
+	if (get_in_progress()) return;
 	this->auth_username.resize(0);
 	this->auth_username += username;
 	this->auth_password.resize(0);
 	this->auth_password += password;
 }
 void internet_request::set_payload(const std::string& payload) {
-	if (in_progress) return;
+	if (get_in_progress()) return;
 	this->payload = payload;
 }
 void internet_request::set_mail(const std::string& from, const std::string& to) {
-	if (in_progress) return;
+	if (get_in_progress()) return;
 	this->mail_from = from;
 	this->mail_to = to;
 }
 void internet_request::reset() {
-	if (in_progress) return; // Temporary until implimentation of graceful thread shutdown mechonism.
+	if (get_in_progress()) return; // Temporary until implimentation of graceful thread shutdown mechonism.
 	initial_setup();
 }
 
@@ -363,9 +403,10 @@ void RegisterInternetPlugin(asIScriptEngine* engine) {
 	engine->RegisterObjectBehaviour("internet_request", asBEHAVE_ADDREF, "void f()", asMETHOD(internet_request, AddRef), asCALL_THISCALL);
 	engine->RegisterObjectBehaviour("internet_request", asBEHAVE_RELEASE, "void f()", asMETHOD(internet_request, Release), asCALL_THISCALL);
 	engine->RegisterObjectProperty("internet_request", "const bool no_curl", asOFFSET(internet_request, no_curl));
-	engine->RegisterObjectProperty("internet_request", "const bool complete", asOFFSET(internet_request, complete));
-	engine->RegisterObjectProperty("internet_request", "const bool in_progress", asOFFSET(internet_request, in_progress));
+	engine->RegisterObjectMethod("internet_request", "bool get_complete() const property", asMETHOD(internet_request, get_complete), asCALL_THISCALL);
+	engine->RegisterObjectMethod("internet_request", "bool get_in_progress() const property", asMETHOD(internet_request, get_in_progress), asCALL_THISCALL);
 	engine->RegisterObjectProperty("internet_request", "bool follow_redirects", asOFFSET(internet_request, follow_redirects));
+	engine->RegisterObjectProperty("internet_request", "bool ssl_verify_certificates", asOFFSET(internet_request, ssl_verify_certificates));
 	engine->RegisterObjectProperty("internet_request", "int max_redirects", asOFFSET(internet_request, max_redirects));
 	engine->RegisterObjectProperty("internet_request", "const double bytes_downloaded", asOFFSET(internet_request, bytes_downloaded));
 	engine->RegisterObjectProperty("internet_request", "const double download_size", asOFFSET(internet_request, download_size));

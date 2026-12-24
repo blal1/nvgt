@@ -19,7 +19,6 @@
 #include <Poco/Format.h>
 #include <fstream>
 #include <filesystem>
-#include <mutex>
 #include <Poco/StreamUtil.h>
 #include <algorithm>
 #include <Poco/RegularExpression.h>
@@ -27,8 +26,6 @@
 #include <array>
 
 using namespace std;
-
-static once_flag SQLITE3MC_INITIALIZER;
 
 void regexp(sqlite3_context* ctx, int argc, sqlite3_value** argv) {
 	if (argc != 2) { sqlite3_result_error(ctx, "Expected 2 arguments", -1); return; }
@@ -62,7 +59,7 @@ static sqlite3_stmt* prepare_stmt(sqlite3* db, const char* sql) {
 static void bind_text(sqlite3* db, sqlite3_stmt* stmt, int idx, const string& s) {
 	if (const auto rc = sqlite3_bind_text64(stmt, idx, s.data(), s.size(), SQLITE_STATIC, SQLITE_UTF8); rc != SQLITE_OK) {
 		sqlite3_finalize(stmt);
-		throw runtime_error(Poco::format("Internal error: %s", string(sqlite3_errmsg(db))));
+		throw runtime_error(Poco::format("Internal error: %s", string(sqlite3_errstr(rc))));
 	}
 }
 
@@ -113,42 +110,30 @@ static void setup_db_read(sqlite3* db, const string& key) {
 		throw runtime_error(Poco::format("Internal error: Could not register regexp function: %s", string(sqlite3_errmsg(db))));
 }
 
-// Returns the rowid of the newly inserted row
-static int64_t insert_blob_from_stream(sqlite3* db, const string& pack_filename, istream& src, uint64_t stream_size) {
-	auto stmt = prepare_stmt(db, "insert into pack_files values(?, ?)");
+// Replacing in the insert itself rather than deleting first means that the old file survives if the new one can't be inserted.
+static sqlite3_stmt* prepare_insert(sqlite3* db, const string& pack_filename, bool allow_replace) {
+	auto stmt = prepare_stmt(db, allow_replace ? "insert or replace into pack_files values(?, ?)" : "insert into pack_files values(?, ?)");
 	bind_text(db, stmt, 1, pack_filename);
-	if (const auto rc = sqlite3_bind_zeroblob64(stmt, 2, stream_size); rc != SQLITE_OK) {
-		sqlite3_finalize(stmt);
-		throw runtime_error(Poco::format("Internal error: %s", string(sqlite3_errmsg(db))));
-	}
-	query_rows(db, stmt, [](sqlite3_stmt*) {});
-	const int64_t rowid = sqlite3_last_insert_rowid(db);
-	sqlite3_blob* blob;
-	if (const auto rc = sqlite3_blob_open(db, "main", "pack_files", "data", rowid, 1, &blob); rc != SQLITE_OK)
-		throw runtime_error(Poco::format("Internal error: %s", string(sqlite3_errmsg(db))));
-	char buffer[4096];
-	int offset = 0;
-	while (src) {
-		src.read(buffer, 4096);
-		const auto n = static_cast<int>(src.gcount());
-		if (n == 0) break;
-		if (const auto rc = sqlite3_blob_write(blob, buffer, n, offset); rc != SQLITE_OK) {
-			sqlite3_blob_close(blob);
-			throw runtime_error(Poco::format("Internal error: %s", string(sqlite3_errmsg(db))));
-		}
-		offset += n;
-	}
-	sqlite3_blob_close(blob);
-	return rowid;
+	return stmt;
 }
 
 // Returns the rowid of the newly inserted row
-static int64_t insert_blob_memory(sqlite3* db, const string& pack_filename, const void* data, uint64_t size) {
-	auto stmt = prepare_stmt(db, "insert into pack_files values(?, ?)");
-	bind_text(db, stmt, 1, pack_filename);
+static int64_t insert_zeroblob(sqlite3* db, const string& pack_filename, uint64_t size, bool allow_replace) {
+	auto stmt = prepare_insert(db, pack_filename, allow_replace);
+	if (const auto rc = sqlite3_bind_zeroblob64(stmt, 2, size); rc != SQLITE_OK) {
+		sqlite3_finalize(stmt);
+		throw runtime_error(Poco::format("Internal error: %s", string(sqlite3_errstr(rc))));
+	}
+	query_rows(db, stmt, [](sqlite3_stmt*) {});
+	return sqlite3_last_insert_rowid(db);
+}
+
+// Returns the rowid of the newly inserted row
+static int64_t insert_blob_memory(sqlite3* db, const string& pack_filename, const void* data, uint64_t size, bool allow_replace) {
+	auto stmt = prepare_insert(db, pack_filename, allow_replace);
 	if (const auto rc = sqlite3_bind_blob64(stmt, 2, data, size, SQLITE_STATIC); rc != SQLITE_OK) {
 		sqlite3_finalize(stmt);
-		throw runtime_error(Poco::format("Internal error: %s", string(sqlite3_errmsg(db))));
+		throw runtime_error(Poco::format("Internal error: %s", string(sqlite3_errstr(rc))));
 	}
 	query_rows(db, stmt, [](sqlite3_stmt*) {});
 	return sqlite3_last_insert_rowid(db);
@@ -156,17 +141,12 @@ static int64_t insert_blob_memory(sqlite3* db, const string& pack_filename, cons
 
 // --- pack ---
 
-pack::pack() : db(nullptr), mutable_origin(nullptr) {
-	call_once(SQLITE3MC_INITIALIZER, []() {
-		sqlite3_initialize();
-		CScriptArray::SetMemoryFunctions(std::malloc, std::free);
-	});
-}
+pack::pack() : db(nullptr), mutable_origin(nullptr) {}
 
 pack::pack(const pack& other) : db(nullptr), mutable_origin(nullptr) {
 	const auto dbptr = other.get_db_ptr();
 	const auto filename = sqlite3_filename_database(sqlite3_db_filename(dbptr, "main"));
-	if (!filename) throw runtime_error("Cannot create a read-only copy of an in-memory or temporary pack!");
+	if (!filename || !*filename) throw runtime_error("Cannot create a read-only copy of an in-memory or temporary pack!");
 	if (!open(string(filename), SQLITE_OPEN_READONLY, other.get_key())) throw runtime_error("Could not open pack in R/O mode!");
 	mutable_origin = &other;
 	other.duplicate();
@@ -204,7 +184,9 @@ bool pack::open(const string& filename, int mode, const string& key) {
 		else setup_db_write(new_db, key);
 		db = new_db;
 		set_key(key);
-		pack_name = filesystem::canonical(filename).string();
+		// SQLite reports an empty path for in-memory and temporary databases, and the real path if the filename was a URI.
+		const char* path = sqlite3_db_filename(db, "main");
+		pack_name = path && *path ? filesystem::canonical(path).string() : filename;
 		load_entry_cache();
 	} catch (...) {
 		db = nullptr;
@@ -254,17 +236,41 @@ bool pack::close() {
 	return true;
 }
 
+void pack::insert_stream(const string& pack_filename, istream& src, uint64_t size, bool allow_replace) {
+	const int64_t rowid = insert_zeroblob(db, pack_filename, size, allow_replace);
+	sqlite3_blob* blob = nullptr;
+	int rc = sqlite3_blob_open(db, "main", "pack_files", "data", rowid, 1, &blob);
+	char buffer[4096];
+	uint64_t offset = 0;
+	while (rc == SQLITE_OK && offset < size) {
+		src.read(buffer, static_cast<streamsize>(min<uint64_t>(sizeof(buffer), size - offset)));
+		const auto n = static_cast<int>(src.gcount());
+		if (n == 0) break;
+		rc = sqlite3_blob_write(blob, buffer, n, static_cast<int>(offset));
+		offset += n;
+	}
+	// Closing the blob is what commits the data, so it can fail too.
+	if (const auto close_rc = sqlite3_blob_close(blob); rc == SQLITE_OK) rc = close_rc;
+	if (rc == SQLITE_OK && offset == size) {
+		entry_cache.insert_or_assign(pack_filename, pack_entry{pack_filename, size, rowid});
+		return;
+	}
+	// Don't leave a partially written file behind. Any file it replaced is already gone.
+	entry_cache.erase(pack_filename);
+	auto stmt = prepare_stmt(db, "delete from pack_files where file_name = ?");
+	bind_text(db, stmt, 1, pack_filename);
+	query_rows(db, stmt, [](sqlite3_stmt*) {});
+	throw runtime_error(Poco::format("Could not add %s: %s", pack_filename, string(rc != SQLITE_OK ? sqlite3_errstr(rc) : "the source could not be read completely")));
+}
+
 bool pack::add_file(const string& disk_filename, const string& pack_filename, bool allow_replace) {
 	if (!filesystem::exists(disk_filename)) return false;
 	const auto file_size = filesystem::file_size(disk_filename);
 	if (file_size > SQLITE_MAX_LENGTH) return false;
-	if (file_exists(pack_filename)) {
-		if (allow_replace) delete_file(pack_filename);
-		else return false;
-	}
+	if (!allow_replace && file_exists(pack_filename)) return false;
 	ifstream stream(filesystem::canonical(disk_filename).string(), ios::in | ios::binary);
-	const int64_t rowid = insert_blob_from_stream(db, pack_filename, stream, file_size);
-	entry_cache.insert_or_assign(pack_filename, pack_entry{pack_filename, file_size, rowid});
+	if (!stream) return false;
+	insert_stream(pack_filename, stream, file_size, allow_replace);
 	return true;
 }
 
@@ -272,54 +278,54 @@ bool pack::add_directory(const string& dir, bool allow_replace) {
 	if (!filesystem::exists(dir) || !filesystem::is_directory(dir)) return false;
 	if (const auto rc = sqlite3_exec(db, "begin immediate transaction;", nullptr, nullptr, nullptr); rc != SQLITE_OK)
 		throw runtime_error(Poco::format("Could not begin transaction: %s", string(sqlite3_errmsg(db))));
-	for (const auto& f : filesystem::recursive_directory_iterator(dir)) {
-		if (!f.is_regular_file()) continue;
-		auto p = f.path().string();
-		ranges::replace(p, '\\', '/');
-		if (!add_file(f.path().string(), p, allow_replace)) {
-			if (!sqlite3_get_autocommit(db)) sqlite3_exec(db, "rollback;", nullptr, nullptr, nullptr);
-			return false;
+	const auto undo = [this]() {
+		if (!sqlite3_get_autocommit(db)) sqlite3_exec(db, "rollback;", nullptr, nullptr, nullptr);
+		load_entry_cache(); // Files added or replaced before the failure are already in the cache.
+	};
+	try {
+		for (const auto& f : filesystem::recursive_directory_iterator(dir)) {
+			if (!f.is_regular_file()) continue;
+			auto p = f.path().string();
+			ranges::replace(p, '\\', '/');
+			if (!add_file(f.path().string(), p, allow_replace)) {
+				undo();
+				return false;
+			}
 		}
+		if (const auto rc = sqlite3_exec(db, "commit;", nullptr, nullptr, nullptr); rc != SQLITE_OK)
+			throw runtime_error(Poco::format("Could not commit transaction: %s", string(sqlite3_errmsg(db))));
+	} catch (...) {
+		undo();
+		throw;
 	}
-	if (const auto rc = sqlite3_exec(db, "commit;", nullptr, nullptr, nullptr); rc != SQLITE_OK)
-		throw runtime_error(Poco::format("Could not commit transaction: %s", string(sqlite3_errmsg(db))));
 	return true;
 }
 
 bool pack::add_stream(const string& internal_name, void* ds, const bool allow_replace) {
 	if (!ds) return false;
-	if (file_exists(internal_name)) {
-		if (allow_replace) delete_file(internal_name);
-		else return false;
-	}
+	if (!allow_replace && file_exists(internal_name)) return false;
 	istream* is = dynamic_cast<istream*>(nvgt_datastream_get_ios(ds));
 	if (!is) return false;
 	is->seekg(0, ios::end);
-	const uint64_t stream_size = is->tellg();
+	const streamoff stream_size = is->tellg();
+	if (stream_size < 0) return false;
 	is->seekg(0, ios::beg);
-	const int64_t rowid = insert_blob_from_stream(db, internal_name, *is, stream_size);
-	entry_cache.insert_or_assign(internal_name, pack_entry{internal_name, stream_size, rowid});
+	insert_stream(internal_name, *is, stream_size, allow_replace);
 	return true;
 }
 
 bool pack::add_memory(const string& pack_filename, unsigned char* data, unsigned int size, bool allow_replace) {
 	if (size > SQLITE_MAX_LENGTH) return false;
-	if (file_exists(pack_filename)) {
-		if (!allow_replace) return false;
-		delete_file(pack_filename);
-	}
-	const int64_t rowid = insert_blob_memory(db, pack_filename, data, size);
+	if (!allow_replace && file_exists(pack_filename)) return false;
+	const int64_t rowid = insert_blob_memory(db, pack_filename, data, size, allow_replace);
 	entry_cache.insert_or_assign(pack_filename, pack_entry{pack_filename, size, rowid});
 	return true;
 }
 
 bool pack::add_memory(const string& pack_filename, const string& data, bool allow_replace) {
 	if (data.empty() || data.size() > SQLITE_MAX_LENGTH) return false;
-	if (file_exists(pack_filename)) {
-		if (!allow_replace) return false;
-		delete_file(pack_filename);
-	}
-	const int64_t rowid = insert_blob_memory(db, pack_filename, data.data(), data.size());
+	if (!allow_replace && file_exists(pack_filename)) return false;
+	const int64_t rowid = insert_blob_memory(db, pack_filename, data.data(), data.size(), allow_replace);
 	entry_cache.insert_or_assign(pack_filename, pack_entry{pack_filename, data.size(), rowid});
 	return true;
 }
@@ -381,7 +387,7 @@ unsigned int pack::read_file(const string& pack_filename, unsigned int offset, u
 	if (const auto rc = sqlite3_blob_open(db, "main", "pack_files", "data", rowid, 0, &blob); rc != SQLITE_OK)
 		throw runtime_error(Poco::format("Internal error: %s", string(sqlite3_errmsg(db))));
 	const auto blob_size = static_cast<unsigned>(sqlite3_blob_bytes(blob));
-	if (offset >= blob_size || (offset + size) > blob_size) { sqlite3_blob_close(blob); return 0; }
+	if (offset >= blob_size || size > blob_size - offset) { sqlite3_blob_close(blob); return 0; }
 	if (const auto rc = sqlite3_blob_read(blob, buffer, size, offset); rc != SQLITE_OK) {
 		sqlite3_blob_close(blob);
 		throw runtime_error(Poco::format("Internal error: %s", string(sqlite3_errmsg(db))));
@@ -397,7 +403,7 @@ string pack::read_file_string(const string& pack_filename, unsigned int offset, 
 	if (const auto rc = sqlite3_blob_open(db, "main", "pack_files", "data", rowid, 0, &blob); rc != SQLITE_OK)
 		throw runtime_error(Poco::format("Internal error: %s", string(sqlite3_errmsg(db))));
 	const auto blob_size = static_cast<unsigned>(sqlite3_blob_bytes(blob));
-	if (offset >= blob_size || (offset + size) > blob_size) { sqlite3_blob_close(blob); return ""; }
+	if (offset >= blob_size || size > blob_size - offset) { sqlite3_blob_close(blob); return ""; }
 	string res(size, '\0');
 	if (const auto rc = sqlite3_blob_read(blob, res.data(), size, offset); rc != SQLITE_OK) {
 		sqlite3_blob_close(blob);
@@ -420,19 +426,9 @@ blob_stream pack::open_file_stream(const string& file_name, const bool rw) {
 }
 
 void pack::allocate_file(const string& file_name, const int64_t size, const bool allow_replace) {
-	if (file_exists(file_name)) {
-		if (allow_replace) delete_file(file_name);
-		else throw runtime_error(Poco::format("Could not allocate file %s because it already exists", file_name));
-	}
-	auto stmt = prepare_stmt(db, "insert into pack_files values(?, ?)");
-	bind_text(db, stmt, 1, file_name);
-	if (const auto rc = sqlite3_bind_zeroblob64(stmt, 2, size); rc != SQLITE_OK) {
-		sqlite3_finalize(stmt);
-		throw runtime_error(Poco::format("Internal error: %s", string(sqlite3_errmsg(db))));
-	}
-	query_rows(db, stmt, [](sqlite3_stmt*) {});
-	const int64_t rowid = sqlite3_last_insert_rowid(db);
-	entry_cache.emplace(file_name, pack_entry{file_name, static_cast<uint64_t>(size), rowid});
+	if (!allow_replace && file_exists(file_name)) throw runtime_error(Poco::format("Could not allocate file %s because it already exists", file_name));
+	const int64_t rowid = insert_zeroblob(db, file_name, size, allow_replace);
+	entry_cache.insert_or_assign(file_name, pack_entry{file_name, static_cast<uint64_t>(size), rowid});
 }
 
 bool pack::rename_file(const string& old, const string& new_) {
@@ -453,9 +449,6 @@ void pack::clear() {
 }
 
 CScriptArray* pack::find(const string& what, const FindMode mode) {
-	asIScriptContext* ctx = asGetActiveContext();
-	asIScriptEngine* engine = ctx->GetEngine();
-	CScriptArray* array = CScriptArray::Create(engine->GetTypeInfoByDecl("array<string>"));
 	static const char* queries[] = {
 		"select file_name from pack_files where file_name like ?",
 		"select file_name from pack_files where file_name glob ?",
@@ -463,10 +456,13 @@ CScriptArray* pack::find(const string& what, const FindMode mode) {
 	};
 	auto stmt = prepare_stmt(db, queries[static_cast<int>(mode)]);
 	bind_text(db, stmt, 1, what);
-	query_rows(db, stmt, [&](sqlite3_stmt* s) {
-		string res = column_string(s, 0);
-		array->InsertLast(&res);
-	});
+	vector<string> names; // The array is only created once the query can no longer throw, or it would leak.
+	query_rows(db, stmt, [&](sqlite3_stmt* s) { names.push_back(column_string(s, 0)); });
+	asIScriptContext* ctx = asGetActiveContext();
+	asIScriptEngine* engine = ctx->GetEngine();
+	CScriptArray* array = CScriptArray::Create(engine->GetTypeInfoByDecl("array<string>"));
+	array->Reserve(static_cast<asUINT>(names.size()));
+	for (string& name : names) array->InsertLast(&name);
 	return array;
 }
 
@@ -475,7 +471,7 @@ CScriptArray* pack::exec(const string& sql) {
 	asIScriptEngine* engine = ctx->GetEngine();
 	CScriptArray* array = CScriptArray::Create(engine->GetTypeInfoByDecl("array<dictionary@>"));
 	char* errmsg = nullptr;
-	if (const auto rc = sqlite3_exec(db, sql.data(), [](void* arr, int column_count, char** column_data, char** columns) -> int {
+	const auto rc = sqlite3_exec(db, sql.data(), [](void* arr, int column_count, char** column_data, char** columns) -> int {
 		CScriptArray* array = (CScriptArray*)arr;
 		asIScriptContext* ctx = asGetActiveContext();
 		asIScriptEngine* engine = ctx->GetEngine();
@@ -488,7 +484,14 @@ CScriptArray* pack::exec(const string& sql) {
 		array->InsertLast(&d);
 		d->Release(); // The array now holds its own reference.
 		return 0;
-	}, array, &errmsg); rc != SQLITE_OK) {
+	}, array, &errmsg);
+	// The statements may have changed or rolled back files behind the cache's back, even if a later one failed.
+	if (db && sqlite3_db_readonly(db, "main") == 0) {
+		try {
+			load_entry_cache();
+		} catch (exception&) {} // The table itself is gone or renamed, so there are no files.
+	}
+	if (rc != SQLITE_OK) {
 		array->Release();
 		if (errmsg) {
 			string error(errmsg);
@@ -573,6 +576,9 @@ blob_stream_buf::blob_stream_buf(bool read_write) : Poco::BufferedBidirectionalS
 
 blob_stream_buf::~blob_stream_buf() {
 	if (blob) {
+		try {
+			sync(); // Write out what is still buffered.
+		} catch (exception&) {}
 		sqlite3_blob_close(blob);
 		blob = nullptr;
 	}
@@ -605,7 +611,7 @@ blob_stream_buf::pos_type blob_stream_buf::seekoff(off_type off, ios_base::seekd
 	}
 	if (new_pos < 0 || new_pos > blob_size) return pos_type(-1);
 	if ((which & ios_base::in) != 0) { setg(nullptr, nullptr, nullptr); read_pos = new_pos; }
-	else { setp(nullptr, nullptr); write_pos = new_pos; }
+	else write_pos = new_pos; // sync() above has emptied the write buffer, which must stay in place for the next write.
 	return pos_type(new_pos);
 }
 
@@ -696,7 +702,7 @@ void RegisterScriptPack(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("pack_interface", "sqlite_pack@ opCast()", asFUNCTION((pack_interface::op_cast<pack_interface, pack>)), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("sqlite_pack", "bool create(const string &in filename, const string&in key = \"\")", asMETHOD(pack, create), asCALL_THISCALL);
 	engine->RegisterObjectMethod("sqlite_pack", "bool open(const string &in filename, const string &in key = \"\", const bool rw = false)", asMETHODPR(pack, open, (const string&, const string&, bool), bool), asCALL_THISCALL);
-	engine->RegisterObjectMethod("sqlite_pack", "bool add_stream(const string &in internal_name, datastream@ ds, const bool allow_replace=false)", asMETHOD(pack, add_stream), asCALL_THISCALL);
+	engine->RegisterObjectMethod("sqlite_pack", "bool add_stream(const string &in internal_name, datastream@+ ds, const bool allow_replace=false)", asMETHOD(pack, add_stream), asCALL_THISCALL);
 	engine->RegisterObjectMethod("sqlite_pack", "int64 get_file_count() const property", asMETHOD(pack, get_file_count), asCALL_THISCALL);
 	engine->RegisterObjectMethod("sqlite_pack", "bool extract_file(const string &in internal_name, const string &in file_on_disk)", asMETHOD(pack, extract_file), asCALL_THISCALL);
 }

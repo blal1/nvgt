@@ -83,15 +83,16 @@ class nvgt_git_repository_commit_iterator {
 	git_revwalk* walker;
 	git_diff_options dopts;
 	git_pathspec* pspec;
+	CScriptArray* path_filter; // The path specs point to the strings in this array.
 	std::string author_filter, message_filter;
 	git_time_t min_time_filter, max_time_filter;
 	int start, count, current_entry, inserted_entries;
 public:
 	nvgt_git_repository_commit* commit;
-	nvgt_git_repository_commit_iterator(git_revwalk* w, CScriptArray* path_filter, const std::string& author_filter, const std::string& message_filter, git_time_t min_time_filter, git_time_t max_time_filter, unsigned int start, unsigned int count) : ref_count(1), walker(w), commit(NULL), dopts(GIT_DIFF_OPTIONS_INIT), author_filter(author_filter), message_filter(message_filter), min_time_filter(min_time_filter), max_time_filter(max_time_filter), start(start), count(count), current_entry(-1), inserted_entries(0), pspec(NULL) { if (path_filter && path_filter->GetSize() > 0) { dopts.pathspec = as_strarray2git_strarray(path_filter); git_pathspec_new(&pspec, &dopts.pathspec); } }
+	nvgt_git_repository_commit_iterator(git_revwalk* w, CScriptArray* path_filter, const std::string& author_filter, const std::string& message_filter, git_time_t min_time_filter, git_time_t max_time_filter, unsigned int start, unsigned int count) : ref_count(1), walker(w), commit(NULL), dopts(GIT_DIFF_OPTIONS_INIT), author_filter(author_filter), message_filter(message_filter), min_time_filter(min_time_filter), max_time_filter(max_time_filter), start(start), count(count), current_entry(-1), inserted_entries(0), pspec(NULL), path_filter(path_filter) { if (path_filter) path_filter->AddRef(); if (path_filter && path_filter->GetSize() > 0) { dopts.pathspec = as_strarray2git_strarray(path_filter); git_pathspec_new(&pspec, &dopts.pathspec); } }
 	void add_ref() { asAtomicInc(ref_count); }
-	void release() { if (asAtomicDec(ref_count) < 1) { git_revwalk_free(walker); if (dopts.pathspec.count) { free(dopts.pathspec.strings); git_pathspec_free(pspec); } if (commit) commit->release(); delete this; } }
-	nvgt_git_repository_commit* get_commit() { commit->add_ref(); return commit; }
+	void release() { if (asAtomicDec(ref_count) < 1) { git_revwalk_free(walker); if (dopts.pathspec.count) { free(dopts.pathspec.strings); git_pathspec_free(pspec); } if (path_filter) path_filter->GetArrayObjectType()->GetEngine()->ReleaseScriptObject(path_filter, path_filter->GetArrayObjectType()) /* Its own Release crashes here, as the plugin can't free the engine's memory. */; if (commit) commit->release(); delete this; } }
+	nvgt_git_repository_commit* get_commit() { if (commit) commit->add_ref(); return commit; } // Null until the iterator was advanced.
 	bool next();
 };
 
