@@ -334,6 +334,12 @@ int poco_var_cmp(poco_shared<Dynamic::Var>* var, const poco_shared<Dynamic::Var>
 	else if ((*var->ptr) > *(other.ptr)) return 1;
 	else return 0;
 }
+// An empty var, such as the value of a missing json key, is only equal to another empty one. Poco finds an empty value neither smaller nor larger than anything, so opCmp alone would call it equal to everything.
+bool poco_var_equals(poco_shared<Dynamic::Var>* var, const poco_shared<Dynamic::Var>& other) {
+	if (var->ptr->isEmpty() || other.ptr->isEmpty()) return var->ptr->isEmpty() && other.ptr->isEmpty();
+	if (other.ptr->isString()) return var->ptr->convert<std::string>() == other.ptr->extract<std::string>(); // What a script gets when it compares a var with a string.
+	return poco_var_cmp(var, other) == 0;
+}
 template<typename T> T poco_var_sub_assign(poco_shared<Dynamic::Var>* var, const T& val) {
 	var->ptr->template operator-=<T>(val);
 	return var->ptr->template convert<T>();
@@ -705,6 +711,7 @@ void RegisterPocostuff(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("var", "var& opPostInc()", asFUNCTION(poco_var_inc), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("var", "var& opPostDec()", asFUNCTION(poco_var_dec), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("var", "int opCmp(const var&in other) const", asFUNCTION(poco_var_cmp), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("var", "bool opEquals(const var&in other) const", asFUNCTION(poco_var_equals), asCALL_CDECL_OBJFIRST);
 	RegisterPocoVarType<int>(engine, "int");
 	RegisterPocoVarType<unsigned int>(engine, "uint");
 	RegisterPocoVarType<short>(engine, "int16");
