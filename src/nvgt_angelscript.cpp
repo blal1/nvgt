@@ -1364,13 +1364,12 @@ void ExceptionHandlerCallback(asIScriptContext *ctx, void* obj) {
 }
 
 asITypeInfo* get_array_type(const std::string &decl) {
-	if (!g_TypeInfoCache.contains(decl)) {
-		asITypeInfo *t = g_ScriptEngine->GetTypeInfoByDecl(decl.c_str());
-		if (!t)
-			return nullptr;
-		g_TypeInfoCache[decl] = t;
-	}
-	return g_TypeInfoCache[decl];
+	static Mutex cache_mutex; // Many functions that return arrays can be called from any thread.
+	ScopedLock<Mutex> l(cache_mutex);
+	if (auto it = g_TypeInfoCache.find(decl); it != g_TypeInfoCache.end()) return it->second;
+	asITypeInfo *t = g_ScriptEngine->GetTypeInfoByDecl(decl.c_str());
+	if (t) g_TypeInfoCache[decl] = t;
+	return t;
 }
 // As of Angelscript 2.38.0, we need a custom dictionary method to retrieve strings because our string class has constructors for int and double, causing dictionary::get(string, ?&out) to throw a multiple defined signature error.
 bool script_dictionary_get_string(CScriptDictionary* dict, const std::string& key, std::string* value) {
