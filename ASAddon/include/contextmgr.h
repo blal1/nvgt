@@ -32,6 +32,9 @@ struct SContextInfo;
 // The signature of the get time callback function
 typedef asUINT (*TIMEFUNC_t)();
 
+// The signature of the function called with a context that ended because of an exception
+typedef void (*EXCEPTIONFUNC_t)(asIScriptContext *ctx);
+
 class CContextMgr
 {
 public:
@@ -40,6 +43,10 @@ public:
 
 	// Set the function that the manager will use to obtain the time in milliseconds
 	void SetGetTimeCallback(TIMEFUNC_t func);
+
+	// Set a function that ExecuteScripts() calls for each script or co-routine that fails to
+	// catch an exception. It may call AbortAll().
+	void SetExceptionCallback(EXCEPTIONFUNC_t func);
 
 	// Registers the following:
 	//
@@ -101,6 +108,7 @@ protected:
 	std::vector<SContextInfo*> m_freeThreads;
 	asUINT                     m_currentThread;
 	TIMEFUNC_t                 m_getTimeFunc;
+	EXCEPTIONFUNC_t            m_exceptionFunc;
 	bool                       m_executing;
 	bool                       m_hasAttached;
 

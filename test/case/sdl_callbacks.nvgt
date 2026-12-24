@@ -158,7 +158,7 @@ void test_sdl_callbacks() {
 		"    trace_log += \"a3;\";\n"
 		"}\n"
 		"void endless(dictionary@ args) { while (true) { trace_log += \"e;\"; yield(); } }\n"
-		"void broken(dictionary@ args) { int[] empty; empty[1] = 1; }\n"
+		"void broken(dictionary@ args) { int[] empty; try { empty[1] = 1; } catch {} }\n"
 		"void app_init() {\n"
 		"    dictionary args = {{\"name\", \"a\"}};\n"
 		"    create_coroutine(parent, args);\n"
@@ -211,6 +211,29 @@ void test_sdl_callbacks() {
 	));
 	process@ p12 = run({SCRIPT_EXECUTABLE, throw_script}, PROCESS_CAPTURE);
 	assert(@p12 != null && p12.wait() != 0, "an exception in app_iterate should yield a non-zero exit code");
+
+	// 10. So does one in a coroutine, whether app_iterate yielded to it or it had its turn between frames.
+	for (uint i = 0; i < turns.length(); i++) {
+		string co_throw_script = dir + "/coroutine_throw" + i + ".nvgt";
+		string co_throw_out = dir + "/coroutine_throw_out" + i + ".txt";
+		assert(file_put_contents(co_throw_script,
+			"#pragma console\n"
+			"string trace_log;\n"
+			"void broken(dictionary@ args) { trace_log += \"broken;\"; throw(\"from coroutine\"); }\n"
+			"app_result app_iterate() {\n"
+			"    trace_log += \"iter;\";\n"
+			"    create_coroutine(broken, null);\n"
+			"    " + turns[i] + (i == 1 ? " trace_log += \"wrong;\";" : "") + "\n"
+			"    return APP_CONTINUE;\n"
+			"}\n"
+			"void app_quit(app_result res) { file_put_contents(\"" + co_throw_out + "\", trace_log + \"q=\" + int(res)); }\n"
+		));
+		process@ p13 = run({SCRIPT_EXECUTABLE, co_throw_script}, PROCESS_CAPTURE);
+		assert(@p13 != null);
+		int co_throw_code = p13.wait();
+		assert(co_throw_code == 70, "an exception in a coroutine should yield the exit code of a failed script, got " + co_throw_code);
+		assert(file_get_contents(co_throw_out) == "iter;broken;q=2", "unexpected coroutine exception log: " + file_get_contents(co_throw_out));
+	}
 
 	assert(directory_delete(dir));
 }

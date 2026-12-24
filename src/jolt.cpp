@@ -637,7 +637,7 @@ static void dispatch_contact_event(asIScriptFunction* cb, const jolt_contact_eve
 	bool new_ctx = !ctx || ctx->PushState() < 0;
 	if (new_ctx) ctx = g_ScriptEngine->RequestContext();
 	if (!ctx) return;
-	if (ctx->Prepare(cb) < 0) { if (new_ctx) g_ScriptEngine->ReturnContext(ctx); else ctx->PopState(); return; }
+	if (ctx->Prepare(cb) < 0) { end_nested_call(ctx, new_ctx); return; }
 	ctx->SetArgObject(0, (void*)&ev.body1);
 	ctx->SetArgObject(1, (void*)&ev.body2);
 	if (ev.type != jolt_contact_event::Removed) {
@@ -646,7 +646,7 @@ static void dispatch_contact_event(asIScriptFunction* cb, const jolt_contact_eve
 		ctx->SetArgFloat(3, ev.penetration_depth);
 	}
 	ctx->Execute();
-	if (new_ctx) g_ScriptEngine->ReturnContext(ctx); else ctx->PopState();
+	end_nested_call(ctx, new_ctx);
 }
 
 static void jolt_characters_post_simulation(jolt_physics_world* w);

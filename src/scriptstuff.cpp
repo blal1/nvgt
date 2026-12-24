@@ -536,8 +536,7 @@ CScriptDictionary* script_function_call(asIScriptFunction* func, CScriptDictiona
 		if (args && ret)
 			dictionary_set_value_widened(args, "0", ret, ret_type_id);
 	}
-	if (new_context) g_ScriptEngine->ReturnContext(ctx);
-	else ctx->PopState();
+	end_nested_call(ctx, new_context);
 	g_ScriptEngine->ClearMessageCallback();
 	if (errors)
 		errors->Release();
@@ -549,10 +548,7 @@ failure:
 		errors->InsertLast(&callstack2);
 	}
 	if (ctx) {
-		if (new_context) {
-			ctx->Unprepare();
-			g_ScriptEngine->ReturnContext(ctx);
-		} else ctx->PopState();
+		end_nested_call(ctx, new_context);
 	}
 	if (args) {
 		args->DeleteAll();

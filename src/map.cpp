@@ -15,6 +15,7 @@
 #define _USE_MATH_DEFINES
 #include <cmath>
 #include "map.h"
+#include "nvgt_angelscript.h"
 #include <algorithm>
 #include <obfuscate.h>
 #include <limits>
@@ -121,12 +122,12 @@ bool map_area::is_unfiltered(asIScriptFunction* filter_callback) {
 	} else ctx = ACtx;
 	bool ret = true;
 	if (!ctx || ctx->Prepare(filter_callback) < 0 || ctx->SetArgObject(0, this) < 0 || ctx->Execute() != asEXECUTION_FINISHED) {
-		if (!new_context && ctx) ctx->PopState();
+		if (!new_context && ctx) end_nested_call(ctx, false);
 		return true;
 	}
 	profiler_last_func = NULL;
 	ret = ctx->GetReturnByte() != 0;
-	if (!new_context) ctx->PopState();
+	if (!new_context) end_nested_call(ctx, false);
 	return ret;
 }
 void map_area::unframe() {

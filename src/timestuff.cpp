@@ -31,6 +31,7 @@
 #include <iostream>
 #include <string> 
 #include "nvgt.h"
+#include "nvgt_angelscript.h"
 #include "pocostuff.h"  // angelscript_refcounted
 #include "scriptstuff.h"
 #include "xplatform.h"
@@ -65,10 +66,7 @@ void timer_queue_item::execute() {
 		parent->failures += tmp;
 		parent->failures += get_call_stack();
 		parent->erase(id);
-		if (new_context)
-			g_ScriptEngine->ReturnContext(ctx);
-		else
-			ctx->PopState();
+		end_nested_call(ctx, new_context);
 		return;
 	}
 	ctx->SetArgObject(0, &id);
@@ -80,8 +78,7 @@ void timer_queue_item::execute() {
 	if (xr == asEXECUTION_FINISHED) ms = ctx->GetReturnDWord();
 	else if (!is_scheduled || xr == asEXECUTION_EXCEPTION) repeating = false;
 	if (repeating && ms < 1) ms = timeout;
-	if (new_context) g_ScriptEngine->ReturnContext(ctx);
-	else ctx->PopState();
+	end_nested_call(ctx, new_context);
 	if (!parent->owns(this)) return;
 	if (!is_scheduled) {
 		if (ms > 0) {

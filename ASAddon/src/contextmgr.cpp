@@ -110,6 +110,7 @@ void ScriptCreateCoRoutine_generic(asIScriptGeneric *gen)
 CContextMgr::CContextMgr()
 {
 	m_getTimeFunc   = 0;
+	m_exceptionFunc = 0;
 	m_currentThread = 0;
 	m_executing     = false;
 	m_hasAttached   = false;
@@ -188,6 +189,10 @@ int CContextMgr::ExecuteScripts()
 
 			// Execute the script for this thread and co-routine
 			int r = thread->coRoutines[currentCoRoutine]->Execute();
+
+			// Let the application see an exception that wasn't caught before the context is cleaned up
+			if( r == asEXECUTION_EXCEPTION && m_exceptionFunc )
+				m_exceptionFunc(thread->coRoutines[currentCoRoutine]);
 
 			// Determine how many new objects were created in the GC
 			engine->GetGCStatistics(&gcSize2);
@@ -432,6 +437,11 @@ void CContextMgr::RegisterCoRoutineSupport(asIScriptEngine *engine)
 void CContextMgr::SetGetTimeCallback(TIMEFUNC_t func)
 {
 	m_getTimeFunc = func;
+}
+
+void CContextMgr::SetExceptionCallback(EXCEPTIONFUNC_t func)
+{
+	m_exceptionFunc = func;
 }
 
 END_AS_NAMESPACE

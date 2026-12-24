@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include "jolt.h"
+#include "nvgt_angelscript.h"
 #include "pathfinder.h"
 
 using namespace std;
@@ -151,10 +152,7 @@ float pathfinder::get_difficulty(int x, int y, int z, int parent_x, int parent_y
 	if (!ctx)
 		return FLT_MAX;
 	if (ctx->Prepare(callback) < 0) {
-		if (new_context)
-			g_ScriptEngine->ReturnContext(ctx);
-		else
-			ctx->PopState();
+		end_nested_call(ctx, new_context);
 		return FLT_MAX;
 	}
 	switch (callback_mode) {
@@ -186,10 +184,7 @@ float pathfinder::get_difficulty(int x, int y, int z, int parent_x, int parent_y
 			ctx->SetArgObject(4, (void*)&ud);
 	}
 	if (ctx->Execute() != asEXECUTION_FINISHED) {
-		if (new_context)
-			g_ScriptEngine->ReturnContext(ctx);
-		else
-			ctx->PopState();
+		end_nested_call(ctx, new_context);
 		return FLT_MAX;
 	}
 	int v = ctx->GetReturnDWord();
@@ -199,10 +194,7 @@ float pathfinder::get_difficulty(int x, int y, int z, int parent_x, int parent_y
 		v = 0;
 	float val = (v < 10 ? v : FLT_MAX);
 	difficulty_cache[desperation_factor][pt] = val;
-	if (new_context)
-		g_ScriptEngine->ReturnContext(ctx);
-	else
-		ctx->PopState();
+	end_nested_call(ctx, new_context);
 	return val;
 }
 void pathfinder::cancel() {
