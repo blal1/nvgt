@@ -1,9 +1,9 @@
 /**
 	Displays a message box with buttons of your choice, and waits until one is pressed.
-	int message_box(const string&in title, const string&in text, string[]@ buttons, uint flags = 0);
+	int message_box(const string&in title, const string&in message, string[]@ buttons, uint flags = 0);
 	## Arguments:
 		* const string&in title: the title of the message box.
-		* const string&in text: the text of the message box.
+		* const string&in message: the text of the message box.
 		* string[]@ buttons: a string array of button names, see remarks for more info.
 		* uint flags = 0: a combination of flags (see message_box_flags for more information).
 	## Returns:

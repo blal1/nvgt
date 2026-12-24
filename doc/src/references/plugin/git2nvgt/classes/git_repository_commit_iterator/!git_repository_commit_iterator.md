@@ -6,7 +6,7 @@ There is no constructor, call commit_iterate() of the `git_repository` class.
 
 The iterator begins before the first commit. Each `iterator++` moves it to the next one, and returns true if there was another commit or false at the end. So a loop like `while (iterator++)` visits all of them. Advance it at least once before you read the `commit` property.
 
-The iterator can also be assigned directly to a `git_repository_commit@`, with the same result as reading the property.
+The iterator also converts to a `git_repository_commit@` when it is assigned to one, with the same result as reading the property.
 
 To begin again, call commit_iterate() again.
 

@@ -5,6 +5,7 @@
 		* bool configuration = false: whether to also restore the settings, max_retries, retry_delay, keepalive and the timeouts, to their defaults.
 	## Remarks:
 		This waits for the current request to cancel, which is usually instant, though there can be a short delay while the request's thread reaches a point where it checks for cancellation.
+		It also closes the connection that is kept open between requests if keepalive is enabled.
 		Starting a new request resets the previous one automatically, and destroying the http object resets it too, so this is only needed to cancel a request or free the memory of its response.
 */
 

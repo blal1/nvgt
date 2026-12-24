@@ -7,8 +7,8 @@
 	## Returns:
 		string: the original data, or an empty string if it could not be decrypted.
 	## Remarks:
-		An empty string is returned if the length of the data is not a multiple of 16 bytes, and in most cases when the key is wrong or the data was modified. But this is not reliable: about one time in 20, a wrong key gives you some meaningless data instead of an empty string, and a modification of the encrypted data may only change a part of the text.
-		So always check what you receive. If you must recognize a wrong key with certainty, put a few known characters at the beginning of the text before you encrypt it, as in the example. If you use what you decrypted with a function that can throw an exception, such as deserialize or parse_json, use a try block.
+		An empty string is returned if the length of the data is not a multiple of 16 bytes, and in most cases when the key is wrong or the data was modified. But this is not reliable: about one time in 250, a wrong key gives you some meaningless data instead of an empty string, and a modification of the encrypted data may only change a part of the text.
+		So always check what you receive. If you must recognize a wrong key with certainty, use string_encrypt_authenticated for new data. For data in this format, put a few known characters at the beginning of the text before you encrypt it, as in the example. If you use what you decrypted with a function that can throw an exception, such as deserialize or parse_json, use a try block.
 		See string_aes_encrypt for the details of the encryption and its limits.
 */
 

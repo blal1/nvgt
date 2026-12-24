@@ -1,0 +1,113 @@
+// AI generated tests for code that the compiler must refuse. The helpers are also used by the other language_*.nvgt files.
+// Compiles code in a module of its own, and returns the messages of the compiler, or an empty string if there was no error.
+string language_build(const string&in code) {
+	script_module@ m = script_get_module("language_test", 2);
+	m.set_access_mask(0xffffffff);
+	m.add_section("test", code);
+	string[] errors;
+	int result = m.build(errors);
+	m.discard();
+	return result < 0 ? "failed: " + join(errors, "\n") : "";
+}
+void language_refused(const string&in code, const string&in message) {
+	string errors = language_build(code);
+	assert(errors != "", "should not compile: " + code);
+	assert(errors.find(message) > -1, code + " gave " + errors);
+}
+void language_accepted(const string&in code) {
+	string errors = language_build(code);
+	assert(errors == "", code + " " + errors);
+}
+void test_language_refused_types() {
+	language_refused("void f() { int a = 1; if (a) {} }", "boolean");
+	language_refused("void f() { bool b = true; int a = b; }", "Can't implicitly convert from 'bool' to 'int'");
+	language_refused("void f() { println(1 < 2 < 3); }", "No conversion");
+	language_refused("void f() { int a = \"5\"; }", "Can't implicitly convert from 'const string' to 'int'");
+	language_refused("void f() { void a; }", "Data type can't be 'void'");
+	language_refused("void f() { auto a; }", "auto");
+	language_refused("void f() { auto a = {1, 2}; }", "Unable to resolve auto type");
+	language_refused("void f() { const int a = 5; a = 6; }", "not an l-value");
+	language_refused("void f() { const int[] a = {1}; a[0] = 2; }", "read-only");
+	language_refused("void f() { int a = 1; int a = 2; }", "already declared");
+	language_refused("void f() { println(1 / 0); }", "Divide by zero");
+	language_refused("uint64 a = 18446744073709551616;", "too large");
+	language_refused("string a = \"abc;", "Non-terminated string");
+	language_refused("string a = \"abc\ndef\";", "Multiline strings are not allowed");
+	language_refused("class c {} typedef c d;", "Unexpected token");
+	language_refused("enum e { A } void f() { e v = 0; }", "Can't implicitly convert");
+	language_refused("enum e { A } enum g { A } void f() { int v = A; }", "multiple matching enum values");
+	language_refused("enum e : float { A }", "Expected one of");
+	language_refused("void f() { double d = 1; println(cast<int>(d)); }", "Illegal target type for reference cast");
+}
+void test_language_refused_statements() {
+	language_refused("void f() { switch (1.5) { case 1: } }", "Switch expressions must be integral numbers");
+	language_refused("void f() { switch (1) { case 1: case 1: } }", "Duplicate switch case");
+	language_refused("void f() { int a = 1; switch (1) { case a: } }", "Case expressions must be literal constants");
+	language_refused("void f() { switch (1) { case 1: int a = 5; } }", "Variables cannot be declared in switch cases");
+	language_refused("void f() { break; }", "Invalid 'break'");
+	language_refused("void f() { continue; }", "Invalid 'continue'");
+	language_refused("void f() { foreach (int i : 5) {} }", "not valid type for foreach loops");
+	language_refused("void f() { try {} catch (string e) {} }", "Expected '{'");
+	language_refused("int f(int a) { if (a > 1) return 1; }", "Not all paths return a value");
+	language_refused("int f() { while (true) {} }", "Not all paths return a value");
+	language_refused("void f() { return 1; }", "Can't return value when return type is 'void'");
+	language_refused("void f() { void g() {} }", "Expected ';'");
+}
+void test_language_refused_functions() {
+	language_refused("void f(int a = 1, int b) {}", "All subsequent parameters after the first default value must have default values");
+	language_refused("void f(int a, int b) {} void g() { f(a: 1, 2); }", "Positional arguments cannot be passed after named arguments");
+	language_refused("void f(int a, int b) {} void g() { f(a: 1, a: 2); }", "Duplicate named argument");
+	language_refused("void f(int a) {} void g() { f(z: 1); }", "No matching signatures");
+	language_refused("int f() { return 1; } double f() { return 1; }", "A function with the same name and parameters already exists");
+	language_refused("void f(int a, double b) {} void f(double a, int b) {} void g() { f(1, 1); }", "Multiple matching signatures");
+	language_refused("void f(int&inout a) {} void g() { f(5); }", "Not a valid reference");
+	language_refused("void f(int&inout a) {} void g() { double d = 1; f(d); }", "No matching signatures");
+	language_refused("void f(const int&in a) { a = 3; }", "not an l-value");
+	language_refused("int& f() { int a = 5; return a; }", "Not a valid reference");
+	language_refused("funcdef int cb(int); double f(int a) { return a; } void g() { cb@ c = f; }", "Can't implicitly convert");
+	language_refused("funcdef int cb(int); void g() { int a = 5; cb@ c = function(x) { return x + a; }; }", "No matching symbol 'a'");
+	language_refused("T f<T>(T a) { return a; }", "Expected '('");
+}
+void test_language_refused_classes() {
+	language_refused("class a {} class b {} class c : a, b {}", "Can't inherit from multiple classes");
+	language_refused("class a : b {} class b : a {}", "Can't inherit from itself");
+	language_refused("final class a {} class b : a {}", "marked as final");
+	language_refused("class a { void f() final {} } class b : a { void f() {} }", "declared as final");
+	language_refused("class a {} class b : a { void f() override {} }", "marked as override");
+	language_refused("abstract class a {} void f() { a x; }", "Abstract class 'a' cannot be instantiated");
+	language_refused("abstract class a { void f(); }", "Data type can't be 'void'");
+	language_refused("class a { private int x; } void f() { a o; o.x = 1; }", "Illegal access to private property");
+	language_refused("class a { private int x; } class b : a { void f() { x = 1; } }", "Illegal access to inherited private property");
+	language_refused("class a { protected void m() {} } void f() { a o; o.m(); }", "Illegal");
+	language_refused("class a { a(int x) {} } class b : a { b() {} }", "Base class doesn't have default constructor");
+	language_refused("class a { a(int x) {} } void f() { a o; }", "No default constructor");
+	language_refused("class a { a(int x) {} } class c { a x; c() { x = a(5); } }", "No default constructor");
+	language_refused("class a { a(int x = 0) {} } void f() { a[] l(2); }", "no default factory");
+	language_refused("class a { a(int x) explicit {} } void f(a x) {} void g() { f(5); }", "No matching signatures");
+	language_refused("class a { a() {} a(const a&in) delete; } void f() { a x; a y(x); }", "No matching signatures");
+	language_refused("class a { a& opAssign(const a&in) delete; } void f() { a x, y; x = y; }", "No appropriate opAssign");
+	language_refused("class a { a x; }", "Illegal member type");
+	language_refused("class a { const int x = 5; }", "cannot be declared as const");
+	language_refused("class a { static int x; }", "Expected method or property");
+	language_refused("class a { int x { get { return 5; } } } void f() { a o; o.x = 5; }", "no set accessor");
+	language_refused("class a { int x { set {} } } void f() { a o; println(o.x); }", "no get accessor");
+	language_refused("class a { int get_x() { return 5; } } void f() { a o; println(o.x); }", "'x' is not a member of 'a'");
+	language_refused("class a { int get_x(int i) property { return 5; } void set_x(int i, int v) property {} } void f() { a o; o.x[1] += 1; }", "Compound assignments with indexed property accessors are not supported");
+	language_refused("class a { void m() {} } void f(const a&in o) { o.m(); }", "No matching signatures");
+	language_refused("class a {} void f() { a x, y; println(x == y); }", "No matching operator");
+	language_refused("class a {} void f() { a o; const a@ h = o; a@ g = h; }", "Can't implicitly convert");
+	language_refused("class a { b@ opCast() { return null; } } class b {} void f() { a o; b@ h = o; }", "Can't implicitly convert");
+}
+void test_language_refused_interfaces_and_mixins() {
+	language_refused("interface i { void f(); } class c : i {}", "Missing implementation");
+	language_refused("interface i {} void f() { i x; }", "cannot be instantiated");
+	language_refused("interface i { void f() {} }", "Expected ';'");
+	language_refused("mixin class m { m() {} } class c : m {}", "cannot have constructors or destructors");
+	language_refused("mixin class m {} void f() { m x; }", "is not a data type");
+}
+void test_language_refused_shared() {
+	language_refused("int g; shared int f() { return g; }", "Shared code cannot access non-shared global variable");
+	language_refused("int g() { return 1; } shared int f() { return g(); }", "Shared code cannot call non-shared function");
+	language_refused("external shared class language_test_missing;", "not found");
+	language_refused("namespace a { void f() {} } void f() {} using namespace a; void g() { f(); }", "Multiple matching signatures");
+}

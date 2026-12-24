@@ -22,6 +22,14 @@
 #else
 #include <dlfcn.h>
 #endif
+#ifdef __ANDROID__
+#include <Poco/AutoPtr.h>
+#include <Poco/DOM/DOMParser.h>
+#include <Poco/DOM/Document.h>
+#include <Poco/DOM/Element.h>
+#include <Poco/DOM/NodeList.h>
+#include <Poco/Exception.h>
+#endif
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -255,55 +263,64 @@ static std::string platform_find_font(const std::string& name) {
 	return find_win_font_in_hive(HKEY_LOCAL_MACHINE, win_dir + "\\Fonts\\", name);
 }
 #elif defined(__linux__) && !defined(__ANDROID__)
+// Fontconfig is loaded at runtime so that NVGT and compiled games don't depend on it. A family that isn't installed is not replaced by a similar one, so that the script can tell and choose another.
 static std::string find_font_via_fontconfig(const std::string& name) {
 	struct FcPattern;
 	struct FcConfig;
-	using FcNameParseFn = FcPattern* (*)(const unsigned char*);
-	using FcConfigSubstituteFn = int (*)(FcConfig*, FcPattern*, int);
-	using FcDefaultSubstituteFn = void (*)(FcPattern*);
-	using FcFontMatchFn = FcPattern* (*)(FcConfig*, FcPattern*, int*);
-	using FcPatternGetStringFn = int (*)(const FcPattern*, const char*, int, unsigned char**);
-	using FcPatternDestroyFn = void (*)(FcPattern*);
+	struct FcObjectSet;
+	struct FcFontSet { int nfont; int sfont; FcPattern** fonts; };
 
 	static void* lib = dlopen("libfontconfig.so.1", RTLD_LAZY);
 	if (!lib) return "";
-	static auto fn_parse = reinterpret_cast<FcNameParseFn>(dlsym(lib, "FcNameParse"));
-	static auto fn_cfg_sub = reinterpret_cast<FcConfigSubstituteFn>(dlsym(lib, "FcConfigSubstitute"));
-	static auto fn_def_sub = reinterpret_cast<FcDefaultSubstituteFn>(dlsym(lib, "FcDefaultSubstitute"));
-	static auto fn_match = reinterpret_cast<FcFontMatchFn>(dlsym(lib, "FcFontMatch"));
-	static auto fn_get_str = reinterpret_cast<FcPatternGetStringFn>(dlsym(lib, "FcPatternGetString"));
-	static auto fn_destroy = reinterpret_cast<FcPatternDestroyFn>(dlsym(lib, "FcPatternDestroy"));
-	if (!fn_parse || !fn_cfg_sub || !fn_def_sub || !fn_match || !fn_get_str || !fn_destroy) return "";
+	static auto fn_pattern_create = reinterpret_cast<FcPattern* (*)()>(dlsym(lib, "FcPatternCreate"));
+	static auto fn_add_str = reinterpret_cast<int (*)(FcPattern*, const char*, const unsigned char*)>(dlsym(lib, "FcPatternAddString"));
+	static auto fn_cfg_sub = reinterpret_cast<int (*)(FcConfig*, FcPattern*, int)>(dlsym(lib, "FcConfigSubstitute"));
+	static auto fn_def_sub = reinterpret_cast<void (*)(FcPattern*)>(dlsym(lib, "FcDefaultSubstitute"));
+	static auto fn_match = reinterpret_cast<FcPattern* (*)(FcConfig*, FcPattern*, int*)>(dlsym(lib, "FcFontMatch"));
+	static auto fn_get_str = reinterpret_cast<int (*)(const FcPattern*, const char*, int, unsigned char**)>(dlsym(lib, "FcPatternGetString"));
+	static auto fn_destroy = reinterpret_cast<void (*)(FcPattern*)>(dlsym(lib, "FcPatternDestroy"));
+	static auto fn_objects_create = reinterpret_cast<FcObjectSet* (*)()>(dlsym(lib, "FcObjectSetCreate"));
+	static auto fn_objects_add = reinterpret_cast<int (*)(FcObjectSet*, const char*)>(dlsym(lib, "FcObjectSetAdd"));
+	static auto fn_objects_destroy = reinterpret_cast<void (*)(FcObjectSet*)>(dlsym(lib, "FcObjectSetDestroy"));
+	static auto fn_list = reinterpret_cast<FcFontSet* (*)(FcConfig*, FcPattern*, FcObjectSet*)>(dlsym(lib, "FcFontList"));
+	static auto fn_set_destroy = reinterpret_cast<void (*)(FcFontSet*)>(dlsym(lib, "FcFontSetDestroy"));
+	if (!fn_pattern_create || !fn_add_str || !fn_cfg_sub || !fn_def_sub || !fn_match || !fn_get_str || !fn_destroy || !fn_objects_create || !fn_objects_add || !fn_objects_destroy || !fn_list || !fn_set_destroy) return "";
 
-	FcPattern* pat = fn_parse(reinterpret_cast<const unsigned char*>(name.c_str()));
+	const unsigned char* fc_name = reinterpret_cast<const unsigned char*>(name.c_str());
+	std::string result_path;
+	unsigned char* file = nullptr;
+	FcPattern* pat = fn_pattern_create();
 	if (!pat) return "";
+	fn_add_str(pat, "family", fc_name);
 	fn_cfg_sub(nullptr, pat, 0); // FcMatchPattern = 0
 	fn_def_sub(pat);
 	int res = 0;
 	FcPattern* match = fn_match(nullptr, pat, &res);
 	fn_destroy(pat);
-	if (!match) return "";
+	if (match) {
+		bool family_matches = Poco::icompare(name, "sans") == 0 || Poco::icompare(name, "sans-serif") == 0 || Poco::icompare(name, "serif") == 0 || Poco::icompare(name, "monospace") == 0;
+		unsigned char* family = nullptr;
+		for (int i = 0; !family_matches && fn_get_str(match, "family", i, &family) == 0 && family; i++) family_matches = Poco::icompare(name, reinterpret_cast<const char*>(family)) == 0;
+		if (family_matches && fn_get_str(match, "file", 0, &file) == 0 && file && File(reinterpret_cast<const char*>(file)).exists()) result_path = reinterpret_cast<const char*>(file);
+		fn_destroy(match);
+	}
+	if (!result_path.empty()) return result_path;
 
-	std::string result_path;
-	unsigned char* file = nullptr;
-	unsigned char* family = nullptr;
-	if (fn_get_str(match, "file", 0, &file) == 0 && file) {
-		bool is_generic = Poco::icompare(name, "sans") == 0 || Poco::icompare(name, "sans-serif") == 0 || Poco::icompare(name, "serif") == 0 || Poco::icompare(name, "monospace") == 0;
-		bool family_matches = is_generic;
-		if (!family_matches) {
-			for (int i = 0; fn_get_str(match, "family", i, &family) == 0 && family; i++) {
-				if (Poco::icompare(reinterpret_cast<const char*>(family), name) == 0) {
-					family_matches = true;
-					break;
-				}
+	// Matching only considers families, so list the fonts to find a full name such as DejaVu Sans Bold.
+	pat = fn_pattern_create();
+	FcObjectSet* objects = fn_objects_create();
+	if (pat && objects) {
+		fn_add_str(pat, "fullname", fc_name);
+		fn_objects_add(objects, "file");
+		if (FcFontSet* fonts = fn_list(nullptr, pat, objects)) {
+			for (int i = 0; i < fonts->nfont && result_path.empty(); i++) {
+				if (fn_get_str(fonts->fonts[i], "file", 0, &file) == 0 && file && File(reinterpret_cast<const char*>(file)).exists()) result_path = reinterpret_cast<const char*>(file);
 			}
-		}
-		if (family_matches) {
-			std::string candidate(reinterpret_cast<const char*>(file));
-			if (File(candidate).exists()) result_path = candidate;
+			fn_set_destroy(fonts);
 		}
 	}
-	fn_destroy(match);
+	if (objects) fn_objects_destroy(objects);
+	if (pat) fn_destroy(pat);
 	return result_path;
 }
 
@@ -327,6 +344,8 @@ static std::string platform_find_font(const std::string& name) {
 }
 #elif defined(__APPLE__)
 static std::string platform_find_font(const std::string& name) {
+	std::string installed = apple_find_font(name);
+	if (!installed.empty()) return installed;
 	std::vector<std::string> roots = {"/Library/Fonts", "/System/Library/Fonts"};
 	std::string home = Poco::Environment::get("HOME", "");
 	if (!home.empty()) roots.insert(roots.begin(), home + "/Library/Fonts");
@@ -340,6 +359,44 @@ static std::string platform_find_font(const std::string& name) {
 			if (has_font_extension(s) && Poco::icompare(p.stem().string(), name) == 0) return s;
 		}
 	}
+	return "";
+}
+#elif defined(__ANDROID__)
+static std::string find_android_font_file(const std::string& file) {
+	for (const char* dir : {"/system/fonts/", "/system/font/"}) if (File(dir + file).exists()) return dir + file;
+	return "";
+}
+// Android only names a few families such as sans-serif in fonts.xml, along with aliases for them such as arial. Any other family is found by the usual name of its regular font's file, as in NotoSerif-Regular.ttf for Noto Serif.
+static std::string platform_find_font(const std::string& name) {
+	std::string file_name = Poco::remove(name, ' ');
+	for (const char* suffix : {"-Regular.ttf", "-Regular.otf", "-Regular.ttc", ".ttf", ".otf", ".ttc"}) {
+		std::string path = find_android_font_file(file_name + suffix);
+		if (!path.empty()) return path;
+	}
+	try {
+		Poco::XML::DOMParser parser;
+		Poco::AutoPtr<Poco::XML::Document> doc = parser.parse("/system/etc/fonts.xml");
+		std::string family_name = Poco::toLower(name);
+		Poco::AutoPtr<Poco::XML::NodeList> aliases = doc->getElementsByTagName("alias");
+		for (unsigned long i = 0; i < aliases->length(); i++) {
+			auto* alias = static_cast<Poco::XML::Element*>(aliases->item(i));
+			if (alias->getAttribute("name") != family_name || alias->hasAttribute("weight")) continue;
+			family_name = alias->getAttribute("to");
+			break;
+		}
+		Poco::AutoPtr<Poco::XML::NodeList> families = doc->getElementsByTagName("family");
+		for (unsigned long i = 0; i < families->length(); i++) {
+			auto* family = static_cast<Poco::XML::Element*>(families->item(i));
+			if (family->getAttribute("name") != family_name) continue;
+			Poco::AutoPtr<Poco::XML::NodeList> fonts = family->getElementsByTagName("font");
+			for (unsigned long j = 0; j < fonts->length(); j++) {
+				auto* font = static_cast<Poco::XML::Element*>(fonts->item(j));
+				if (font->getAttribute("weight") != "400" || font->getAttribute("style") == "italic") continue;
+				std::string path = find_android_font_file(Poco::trim(font->innerText()));
+				if (!path.empty()) return path;
+			}
+		}
+	} catch (Poco::Exception&) {} // The file is missing or can't be parsed.
 	return "";
 }
 #else

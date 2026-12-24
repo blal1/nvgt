@@ -1,16 +1,18 @@
 # duplicating_writer
 Writes everything it receives to several streams.
 
-1. `duplicating_writer();`
+1. `duplicating_writer(const string&in encoding = "", int byteorder = STREAM_BYTE_ORDER_NATIVE);`
 2. `duplicating_writer(datastream@ stream, const string&in encoding = "", int byteorder = STREAM_BYTE_ORDER_NATIVE);`
 
-## Arguments (2):
-* datastream@ stream: the stream to connect to, which must be one that can be written.
+## Arguments:
+* datastream@ stream (2): the stream to connect to, which must be one that can be written.
 * const string&in encoding = "": the text encoding for strings, see the datastream class.
 * int byteorder = STREAM_BYTE_ORDER_NATIVE: the byte order for numbers, see the datastream class.
 
 ## Methods:
-* `duplicating_writer@ add(datastream@ stream);`: add a stream that will also receive the data. The `+` and `+=` operators do the same thing. The return value is this stream, so that calls can be chained. An exception is thrown if the stream you add can't be written.
+* `duplicating_writer@ add(datastream@ stream);`: add a stream that will also receive the data. The return value is this stream, so that calls can be chained. An exception is thrown if the stream you add can't be written.
+* `duplicating_writer@ opAdd(datastream@ stream);`: the `+` operator, which does the same thing as add.
+* `duplicating_writer@ opAddAssign(datastream@ stream);`: the `+=` operator, which does the same thing too.
 
 ## Remarks:
 This stream can only be written. It has all the functions of the datastream class, which documents them, but it has no position, so seeking doesn't work and `write()` returns 0 even when it succeeds. Check the good property instead.

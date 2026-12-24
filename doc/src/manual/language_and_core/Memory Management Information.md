@@ -229,7 +229,13 @@ void create_cycle() {
 }
 ```
 
-For this reason AngelScript includes a garbage collector, which looks for groups of objects that only refer to each other and destroys them. It is only concerned with such groups: an object without circular references is always destroyed immediately when its last handle disappears.
+For this reason AngelScript includes a garbage collector, which looks for groups of objects that only refer to each other and destroys them.
+
+This has a consequence for all classes that could take part in such a group. These are the classes with a property that can refer to other objects of your script: a handle to a class or an interface, a function handle, a dictionary, an `any`, or an array or another class that contains one of these. The collector keeps track of each object of such a class, so it isn't destroyed at the moment when its last handle disappears, but shortly after, when the collector notices. That happens at the latest during `garbage_collect()`, and otherwise when the collector works by itself or when the script creates another object of this kind. Until then, a weak reference still returns the object, and its destructor hasn't run.
+
+Objects of other classes, for example with only numbers, strings, sounds and arrays of numbers, are destroyed immediately. The same is true if the handles of a class only refer to classes that are marked `final` and have no such properties themselves.
+
+If something must happen at a certain moment, such as a sound that must stop, don't leave it to the destructor of a class with such properties, but write a method for it and call that.
 
 The `garbage_collect_mode` property controls when it works:
 
@@ -237,7 +243,7 @@ The `garbage_collect_mode` property controls when it works:
 * Mode 2: a little at a time while your script is inside `wait()`. This is the default.
 * Mode 3: in a background thread
 
-In mode 2 this only happens while your game has a window. A script without one, such as a console program, must call `garbage_collect()` itself if it creates circular references.
+In mode 2 this only happens while your game has a window. A script without one, such as a console program, must call `garbage_collect()` itself if it creates circular references. In all modes, a few objects are also examined each time the script creates an object that the collector must keep track of.
 
 In modes 2 and 3 the collector takes very small steps, so it can take many of them until a particular group of objects is found and destroyed. It never does a full cycle on its own. The property `garbage_collect_auto_frequency` only controls how often it does one step more than usual: every 300000 milliseconds (5 minutes) by default. Values below 2000 or above 86400000 (one day) are ignored.
 
@@ -310,7 +316,8 @@ Important notes about destructors:
 * Destructors cannot take parameters
 * You cannot call a destructor manually; it's called automatically
 * If an exception leaves a destructor, the rest of the destructor doesn't run, and the program goes on without any message. If the code in it could fail, put it into a `try` block, so that you can find out about the problem.
-* When an object is collected by the garbage collector (not regular reference counting), there's no guarantee when the destructor will run
+* When an object is collected by the garbage collector (not regular reference counting), there's no guarantee when the destructor will run. This concerns all classes that could be part of a circular reference, as described above.
+* If a destructor changes an array that the object is just being removed from, it already sees the array without the object
 * Use a destructor when destroying the object must have an effect elsewhere, for example to remove a sound from a sound pool or to write a log entry
 
 ## Practical Best Practices and Common Pitfalls
@@ -382,7 +389,7 @@ for (int i = enemies.length() - 1; i >= 0; i--) {
 ```
 
 ### Best Practice 5: Be Aware of Scope
-Variables disappear at the end of the block in which they were declared. If a variable held the last reference to an object, the object is destroyed at that moment. The typical victim is a sound that is stopped as soon as it begins:
+Variables disappear at the end of the block in which they were declared. If a variable held the last reference to an object, the object is destroyed at that moment, or a little later if it is an object that the garbage collector keeps track of. The typical victim is a sound that is stopped as soon as it begins:
 ```
 void play_effect(string filename) {
 	sound s;

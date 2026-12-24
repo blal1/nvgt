@@ -47,7 +47,7 @@ If any exception is thrown from this or any of the other writing functions, the 
 Serialize a value to the stream, automatically guessing what type to serialize.
 ```nvgt
 void write(? v);
-void write(string v, bool is_bin);
+void write(const string&in v, bool is_bin = false);
 ```
 
 #### Arguments
@@ -64,9 +64,9 @@ Write methods with named types, rather than mere deduction based on their argume
 1. `void write_nil();` (1)
 2. `void write_array(mp_value@[]& v, bool sort_map_keys = false);` (2)
 3. `void write_map(mp_map& v, bool sort_map_keys = false);` (2)
-4. `void write_ext(mp_ext& v);` (2) or `void write_ext(int8 ext_type, string ext_data);`
-5. `void write_string(string v);` (3)
-6. `void write_bin(string v);` (4)
+4. `void write_ext(mp_ext& v);` (2) or `void write_ext(int8 ext_type, const string&in ext_data);`
+5. `void write_string(const string&in v);` (3)
+6. `void write_bin(const string&in v);` (4)
 7. `void write_bool(bool v);`
 8. `void write_float(float v);`
 9. `void write_double(double v);`

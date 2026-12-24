@@ -1,8 +1,8 @@
 /**
 	Wait a given number of milliseconds for an async call to complete.
-	bool try_wait(uint milliseconds);
+	bool try_wait(uint ms);
 	## Arguments:
-		* uint milliseconds: The amount of time to wait, may be 0 to not wait at all.
+		* uint ms: The amount of time to wait, may be 0 to not wait at all.
 	## Returns:
 		bool: True if the async call has finished, or false if it is still running after the given number of milliseconds has expired.
 	## Remarks:

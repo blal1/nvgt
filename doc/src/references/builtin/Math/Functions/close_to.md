@@ -9,7 +9,7 @@ bool close_to(double a, double b, double epsilon = 0.0000000001);
 ## Arguments
 * float/double a: the first value to compare.
 * float/double b: the second value to compare.
-* float/double epsilon: the tolerance for comparison. Defaults to 0.00001f for floats or 0.0000000001 for doubles.
+* float/double epsilon = 0.00001f: the tolerance for comparison. Defaults to 0.00001f for floats or 0.0000000001 for doubles.
 
 ## Returns
 bool: true if the values are considered close to each other, false otherwise.

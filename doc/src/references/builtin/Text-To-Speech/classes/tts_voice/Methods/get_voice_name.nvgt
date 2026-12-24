@@ -1,6 +1,6 @@
 /**
 	Get the name of a voice at a particular index.
-	string tts_voice::get_voice_name(int index);
+	string tts_voice::get_voice_name(int index) const;
 	## Arguments:
 		* int index: the index of the voice to get the name of.
 	## Returns:

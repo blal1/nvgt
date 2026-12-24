@@ -14,3 +14,11 @@ bool: true if both the panner and the attenuator exist.
 
 ## Remarks:
 `set_sound_global_hrtf()` is a simpler way to switch between the built in panners and attenuators, and plugins such as nvgt_phonon may provide functions of their own for theirs. See also `set_sound_3d_panner_enabled()`.
+
+## Example:
+```NVGT
+void main() {
+	// Turn HRTF off for people who play through speakers.
+	if (sound_set_spatialization(audio_panner_basic, audio_attenuator_basic)) alert("Done", "Sounds now use basic panning.");
+}
+```

@@ -1,7 +1,7 @@
 # get_voice_names
 Get an array of all available voice names.
 
-`string[]@ tts_voice::get_voice_names();`
+`string[]@ tts_voice::get_voice_names() const;`
 
 ## Returns:
 string[]@: an array containing the names of all available voices.

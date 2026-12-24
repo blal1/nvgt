@@ -7,7 +7,7 @@ Convert a string from one character encoding to another.
 * const string&in text: the text to convert.
 * const string&in in_encoding: the name of the input encoding (e.g., "UTF-8", "ISO-8859-1").
 * const string&in out_encoding: the name of the output encoding.
-* int&out error_count: optional output parameter that receives the number of conversion errors.
+* int&out error_count = void: optional output parameter that receives the number of conversion errors.
 
 ## Returns:
 string: the converted string, or an empty string if the encoding names are invalid.

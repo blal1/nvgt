@@ -11,7 +11,13 @@ A database property for storing boolean values.
 * default_value: optional initial value (marks property as modified).
 
 ## Remarks:
-Stored as INT8 in the database (0 for false, non-zero for true).
+Stored as INT8 in the database, as 0 for false and 1 for true. When it is read, any number above 0 counts as true.
+
+The property converts to a bool by itself, so it can be used directly as a condition. It can also be assigned with `=` and compared with `==`.
+
+## Methods:
+* `bool get()`: the value.
+* `string text()`: the value as a string.
 
 ## Example:
 

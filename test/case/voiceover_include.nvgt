@@ -150,3 +150,17 @@ void test_voiceover_files() {
 	p.close();
 	directory_delete("tmp/voiceover");
 }
+
+// Very long text is split by speech.nvgt, which once cut characters in half when there were no spaces.
+void test_speech_split() {
+	string text = "a" + "\xe6\xbc\xa2" * 5000;
+	string[]@ pieces = speech_split(text);
+	assert(pieces.length() > 1 and join(pieces, "") == text);
+	for (uint i = 0; i < pieces.length(); i++) assert(pieces[i].length() <= 4096 and utf8valid(pieces[i]), "piece " + i);
+	text = "hello world " * 1000;
+	@pieces = speech_split(text);
+	assert(join(pieces, "") == text);
+	for (uint i = 1; i < pieces.length(); i++) assert(pieces[i].starts_with(" "), "splitting at spaces");
+	text = "\x80" * 12000;
+	assert(join(speech_split(text), "") == text);
+}

@@ -16,6 +16,8 @@ Use this when you want to ignore a key that the user is still holding, for examp
 
 A key that is held by `simulate_key_down()` is released as well, until it is pressed or simulated again.
 
+This function does nothing for a key that is forced by `force_key_down()` or `force_key_up()`.
+
 To release every key at once, see `reset_keyboard()`.
 
 ## Example:

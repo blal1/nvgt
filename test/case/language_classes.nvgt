@@ -1,0 +1,194 @@
+// AI generated tests for classes: construction, copies, inheritance, interfaces, mixins, properties and operators.
+string language_log;
+int language_note(const string&in text) { language_log += text + " "; return 0; }
+class language_base {
+	int member = language_note("base_member");
+	language_base() { language_note("base"); }
+	~language_base() { language_note("~base"); }
+	string name() { return "base"; }
+	string call() { return name(); }
+}
+class language_derived : language_base {
+	int member2 = language_note("member");
+	language_derived() { language_note("derived"); }
+	~language_derived() { language_note("~derived"); }
+	string name() override { return "derived of " + language_base::name(); }
+}
+class language_late : language_base {
+	int member2 = language_note("member");
+	language_late() {
+		language_note("before");
+		super();
+		language_note("after");
+	}
+}
+void test_language_construction_order() {
+	language_log = "";
+	{ language_derived d; }
+	assert(language_log == "base_member base member derived ~derived ~base ", language_log);
+	language_log = "";
+	{ language_late l; }
+	assert(language_log == "before base_member base member after ~base ", language_log); // Members get their values when the base constructor returns.
+}
+void test_language_virtual_methods() {
+	language_base@ b = language_derived();
+	assert(b.call() == "derived of base" and cast<language_derived>(b) !is null);
+	language_base plain;
+	assert(plain.call() == "base" and cast<language_derived>(plain) is null);
+}
+class language_plain {
+	int a = 5, b = a * 2;
+	string s = "text";
+	int[] list = {1, 2};
+}
+class language_converted {
+	int v;
+	language_converted(int v) { this.v = v; }
+	language_converted(const language_converted&in other) { v = other.v; }
+}
+class language_assigned {
+	int v = 1;
+	language_assigned& opAssign(const language_assigned&in other) {
+		v = other.v + 1000;
+		return this;
+	}
+}
+int language_take(language_converted c) { return ++c.v; }
+void test_language_copies() {
+	language_plain p;
+	assert(p.b == 10);
+	language_plain q = p, r(p);
+	q.s = "changed";
+	q.list.insert_last(3);
+	assert(p.s == "text" and p.list.length() == 2 and r.s == "text");
+	r = q;
+	assert(r.s == "changed" and r.list.length() == 3 and r !is q);
+	language_converted c(5);
+	assert(language_take(c) == 6 and c.v == 5 and language_take(8) == 9); // One argument constructors convert.
+	language_assigned a, b = a;
+	assert(b.v == 1); // A declaration copies without using opAssign.
+	b = a;
+	assert(b.v == 1001);
+}
+interface language_named { string label { get const; } }
+interface language_sized : language_named { int size { get const; set; } }
+mixin class language_labelled : language_named {
+	string get_label() const property { return prefix + "mixin"; }
+	string both() { return "mixin"; }
+	int extra = 4;
+}
+class language_box : language_sized, language_labelled {
+	string prefix = "box ";
+	private int s = 1;
+	int size { get const { return s; } set { s = value > 10 ? 10 : value; } }
+	string both() { return "class"; }
+}
+class language_inheriting : language_plain_base, language_labelled { string prefix = "sub "; }
+class language_plain_base { string both() { return "base"; } }
+void test_language_interfaces_and_mixins() {
+	language_box b;
+	language_sized@ s = b;
+	language_named@ n = s;
+	s.size = 50;
+	s.size -= 3;
+	assert(s.size == 7 and n.label == "box mixin" and b.both() == "class" and b.extra == 4);
+	assert(cast<language_box>(n) is b);
+	language_inheriting i;
+	assert(i.both() == "mixin" and i.label == "sub mixin"); // A mixin replaces inherited methods.
+	assert(cast<language_sized>(i) is null);
+}
+class language_properties {
+	private int[] values = {1, 2, 3, 4};
+	private string t = "x";
+	string text { get const { return t; } set { t = value; } }
+	int get_slot(uint i) const property { return values[i]; }
+	void set_slot(uint i, int value) property { values[i] = value; }
+	int& opIndex(int row, int column) { return values[row * 2 + column]; }
+	int opIndex(const string&in name) const { return name.length(); }
+	int[]@ all { get { return values; } }
+}
+void test_language_properties_and_index() {
+	language_properties p;
+	p.text += "y";
+	assert(p.text == "xy" and p.text.length() == 2);
+	p.slot[1] = 20;
+	assert(p.slot[1] == 20);
+	p[1, 0] = 30;
+	p[1, 0]++;
+	assert(p[1, 0] == 31 and p["four"] == 4);
+	p.all.insert_last(5);
+	assert(p.all.length() == 5);
+}
+class language_number {
+	int v;
+	language_number(int v = 0) { this.v = v; }
+	language_number opAdd(const language_number&in o) const { return language_number(v + o.v); }
+	language_number opAdd_r(int o) const { return language_number(v + o + 100); }
+	language_number opSub(int o) const { return language_number(v - o); }
+	language_number opSub_r(int o) const { return language_number(o - v); }
+	language_number opMul(int o) const { return language_number(v * o); }
+	language_number opDiv(int o) const { return language_number(v / o); }
+	language_number opMod(int o) const { return language_number(v % o); }
+	language_number opPow(int o) const { return language_number(v ** o); }
+	language_number opAnd(int o) const { return language_number(v & o); }
+	language_number opOr(int o) const { return language_number(v | o); }
+	language_number opXor(int o) const { return language_number(v ^ o); }
+	language_number opShl(int o) const { return language_number(v << o); }
+	language_number opShr(int o) const { return language_number(v >> o); }
+	language_number opUShr(int o) const { return language_number(v >>> o); }
+	language_number opNeg() const { return language_number(-v); }
+	language_number opCom() const { return language_number(~v); }
+	language_number& opPreInc() { v += 1; return this; }
+	language_number& opPreDec() { v -= 1; return this; }
+	language_number opPostInc() { language_number r(v); v += 10; return r; }
+	language_number opPostDec() { language_number r(v); v -= 10; return r; }
+	language_number& opAddAssign(int o) { v += o; return this; }
+	language_number& opSubAssign(int o) { v -= o; return this; }
+	language_number& opMulAssign(int o) { v *= o; return this; }
+	language_number& opDivAssign(int o) { v /= o; return this; }
+	language_number& opModAssign(int o) { v %= o; return this; }
+	language_number& opPowAssign(int o) { v = v ** o; return this; }
+	language_number& opAndAssign(int o) { v &= o; return this; }
+	language_number& opOrAssign(int o) { v |= o; return this; }
+	language_number& opXorAssign(int o) { v ^= o; return this; }
+	language_number& opShlAssign(int o) { v <<= o; return this; }
+	language_number& opShrAssign(int o) { v >>= o; return this; }
+	language_number& opUShrAssign(int o) { v >>>= o; return this; }
+	int opCmp(const language_number&in o) const { return v - o.v; }
+	int opCall(int a) const { return v + a; }
+	int opCall(int a, int b) const { return v + a * b; }
+	int opConv() const { return v; }
+	string opImplConv() const { return "n" + v; }
+}
+void test_language_operators() {
+	language_number a(5), b(7);
+	assert((a + b).v == 12 and (1 + a).v == 106 and (a - 1).v == 4 and (1 - a).v == -4 and (a * 3).v == 15);
+	assert((b / 2).v == 3 and (b % 4).v == 3 and (a ** 2).v == 25 and (a & 4).v == 4 and (a | 2).v == 7 and (a ^ 1).v == 4);
+	assert((a << 1).v == 10 and (b >> 1).v == 3 and (language_number(-8) >>> 1).v == -4 and (-a).v == -5 and (~a).v == -6);
+	assert((++a).v == 6 and (--a).v == 5 and (a++).v == 5 and a.v == 15 and (a--).v == 15 and a.v == 5);
+	a += 3; a -= 1; a *= 4; a /= 2; a %= 9; a **= 2; a &= 24; a |= 3; a ^= 1; a <<= 2; a >>= 1;
+	assert(a.v == 52);
+	a >>>= 1;
+	assert(a.v == 26);
+	assert(b < a and a > b and b <= b and b >= b and b == b and a != b);
+	assert(a(1) == 27 and a(2, 3) == 32 and int(a) == 26);
+	string s = a;
+	assert(s == "n26");
+}
+class language_target { int v = 3; }
+class language_castable {
+	language_target inner;
+	language_target@ opCast() { return inner; }
+}
+class language_implicit {
+	language_target inner;
+	language_target@ opImplCast() { return inner; }
+}
+void test_language_cast_operators() {
+	language_castable a;
+	language_target@ t = cast<language_target>(a);
+	assert(t is a.inner);
+	language_implicit b;
+	@t = b;
+	assert(t is b.inner);
+}

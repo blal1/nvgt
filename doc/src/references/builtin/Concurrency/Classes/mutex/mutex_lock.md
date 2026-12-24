@@ -1,11 +1,11 @@
 # mutex_lock
 Lock a mutex until the current execution scope exits.
 
-1. `mutex_lock(mutex@ mutex_to_lock);`
-2. `mutex_lock(mutex@ mutex_to_lock, uint milliseconds);`
+1. `mutex_lock(mutex@ target);`
+2. `mutex_lock(mutex@ target, uint milliseconds);`
 
 ## Arguments:
-* mutex@ mutex_to_lock: the mutex to lock.
+* mutex@ target: the mutex to lock.
 * uint milliseconds: (2) The amount of time to wait for a lock to acquire before throwing an exception.
 
 ## Remarks:

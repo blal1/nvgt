@@ -1,8 +1,8 @@
 /**
 	Waits for a specified number of milliseconds, and processes input and window events.
-	void wait(int milliseconds);
+	void wait(int ms);
 	## Arguments:
-		* int milliseconds: the number of milliseconds to wait for.
+		* int ms: the number of milliseconds to wait for.
 	## Remarks:
 		This function blocks the calling thread, meaning no other code of your script runs on that thread until the wait period is over. Sounds continue to play.
 		On the main thread, it performs other essential tasks as well, such as incremental garbage collection, internal event processing, and refreshing the window. Once a window has been shown, each call ends by collecting all input that has arrived, which updates functions such as `key_pressed()` and calls the listeners of events such as `on_key_press`. See `refresh_window()` for details.

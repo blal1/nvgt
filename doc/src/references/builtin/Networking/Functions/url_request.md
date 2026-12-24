@@ -14,3 +14,12 @@ string: the body of the response, or an empty string if the request failed.
 
 ## Remarks:
 This blocks the script until the request finishes. To keep the game running during a request, use the http class, which this function uses.
+
+## Example:
+```NVGT
+void main() {
+	http_response response;
+	url_request(HTTP_HEAD, "https://nvgt.dev", "", response); // Ask only for the headers.
+	alert("Status", response.status);
+}
+```

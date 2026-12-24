@@ -1,0 +1,46 @@
+// Tests the ranges of all generators, below and above the 2^23 numbers that a random fraction can tell apart. AI-generated.
+random_interface@[] random_range_generators(uint seed) {
+	random_interface@[] generators = {random_pcg(seed), random_well(seed), random_gamerand(seed), random_xorshift(seed)};
+	return generators;
+}
+void check_random_sequence(int min, int max, int[][] expected) {
+	random_interface@[] generators = random_range_generators(1234);
+	for (uint g = 0; g < generators.length(); g++) {
+		foreach (int value : expected[g]) assert(generators[g].range(min, max) == value);
+	}
+}
+void test_random_sequences_unchanged() {
+	// Recorded with the version before large ranges were fixed. Games may depend on the numbers that a seed gives.
+	check_random_sequence(1, 6, {{5, 3, 4, 2, 4, 4}, {2, 3, 4, 5, 6, 5}, {6, 1, 6, 5, 4, 5}, {4, 2, 3, 2, 1, 5}});
+	check_random_sequence(-100, 100, {{36, -7, 1, -42, 18, 12}, {-56, -31, 23, 55, 88, 66}, {93, -68, 86, 39, 26, 47}, {22, -66, -13, -59, -78, 34}});
+	check_random_sequence(0, 8388607, {{5713374, 3899516, 4225840, 2430154, 4943804, 4677371}, {1857775, 2904785, 5163952, 6502183, 7846170, 6944427}, {8076291, 1348945, 7795260, 5820379, 5274008, 6170536}, {5133311, 1448429, 3646997, 1732136, 946545, 5626958}});
+	check_random_sequence(-4194304, 4194303, {{1519070, -294788, 31536, -1764150, 749500, 483067}, {-2336529, -1289519, 969648, 2307879, 3651866, 2750123}, {3881987, -2845359, 3600956, 1626075, 1079704, 1976232}, {939007, -2745875, -547307, -2462168, -3247759, 1432654}});
+	check_random_sequence(7, 3, {{7}, {7}, {7}, {7}});
+}
+void test_random_large_ranges() {
+	int lowest = -2147483648, highest = 2147483647;
+	int[][] ranges = {{0, 8388608}, {-1500000000, -1}, {-1000000000, 1000000000}, {lowest, highest}, {lowest, 0}, {0, highest}};
+	random_interface@[] generators = random_range_generators(1234);
+	generators.insert_last(get_default_random());
+	foreach (random_interface@ generator : generators) {
+		foreach (int[] range : ranges) {
+			uint[] low_bits(8), parts(8);
+			int64 size = int64(range[1]) - range[0] + 1;
+			for (uint i = 0; i < 8000; i++) {
+				int value = generator.range(range[0], range[1]);
+				assert(value >= range[0] and value <= range[1]);
+				low_bits[value & 7]++; // With the full range, these were always 0.
+				parts[uint((int64(value) - range[0]) * 8 / size)]++;
+			}
+			for (uint i = 0; i < 8; i++) {
+				assert(low_bits[i] > 800 and low_bits[i] < 1200, "low bits " + i + ": " + low_bits[i]);
+				assert(parts[i] > 800 and parts[i] < 1200, "part " + i + ": " + parts[i]);
+			}
+		}
+	}
+	bool odd = false;
+	for (uint i = 0; i < 100; i++) {
+		if (random(lowest, highest) % 2 != 0) odd = true;
+	}
+	assert(odd);
+}

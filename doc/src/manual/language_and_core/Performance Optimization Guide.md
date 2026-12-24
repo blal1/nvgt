@@ -235,7 +235,7 @@ void main() {
 A looping sound that is further away than this is closed, and loaded again when the player comes back, so preload it. A sound that doesn't loop isn't played at all if it starts outside of the distance, in which case the function returns -2. The value 0, which is the default, means no limit.
 
 ## Arrays
-When an array is full, adding an element makes NVGT allocate new memory with room for exactly one more element, and copy everything over. If you know how many elements will come, reserve the memory first. The array remains empty, but adding is cheap:
+When an array is full, adding an element makes NVGT allocate new memory with room for half as many elements again, and copy everything over. Since this happens less and less often, adding elements at the end is cheap, no matter how many there are. If you know how many elements will come, you can still save these copies by reserving the memory first. The array remains empty:
 
 ```NVGT
 #pragma console
@@ -256,7 +256,7 @@ void main() {
 }
 ```
 
-The first way took about 470 to 600 milliseconds, the second 10 to 25. For a list of 20 enemies the difference doesn't matter. Removing elements keeps the memory, so an array that has once been large doesn't have this problem when it is filled again.
+Both ways take only a few milliseconds, so in most programs the difference doesn't matter. It is different with `resize`, which makes exactly the room that was asked for. Don't add elements one by one with `list.resize(list.length() + 1)`. Removing elements keeps the memory, so an array that has once been large needs no new memory when it is filled again.
 
 Inserting or removing at the beginning or in the middle moves all elements behind that position. Where the order isn't important, a fast way to remove an element is to copy the last one into its place and to remove the last one:
 
@@ -456,7 +456,7 @@ void main() {
 ```
 
 ### Solution
-Each new line is inserted at the beginning, so all lines that are already there must be moved. In addition, the array has to be made larger every time. It is better to add new lines at the end and to read the array backwards, from the last element to the first, and to reserve the memory if you know roughly how many lines there will be:
+Each new line is inserted at the beginning, so all lines that are already there must be moved. It is better to add new lines at the end and to read the array backwards, from the last element to the first:
 
 ```NVGT
 #pragma console
@@ -468,7 +468,6 @@ void add_line(string text) {
 }
 
 void main() {
-	log_lines.reserve(100000);
 	timer t;
 	for (int i = 0; i < 100000; i++) add_line("Event " + i);
 	println(t.elapsed + " ms");
@@ -484,6 +483,6 @@ void main() {
 5. Is `max_distance` of the sound pool set?
 6. Does anything run in each frame that could run a few times per second?
 7. Is every object compared with every other one?
-8. Are large arrays searched or built up one element at a time?
+8. Are large arrays searched often, or filled from the beginning?
 9. Are files and internet requests kept out of the main loop?
 10. Measure again. If a change didn't help, undo it, because simple code is easier to maintain.

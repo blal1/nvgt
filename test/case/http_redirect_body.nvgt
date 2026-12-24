@@ -1,0 +1,101 @@
+// AI generated tests for what the http class sends when it is redirected, and for the Host header.
+// Starts a request with a body, answers it with a redirect, and returns the request that follows, which should finish with the given end.
+string http_test_redirect_body(const string&in method, const string&in status, const string&in end, string&out host) {
+	local_test_server first, second;
+	http h;
+	name_value_collection headers = {{"Content-Type", "text/plain"}, {"X-Test", "kept"}};
+	const string url = "http://127.0.0.1:" + first.port + "/";
+	assert(method == "PUT" ? h.put(url, "invented body", headers) : h.post(url, "invented body", headers));
+	assert(first.accept(), "no request arrived");
+	const string request = first.receive("invented body");
+	assert(request.starts_with(method + " / ") and request.ends_with("invented body"), "got " + request);
+	first.send("HTTP/1.1 " + status + "\r\nLocation: http://127.0.0.1:" + second.port + "/next?a=b\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+	first.disconnect();
+	assert(second.accept(), "the redirect was not followed");
+	const string next = second.receive(end);
+	second.send("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok");
+	h.wait();
+	assert(h.status_code == 200 and h.response_body == "ok", "status " + h.status_code);
+	host = "127.0.0.1:" + second.port;
+	assert(next.find("X-Test: kept") > 0, "other headers should be kept: " + next);
+	return next;
+}
+void test_http_redirect_to_get() {
+	string host;
+	string[] cases = {"POST 301 Moved Permanently", "POST 302 Found", "POST 303 See Other", "PUT 303 See Other"};
+	for (uint i = 0; i < cases.length(); i++) {
+		const int space = cases[i].find(" ");
+		const string next = http_test_redirect_body(cases[i].substr(0, space), cases[i].substr(space + 1), "\r\n\r\n", host);
+		assert(next.starts_with("GET /next?a=b "), cases[i] + " was followed by " + next);
+		assert(next.find("invented") < 0 and next.lower().find("\r\ncontent-") < 0, cases[i] + ": the body or its headers were sent to the target: " + next);
+		assert(next.find("Host: " + host + "\r\n") > 0, "got " + next);
+	}
+}
+void test_http_redirect_keeps_method() {
+	string host;
+	string[] cases = {"POST 307 Temporary Redirect", "POST 308 Permanent Redirect", "PUT 302 Found"};
+	for (uint i = 0; i < cases.length(); i++) {
+		const int space = cases[i].find(" ");
+		const string method = cases[i].substr(0, space);
+		const string next = http_test_redirect_body(method, cases[i].substr(space + 1), "invented body", host);
+		assert(next.starts_with(method + " /next?a=b ") and next.ends_with("\r\n\r\ninvented body"), cases[i] + " was followed by " + next);
+		assert(next.find("Content-Type: text/plain") > 0, "got " + next);
+	}
+}
+void test_http_redirect_head() {
+	local_test_server server;
+	http h;
+	assert(h.head("http://127.0.0.1:" + server.port + "/"));
+	assert(!server.answer_http("303 See Other", "Location: /next\r\n").empty());
+	const string request = server.answer_http("200 OK");
+	assert(request.starts_with("HEAD /next "), "got " + request);
+	h.wait();
+	assert(h.status_code == 200);
+}
+void test_http_redirect_relative() {
+	local_test_server server;
+	const string base = "http://127.0.0.1:" + server.port;
+	string[][] cases = {{"/a/b?x=1", "c", "/a/c"}, {"/a/b?x=1", "../c?y=2", "/c?y=2"}, {"/a/b", "?z=3", "/a/b?z=3"}, {"", "c", "/c"}, {"/a", "//127.0.0.1:" + server.port + "/d", "/d"}};
+	for (uint i = 0; i < cases.length(); i++) {
+		http h;
+		assert(h.get(base + cases[i][0]));
+		assert(!server.answer_http("302 Found", "Location: " + cases[i][1] + "\r\n").empty());
+		const string request = server.answer_http("200 OK");
+		assert(request.starts_with("GET " + cases[i][2] + " "), cases[i][1] + " led to " + request);
+		h.wait();
+		assert(h.status_code == 200);
+	}
+}
+// A redirect that can't be followed is given to the script. Without a Location the whole request used to be sent again.
+void test_http_redirect_unusable() {
+	string[] locations = {"", "Location: ftp://127.0.0.1/\r\n", "Location: mailto:me@localhost\r\n", "Location: http://127.0.0.1:invented/\r\n"};
+	for (uint i = 0; i < locations.length(); i++) {
+		local_test_server server;
+		http h;
+		assert(h.get("http://127.0.0.1:" + server.port + "/"));
+		assert(server.accept());
+		server.receive("\r\n\r\n");
+		server.send("HTTP/1.1 302 Found\r\n" + locations[i] + "Content-Length: 5\r\nConnection: close\r\n\r\nmoved");
+		assert(server.answer_http("200 OK", "", 300).empty(), "sent again for " + locations[i]);
+		h.wait();
+		assert(h.status_code == 302 and h.response_body == "moved", "status " + h.status_code);
+	}
+}
+void test_http_redirect_limit() {
+	local_test_server server;
+	http h;
+	h.max_retries = 3;
+	assert(h.get("http://127.0.0.1:" + server.port + "/"));
+	for (int i = 0; i < 3; i++) assert(!server.answer_http("302 Found", "Location: /\r\n").empty());
+	assert(server.answer_http("302 Found", "Location: /\r\n", 300).empty());
+	h.wait();
+	assert(h.status_code == 302);
+}
+void test_http_host_header() {
+	local_test_server server;
+	http h;
+	assert(h.get("http://localhost:" + server.port + "/"));
+	const string request = server.answer_http("200 OK");
+	assert(request.find("\r\nHost: localhost:" + server.port + "\r\n") > 0, "got " + request);
+	h.wait();
+}

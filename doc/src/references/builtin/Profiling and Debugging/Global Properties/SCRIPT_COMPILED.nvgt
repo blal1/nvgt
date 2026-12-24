@@ -1,6 +1,6 @@
 /**
 	Determine if the script is compiled or not. I.e., are you running from source?
-	bool SCRIPT_COMPILED;
+	const bool SCRIPT_COMPILED;
 */
 
 // Example:

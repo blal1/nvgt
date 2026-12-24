@@ -10,4 +10,4 @@ Stop the music.
 ## Remarks:
 Unless blocking is true, you must keep calling `loop()` for the music to be unloaded after the fade.
 
-This does nothing if no music is playing, which includes music that is paused.
+A track that has not started yet is stopped as well, so that it is never heard. This does nothing if the music is paused.

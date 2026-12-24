@@ -4,7 +4,7 @@ Get a font, sharing one object between everything that asks for the same font, s
 `text_font@ get_font(const string&in name, float size, uint style = FONT_STYLE_NORMAL, bool allow_caching = true);`
 
 ## Arguments:
-* const string&in name: the font to load, either the name of an installed font such as `arial`, or the path to a .ttf file.
+* const string&in name: the font to load, either the name of an installed font such as `arial` or `Times New Roman Bold`, or the path to a font file.
 * float size: the size of the font in points.
 * uint style = FONT_STYLE_NORMAL: a combination of values from the font_style enum.
 * bool allow_caching = true: whether to share the font. If false, a new font object is always created, which can be changed without affecting anything else.

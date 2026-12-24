@@ -10,7 +10,7 @@ Get a file in the index.
 git_repository_entry@: the file, or null if the position is too high.
 
 ## Remarks:
-Get the entry again after you have changed the index, and don't use it after closing the repository, as it refers to data that no longer exists then.
+The entry is a copy, so it stays usable after the index was changed or the repository was closed, but it doesn't change along with the index. Get it again to see the changes.
 
 ## Example:
 ```NVGT

@@ -11,7 +11,7 @@ Sorts an array in descending order.
 ## Remarks:
 The array is sorted in place, with the largest item first.
 
-Strings are compared byte by byte, so that all English capital letters come before the small ones. To sort objects or handles, their class must have an opCmp method, otherwise an exception is thrown. The sort method lets you define another order for each call.
+Strings are compared byte by byte, so that all English capital letters come before the small ones. To sort objects or handles, their class must have an opCmp method, otherwise an exception is thrown. The sort method lets you define another order for each call. Objects that are equal keep their order. While opCmp runs, the array can't be made longer or shorter, and exceptions that opCmp throws are ignored.
 
 In the second version, an index out of bounds exception is thrown if there are fewer than count items from startAt on.
 

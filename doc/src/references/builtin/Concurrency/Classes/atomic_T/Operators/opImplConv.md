@@ -2,7 +2,7 @@
 Atomically loads and returns the current value of the atomic variable. Equivalent to `load()`.
 
 ```nvgt
-T opImplConv();
+T opImplConv() const;
 ```
 
 ## Returns:

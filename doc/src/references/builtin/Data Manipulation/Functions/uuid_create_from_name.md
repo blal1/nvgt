@@ -12,3 +12,12 @@ uuid: the UUID of the name, which is version 5.
 
 ## Remarks:
 This gives an item a stable identifier derived from something already unique about it, such as a player's account name. Use uuid_create_from_name_md5() instead only when an identifier must match one created with the older MD5 scheme, which produces version 3 UUIDs.
+
+## Example:
+```NVGT
+void main() {
+	uuid first = uuid_create_from_name(uuid_namespace_dns(), "example.com");
+	uuid second = uuid_create_from_name(uuid_namespace_dns(), "example.com");
+	alert(first.str, first == second ? "The same name gives the same UUID." : "This never happens.");
+}
+```

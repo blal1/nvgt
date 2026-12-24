@@ -1,7 +1,7 @@
 # print
 Write values to the console, and stay on the same line.
 
-`void print(const ?&in value1, const ?&in value2 = null, ...);`
+`void print(const ?&in value1 = null, const ?&in value2 = null, ...);`
 
 ## Arguments:
 * const ?&in value1, value2 and so on: up to 16 values of any type.

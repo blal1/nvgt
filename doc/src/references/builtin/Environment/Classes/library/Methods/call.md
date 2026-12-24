@@ -1,10 +1,10 @@
 # call
 Calls a function in the loaded library.
 
-`var@ library::call(const string&in signature, ...);`
+`var@ library::call(const string&in sig, ...);`
 
 ## Arguments:
-* const string&in signature: the declaration of the function, in the form `return_type name(type, type)`. See the library class for the types.
+* const string&in sig: the declaration of the function, in the form `return_type name(type, type)`. See the library class for the types.
 * ...: the arguments to pass to the function, in the order of the signature.
 
 ## Returns:

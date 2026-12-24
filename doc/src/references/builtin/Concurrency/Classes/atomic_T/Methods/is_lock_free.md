@@ -2,7 +2,7 @@
 Checks whether the atomic operations on all objects of this type are lock-free.
 
 ```nvgt
-bool is_lock_free();
+bool is_lock_free() const;
 ```
 
 ## Returns:

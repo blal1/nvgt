@@ -1,6 +1,6 @@
 /**
 	Returns the signature of the current function in your script.
-	string SCRIPT_CURRENT_FUNCTION;
+	const string SCRIPT_CURRENT_FUNCTION;
 */
 
 // Example:

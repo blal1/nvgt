@@ -1,0 +1,24 @@
+/**
+	Decrypts a string that was encrypted with string_encrypt_authenticated, if the key is right and the data was not modified.
+	bool string_decrypt_authenticated(const string&in ciphertext, const string&in key, string&out plaintext);
+	## Arguments:
+		* const string&in ciphertext: the encrypted data.
+		* const string&in key: the key that was used to encrypt it.
+		* string&out plaintext: receives the original data, or an empty string on failure.
+	## Returns:
+		bool: true on success, false if the key is wrong or if the data is damaged, was modified, or wasn't made by string_encrypt_authenticated.
+	## Remarks:
+		Check the returned value and not whether the text is empty, because an empty text can be encrypted too.
+		The function can't tell you whether the key or the data is the problem.
+		It is as slow as string_encrypt_authenticated, on purpose. See its page for the details.
+*/
+
+// Example:
+void main() {
+	string saved = string_encrypt_authenticated("level 5", "correct password");
+	string data;
+	if (string_decrypt_authenticated(saved, "another password", data)) alert("With a wrong password", data);
+	else alert("With a wrong password", "This could not be decrypted.");
+	if (string_decrypt_authenticated(saved, "correct password", data)) alert("With the right password", data); // Displays "level 5".
+	else alert("With the right password", "This could not be decrypted.");
+}

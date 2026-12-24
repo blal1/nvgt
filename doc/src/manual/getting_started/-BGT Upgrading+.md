@@ -48,7 +48,7 @@ These are the most important differences, because the script compiles and then d
 
 * Mouse buttons are numbered from 1, not from 0: 1 is left, 2 is middle and 3 is right.
 * The joystick axes go from 0 to 65535 with the center at 32768. In BGT they went from -1000 to 1000 with the center at 0.
-* `DATE_WEEKDAY` is 1 for Sunday to 7 for Saturday, and the weekday of a `calendar` is 0 for Sunday to 6 for Saturday. In BGT, both were 1 for Monday to 7 for Sunday.
+* `DATE_WEEKDAY` is 1 for Sunday to 7 for Saturday, and the weekday of a `calendar` is 0 for Sunday to 6 for Saturday. In BGT, both were 1 for Monday to 7 for Sunday. The function `bgt_weekday` of the compatibility include returns BGT's number, for today or for a `calendar` that you pass.
 * The `DIRECTORY_` constants end with a slash; in BGT they never did. `DIRECTORY_APPDATA + "/mygame"` still works because two slashes in a row are accepted, but a comparison with another path may not.
 * `assert` throws an exception when the condition is false, also in release builds.
 * The third argument of `settings.setup` was `all_users`. It is now `local_path`, which puts the file in the current directory instead of the user's preferences directory. In a normal game it should be false.
@@ -117,7 +117,7 @@ void main() {
 }
 ```
 
-* list_sound_devices: use the array `sound_output_devices`.
+* list_sound_devices: compat, now the array `sound_output_devices`.
 * open_sound_device: assign the index in that array to `sound_output_device`, or -1 for the default device.
 
 ### Debugging
@@ -151,7 +151,7 @@ There are also `file_get_contents` and `file_put_contents`, which read or write 
 * arc_cosine, arc_sine, arc_tangent: compat, now `acos`, `asin`, `atan`.
 * ceiling: compat, now `ceil`.
 * cosine, sine, tangent: compat, now `cos`, `sin`, `tan`. Angles are in radians.
-* exponent: use `exp`.
+* exponent: compat, now `exp`.
 * floor, log, log10, round: the same.
 * power: compat, now `pow`, or the operator `**`.
 * random, random_get_state, random_set_state: the same names. The generator is another one, so a state saved by BGT is not usable and the same seed gives other numbers.
@@ -172,7 +172,7 @@ There are also `file_get_contents` and `file_put_contents`, which read or write 
 
 * file_encrypt, file_decrypt, file_hash: compat. The NVGT way is `asset_encryptor` and `asset_decryptor`, and the hash functions for strings.
 * generate_computer_id: compat, now `generate_system_fingerprint`. The argument `hardware_only` is ignored, and the result differs from BGT's, so registration keys tied to a computer must be issued again.
-* string_encrypt, string_decrypt: compat, now `string_aes_encrypt`, `string_aes_decrypt`. Data encrypted by BGT can't be decrypted. `string_decrypt` with a wrong key can return garbage rather than an empty string, so check the content.
+* string_encrypt, string_decrypt: compat, now `string_aes_encrypt`, `string_aes_decrypt`. Data encrypted by BGT can't be decrypted. `string_decrypt` with a wrong key can sometimes return garbage rather than an empty string, so check the content, or use `string_encrypt_authenticated` for new data.
 * string_hash: compat, now `string_hash_sha256` and `string_hash_sha512`.
 
 ### Serialization
@@ -187,8 +187,7 @@ There are also `file_get_contents` and `file_put_contents`, which read or write 
 * input_box: the same, with an optional default text.
 * get_characters, key_down, key_pressed, key_released, key_up, keys_down, keys_pressed, keys_released: the same.
 * keys_up: gone. Test single keys with `key_up`.
-* force_key_down, force_key_up: use `simulate_key_down` and `simulate_key_up`.
-* reset_forced_key, reset_all_forced_keys: use `simulate_key_up` for one key or `reset_keyboard` for all.
+* force_key_down, force_key_up, reset_forced_key, reset_all_forced_keys: the same. If you only want to imitate a key press, `simulate_key_down` and `simulate_key_up` leave the key under the control of the player.
 * install_keyhook, uninstall_keyhook: the same on Windows. On other systems, install_keyhook returns false.
 * mouse_down, mouse_pressed: the same names, other button numbers.
 * mouse_update, MOUSE_X, MOUSE_Y, MOUSE_Z: the same: the constants hold the movement since the last update. The position in the window is in MOUSE_ABSOLUTE_X and MOUSE_ABSOLUTE_Y. The mouse isn't captured by the window unless you set `mouse_relative_mode` or `mouse_grab` to true.
@@ -203,7 +202,7 @@ If you make several calls for different screen readers one after the other, as m
 
 * ascii_to_character, character_to_ascii: the same.
 * hex_to_string, string_to_hex: the same.
-* number_to_hex_string: use `format_int(number, "h")`, or "H" for upper case letters.
+* number_to_hex_string: compat, now `format_int(number, "H")`, or "h" for lower case letters.
 * number_to_words: the same, for whole numbers.
 * string_base64_encode, string_base64_decode: the same, with options.
 * string_compress, string_decompress: compat, now `string_deflate` and `string_inflate`.
@@ -324,7 +323,7 @@ void main() {
 
 NVGT compiles for other systems than Windows, and by default produces a zip file with everything the game needs, rather than one executable. List the files to include with `#pragma asset`, for example `#pragma asset "sounds.dat"`. If you only want the executable, set the option `build.windows_bundle` to 0 as explained in Toolkit Configuration. In that case you must supply the libraries from the lib folder that your game uses.
 
-Several packs can be embedded in one executable. Open one by its name with an asterisk in front, for example `*sounds.dat`. A single asterisk, as used in BGT, is only reliable if exactly one pack is embedded; with several, any of them may be opened. An empty name never opens an embedded pack.
+Several packs can be embedded in one executable. Open one by its name with an asterisk in front, for example `*sounds.dat`. A single asterisk, as used in BGT, opens the first pack that was embedded, in the order of the `#pragma embed` lines. An empty name never opens an embedded pack.
 
 ## Common Migration Issues
 

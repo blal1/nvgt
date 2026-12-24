@@ -20,3 +20,16 @@ void test_pragma() {
 	pragma_check("config scripting.allow_multiline_strings=1", "print(\"two\nlines\");", "two\nlines"); // Set too late to have any effect once.
 	file_delete("tmp/my-pragma test.dat");
 }
+void test_pragma_embed_order() {
+	string[] names = {"zebra", "sounds", "music", "apple", "voices"};
+	string embed;
+	for (uint i = 0; i < names.length(); i++) {
+		pack_file p;
+		assert(p.create("tmp/" + names[i] + ".dat") and p.add_memory("name.txt", names[i]) and p.close());
+		embed += (i > 0 ? "\n#pragma " : "") + "embed \"" + cwdir() + "tmp/" + names[i] + ".dat\"";
+	}
+	// A lone asterisk opens the first pack. A name that isn't embedded once counted as one afterwards.
+	pragma_check(embed, "pack_file p; bool missing = p.open(\"*missing.dat\"); for (uint i = 0; i < 2; i++) { print(p.open(\"*\") ? p.get_file(\"name.txt\").read() : \"failed\"); } print(missing); print(p.open(\"*voices.dat\") ? p.get_file(\"name.txt\").read() : \"failed\");", "zebrazebrafalsevoices");
+	pragma_check("console", "pack_file p; print(p.open(\"*missing.dat\")); print(p.open(\"*\")); print(p.open(\"*\"));", "falsefalsefalse");
+	foreach (string name : names) file_delete("tmp/" + name + ".dat");
+}

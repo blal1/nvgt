@@ -2,7 +2,7 @@
 Atomically waits until the value of this `atomic_flag` has changed. If order is either `MEMORY_ORDER_RELEASE` or `MEMORY_ORDER_ACQ_REL`, the behavior is undefined.
 
 ```nvgt
-void wait(bool old, memory_order order = MEMORY_ORDER_SEQ_CST);
+void wait(bool old, memory_order order = MEMORY_ORDER_SEQ_CST) const;
 ```
 
 ## Parameters:

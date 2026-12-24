@@ -12,11 +12,11 @@ The pool takes care of these things:
 * It closes looping sounds that are further away than `max_distance`, and loads them again when the listener returns.
 * It frees the slots of non-looping sounds that have finished, unless they are persistent.
 
-The number of slots is fixed when the pool is created. When all of them are taken, the play methods return -1. Looping sounds take a slot even while they are out of range, so on a map with many of them pass a larger number.
+The number of slots is fixed when the pool is created. When all of them are taken, the play methods return -1. Paused sounds keep their slot, and looping sounds take one even while they are out of range, so on a map with many of them pass a larger number.
 
 You must call one of the update_listener methods whenever the player moves or turns. Calling it on every iteration of the game loop is the simplest way, and also makes the pool notice looping sounds that come into range.
 
-The include also contains a `sound_pool_item` class, which the pool uses to store one sound. You should not need to use it directly.
+The include also contains a `sound_pool_item` class, which the pool uses to store one sound. You can reach these objects through the `items` property.
 
 ## Example:
 ```NVGT

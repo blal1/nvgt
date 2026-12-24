@@ -7,7 +7,7 @@ T exchange(T desired, memory_order order = MEMORY_ORDER_SEQ_CST);
 
 ## Parameters:
 * `T desired`: the value to exchange with the prior value.
-* `memory_order order`: the memory ordering constraints to enforce.
+* `memory_order order = MEMORY_ORDER_SEQ_CST`: the memory ordering constraints to enforce.
 
 ## Returns
 T: The prior value held within this atomic object before this function was called.

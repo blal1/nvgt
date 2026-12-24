@@ -7,7 +7,7 @@ T fetch_sub(T arg, memory_order order = MEMORY_ORDER_SEQ_CST);
 
 ## Parameters:
 * `T arg`: the value to subtract from this atomic object.
-* `memory_order order`: which memory order SHALL govern this operation.
+* `memory_order order = MEMORY_ORDER_SEQ_CST`: which memory order SHALL govern this operation.
 
 ## Returns:
 T: The prior value of this atomic object.

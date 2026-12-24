@@ -15,6 +15,7 @@
 #include "nvgt_plugin.h"
 #include <memory>
 #include <sstream>
+#include <Poco/String.h>
 std::string get_font_path(const std::string& name); // defined in xplatform.cpp
 
 // graphic
@@ -143,7 +144,9 @@ unsigned int graphics_texture::get_blend_mode() const {
 
 text_font::text_font(const std::string& name, float size, unsigned int initial_style) : _font(nullptr), _refcount(1) {
 	TTF_Init();
-	_font = TTF_OpenFont(get_font_path(name).c_str(), size);
+	std::string path = get_font_path(name);
+	_font = TTF_OpenFont(path.c_str(), size);
+	if (_font && path != name) select_collection_face(path, name, size);
 	if (_font && initial_style != TTF_STYLE_NORMAL) TTF_SetFontStyle(_font, (TTF_FontStyleFlags)initial_style);
 }
 
@@ -154,6 +157,31 @@ text_font::~text_font() {
 		_font = nullptr;
 	}
 	TTF_Quit();
+}
+
+// Several fonts can share one .ttc file, so finding the file isn't enough to get the font that was asked for by name. The first face is kept if none has that name, which is the case for file names.
+void text_font::select_collection_face(const std::string& path, const std::string& name, float size) {
+	auto has_name = [&name](TTF_Font* font) {
+		std::string family = from_cstr(TTF_GetFontFamilyName(font));
+		return Poco::icompare(family, name) == 0 || Poco::icompare(family + " " + from_cstr(TTF_GetFontStyleName(font)), name) == 0;
+	};
+	int faces = TTF_GetNumFontFaces(_font);
+	if (faces < 2 || has_name(_font)) return;
+	SDL_PropertiesID props = SDL_CreateProperties();
+	SDL_SetStringProperty(props, TTF_PROP_FONT_CREATE_FILENAME_STRING, path.c_str());
+	SDL_SetFloatProperty(props, TTF_PROP_FONT_CREATE_SIZE_FLOAT, size);
+	for (int i = 1; i < faces; i++) {
+		SDL_SetNumberProperty(props, TTF_PROP_FONT_CREATE_FACE_NUMBER, i);
+		TTF_Font* font = TTF_OpenFontWithProperties(props);
+		if (!font) continue;
+		if (has_name(font)) {
+			TTF_CloseFont(_font);
+			_font = font;
+			break;
+		}
+		TTF_CloseFont(font);
+	}
+	SDL_DestroyProperties(props);
 }
 
 bool text_font::add_fallback_font(text_font* font) {

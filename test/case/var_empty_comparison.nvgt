@@ -1,0 +1,36 @@
+// An empty var, for example from a missing JSON key, was once equal to every number and boolean, and comparing it with a string threw an exception. AI-generated.
+void test_var_empty_comparison() {
+	json_object@ o = parse_json("""{"zero": 0, "nothing": null, "text": "", "no": false, "five": 5, "word": "abc"}""");
+	string empty_string, five = "5";
+	string[] keys = {"missing", "nothing"};
+	foreach (string key : keys) {
+		assert(!(o[key] == 0) and o[key] != 0 and !(0 == o[key]) and !(o[key] == 5) and !(o[key] == 0.0));
+		assert(!(o[key] == uint(0)) and !(o[key] == int64(0)) and !(o[key] == uint64(0)));
+		assert(!(o[key] == false) and !(o[key] == true) and !(false == o[key]) and o[key] != false);
+		assert(!(o[key] == "") and o[key] != "" and !(o[key] == empty_string) and o[key] != "abc");
+		assert(!(o[key] < 5) and !(o[key] > 5));
+		assert(o[key] == var() and var() == o[key] and o[key] == o["missing"] and o[key] == o["nothing"]);
+		assert(o[key] != o["zero"] and o[key] != o["text"] and o[key] != o["no"] and o["zero"] != o[key]);
+		// Conversions still throw.
+		bool caught = false;
+		try { int number = o[key]; }
+		catch { caught = true; }
+		assert(caught);
+		caught = false;
+		try { string text = o[key]; }
+		catch { caught = true; }
+		assert(caught);
+	}
+	// Values that exist compare as before.
+	assert(o["zero"] == 0 and 0 == o["zero"] and o["text"] == "" and o["no"] == false and o["five"] == 5 and o["five"] != 4);
+	assert(o["five"] == 5.0 and o["five"] == "5" and five == o["five"] and o["word"] == "abc" and "abc" == o["word"] and o["word"] != "abd");
+	assert(o["five"] > 4 and o["five"] <= 5 and o["zero"] < o["five"]);
+	int number = o["five"];
+	assert(number == 5 and int(o["five"]) == 5 and string(o["five"]) == "5" and int(o.get("missing", 3)) == 3);
+	var v;
+	assert(v == var() and v != 0);
+	v = 0;
+	assert(v == 0 and v != var());
+	v.clear();
+	assert(v != 0);
+}

@@ -29,6 +29,13 @@ string s = string(v); // "42"
 
 If a conversion isn't possible, for example from the text "abc" to an int, from an empty var, or from a number that is too large for the type, an exception is thrown.
 
+An empty var is only equal to another empty var. Compared with `==` to a number, a string or a boolean, the result is false, and with `!=` it is true. The operators `<` and `>` are false too, but `<=` and `>=` are true, so check the `empty` property first if you need to know which value is larger. To compare with a string, write the var on the left side, since a string on the left side converts the var first, which throws an exception if it is empty:
+```
+json_object data;
+bool missing = data["score"] == 0; // false, because there is no score.
+bool empty = data["score"].empty; // true
+```
+
 Arithmetic operations convert the var to the type of the right operand first, and return the result in that type:
 ```
 var v = 10;

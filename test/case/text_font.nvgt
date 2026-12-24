@@ -50,5 +50,10 @@ void test_text_font_family_lookup() {
 			graphic@ g = f.render_text_blended("Hello", 255, 255, 255);
 			assert(@g != null and g.is_valid and g.width > 0 and g.height > 0, "expected valid rendered graphic for " + names[i]);
 		}
+		// Fonts in a collection share one file, so the right face must be opened.
+		assert(get_font("Cambria", 20).family_name == "Cambria");
+		text_font@ m = get_font("Cambria Math", 20);
+		if (m.is_valid) assert(m.family_name == "Cambria Math", "Cambria Math gave " + m.family_name); // An optional feature on some systems.
+		assert(get_font("cambria", 20, FONT_STYLE_NORMAL, false).faces_count > 1);
 	}
 }

@@ -1,9 +1,9 @@
 /**
 	Displays a dialog from which a user may select a file to open.
-	string open_file_dialog(string filters = "", string default_location = "")
+	string open_file_dialog(const string&in filters = "", const string&in default_location = "");
 	## Arguments:
-		* string filters = "": A list of file extension filters (see remarks).
-		* string default_location = "": The absolute path of the folder or file to start at (empty for OS default). Not all platforms support this.
+		* const string&in filters = "": A list of file extension filters (see remarks).
+		* const string&in default_location = "": The absolute path of the folder or file to start at (empty for OS default). Not all platforms support this.
 	## Returns:
 		string: The path to a file or an empty string on failure/cancelation.
 	## Remarks:
