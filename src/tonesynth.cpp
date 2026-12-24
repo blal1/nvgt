@@ -25,8 +25,7 @@
 
 tone_synth::tone_synth() {
 	gen = new elz_tonar{};
-	el_tonar_reset(gen);
-	el_tonar_set_allow_silence(gen, 1);
+	reset();
 }
 tone_synth::~tone_synth() {
 	if (!gen) return;

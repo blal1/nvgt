@@ -19,5 +19,14 @@ void test_as_predefined() {
 	assert(content.find("funcdef ") >= 0, "missing global funcdef declarations");
 	assert(content.find("namespace spec") >= 0, "missing namespaced declarations");
 	assert(content.find("sound_netstream_timeout") >= 0, "missing global property sound_netstream_timeout");
+	assert(content.find("array(uint length);") >= 0 && content.find("array(int&in") < 0, "constructors of templates shouldn't have the hidden type parameter");
+	assert(content.find("float get_x() const property;") >= 0, "property accessors should be marked as such");
+	assert(content.find("\nfuncdef bool less(") < 0, "funcdefs that belong to a class shouldn't be repeated as global ones");
+	assert(content.find("class sqlite3 ") < 0);
+	// With a script, its plugins are included.
+	file_put_contents(dir + "/plugins.nvgt", "#pragma plugin nvgt_sqlite\nvoid main() {}");
+	@p = run({SCRIPT_EXECUTABLE, "--generate-predefined=" + out_path, dir + "/plugins.nvgt"}, PROCESS_CAPTURE);
+	assert(@p != null && p.wait() == 0, "nvgt --generate-predefined failed with a script");
+	assert(file_get_contents(out_path).find("class sqlite3 ") >= 0, "the plugins of the script should be included");
 	assert(directory_delete(dir));
 }

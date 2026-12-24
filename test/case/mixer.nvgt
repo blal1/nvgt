@@ -49,3 +49,14 @@ void test_mixer_physics_shape() {
 	assert(!m.set_shape(null) and m.get_shape() is null, "removing the shape");
 	assert(m.get_position_3d() == vector(0, 0, 0) and abs(m.get_distance_to_listener() - 10) < 0.01, "without a shape the mixer is back at its own position, " + m.get_position_3d());
 }
+void test_audio_getters_are_properties() { // These could only be called as methods, though the documentation lists them as properties.
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE | AUDIO_ENGINE_DURATIONS_IN_FRAMES, 44100, 2);
+	mixer@ m = e.mixer();
+	mixer@ parent = e.mixer();
+	assert(m.mixer is null and m.get_mixer() is null);
+	assert(m.set_mixer(parent) and m.mixer is parent and m.get_mixer() is parent);
+	assert(m.set_state(AUDIO_NODE_STATE_STOPPED) and m.state == AUDIO_NODE_STATE_STOPPED and m.get_state() == m.state);
+	assert(m.set_time(500) and m.time == 500 and m.get_time() == 500);
+	assert(e.device == -1 and e.get_device() == -1);
+	assert(e.time == e.get_time());
+}

@@ -1,0 +1,88 @@
+// AI generated tests for loading sounds, using engines without a device so that nothing is played.
+float[]@ load_test_samples(uint seconds) {
+	float[] pcm(44100 * 2 * seconds, 0.1f);
+	return pcm;
+}
+void test_load_complete_after_failed_load() { // A failed load marked every later one as complete from the start.
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+	float[]@ minute = load_test_samples(60);
+	bool ever_loading = false; // On a busy computer the decoding could be finished before the script gets to look.
+	for (int i = 0; i < 5 and !ever_loading; i++) {
+		sound@ s = e.sound();
+		assert(!s.load("tmp/no_such_sound.ogg"));
+		assert(s.load_pcm(minute, 44100, 2));
+		ever_loading = !s.load_complete;
+	}
+	assert(ever_loading, "a minute of audio shouldn't be decoded right away");
+}
+atomic_flag load_test_closed;
+void load_test_close_after_streaming() {
+	tone_synth t;
+	t.freq_ms(440, 500);
+	t.rest_ms(500);
+	assert(t.write_wave_file("tmp/sound_load.wav"));
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+	sound@ s = e.sound();
+	assert(s.stream("tmp/sound_load.wav"));
+	assert(s.close());
+	assert(s.load_pcm(load_test_samples(60), 44100, 2));
+	s.close(); // While it is still being decoded.
+	load_test_closed.test_and_set();
+}
+void test_close_while_loading_after_streaming() { // Waited forever, so this is done on another thread to let the test fail.
+	load_test_closed.clear();
+	async<void> closer(load_test_close_after_streaming);
+	timer t;
+	while (!closer.complete and t.elapsed < 10000) wait(5);
+	assert(closer.complete, "closing a sound that is still loading should return");
+	assert(load_test_closed.test(), "the sound should have been closed, " + closer.exception);
+	file_delete("tmp/sound_load.wav");
+}
+string load_test_open_repeatedly() {
+	int failures = 0;
+	for (int i = 0; i < 500; i++) {
+		audio_decoder d;
+		if (!d.open("tmp/sound_load_threads.wav")) failures++;
+	}
+	return failures > 0 ? failures + " of 500 failed" : "";
+}
+void test_open_same_file_on_several_threads() { // Corrupted a list of data sources, and a thread that finished opening the file made the others fail to find it.
+	tone_synth t;
+	t.freq_ms(440, 100);
+	t.rest_ms(100);
+	assert(t.write_wave_file("tmp/sound_load_threads.wav"));
+	audio_engine@ previous = sound_default_engine;
+	@sound_default_engine = audio_engine(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+	async<string>@[] threads;
+	for (int i = 0; i < 4; i++) threads.insert_last(async<string>(load_test_open_repeatedly));
+	string failures;
+	for (int i = 0; i < 4; i++) {
+		threads[i].wait();
+		failures += threads[i].exception + threads[i].value;
+	}
+	@sound_default_engine = previous;
+	file_delete("tmp/sound_load_threads.wav");
+	assert(failures == "", failures);
+}
+audio_engine@ load_test_engine;
+atomic_flag load_test_reader_quit;
+int load_test_reader() {
+	int count = 0;
+	for (; !load_test_reader_quit.test(); count++) load_test_engine.read(1);
+	return count;
+}
+void test_failed_load_while_audio_plays() { // Another thread using the sound system at the same moment could turn a failure into a success, leaving a sound that was never initialized.
+	@load_test_engine = audio_engine(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+	load_test_reader_quit.clear();
+	async<int> reader(load_test_reader);
+	int wrong = 0;
+	for (int i = 0; i < 1000; i++) {
+		sound@ s = load_test_engine.sound();
+		if (s.load("tmp/no_such_sound.ogg")) wrong++;
+	}
+	load_test_reader_quit.test_and_set();
+	reader.wait();
+	@load_test_engine = null;
+	assert(!reader.failed and reader.value > 0, "the reader should have run");
+	assert(wrong == 0, wrong + " of 1000 loads of a missing file were reported as successful");
+}

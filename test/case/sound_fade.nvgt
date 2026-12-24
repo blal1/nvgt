@@ -48,3 +48,25 @@ void test_mixer_fade_from_current_volume() {
 	float peak = fade_test_peak(e.read(6000));
 	assert(peak > 0.4 and peak < 0.51, "a mixer that was never faded starts from full volume, got " + peak);
 }
+void fade_test_after_pause_fade(uint flags, float full, float half, float silence) { // Playing the sound again restored full volume even if the script had set another fade since.
+	for (uint way = 0; way < 6; way++) {
+		audio_engine e(AUDIO_ENGINE_NO_DEVICE | AUDIO_ENGINE_NO_CLIP | flags, 44100, 2);
+		sound@ s = fade_test_sound(e);
+		s.play_looped();
+		e.read(4096);
+		s.pause_fade_in_milliseconds(way == 5 ? 0 : 20);
+		e.read(4096);
+		assert(s.paused and !s.playing, "the sound should be paused");
+		if (way == 0) s.set_fade(silence, full, 1000);
+		else if (way == 1) s.set_fade_in_frames(silence, full, 44100);
+		else if (way == 2) s.set_timed_fade_in_frames(0, 1, 44100, e.time_in_frames);
+		else if (way == 3) s.set_timed_fade_in_milliseconds(0, 1, 1000, e.time_in_milliseconds);
+		else if (way == 4) s.set_fade(FLOAT_MAX, half, 0); // A fade without a length just sets the volume.
+		s.play_looped();
+		e.read(22050);
+		float peak = fade_test_peak(e.read(64)), expected = way == 5 ? 0.5 : 0.25;
+		assert(abs(peak - expected) < 0.02, "way " + way + ", flags " + flags + ": expected a peak of " + expected + " after half a second, got " + peak);
+	}
+}
+void test_fade_after_pause_fade() { fade_test_after_pause_fade(0, 1, 0.5, 0); }
+void test_fade_after_pause_fade_percentage() { fade_test_after_pause_fade(AUDIO_ENGINE_PERCENTAGE_ATTRIBUTES, 0, -6.0206, -100); }

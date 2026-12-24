@@ -8,3 +8,12 @@ void test_unicode_script() {
 	assert("5".get_script() == "Zyyy");
 	assert("A".has_script("A".get_script()));
 }
+void test_unicode_invalid() { // AI generated. Bytes that aren't valid UTF-8 become the replacement character.
+	string[] bad = {"\xff", "\xe2\x82", "\xed\xa0\x80", "\xf4\x90\x80\x80"};
+	for (uint i = 0; i < bad.length(); i++) {
+		assert(!bad[i].is_valid_unicode());
+		assert(bad[i].lowercase().find("\ufffd") == 0 and bad[i].uppercase().is_valid_unicode() and bad[i].to_nfc().is_valid_unicode() and bad[i].to_unaccented().is_valid_unicode());
+	}
+	assert("a\0É".lowercase() == "a\0é", "zero bytes should be kept");
+	assert("".is_valid_unicode() and "".lowercase() == "" and "".titlecase() == "");
+}

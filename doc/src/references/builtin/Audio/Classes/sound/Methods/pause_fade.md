@@ -10,7 +10,7 @@ Fade the sound out and then pause it.
 bool: true if the fade was started.
 
 ## Remarks:
-Pausing with a short fade, such as 50 milliseconds, avoids the click that cutting a sound off suddenly can make. Playing the sound again continues from where it was paused, at full volume.
+Pausing with a short fade, such as 50 milliseconds, avoids the click that cutting a sound off suddenly can make. Playing the sound again continues from where it was paused, at full volume unless you set another fade in the meantime. For example, call `set_fade(-100, 0, 500)` just before playing to fade back in.
 
 ## Example:
 ```NVGT

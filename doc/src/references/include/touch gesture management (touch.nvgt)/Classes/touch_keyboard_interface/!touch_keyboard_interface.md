@@ -27,10 +27,19 @@ If you assign keys to both a single tap and a double tap with the same number of
 ## Other members:
 * dictionary keymap: the current assignments, which you can change at any time.
 * int[] active_pressed_keys: the keys that this interface holds down at the moment.
-* void force_release_all(): releases all of them.
-* string get_tap_key_name(uint tap_count, uint finger_count): returns the name of a tap, such as "double_tap1f".
-* bool simulate_mapped_key(string keyname, int[]&out key_codes = void): presses the keys assigned to a gesture, given its full name. The keys that were pressed are stored in the second argument. Returns false if nothing is assigned.
-* bool trigger_mapped_key(string base_name, uint fingers, int[]&out result_codes = void): the same, with the name and the number of fingers separate.
+* `void force_release_all();`: releases all of them.
+* `string get_tap_key_name(uint tap_count, uint finger_count);`: returns the name of a tap, such as "double_tap1f".
+* `bool simulate_mapped_key(string keyname, int[]&out key_codes = void);`: presses the keys assigned to a gesture, given its full name. The keys that were pressed are stored in the second argument. Returns false if nothing is assigned.
+* `bool trigger_mapped_key(string base_name, uint fingers, int[]&out result_codes = void);`: the same, with the name and the number of fingers separate.
+
+The class overrides these methods of `touch_interface` to press and release the keys. If you override one of them again in a class of your own, call the version of this class too, or the gesture presses nothing:
+* `void on_tap(touch_screen_finger@ finger, uint tap_count, uint finger_count);`
+* `void on_swipe(touch_screen_finger@ finger, int direction);`
+* `void on_flick(touch_screen_finger@ finger, int direction, float velocity);`
+* `void on_compound_swipe(touch_screen_finger@ finger, int[] directions);`
+* `void on_long_press(touch_screen_finger@ finger, uint finger_count);`
+* `void on_released_finger(touch_screen_finger@ finger);`
+* `bool is_tap_chain_supported(uint start_check_from, uint finger_count);`: true if a key is assigned to at least this many taps, up to 5.
 
 ## Example
 ```NVGT

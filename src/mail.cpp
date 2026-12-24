@@ -16,6 +16,7 @@
 #include <Poco/Net/FilePartSource.h>
 #include <Poco/Net/MailMessage.h>
 #include <Poco/Net/MailRecipient.h>
+#include <Poco/Net/MediaType.h>
 #include <Poco/Net/NetException.h>
 #include <Poco/Net/SMTPClientSession.h>
 #include <Poco/Net/SecureSMTPClientSession.h>
@@ -23,9 +24,11 @@
 #include <Poco/Net/StringPartSource.h>
 #include <Poco/Path.h>
 #include <Poco/RegularExpression.h>
+#include <Poco/StreamCopier.h>
 #include <angelscript.h>
 #include <scriptarray.h>
 
+#include <memory>
 #include <sstream>
 #include <vector>
 
@@ -57,6 +60,36 @@ public:
 		if (asAtomicDec(m_refcount) < 1) delete this;
 	}
 };
+
+// Reads a part of a message from its start, and leaves it ready to be read or sent again.
+static void rewind_part(const MailMessage::Part& part) {
+	part.pSource->stream().clear();
+	part.pSource->stream().seekg(0);
+}
+static std::string read_part(const MailMessage::Part& part) {
+	std::string data;
+	rewind_part(part);
+	StreamCopier::copyToString(part.pSource->stream(), data);
+	rewind_part(part);
+	return data;
+}
+// Finds the first text of a message that isn't an attachment, also in parts that consist of parts themselves.
+static bool find_text(const MailMessage& message, std::string& text, int depth = 0) {
+	for (const auto& part : message.parts()) {
+		if (part.disposition != MailMessage::CONTENT_INLINE || !part.name.empty()) continue;
+		const MediaType type(part.pSource->mediaType());
+		if (type.matches("text")) {
+			text = read_part(part);
+			return true;
+		} else if (type.matches("multipart") && depth < 10) {
+			std::istringstream nested_data("Content-Type: " + part.pSource->mediaType() + "\r\n\r\n" + read_part(part));
+			MailMessage nested;
+			nested.read(nested_data);
+			if (find_text(nested, text, depth + 1)) return true;
+		}
+	}
+	return false;
+}
 
 // Wrapper for mail message
 class mail_message {
@@ -148,7 +181,22 @@ public:
 	}
 
 	std::string get_content() const {
-		return m_message.getContent();
+		std::string text;
+		try {
+			if (find_text(m_message, text)) return text;
+		} catch (const Exception&) {} // A part that isn't valid.
+		return m_has_html_content ? m_plain_content : m_message.getContent(); // The HTML and its alternative only become parts when the message is sent.
+	}
+
+	// Takes over the parts of a parsed message.
+	void set_parts(const MailMessage& message) {
+		m_message.setContentType(message.getContentType());
+		for (const auto& part : message.parts()) {
+			const std::string& type = part.pSource->mediaType();
+			std::unique_ptr<StringPartSource> copy(new StringPartSource(read_part(part), type.empty() ? "text/plain" : type, part.pSource->filename()));
+			copy->headers() = part.pSource->headers();
+			m_message.addPart(part.name, copy.release(), part.disposition, part.encoding);
+		}
 	}
 
 	void set_html_content(const std::string& html, const std::string& plain_alternative = "") {
@@ -359,7 +407,9 @@ public:
 		return m_last_error;
 	}
 
+	// For sending, which reads the parts and would find them empty the next time.
 	const MailMessage& get_message() const {
+		for (const auto& part : m_message.parts()) rewind_part(part);
 		return m_message;
 	}
 };
@@ -598,7 +648,8 @@ mail_message* parse_email_message(const std::string& raw_message) {
 		pocoMsg.read(iss);
 		msg->set_sender(pocoMsg.getSender());
 		msg->set_subject(pocoMsg.getSubject());
-		msg->set_content(pocoMsg.getContent(), pocoMsg.getContentType());
+		if (pocoMsg.isMultipart()) msg->set_parts(pocoMsg);
+		else msg->set_content(pocoMsg.getContent(), pocoMsg.getContentType());
 		const MailMessage::Recipients& recipients = pocoMsg.recipients();
 		for (const auto& r : recipients) {
 			mail_recipient recipient(r.getType(), r.getAddress(), r.getRealName());
@@ -668,19 +719,19 @@ void RegisterMail(asIScriptEngine* engine) {
 	engine->RegisterObjectBehaviour("mail_message", asBEHAVE_FACTORY, "mail_message@ f()", asFUNCTION(mail_message_factory), asCALL_CDECL);
 	engine->RegisterObjectBehaviour("mail_message", asBEHAVE_ADDREF, "void f()", asMETHOD(mail_message, add_ref), asCALL_THISCALL);
 	engine->RegisterObjectBehaviour("mail_message", asBEHAVE_RELEASE, "void f()", asMETHOD(mail_message, release), asCALL_THISCALL);
-	engine->RegisterObjectMethod("mail_message", "void set_sender(const string &in address)", asMETHOD(mail_message, set_sender), asCALL_THISCALL);
+	engine->RegisterObjectMethod("mail_message", "void set_sender(const string &in address) property", asMETHOD(mail_message, set_sender), asCALL_THISCALL);
 	engine->RegisterObjectMethod("mail_message", "string get_sender() const property", asMETHOD(mail_message, get_sender), asCALL_THISCALL);
 	engine->RegisterObjectMethod("mail_message", "void add_recipient(const mail_recipient &in recipient)", asMETHOD(mail_message, add_recipient), asCALL_THISCALL);
 	engine->RegisterObjectMethod("mail_message", "void add_recipient(const string &in address, mail_recipient_type type = RECIPIENT_TO)", asMETHOD(mail_message, add_recipient_simple), asCALL_THISCALL);
 	engine->RegisterObjectMethod("mail_message", "array<mail_recipient@>@ get_recipients() const", asMETHOD(mail_message, get_recipients), asCALL_THISCALL);
-	engine->RegisterObjectMethod("mail_message", "void set_subject(const string &in subject)", asMETHOD(mail_message, set_subject), asCALL_THISCALL);
+	engine->RegisterObjectMethod("mail_message", "void set_subject(const string &in subject) property", asMETHOD(mail_message, set_subject), asCALL_THISCALL);
 	engine->RegisterObjectMethod("mail_message", "string get_subject() const property", asMETHOD(mail_message, get_subject), asCALL_THISCALL);
 	engine->RegisterObjectMethod("mail_message", "void set_content(const string &in content, const string &in content_type = \"text/plain\")", asMETHOD(mail_message, set_content), asCALL_THISCALL);
 	engine->RegisterObjectMethod("mail_message", "string get_content() const property", asMETHOD(mail_message, get_content), asCALL_THISCALL);
 	engine->RegisterObjectMethod("mail_message", "bool add_attachment_file(const string &in name, const string &in path)", asMETHOD(mail_message, add_attachment_file), asCALL_THISCALL);
 	engine->RegisterObjectMethod("mail_message", "bool add_attachment_string(const string &in name, const string &in content, const string &in media_type = \"application/octet-stream\")", asMETHOD(mail_message, add_attachment_string), asCALL_THISCALL);
 	engine->RegisterObjectMethod("mail_message", "void set_html_content(const string &in html, const string &in plain_alternative = \"\")", asMETHOD(mail_message, set_html_content), asCALL_THISCALL);
-	engine->RegisterObjectMethod("mail_message", "void set_priority(mail_priority priority)", asMETHOD(mail_message, set_priority), asCALL_THISCALL);
+	engine->RegisterObjectMethod("mail_message", "void set_priority(int priority) property", asMETHOD(mail_message, set_priority), asCALL_THISCALL);
 	engine->RegisterObjectMethod("mail_message", "int get_priority() const property", asMETHOD(mail_message, get_priority), asCALL_THISCALL);
 	engine->RegisterObjectMethod("mail_message", "void add_header(const string &in name, const string &in value)", asMETHOD(mail_message, add_header), asCALL_THISCALL);
 	engine->RegisterObjectMethod("mail_message", "string get_header(const string &in name) const", asMETHOD(mail_message, get_header), asCALL_THISCALL);

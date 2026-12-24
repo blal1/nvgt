@@ -62,7 +62,7 @@ void print_funcdef_list(const asIScriptEngine* engine, std::ostream& stream) {
 		const asITypeInfo* fd = engine->GetFuncdefByIndex(i);
 		if (!fd) continue;
 		const asIScriptFunction* sig = fd->GetFuncdefSignature();
-		if (!sig) continue;
+		if (!sig || fd->GetParentType()) continue; // Those within a class are written with it.
 		const std::string_view ns = fd->GetNamespace() ? fd->GetNamespace() : "";
 		if (!ns.empty()) stream << "namespace " << ns << " { ";
 		stream << "funcdef " << sig->GetDeclaration(false, false, true) << ";";
@@ -71,13 +71,21 @@ void print_funcdef_list(const asIScriptEngine* engine, std::ostream& stream) {
 	}
 }
 
-std::string extract_param_list(const asIScriptFunction* f) {
+std::string extract_param_list(const asIScriptFunction* f, bool is_template) {
 	const char* decl = f->GetDeclaration(false, false, true);
 	if (!decl) return "()";
 	std::string_view sv(decl);
 	size_t lp = sv.find('(');
 	if (lp == std::string_view::npos) return "()";
-	return std::string(sv.substr(lp));
+	sv.remove_prefix(lp);
+	if (is_template) { // The first parameter of constructors of templates is the type, which scripts don't pass.
+		const size_t end = sv.find_first_of(",)");
+		if (end == std::string_view::npos) return "()";
+		sv.remove_prefix(sv[end] == ',' ? end + 1 : end);
+		while (!sv.empty() && sv.front() == ' ') sv.remove_prefix(1);
+		return "(" + std::string(sv);
+	}
+	return std::string(sv);
 }
 
 void print_class_type_list(const asIScriptEngine* engine, std::ostream& stream) {
@@ -106,14 +114,14 @@ void print_class_type_list(const asIScriptEngine* engine, std::ostream& stream) 
 		for (asUINT j = 0; j < t->GetFactoryCount(); j++) {
 			const asIScriptFunction* f = t->GetFactoryByIndex(j);
 			if (!f) continue;
-			stream << "\t" << t->GetName() << extract_param_list(f) << ";\n";
+			stream << "\t" << t->GetName() << extract_param_list(f, sub_count > 0) << ";\n";
 		}
 		for (asUINT j = 0; j < t->GetBehaviourCount(); j++) {
 			asEBehaviours beh;
 			const asIScriptFunction* f = t->GetBehaviourByIndex(j, &beh);
 			if (!f) continue;
 			if (beh == asBEHAVE_CONSTRUCT) {
-				stream << "\t" << t->GetName() << extract_param_list(f) << ";\n";
+				stream << "\t" << t->GetName() << extract_param_list(f, sub_count > 0) << ";\n";
 			} else if (beh == asBEHAVE_DESTRUCT) {
 				stream << "\t~" << t->GetName() << "();\n";
 			}
@@ -121,7 +129,7 @@ void print_class_type_list(const asIScriptEngine* engine, std::ostream& stream) 
 		for (asUINT j = 0; j < t->GetMethodCount(); j++) {
 			const asIScriptFunction* m = t->GetMethodByIndex(j);
 			if (!m) continue;
-			stream << "\t" << m->GetDeclaration(false, false, true) << ";\n";
+			stream << "\t" << m->GetDeclaration(false, false, true) << (m->IsProperty() ? " property" : "") << ";\n";
 		}
 		for (asUINT j = 0; j < t->GetPropertyCount(); j++) {
 			const char* decl = t->GetPropertyDeclaration(j, true);
@@ -144,7 +152,7 @@ void print_global_function_list(const asIScriptEngine* engine, std::ostream& str
 		if (!f) continue;
 		const std::string_view ns = f->GetNamespace() ? f->GetNamespace() : "";
 		if (!ns.empty()) stream << "namespace " << ns << " { ";
-		stream << f->GetDeclaration(false, false, true) << ";";
+		stream << f->GetDeclaration(false, false, true) << (f->IsProperty() ? " property" : "") << ";";
 		if (!ns.empty()) stream << " }";
 		stream << "\n";
 	}

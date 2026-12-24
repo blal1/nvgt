@@ -27,7 +27,7 @@ The plugin works on all platforms. A compiled game contains one library, nvgt_cu
 
 Each request runs in a thread of its own, so the script continues at once and there is nothing to call in your loop. Check `complete` or `in_progress` now and then. Until a request is complete, attempts to change it or to start it again are ignored.
 
-libcurl is open source and may be used in commercial games. Its license requires that its copyright notice appears in all copies, see https://curl.se/docs/copyright.html. On macOS and Linux the plugin contains OpenSSL too, which is under the Apache License 2.0. The file 3rd_party_licenses.html that comes with NVGT doesn't mention these two yet, so add their notices to your credits.
+libcurl is open source and may be used in commercial games. Its license requires that its copyright notice appears in all copies, see https://curl.se/docs/copyright.html. On macOS and Linux the plugin contains OpenSSL too, which is under the Apache License 2.0. The notices of both are in the file 3rd_party_licenses.html that comes with NVGT, so it's enough to include that file with your game.
 
 ## Classes
 * `internet_request`: The main class for making HTTP requests

@@ -1,0 +1,33 @@
+// AI generated tests for what the command line of NVGT reports: errors go to stderr, and the exit code tells what happened.
+void command_line_check(string[]@ args, int code, const string&in output, const string&in error) {
+	args.insert_at(0, SCRIPT_EXECUTABLE);
+	process@ p = run(args, PROCESS_CAPTURE);
+	assert(@p != null);
+	int result = p.wait();
+	string printed = p.stdout.read(), err = p.stderr.read(), name = join(args, " ");
+	assert(result == code, "%0 returned %1, it printed %2 %3".format(name, result, printed, err));
+	assert(output.empty() ? printed.empty() : printed.find(output) >= 0, name + " printed " + printed);
+	assert(error.empty() ? err.empty() : err.find(error) >= 0, name + " printed the error " + err);
+}
+void test_command_line() {
+	if (SCRIPT_COMPILED) return;
+	string dir = "tmp/command_line_test";
+	if (directory_exists(dir)) directory_delete(dir);
+	assert(directory_create(dir));
+	assert(file_put_contents(dir + "/good.nvgt", "#pragma console\nvoid main() { println(ARGS.length() + COMMAND_LINE); }"));
+	assert(file_put_contents(dir + "/bad.nvgt", "void main() { nothing; }"));
+	assert(file_put_contents(dir + "/include.nvgt", "#include \"nothere.nvgt\"\nvoid main() {}"));
+	command_line_check({}, 64, "", "no input files");
+	command_line_check({"--version"}, 0, "NVGT", "");
+	command_line_check({"--help"}, 0, "--compile-debug", "");
+	command_line_check({"--nonsense", dir + "/good.nvgt"}, 78, "", "nonsense");
+	command_line_check({"-w9", dir + "/good.nvgt"}, 78, "", "warnings");
+	command_line_check({dir + "/nothere.nvgt"}, 78, "", "not found");
+	command_line_check({dir + "/good.nvgt", "--", "-a", "b"}, 0, "3-a b", "");
+	command_line_check({dir + "/bad.nvgt"}, 65, "", "nothing");
+	command_line_check({"-c", "-q", dir + "/bad.nvgt"}, 70, "", "nothing");
+	command_line_check({"-Q", dir + "/bad.nvgt"}, 65, "", "");
+	command_line_check({"-c", "-Q", dir + "/bad.nvgt"}, 70, "", "");
+	command_line_check({dir + "/include.nvgt"}, 65, "", "include.nvgt");
+	assert(directory_delete(dir));
+}
