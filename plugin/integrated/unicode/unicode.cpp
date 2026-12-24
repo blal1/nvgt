@@ -109,24 +109,9 @@ const auto uchars = una::utf8to32u(chars);
 return una::codepoint::get_general_category(uchars[0]);
 }
 
-bool is_alphabetic(const std::string& chr) {
-const auto actual_chars = una::utf8to32u(chr);
-return una::codepoint::is_alphabetic(actual_chars[0]);
-}
-
 bool is_numeric(const std::string& chr) {
 const auto actual_chars = una::utf8to32u(chr);
 return una::codepoint::is_numeric(actual_chars[0]);
-}
-
-bool is_alphanumeric(const std::string& chr) {
-const auto actual_chars = una::utf8to32u(chr);
-return una::codepoint::is_alphanumeric(actual_chars[0]);
-}
-
-bool is_whitespace(const std::string& chr) {
-const auto actual_chars = una::utf8to32u(chr);
-return una::codepoint::is_whitespace(actual_chars[0]);
 }
 
 bool is_reserved(const std::string& chr) {
@@ -236,10 +221,7 @@ shared->script_engine->RegisterObjectMethod("string", "bool is_nfd() const", asF
 shared->script_engine->RegisterObjectMethod("string", "bool is_nfkc() const", asFUNCTION(is_nfkc), asCALL_CDECL_OBJFIRST);
 shared->script_engine->RegisterObjectMethod("string", "bool is_nfkd() const", asFUNCTION(is_nfkd), asCALL_CDECL_OBJFIRST);
 shared->script_engine->RegisterObjectMethod("string", "unicode::general_category general_category() const", asFUNCTION(get_general_category), asCALL_CDECL_OBJFIRST);
-shared->script_engine->RegisterObjectMethod("string", "bool is_alphabetic() const", asFUNCTION(is_alphabetic), asCALL_CDECL_OBJFIRST);
 shared->script_engine->RegisterObjectMethod("string", "bool is_numeric() const", asFUNCTION(is_numeric), asCALL_CDECL_OBJFIRST);
-shared->script_engine->RegisterObjectMethod("string", "bool is_alphanumeric() const", asFUNCTION(is_alphanumeric), asCALL_CDECL_OBJFIRST);
-shared->script_engine->RegisterObjectMethod("string", "bool is_whitespace() const", asFUNCTION(is_whitespace), asCALL_CDECL_OBJFIRST);
 shared->script_engine->RegisterObjectMethod("string", "bool is_reserved() const", asFUNCTION(is_reserved), asCALL_CDECL_OBJFIRST);
 shared->script_engine->RegisterObjectMethod("string", "bool is_valid_char() const", asFUNCTION(is_valid_char), asCALL_CDECL_OBJFIRST);
 shared->script_engine->RegisterObjectMethod("string", "bool is_valid_scalar() const", asFUNCTION(is_valid_scalar), asCALL_CDECL_OBJFIRST);
