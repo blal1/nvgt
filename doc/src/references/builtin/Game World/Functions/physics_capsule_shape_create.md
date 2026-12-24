@@ -13,3 +13,18 @@ physics_capsule_shape@: the new shape, or null if it could not be created, such 
 
 ## Remarks:
 A capsule stands along the y axis of the shape, so to make one stand up in the world, where z is up, give its body a rotation of 90 degrees around the x axis such as `quaternion_from_axis_angle(vector(1, 0, 0), 1.5707964)`. Capsules are a very good approximation of a standing person, since they slide smoothly along walls and up steps.
+
+## Example:
+```NVGT
+void main() {
+	physics_world world;
+	// A person who is 1.8 meters tall: 2 * 0.6 + 2 * 0.3.
+	physics_capsule_shape@ shape = physics_capsule_shape_create(0.6, 0.3);
+	quaternion upright = quaternion_from_axis_angle(vector(1, 0, 0), 1.5707964);
+	physics_body_id person = world.create_and_add_body(shape, vector(0, 0, 0.9), upright, PHYSICS_BODY_KINEMATIC);
+	physics_body_id hit;
+	float fraction;
+	// Look down from a height of 5 meters to find the top of the head.
+	if (world.cast_ray(vector(0, 0, 5), vector(0, 0, -5), hit, fraction)) alert("Height", round(5 - 5 * fraction, 2) + " meters"); // 1.8 meters
+}
+```

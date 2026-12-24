@@ -221,7 +221,7 @@ void main() {
 }
 ```
 
-Our `fade` makes the game wait until it is finished. For this game, that is fine: half a second of silence between two areas feels like a transition. In Windows Attack it would have been a disaster, for reasons you know from Part II. There, you would use the method `set_fade` of the class `sound`, which fades in the background. Be aware that it doesn't use decibels. Its volumes are factors, so 1 is the full volume, 0.5 is half the amplitude, and 0 is silence.
+Our `fade` makes the game wait until it is finished. For this game, that is fine: half a second of silence between two areas feels like a transition. In Windows Attack it would have been a disaster, for reasons you know from Part II. There, you would use the method `set_fade` of the class `sound`, which fades in the background. Its volumes are in decibels too, but they are applied on top of the property `volume`: `music.set_fade(0, -100, 500)` fades out from whatever the volume is at the moment.
 
 ## 6. Sound Effects
 

@@ -8,4 +8,4 @@ This plugin is still in early alpha. If something breaks, feel free to file an i
 
 ## Building
 
-The copies of nvgt_plugin.h and angelscript.h in the include directory are from an old version of NVGT. Current versions refuse to load a plugin that was built with them. Before you build, replace nvgt_plugin.h with src/nvgt_plugin.h from the version of NVGT that you use, and angelscript.h with the one from its dependencies directory, such as windev/include. Then run CMake, which downloads the other libraries, and put the resulting library into the lib directory of NVGT.
+The files nvgt_plugin.h and angelscript.h in the include directory are copies from NVGT, for version 9 of its plugin API. A version of NVGT with another NVGT_PLUGIN_API_VERSION in src/nvgt_plugin.h refuses to load the plugin. In that case, before you build, replace nvgt_plugin.h with that file, and angelscript.h with the one from its dependencies directory, such as windev/include. Then run CMake, which downloads the other libraries, and put the resulting library into the lib directory of NVGT.

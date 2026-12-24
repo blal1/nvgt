@@ -271,7 +271,7 @@ void ShowAngelscriptMessages() {
 	if (g_scriptMessagesErr == "" && g_scriptMessagesWarn == "" && g_scriptMessagesLine0 == "")
 		return;
 	#ifdef _WIN32
-	if (Util::Application::instance().config().hasOption("application.gui")) {
+	if (Util::Application::instance().config().hasOption("application.gui") && !Util::Application::instance().config().hasOption("application.silent")) {
 		if (g_scriptMessagesErrNum)
 			info_box("Compilation error", "", (g_ScriptEngine->GetEngineProperty(asEP_COMPILER_WARNINGS) == 2 ? g_scriptMessagesWarn : "") + (g_scriptMessagesErr != "" ? g_scriptMessagesErr : g_scriptMessagesLine0));
 		else
@@ -371,7 +371,7 @@ int IncludeCallback(const char* filename, const char* sectionname, CScriptBuilde
 	} catch (Exception &e) {
 		message(e.displayText().c_str(), "exception while finding includes");
 	}
-	builder->GetEngine()->WriteMessage(filename, 0, 0, asMSGTYPE_ERROR, "unable to locate this include");
+	builder->GetEngine()->WriteMessage(filename, 0, 0, asMSGTYPE_ERROR, Poco::format("unable to locate this include of %s", string(sectionname)).c_str());
 	return -1;
 }
 #endif
@@ -800,6 +800,9 @@ public:
 		} catch (Exception &e) {
 			if (!output->get_error_text().empty()) engine->WriteMessage(script_file.c_str(), 0, 0, asMSGTYPE_ERROR, format("failed to compile %s, %s, %s", output->get_output_file(), output->get_error_text(), e.displayText()).c_str());
 			else engine->WriteMessage(script_file.c_str(), 0, 0, asMSGTYPE_ERROR, format("failed to compile %s, %s", output->get_output_file(), e.displayText()).c_str());
+			fail = true;
+		} catch (exception &e) {
+			engine->WriteMessage(script_file.c_str(), 0, 0, asMSGTYPE_ERROR, format("failed to compile %s, %s", output->get_output_file(), string(e.what())).c_str());
 			fail = true;
 		}
 	}

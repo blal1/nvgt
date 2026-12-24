@@ -5,7 +5,7 @@ Set how fast a listener is moving.
 2. `void audio_engine::set_listener_velocity(int index, const vector&in velocity);`
 
 ## Arguments:
-* int index: the number of the listener, starting at 0. Engines have one listener by default.
+* int index: the number of the listener, starting at 0. An engine has only one listener, so this is always 0.
 * float x: the x component of the velocity (1).
 * float y: the y component of the velocity (1).
 * float z: the z component of the velocity (1).

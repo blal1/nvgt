@@ -6,7 +6,7 @@ Bind a text (string) value to a parameter.
 ## Arguments:
 * int index: the parameter index (1-based).
 * const string&in value: the string to bind.
-* bool transient = true: whether SQLite makes its own copy of the string. Always leave this true. Without a copy, SQLite may read memory that is no longer valid when the statement is executed.
+* bool transient = true: has no effect and only exists for compatibility. SQLite always makes its own copy of the string.
 
 ## Returns:
 int: SQLITE_OK on success, or SQLITE_RANGE if the index is out of range. If the statement is being executed and was not reset, this is SQLITE_MISUSE.

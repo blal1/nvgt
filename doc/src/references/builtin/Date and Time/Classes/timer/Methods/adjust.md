@@ -8,3 +8,13 @@ Add to or subtract from the elapsed time of the timer.
 
 ## Remarks:
 This works on running and paused timers alike. For example `t.adjust(-500)` delays a repeating event that was about to fire by half a second.
+
+## Example:
+```NVGT
+void main() {
+	timer bomb;
+	bomb.force(3000);
+	bomb.adjust(-1000); // A bonus gives the player another second.
+	alert("Bomb", round(bomb.elapsed / 1000.0, 0) + " seconds have passed"); // 2 seconds
+}
+```

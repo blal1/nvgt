@@ -15,3 +15,14 @@ physics_tapered_cylinder_shape@: the new shape, or null if it could not be creat
 
 ## Remarks:
 Like a cylinder, it stands along the y axis of the shape. Use it for shapes such as buckets, lamp shades and traffic cones.
+
+## Example:
+```NVGT
+void main() {
+	// A traffic cone, 70 centimeters tall.
+	physics_tapered_cylinder_shape@ cone = physics_tapered_cylinder_shape_create(0.35, 0.03, 0.2, 0.01);
+	if (cone is null) return;
+	cone.density = 100;
+	alert("Cone", "Top radius " + round(cone.top_radius, 2) + ", bottom radius " + round(cone.bottom_radius, 2) + ", mass " + round(cone.mass, 1));
+}
+```

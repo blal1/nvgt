@@ -9,3 +9,13 @@ Find out whether a header that holds a comma separated list of tokens contains a
 
 ## Returns:
 bool: true if the header exists and contains the token, false otherwise.
+
+## Example:
+```NVGT
+void main() {
+	http_response response;
+	response.set("Accept-Encoding", "gzip, deflate");
+	alert("Deflate", response.has_token("Accept-Encoding", "deflate")); // true
+	alert("Br", response.has_token("Accept-Encoding", "br")); // false
+}
+```

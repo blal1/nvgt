@@ -12,3 +12,16 @@ Change whether a body is static, kinematic or dynamic.
 Changing a body to static freezes it where it is, and changing it back to dynamic lets it fall again, which is how you could make an object pick up-able. Remember that static bodies should be in the non moving layer, so a body that will ever be moved should be created in the moving layer. This also works for a body that was created as static.
 
 Nothing happens if the body's shape must be static, such as a plane, and the new type is PHYSICS_BODY_DYNAMIC, or the body was created as static with such a shape.
+
+## Example:
+```NVGT
+void main() {
+	physics_world world;
+	physics_body_id lamp = world.create_and_add_body(physics_sphere_shape_create(0.2), vector(0, 0, 5), IDENTITY_QUATERNION, PHYSICS_BODY_KINEMATIC);
+	for (int i = 0; i < 60; i++) world.update(1.0 / 60);
+	alert("Hanging", "Height " + round(world.get_position(lamp).z, 1)); // 5
+	world.set_motion_type(lamp, PHYSICS_BODY_DYNAMIC); // The rope breaks.
+	for (int i = 0; i < 60; i++) world.update(1.0 / 60);
+	alert("Falling", "Height " + round(world.get_position(lamp).z, 1));
+}
+```

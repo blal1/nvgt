@@ -18,7 +18,7 @@ Unlike the default engine, an engine you create has its attributes work in the e
 The audio_engine is itself an audio_node, so it can be cast to one and contains all of the methods and properties of the audio_node class, such as `input_bus_count`, `attach_output_bus()` and `set_state()`, which are documented there and not repeated here. Sounds and mixers are connected to the engine's `endpoint` node, where the audio goes on to the device.
 
 ### Listeners
-3D sounds are positioned relative to a listener, which is the position and direction that you are hearing the world from. Most games have a single listener, number 0, whose position and direction you should update as the player moves with `set_listener_position()` and `set_listener_direction()`. A new engine's listener is at the origin, facing along the positive y axis with z up, which is NVGT's usual coordinate system.
+3D sounds are positioned relative to a listener, which is the position and direction that you are hearing the world from. An engine has one listener, number 0, whose position and direction you should update as the player moves with `set_listener_position()` and `set_listener_direction()`. A new engine's listener is at the origin, facing along the positive y axis with z up, which is NVGT's usual coordinate system.
 
 ### Rendering without a device
 An engine created with AUDIO_ENGINE_NO_DEVICE does not play anything, and instead produces audio when you call `read()`. This is useful for encoding audio to a file, for applying effects to sounds offline and for testing.

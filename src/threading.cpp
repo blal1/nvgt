@@ -48,9 +48,9 @@ static bool g_script_threads_closing = false;
 static std::unordered_map<asIScriptContext*, Thread*> g_script_thread_contexts; // What is being executed, and the thread or null if Poco doesn't know it.
 static std::unordered_multiset<Event*> g_script_thread_waits; // The events that such threads are waiting for.
 static std::atomic<bool> g_script_threads_abort_nested = false;
-bool script_thread_begin() {
+bool script_thread_begin(bool nested) {
 	std::lock_guard<std::mutex> l(g_script_threads_mutex);
-	if (g_script_threads_closing) return false;
+	if (g_script_threads_closing && !nested) return false;
 	g_script_threads++;
 	return true;
 }

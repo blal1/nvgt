@@ -3,12 +3,12 @@ Holds text, or any other sequence of bytes.
 
 1. `string();`
 2. `string(const string&in other);`
-3. `string(value);`
-4. `string(const ?&in value1, const ?&in value2, ...);`
+3. `string(T value);`
+4. `string(const ?&in value1, const ?&in value2 = null, ...);`
 
 ## Arguments:
 * const string&in other (2): the string to copy.
-* value (3): a number or boolean to convert to text. A boolean becomes "true" or "false".
+* T value (3): a number or boolean to convert to text. T is one of int, uint, int64, uint64, float, double or bool. A boolean becomes "true" or "false".
 * value1, value2 and so on (4): up to 16 values of any printable types. The result contains them all, separated by spaces.
 
 ## Remarks:

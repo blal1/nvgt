@@ -1,17 +1,22 @@
-# opCmp
-Compare two var values.
+# opCmp and opEquals
+Compare two var values, using the operators <, >, <=, >=, == and !=.
 
-`int var::opCmp(const var&in other) const;`
+1. `int var::opCmp(const var&in other) const;`
+2. `bool var::opEquals(const var&in other) const;`
+
+## Arguments:
+* const var&in other: the var to compare with. A number, string or boolean is converted to a var automatically.
 
 ## Returns:
-int: -1 if this var is less than other, 0 if equal, 1 if greater.
+1. int: -1 if this var is less than the other one, 0 if both are equal, 1 if it is greater.
+2. bool: true if both are equal.
 
 ## Remarks:
 Comparison between vars uses the underlying values. If the left var contains a string, the values are compared as text, even if the right one is a number. A var containing "10" is therefore less than one containing 9. Convert both to numbers first if this isn't what you want.
 
-An empty var compares as equal to anything, so check the empty property before you compare.
+If the right var contains a string, == compares the values as text.
 
-This operator enables use of `<`, `>`, `<=`, `>=` operators between var values.
+With ==, an empty var is only equal to another empty one. The order given by opCmp however treats an empty var as equal to anything, so that `<=` and `>=` are true. Check the empty property before you use these.
 
 ## Example:
 ```NVGT

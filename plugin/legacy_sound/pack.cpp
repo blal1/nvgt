@@ -37,7 +37,7 @@ static std::string g_pack_ident = "NVPK";
 bool NVGTFileExists(const string& path) {
 	#ifdef _WIN32
 	// Windows uses UTF16 so it is necessary to convert the string
-	wchar_t bufUTF16[1024];
+	wchar_t bufUTF16[1024] = {0};
 	MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, bufUTF16, 1024);
 
 	// Check if the path exists and is a directory
@@ -98,7 +98,11 @@ bool legacy_pack::open(const string& filename_in, pack_open_mode mode, bool meml
 		return false; // Invalid mode.
 	string filename = filename_in;
 	uint64_t pack_size;
-	if (find_embedded_pack(filename, file_offset, pack_size) && mode != PACK_OPEN_MODE_READ) return false;
+	file_offset = 0;
+	if (find_embedded_pack(filename, file_offset, pack_size) && mode != PACK_OPEN_MODE_READ) {
+		file_offset = 0;
+		return false;
+	}
 	if (mode == PACK_OPEN_MODE_APPEND && !NVGTFileExists(filename))
 		mode = PACK_OPEN_MODE_CREATE;
 	if (mode == PACK_OPEN_MODE_CREATE) {
@@ -130,12 +134,9 @@ bool legacy_pack::open(const string& filename_in, pack_open_mode mode, bool meml
 			total_size = pack_size;
 		}
 		pack_header h;
-		if (!fread(&h, sizeof(pack_header), 1, fptr)) {
+		if (!fread(&h, sizeof(pack_header), 1, fptr) || memcmp(h.ident, &pack_ident[0], 8) != 0) {
 			fclose(fptr);
-			return false;
-		}
-		if (memcmp(h.ident, &pack_ident[0], 8) != 0) {
-			fclose(fptr);
+			fptr = NULL;
 			return false;
 		}
 		for (unsigned int c = 0; c < h.filecount; c++) {
@@ -145,6 +146,7 @@ bool legacy_pack::open(const string& filename_in, pack_open_mode mode, bool meml
 				pack_items.clear();
 				pack_filenames.clear();
 				fclose(fptr);
+				fptr = NULL;
 				return false;
 			}
 			string fn(i.namelen, '\0');
@@ -152,6 +154,7 @@ bool legacy_pack::open(const string& filename_in, pack_open_mode mode, bool meml
 				pack_items.clear();
 				pack_filenames.clear();
 				fclose(fptr);
+				fptr = NULL;
 				return false;
 			}
 			i.offset = ftell(fptr) - file_offset;
@@ -163,7 +166,7 @@ bool legacy_pack::open(const string& filename_in, pack_open_mode mode, bool meml
 		if (mode == PACK_OPEN_MODE_READ && memload) {
 			mptr = (unsigned char*)malloc(total_size);
 			FILE* mtmp;
-			mtmp = fopen(filename.c_str(), "rb+");
+			mtmp = fopen(filename.c_str(), "rb");
 			if (mtmp && mptr) {
 				fseek(mtmp, file_offset, SEEK_SET);
 				fread(mptr, 1, total_size, mtmp);
@@ -261,7 +264,6 @@ bool legacy_pack::add_file(const string& disk_filename, const string& pack_filen
 	i.magic = i.filesize * i.namelen * 2;
 	if (fwrite(&i, sizeof(unsigned int), 3, fptr) < 3) {
 		fseek(fptr, cur_pos, SEEK_SET);
-		fclose(dptr);
 		return false;
 	}
 	fseek(fptr, 0, SEEK_END);
@@ -348,34 +350,16 @@ bool legacy_pack::delete_file(const string& pack_filename) {
 			fwrite(tmp, sizeof(unsigned char), bytesread, fptr);
 			total_bytesread += bytesread;
 		}
-		new_eof = ftell(fptr);
+		new_eof = item.offset - oldblock + item.filesize;
 		pack_items[pack_filenames[i]].offset -= oldblock;
 		item.offset -= oldblock;
 		fseek(fptr, item.offset - item.namelen - (sizeof(unsigned int) * 3), SEEK_SET);
 		fwrite(&item, sizeof(unsigned int), 3, fptr);
 		fwrite(pack_filenames[i].c_str(), 1, item.namelen, fptr);
-		char tmp_idx[3];
-		//new_eof+=total_bytesread+item.namelen+(sizeof(unsigned int)*3);
 	}
-	// This sucks...
-	//new_eof-=oldblock-oldsize;
+	fflush(fptr);
 	#ifdef _WIN32
-	HANDLE hFile = CreateFileA(current_filename.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
-	if (!hFile)
-		return true; // At this point the operation has completed, but we couldn't set the new eof. Hopefully a new file being added to the pack gets a chance to overwrite the new existing deleted data...
-	SetFilePointer(hFile, new_eof, NULL, FILE_BEGIN);
-	SetEndOfFile(hFile);
-	CloseHandle(hFile);
-	fclose(fptr);
-	#ifndef _UNICODE
-	fptr = fopen(current_filename.c_str(), "rb+");
-	#else
-	fptr = _wfopen(current_filename.c_str(), L"rb+");
-	#endif
-	if (!fptr) {
-		close(); // We couldn't reopen the file after delete, and so we must entirely close the pack in this unfortunate case.
-		return false;
-	}
+	_chsize_s(_fileno(fptr), new_eof);
 	#else
 	ftruncate(fileno(fptr), new_eof);
 	#endif

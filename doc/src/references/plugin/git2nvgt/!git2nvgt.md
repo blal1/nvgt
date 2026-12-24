@@ -22,7 +22,7 @@ The plugin adds these to the script engine:
 ## Requirements
 All methods wait until the work is done, which can take a while in large repositories. There is nothing to call in a loop. Don't use the same `git_repository` in several threads at once.
 
-libgit2 is under version 2 of the GNU General Public License with a linking exception. This exception allows you to use the unchanged library in a game whose own source code you keep to yourself. If you change libgit2 itself, you must offer the source code of your changes. Include its license text, the file COPYING of libgit2, with your game. The file 3rd_party_licenses.html that comes with NVGT doesn't contain it yet.
+libgit2 is under version 2 of the GNU General Public License with a linking exception. This exception allows programs of any license to be linked with the library, so the source code of your game remains your own. The other terms of the GPL still apply to libgit2 itself, for example if you change it or pass on the library as a separate file. NVGT uses an unchanged version, whose source code is available at https://github.com/libgit2/libgit2. Include the license text with your game. It's in the file 3rd_party_licenses.html that comes with NVGT, together with the notices of the libraries that libgit2 contains.
 
 ## Terms
 * The working directory is the directory with your files.

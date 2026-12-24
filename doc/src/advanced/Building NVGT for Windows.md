@@ -38,7 +38,7 @@ There are 4 presets for Windows:
 
 * windows: release build for x64.
 * windows-debug: debug build for x64, without optimization and with debugging information.
-* windows-arm64 and windows-arm64-debug: the same for ARM64. Their dependencies are in windev_arm64.
+* windows-arm64 and windows-arm64-debug: the same for ARM64. Their dependencies are in windev_arm64. They need the ARM64 compiler, so use the x64_arm64 Cross Tools Command Prompt instead of the one for x64.
 
 ## Build output
 Temporary files are kept in a directory for each preset, such as build/windows. The results are copied to the release directory, so release contains whatever you have built last:
@@ -72,7 +72,7 @@ cmake --preset windows -DNVGT_STUBS=OFF
 * NVGT_DEPS, default download: where the dependencies come from, see below.
 * NVGT_DEPS_PATH: the directory of the dependencies, if it isn't the usual one.
 
-All of them are described at the top of CMakeLists.txt. To see their current values, type:
+To see all of them with their descriptions and current values, type:
 
 ```
 cmake -LH build/windows

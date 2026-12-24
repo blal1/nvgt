@@ -1,24 +1,20 @@
 # opAdd
-Add a value to the var.
+Add a value to the content of a var, using the + operator.
 
-```
-int var::opAdd(int value) const;
-uint var::opAdd(uint value) const;
-int16 var::opAdd(int16 value) const;
-uint16 var::opAdd(uint16 value) const;
-int64 var::opAdd(int64 value) const;
-uint64 var::opAdd(uint64 value) const;
-float var::opAdd(float value) const;
-double var::opAdd(double value) const;
-bool var::opAdd(bool value) const;
-string var::opAdd(const string&in value) const;
-```
+`T var::opAdd(const T&in value) const;`
+
+## Arguments:
+* const T&in value: the right operand. T is one of int, uint, int16, uint16, int64, uint64, float, double, bool or string.
 
 ## Returns:
-The sum of the var's value and the operand, in the type of the operand.
+T: the sum of the var's value and the operand, in the type of the operand.
 
 ## Remarks:
-The addition operator converts the var's value to the type of the right operand before performing the addition. For strings, this performs concatenation.
+The var's value is converted to the type of the right operand before the addition. Two strings are joined. With a bool, the result is true if at least one of the two is true.
+
+As a result, `v + 1` cuts off the fraction of a var that contains 0.5. Write `v + 1.0` to keep it.
+
+The var itself isn't changed.
 
 ## Example:
 ```NVGT

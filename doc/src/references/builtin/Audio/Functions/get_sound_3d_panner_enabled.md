@@ -8,3 +8,12 @@ Check whether a panner is enabled.
 
 ## Returns:
 bool: true if the panner exists and is enabled.
+
+## Example:
+```NVGT
+void main() {
+	set_sound_3d_panner_enabled(audio_panner_hrtf, false);
+	if (!get_sound_3d_panner_enabled(audio_panner_hrtf)) alert("HRTF panner", "Sounds now use simple panning, whatever they were set to.");
+	set_sound_3d_panner_enabled(audio_panner_hrtf, true);
+}
+```

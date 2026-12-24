@@ -9,3 +9,5 @@ The signature of the callback is:
 > void audio_engine_processing_callback(audio_engine@ engine, memory_buffer<float>& data, uint64 frames);
 
 The data holds `frames` frames of interleaved samples, and anything written to it is heard. This function runs on the audio thread, so it must be fast and shouldn't wait on anything, or the audio will stutter. It is not called by engines without a device, which return their audio from `read()` instead. Set it to null to remove it.
+
+It can be replaced or removed at any time, including from within the callback itself. An exception that the callback does not catch ends the program, as it does in the `main` function.

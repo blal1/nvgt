@@ -155,7 +155,7 @@ protected:
 		options.addOption(Option("compile-debug", "C", "compile script in debug mode").group("compiletype"));
 		options.addOption(Option("platform", "p", "select target platform to compile for (auto|windows|windows_arm64|linux|linux_arm64|mac|android|ios)", false, "platform", true).validator(new RegExpValidator("^(auto|windows|windows_arm64|linux|linux_arm64|mac|android|ios)$")));
 		options.addOption(Option("quiet", "q", "do not output anything upon successful compilation").binding("application.quiet").group("quiet"));
-		options.addOption(Option("silent", "Q", "do not output anything (work in progress), error status must be determined by process exit code (intended for automation)").binding("application.QUIET").group("quiet"));
+		options.addOption(Option("silent", "Q", "do not output anything, not even errors, error status must be determined by process exit code (intended for automation)").binding("application.QUIET").group("quiet"));
 		options.addOption(Option("debug", "d", "run with the Angelscript debugger").binding("application.as_debug"));
 		options.addOption(Option("warnings", "w", "select how script warnings should be handled (0 ignore (default), 1 print, 2 treat as error)", false, "level", true).binding("scripting.compiler_warnings").validator(new IntValidator(0, 2)));
 		options.addOption(Option("asset", "a", "bundle an asset when compiling similar to the #pragma asset directive", false, "path", true).repeatable(true));
@@ -164,7 +164,7 @@ protected:
 		options.addOption(Option("include-directory", "I", "add an aditional directory to the search path for included scripts", false, "directory", true).repeatable(true));
 		options.addOption(Option("set", "s", "set a configuration property", false, "name=value", true).repeatable(true));
 		options.addOption(Option("settings", "S", "set additional configuration properties from a file", false, "path", true).repeatable(true));
-		options.addOption(Option("generate-predefined", "P", "generate an as.predefined file for IDE/VS Code code completion", false, "path", false));
+		options.addOption(Option("generate-predefined", "P", "generate an as.predefined file for IDE/VS Code code completion, including the plugins of the given script if any", false, "path", false));
 		options.addOption(Option("callbacks", "", "run script in modern SDL callback mode (app_init/app_iterate/app_event/app_quit)").group("entrymode"));
 		options.addOption(Option("legacy", "", "run script in legacy mode (void main / int main)").group("entrymode"));
 		options.addOption(Option("version", "V", "print version information and exit"));
@@ -193,6 +193,8 @@ protected:
 			defineSetting(value);
 		else if (name == "settings")
 			loadConfiguration(value);
+		else if (name == "silent")
+			config().setString("application.silent", ""); // Options in ini files are not case sensitive, so there application.quiet would count as application.QUIET.
 		else if (name == "platform")
 			g_platform = value;
 		else if (name == "generate-predefined") {
@@ -271,12 +273,27 @@ protected:
 		}
 		return ""; // How did we get here?
 	}
+	int generatePredefined() {
+		if (!GenerateScriptPredefined(g_ScriptEngine, predefined_path)) {
+			message("Failed to write " + predefined_path, "error");
+			return Application::EXIT_CANTCREAT;
+		}
+		if (!config().hasOption("application.quiet") && !config().hasOption("application.QUIET")) {
+			string msg = "Generated " + predefined_path;
+			if (config().hasOption("application.gui"))
+				message(msg, "as.predefined");
+			else
+				cout << msg << endl;
+		}
+		return Application::EXIT_OK;
+	}
 	virtual int main(const std::vector<std::string>& args) override {
 		// Determine the script file that is to be executed.
 		string scriptfile = "";
 		#if defined(__APPLE__) || defined(__ANDROID__)
 		scriptfile = event_requested_file(); // Files opened from external apps on MacOS, IOS, and Android do not use command line arguments.
 		#endif
+		if (scriptfile.empty() && mode == NVGT_GENERATE_PREDEFINED && args.size() > 0) scriptfile = args[0];
 		if (scriptfile.empty() && (mode == NVGT_RUN || mode == NVGT_COMPILE))
 			scriptfile = args.size() > 0 ? args[0] : config().hasOption("application.gui") ? UILauncher()
 			             : "";
@@ -292,19 +309,9 @@ protected:
 			else
 				cout << ver << endl;
 			return Application::EXIT_OK;
-		} else if (mode == NVGT_GENERATE_PREDEFINED) {
-			if (ConfigureEngine(g_ScriptEngine) < 0 || !GenerateScriptPredefined(g_ScriptEngine, predefined_path)) {
-				message("Failed to write " + predefined_path, "error");
-				return Application::EXIT_CANTCREAT;
-			}
-			if (!config().hasOption("application.quiet") && !config().hasOption("application.QUIET")) {
-				string msg = "Generated " + predefined_path;
-				if (config().hasOption("application.gui"))
-					message(msg, "as.predefined");
-				else
-					cout << msg << endl;
-			}
-			return Application::EXIT_OK;
+		} else if (mode == NVGT_GENERATE_PREDEFINED && scriptfile.empty()) {
+			if (ConfigureEngine(g_ScriptEngine) < 0) return Application::EXIT_SOFTWARE;
+			return generatePredefined();
 		} else if (scriptfile.empty()) {
 			message("error, no input files.\nType " + commandName() + " --help for usage instructions\n", commandName());
 			return Application::EXIT_USAGE;
@@ -344,11 +351,12 @@ protected:
 		setupCommandLineProperty(args, 1);
 		g_command_line_args->InsertAt(0, (void*)&scriptfile);
 		ConfigureEngineOptions(g_ScriptEngine);
-		if (mode == NVGT_RUN) {
+		if (mode == NVGT_RUN || mode == NVGT_GENERATE_PREDEFINED) {
 			if (CompileScript(g_ScriptEngine, scriptfile.c_str()) < 0) {
 				ShowAngelscriptMessages();
 				return Application::EXIT_DATAERR;
 			}
+			if (mode == NVGT_GENERATE_PREDEFINED) return generatePredefined(); // The script was only compiled to load its plugins.
 			if (config().hasOption("application.as_debug")) {
 				if (config().hasOption("application.gui")) {
 					message("please use the command line version of nvgt if you wish to invoque the debugger", "error");

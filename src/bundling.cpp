@@ -34,10 +34,12 @@
 #include <Poco/StringTokenizer.h>
 #include <Poco/TemporaryFile.h>
 #include <Poco/Timestamp.h>
+#include <Poco/UnicodeConverter.h>
 #include <Poco/Util/Application.h>
 #include <archive.h>
 #include <archive_entry.h>
 #include <plist/plist.h>
+#include <filesystem>
 #ifdef _WIN32
 #include <vs_version.h>
 #endif
@@ -62,7 +64,9 @@ public:
 	std::string bundled_path;
 	int flags;
 	game_asset(const std::string& filesystem_path, const std::string& bundled_path, int flags = 0) : filesystem_path(filesystem_path), bundled_path(bundled_path), flags(flags) {
-		if (bundled_path.empty()) this->bundled_path = Path(filesystem_path).getFileName();
+		// Write the path as it's found in archives, so that settings for this path can be looked up when they are created.
+		Path p = bundled_path.empty() ? Path(Path(filesystem_path).makeFile().getFileName()) : Path::forDirectory(bundled_path).makeFile();
+		this->bundled_path = p.toString(Path::PATH_UNIX);
 	}
 };
 vector<game_asset> g_game_assets;
@@ -73,7 +77,12 @@ void add_game_asset_to_bundle(const string& path, int flags) {
 	// In this case the filesystem path and the bundled path are in the same string, separated by semicolon.
 	size_t semi = path.find_first_of(';');
 	while (semi && semi != string::npos && path[semi -1] == '\\' ) semi = path.find_first_of(';', semi + 1);
-	return add_game_asset_to_bundle(path.substr(0, semi), path.substr(semi +1 ), flags);
+	if (semi != string::npos) return add_game_asset_to_bundle(path.substr(0, semi), path.substr(semi + 1), flags);
+	// The asset keeps its relative path in the bundle, unless that would place it outside of the bundle.
+	if (path.empty()) return;
+	Path p = Path::forDirectory(path);
+	bool outside = p.isAbsolute() || p.depth() > 0 && p.directory(0) == "..";
+	return add_game_asset_to_bundle(path, outside ? "" : path, flags);
 }
 set<string> g_bundle_libraries;
 void nvgt_bundle_shared_library(const string& libname) {
@@ -114,20 +123,57 @@ bool user_command(const std::string& command) {
 	return Process::wait(Process::launch(appname, args)) == 0;
 }
 
+// libarchive converts narrow strings with the locale of the C runtime it was linked to, which is not NVGT's on Windows, so paths must be passed to it as wide strings there.
+static void set_entry_path(struct archive_entry* e, const string& path) {
+	#ifdef _WIN32
+	wstring path_u;
+	UnicodeConverter::convert(path, path_u);
+	archive_entry_copy_pathname_w(e, path_u.c_str());
+	#else
+	archive_entry_set_pathname(e, path.c_str());
+	#endif
+}
+static string get_entry_path(struct archive_entry* e) {
+	#ifdef _WIN32
+	string path;
+	if (const wchar_t* path_u = archive_entry_pathname_w(e)) UnicodeConverter::convert(wstring(path_u), path);
+	return path;
+	#else
+	return archive_entry_pathname(e);
+	#endif
+}
+// Delete a file or directory. Unlike Poco's File::remove, this doesn't delete what links in the directory point to.
+static void remove_all(const File& f) { filesystem::remove_all(f.path()); }
+// Set the extension of a product's path. A period in the name doesn't always begin an extension, as in "game 1.2", so only those that a product could have are replaced.
+static Path set_product_extension(Path path, const string& extension) {
+	static const set<string> known = {"exe", "zip", "app", "dmg", "iso", "ipa", "apk", "gz"};
+	path.makeFile();
+	string name = known.contains(toLower(path.getExtension())) ? path.getBaseName() : path.getFileName();
+	if (!extension.empty()) name += "." + extension;
+	return path.setFileName(name);
+}
+
 // Extract all entries from an archive file to a destination directory using libarchive.
 static void libarchive_extract(const string& arc_path, const string& dest) {
 	struct archive* a = archive_read_new();
 	archive_read_support_format_all(a);
 	archive_read_support_filter_all(a);
-	if (archive_read_open_filename(a, arc_path.c_str(), 65536) != ARCHIVE_OK) throw Exception(format("Failed to open archive %s: %s", arc_path, string(archive_error_string(a))));
+	#ifdef _WIN32
+	wstring arc_path_u;
+	UnicodeConverter::convert(arc_path, arc_path_u);
+	const int opened = archive_read_open_filename_w(a, arc_path_u.c_str(), 65536);
+	#else
+	const int opened = archive_read_open_filename(a, arc_path.c_str(), 65536);
+	#endif
+	if (opened != ARCHIVE_OK) throw Exception(format("Failed to open archive %s: %s", arc_path, string(archive_error_string(a))));
 	struct archive* disk = archive_write_disk_new();
 	archive_write_disk_set_options(disk, ARCHIVE_EXTRACT_PERM | ARCHIVE_EXTRACT_TIME);
 	struct archive_entry* entry;
 	string dest_base = dest;
 	if (!dest_base.empty() && dest_base.back() != '/' && dest_base.back() != '\\') dest_base += '/';
 	while (archive_read_next_header(a, &entry) == ARCHIVE_OK) {
-		string full = dest_base + archive_entry_pathname(entry);
-		archive_entry_set_pathname(entry, full.c_str());
+		string full = dest_base + get_entry_path(entry);
+		set_entry_path(entry, full);
 		archive_write_header(disk, entry);
 		const void* buf; size_t size; la_int64_t offset;
 		while (archive_read_data_block(a, &buf, &size, &offset) == ARCHIVE_OK) archive_write_data_block(disk, buf, size, offset);
@@ -139,45 +185,61 @@ static void libarchive_extract(const string& arc_path, const string& dest) {
 // Recursively add all files in disk_dir to an open libarchive write handle.
 // arc_prefix: path prefix in archive (empty for root). exec_paths: archive paths that should get 0755.
 // store_paths: archive paths that should be stored without compression (zip only). zip: true if format is zip.
-static void archive_write_dir(struct archive* a, const string& disk_dir, const string& arc_prefix, const set<string>& exec_paths, const set<string>& store_paths, bool zip) {
+static void archive_check(struct archive* a, la_ssize_t result) {
+	if (result >= ARCHIVE_WARN) return;
+	const char* err = archive_error_string(a);
+	string message = format("could not write the package: %s", string(err ? err : "unknown error"));
+	archive_write_free(a);
+	throw Poco::FileException(message);
+}
+static void archive_write_dir(struct archive* a, const string& disk_dir, const string& arc_prefix, const set<string>& exec_paths, const set<string>& store_paths, bool zip, bool store = false) {
 	vector<File> entries;
 	File(disk_dir).list(entries);
 	for (const File& f : entries) {
 		string name = Path(f.path()).makeFile().getFileName();
 		string arc = arc_prefix.empty() ? name : arc_prefix + "/" + name;
 		struct archive_entry* e = archive_entry_new();
-		archive_entry_set_pathname(e, arc.c_str());
+		set_entry_path(e, arc);
 		archive_entry_set_mtime(e, f.getLastModified().epochTime(), 0);
 		if (f.isDirectory()) {
 			archive_entry_set_filetype(e, AE_IFDIR);
 			archive_entry_set_perm(e, 0755);
 			archive_entry_set_size(e, 0);
-			archive_write_header(a, e);
+			const int result = archive_write_header(a, e);
 			archive_entry_free(e);
-			archive_write_dir(a, f.path(), arc, exec_paths, store_paths, zip);
+			archive_check(a, result);
+			archive_write_dir(a, f.path(), arc, exec_paths, store_paths, zip, store || store_paths.count(arc));
 		} else {
 			if (zip) {
-				if (store_paths.count(arc)) archive_write_zip_set_compression_store(a);
+				if (store || store_paths.count(arc)) archive_write_zip_set_compression_store(a);
 				else archive_write_zip_set_compression_deflate(a);
 			}
 			archive_entry_set_filetype(e, AE_IFREG);
 			archive_entry_set_perm(e, exec_paths.count(arc) ? 0755 : 0644);
 			archive_entry_set_size(e, (la_int64_t)f.getSize());
-			archive_write_header(a, e);
+			const int result = archive_write_header(a, e);
 			archive_entry_free(e);
+			archive_check(a, result);
 			FileInputStream fis(f.path());
 			char buf[65536];
 			while (fis.good()) {
 				fis.read(buf, sizeof(buf));
 				la_ssize_t n = fis.gcount();
-				if (n > 0) archive_write_data(a, buf, n);
+				if (n > 0) archive_check(a, archive_write_data(a, buf, n));
 			}
 		}
 	}
 }
 // std::string overload of archive_write_open_filename that throws on failure instead of letting later archive_write_* calls crash on a half-initialized archive, most commonly because the destination is locked by another program such as an archive viewer. The archive is freed before throwing since the caller's archive_write_free is skipped.
 static void archive_write_open_filename(struct archive* a, const string& path) {
+	#ifdef _WIN32
+	archive_write_set_format_option(a, "zip", "hdrcharset", "UTF-8"); // Ignored by other formats.
+	wstring path_u;
+	UnicodeConverter::convert(path, path_u);
+	if (archive_write_open_filename_w(a, path_u.c_str()) == ARCHIVE_OK) return;
+	#else
 	if (archive_write_open_filename(a, path.c_str()) == ARCHIVE_OK) return;
+	#endif
 	const char* err = archive_error_string(a);
 	string message = format("could not open %s for writing%s. It may be open or locked by another program.", path, err ? string(" (") + err + ")" : string(""));
 	archive_write_free(a);
@@ -264,7 +326,7 @@ public:
 			if (platform == "linux_arm64") outpath_str += "_arm64"; // Otherwise the package would overwrite the x64 one, as both are called .tar.gz.
 		}
 		replaceInPlace(outpath_str, "$platform"s, platform);
-		outpath_str = Path(outpath_str).makeAbsolute().toString();
+		outpath_str = output_file = Path(outpath_str).makeAbsolute().toString();
 		outpath = outpath_str;
 		File(outpath.parent()).createDirectories();
 		alter_output_path(outpath);
@@ -333,15 +395,34 @@ protected:
 		folder.list(files);
 		if (files.empty()) return;
 		if (!File(Path(p, executable)).exists()) throw Exception(format("the folder %s already exists and doesn't seem to be a previous build of this script. Rename it, or choose another name for the product with the build.output_basename configuration option", folder.path()));
-		folder.remove(true);
+		remove_all(folder);
+	}
+	// Whether path is parent or something within it, also if they are written differently or reached through links.
+	static bool is_within(const string& path, const string& parent) {
+		error_code ec;
+		filesystem::path p = filesystem::weakly_canonical(path, ec);
+		if (ec) p = path;
+		while (true) {
+			if (filesystem::equivalent(p, parent, ec)) return true;
+			if (p == p.parent_path()) return false;
+			p = p.parent_path();
+		}
 	}
 	void bundle_assets(const Path& resource_path, const Path& document_path) {
 		set_status("bundling assets...");
 		for (const game_asset& g : g_game_assets) {
-			Path p = Path(g.bundled_path).makeAbsolute(g.flags & GAME_ASSET_DOCUMENT? document_path : resource_path);
-			if (File(p).exists()) File(p).remove(true);
-			if (!File(p.parent()).exists()) File(p.parent()).createDirectories();
-			File(Path(g.filesystem_path).makeAbsolute(Path(get_input_file()).makeParent()).toString()).copyTo(p.toString());
+			const Path root = Path(g.flags & GAME_ASSET_DOCUMENT? document_path : resource_path).makeAbsolute().makeDirectory();
+			if (g.bundled_path.empty()) throw Exception(format("the asset %s has no name in the bundle", g.filesystem_path));
+			const string p = Path::forDirectory(g.bundled_path).makeAbsolute(root).makeFile().toString();
+			const string source = Path(g.filesystem_path).makeAbsolute(Path(get_input_file()).makeParent()).makeFile().toString();
+			// What is at the destination gets replaced, so make sure that this can only be something in the bundle and never the asset itself.
+			if (p.size() <= root.toString().size() || !p.starts_with(root.toString())) throw Exception(format("the asset %s can't be stored as %s because that isn't a path inside of the bundle", g.filesystem_path, g.bundled_path));
+			if (!File(source).exists()) throw Exception(format("the asset %s doesn't exist", source));
+			if (File(p).exists() && filesystem::equivalent(p, source)) continue; // The product is written to the directory that contains the assets.
+			if (is_within(source, p) || is_within(p, source)) throw Exception(format("the asset %s can't be copied to %s because one of these contains the other", source, p));
+			if (File(p).exists()) remove_all(p);
+			if (!File(Path(p).parent()).exists()) File(Path(p).parent()).createDirectories();
+			File(source).copyTo(p);
 		}
 	}
 	bool is_shared_library_excluded(const string& library_path) const {
@@ -361,7 +442,7 @@ protected:
 		// Copy any needed shared libraries to the output package, handling excludes and already existent files.
 		set_status("copying libraries...");
 		File libpathF(libpath);
-		if (libpathF.exists() && config.hasOption("build.shared_library_recopy")) libpathF.remove(true);
+		if (libpathF.exists() && config.hasOption("build.shared_library_recopy")) remove_all(libpathF);
 		if (g_bundle_libraries.empty()) return; // No libraries need bundling.
 		string source = get_nvgt_lib_directory(g_platform);
 		set<string> libs;
@@ -424,10 +505,10 @@ protected:
 		if (bundle_mode == 2) {
 			workplace_tmp = new TemporaryFile();
 			workplace = *workplace_tmp;
-		} else if(bundle_mode > 0) workplace = Path(output_path).makeFile().setExtension("");
-		else output_path.setExtension("exe");
+		} else if(bundle_mode > 0) workplace = set_product_extension(output_path, "");
+		else output_path = set_product_extension(output_path, "exe");
 		if (bundle_mode) {
-			Path tmp = Path(workplace.path()).append(output_path.getBaseName()).makeFile().setExtension("exe");
+			Path tmp = Path(workplace.path()).append(set_product_extension(output_path, "exe").getFileName());
 			if (bundle_mode != 2) clear_previous_bundle(workplace, tmp.getFileName());
 			workplace.createDirectories();
 			final_output_path = output_path;
@@ -457,7 +538,7 @@ protected:
 		copy_shared_libraries(Path(workplace.path()).append("lib"));
 		if (bundle_mode > 1) {
 			set_status("packaging product...");
-			File zip_out = Path(final_output_path).makeFile().setExtension("zip").toString();
+			File zip_out = set_product_extension(final_output_path, "zip").toString();
 			set<string> store_paths;
 			for (const game_asset& g : g_game_assets)
 				if (g.flags & GAME_ASSET_UNCOMPRESSED) store_paths.insert(g.bundled_path);
@@ -466,7 +547,7 @@ protected:
 			archive_write_zip_set_compression_deflate(a);
 			archive_write_open_filename(a, zip_out.path());
 			archive_write_dir(a, workplace.path(), "", build_exec_paths("", ""), store_paths, true);
-			archive_write_close(a);
+			archive_check(a, archive_write_close(a));
 			archive_write_free(a);
 			output_path = zip_out.path();
 		} else output_path = workplace.path();
@@ -483,17 +564,17 @@ protected:
 		bundle_mode = config.getInt("build.mac_bundle", 2); // 0 no bundle, 1 .app, 2 .dmg/.zip, 3 both .app and .dmg/.zip.
 		if (bundle_mode == 2) {
 			workplace_tmp = new TemporaryFile();
-			workplace = Path(workplace_tmp->path()).append(Path(output_path).makeFile().getFileName()).setExtension("app");
+			workplace = Path(workplace_tmp->path()).append(set_product_extension(output_path, "app").getFileName());
 		} else if(bundle_mode > 0) {
-			workplace = Path(output_path).makeFile().setExtension("app");
-			if (workplace.exists() && workplace.isDirectory()) workplace.remove(true); // both MacOS and IOS create .app bundles, if we don't construct them from scratch and someone compiles for IOS after MacOS, the bundles might clash without valid output basename set.
+			workplace = set_product_extension(output_path, "app");
+			if (workplace.exists() && workplace.isDirectory()) remove_all(workplace); // both MacOS and IOS create .app bundles, if we don't construct them from scratch and someone compiles for IOS after MacOS, the bundles might clash without valid output basename set.
 		}
 		if (bundle_mode) {
 			Path tmp = Path(workplace.path()).append("Contents/Resources");
 			File(tmp).createDirectories();
 			tmp = Path(workplace.path()).append("Contents/MacOS");
 			File(tmp).createDirectories();
-			tmp.append(output_path.getBaseName()).makeFile();
+			tmp.append(set_product_extension(output_path, "").getFileName());
 			final_output_path = output_path;
 			output_path = tmp;
 		}
@@ -544,12 +625,12 @@ protected:
 			set_status("packaging product...");
 			#ifdef __APPLE__
 				string sout, serr;
-				File dmg_out = Path(final_output_path).makeFile().setExtension("dmg").toString();
+				File dmg_out = set_product_extension(final_output_path, "dmg").toString();
 				if (dmg_out.exists()) dmg_out.remove(true);
 				if (!system_command("hdiutil", {"create", "-srcfolder", bundle_mode != 2? workplace.path() : Path(workplace.path()).makeParent().toString(), "-volname", Path(workplace.path()).makeFile().getBaseName(), dmg_out.path()}, sout, serr)) throw Exception(format("Unable to execute hdiutil for .dmg generation: %s", serr));
 				output_path = dmg_out.path();
 			#else
-				File iso_out = Path(final_output_path).makeFile().setExtension("iso").toString();
+				File iso_out = set_product_extension(final_output_path, "iso").toString();
 				string appname = Path(workplace.path()).makeFile().getFileName();
 				string mac_exec = format("%s/Contents/MacOS/%s", appname, output_path.getFileName());
 				set<string> mac_execs = build_exec_paths(mac_exec, appname + "/Contents/Resources");
@@ -562,7 +643,7 @@ protected:
 				else {
 					// Add .app explicitly, then add document assets at ISO root from their source paths.
 					struct archive_entry* de = archive_entry_new();
-					archive_entry_set_pathname(de, appname.c_str());
+					set_entry_path(de, appname);
 					archive_entry_set_filetype(de, AE_IFDIR);
 					archive_entry_set_perm(de, 0755);
 					archive_entry_set_mtime(de, Timestamp().epochTime(), 0);
@@ -575,7 +656,7 @@ protected:
 						if (!(g.flags & GAME_ASSET_DOCUMENT)) continue;
 						File src(Path(g.filesystem_path).makeAbsolute(input_dir).toString());
 						struct archive_entry* fe = archive_entry_new();
-						archive_entry_set_pathname(fe, Path(g.bundled_path).makeFile().getFileName().c_str());
+						set_entry_path(fe, Path(g.bundled_path).makeFile().getFileName());
 						archive_entry_set_filetype(fe, AE_IFREG);
 						archive_entry_set_perm(fe, 0644);
 						archive_entry_set_size(fe, (la_int64_t)src.getSize());
@@ -587,11 +668,11 @@ protected:
 						while (fis.good()) {
 							fis.read(buf, sizeof(buf));
 							la_ssize_t n = fis.gcount();
-							if (n > 0) archive_write_data(a, buf, n);
+							if (n > 0) archive_check(a, archive_write_data(a, buf, n));
 						}
 					}
 				}
-				archive_write_close(a);
+				archive_check(a, archive_write_close(a));
 				archive_write_free(a);
 				output_path = iso_out.path();
 			#endif
@@ -609,14 +690,14 @@ protected:
 		bundle_mode = config.getInt("build.ios_bundle", 2); // 0 no bundle, 1 .app, 2 .ipa, 3 both .app and .ipa.
 		if (bundle_mode == 2) {
 			workplace_tmp = new TemporaryFile();
-			workplace = Path(workplace_tmp->path()).append("Payload").append(Path(output_path).makeFile().getFileName()).setExtension("app");
+			workplace = Path(workplace_tmp->path()).append("Payload").append(set_product_extension(output_path, "app").getFileName());
 		} else if(bundle_mode > 0) {
-			workplace = Path(output_path).makeFile().setExtension("app");
-			if (workplace.exists() && workplace.isDirectory()) workplace.remove(true); // both MacOS and IOS create .app bundles, if we don't construct them from scratch and someone compiles for IOS after MacOS, the bundles might clash without valid output basename set.
+			workplace = set_product_extension(output_path, "app");
+			if (workplace.exists() && workplace.isDirectory()) remove_all(workplace); // both MacOS and IOS create .app bundles, if we don't construct them from scratch and someone compiles for IOS after MacOS, the bundles might clash without valid output basename set.
 		}
 		if (bundle_mode) {
 			File(workplace.path()).createDirectories();
-			Path tmp = Path(workplace.path()).append(output_path.getBaseName()).makeFile();
+			Path tmp = Path(workplace.path()).append(set_product_extension(output_path, "").getFileName());
 			final_output_path = output_path;
 			output_path = tmp;
 		}
@@ -711,13 +792,13 @@ protected:
 			set<string> store_paths;
 			for (const game_asset& g : g_game_assets)
 				if (g.flags & GAME_ASSET_UNCOMPRESSED) store_paths.insert(format("Payload/%s/%s", appbundle, g.bundled_path));
-			File ipa_out = Path(final_output_path).makeFile().setExtension("ipa").toString();
+			File ipa_out = set_product_extension(final_output_path, "ipa").toString();
 			struct archive* a = archive_write_new();
 			archive_write_set_format_zip(a);
 			archive_write_zip_set_compression_deflate(a);
 			archive_write_open_filename(a, ipa_out.path());
 			archive_write_dir(a, ipa_root.toString(), "", build_exec_paths(ios_exec, format("Payload/%s", appbundle)), store_paths, true);
-			archive_write_close(a);
+			archive_check(a, archive_write_close(a));
 			archive_write_free(a);
 			output_path = ipa_out.path();
 		} else output_path = workplace.path();
@@ -735,9 +816,9 @@ protected:
 		if (bundle_mode == 2) {
 			workplace_tmp = new TemporaryFile();
 			workplace = *workplace_tmp;
-		} else if(bundle_mode > 0) workplace = Path(output_path).makeFile().setExtension("");
+		} else if(bundle_mode > 0) workplace = set_product_extension(output_path, "");
 		if (bundle_mode) {
-			Path tmp = Path(workplace.path()).append(output_path.getBaseName()).makeFile();
+			Path tmp = Path(workplace.path()).append(set_product_extension(output_path, "").getFileName());
 			if (bundle_mode != 2) clear_previous_bundle(workplace, tmp.getFileName());
 			workplace.createDirectories();
 			final_output_path = output_path;
@@ -750,13 +831,13 @@ protected:
 		copy_shared_libraries(Path(workplace.path()).append("lib"));
 		if (bundle_mode > 1) {
 			set_status("packaging product...");
-			File tgz_out = Path(final_output_path).makeFile().setExtension("tar.gz").toString();
+			File tgz_out = set_product_extension(final_output_path, "tar.gz").toString();
 			struct archive* a = archive_write_new();
 			archive_write_set_format_pax_restricted(a);
 			archive_write_add_filter_gzip(a);
 			archive_write_open_filename(a, tgz_out.path());
 			archive_write_dir(a, workplace.path(), "", build_exec_paths(output_path.getFileName(), ""), {}, false);
-			archive_write_close(a);
+			archive_check(a, archive_write_close(a));
 			archive_write_free(a);
 			output_path = tgz_out.path();
 		} else output_path = workplace.path();
@@ -896,7 +977,7 @@ class nvgt_compilation_output_android : public nvgt_compilation_output_impl {
 protected:
 	void alter_output_path(Path& output_path) override {
 		final_output_path = output_path;
-		final_output_path.setExtension("apk");
+		final_output_path = set_product_extension(final_output_path, "apk");
 		output_path = workplace.path();
 		output_path.append("lib/arm64-v8a/libgame.so"); // As soon as we compile for multiple architectures on android we'll change to writing bytecode as some sort of Android app asset rather than part of libgame.so.
 	}
@@ -966,7 +1047,7 @@ protected:
 		archive_write_zip_set_compression_deflate(apk_arc);
 		archive_write_open_filename(apk_arc, zip_out_location.path());
 		archive_write_dir(apk_arc, workplace.path(), "", {}, apk_store_arcs, true);
-		archive_write_close(apk_arc);
+		archive_check(apk_arc, archive_write_close(apk_arc));
 		archive_write_free(apk_arc);
 		// Now we need to align the zip file we just created using the Android sdk's zipalign tool, this will also be responsible for creating our final actual output file as it's the last operation that cannot be performed in place.
 		set_status("aligning APK...");

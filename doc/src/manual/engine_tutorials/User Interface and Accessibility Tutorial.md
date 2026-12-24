@@ -537,7 +537,6 @@ void main() {
 	sounds.add("A river", "~river.ogg"); // The tilde means that the sound is looped.
 	menu m;
 	m.intro_text = "Learn game sounds";
-	m.automatic_intro = false; // The function introduces the menu itself.
 	learn_game_sounds_menu(sounds, "sounds/", m); // The files are in the folder sounds.
 }
 ```

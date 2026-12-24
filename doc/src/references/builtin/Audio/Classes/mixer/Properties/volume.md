@@ -8,6 +8,8 @@ In the default engine this is in decibels, where 0 is full volume and lower valu
 
 Decibels are not a percentage. Every 6 decibels down halves the amplitude, so -6 is half, -12 a quarter and -20 a tenth, and a sound is hard to hear well before -60. This makes steps of 1 to 3 decibels right for a volume control, rather than steps of 10. The range from -100 to 0 is the same as in BGT. Values above 0 amplify the sound, which can distort it.
 
+On a sound that has nothing loaded, this is always full volume.
+
 ## Example:
 ```NVGT
 void main() {

@@ -8,6 +8,8 @@ In the default engine this is a percentage where 100 is normal, 50 is half speed
 
 Pitch and speed always change together, so a sound at 200 also lasts half as long. Values of 0 or less are ignored. To move by musical semitones, multiply by 2 to the power of the number of semitones divided by 12, so one semitone up from 100 is about 105.9.
 
+On a sound that has nothing loaded, this is always the normal pitch.
+
 ## Example:
 ```NVGT
 void main() {

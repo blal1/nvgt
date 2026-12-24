@@ -15,3 +15,25 @@ The thread can be interrupted only if it was started with the thread or thread_p
 If wake_up() was called since the thread last slept, this returns false immediately.
 
 On the main thread use wait() instead, which keeps the game window responsive.
+
+## Example:
+```NVGT
+#pragma console
+void worker(dictionary@ args) {
+	for (int i = 1; i <= 100; i++) {
+		if (!thread_sleep(1000)) { // False means that somebody called wake_up.
+			println("Stopped early.");
+			return;
+		}
+		println("Tick " + i);
+	}
+}
+
+void main() {
+	thread t;
+	t.start(worker);
+	wait(2500);
+	t.wake_up(); // Don't wait for the rest of the second.
+	t.join();
+}
+```

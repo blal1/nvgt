@@ -1,0 +1,36 @@
+// AI generated tests for how assets and documents are stored in a compiled product. Those with a path outside of the bundle used to replace files next to it, or even themselves.
+int bundle_assets_compile(const string&in script, const string&in pragmas, string&out error) {
+	file f(script, "wb");
+	f.write(pragmas + "\nvoid main() {}\n");
+	f.close();
+	process@ p = run({SCRIPT_EXECUTABLE, "-C", "-q", "-sbuild.windows_bundle=1", "-sbuild.linux_bundle=1", script}, PROCESS_CAPTURE);
+	if (@p == null) return -1;
+	int result = p.wait();
+	error = p.stdout.read() + p.stderr.read();
+	return result;
+}
+void test_bundle_assets() {
+	if (SCRIPT_COMPILED or (!system_is_windows and PLATFORM != "Linux")) return;
+	string dir = "tmp/bundle assets é中", src = dir + "/src", script = src + "/gàme 中.nvgt", output = src + "/gàme 中", error;
+	if (directory_exists(dir)) directory_delete(dir);
+	assert(directory_create(src + "/sounds") and directory_create(dir + "/sounds") and directory_create(dir + "/data/déép"));
+	assert(file_put_contents(src + "/sounds/precious.txt", "do not lose me") and file_put_contents(dir + "/sounds/up.txt", "up") and file_put_contents(dir + "/data/déép/中.txt", "deep"));
+	assert(bundle_assets_compile(script, "#pragma asset \"../sounds\"", error) == 0, error);
+	assert(file_exists(src + "/sounds/precious.txt") and file_exists(output + "/sounds/up.txt"), "an asset from a parent directory should be stored in the bundle under its name");
+	assert(bundle_assets_compile(script, "#pragma asset \"" + cwdir() + "/" + dir + "/data\"\n#pragma document \"../sounds/up.txt;docs/réad.txt\"", error) == 0, error);
+	assert(file_exists(dir + "/data/déép/中.txt") and file_exists(output + "/data/déép/中.txt") and file_exists(output + "/docs/réad.txt"), "an asset with an absolute path should be stored in the bundle under its name");
+	string[] bad = {"../sounds;../sounds", "../sounds;.", "../sounds;..", "../sounds;" + cwdir() + "/" + src + "/sounds", ".;all", "nothing.txt"};
+	for (uint i = 0; i < bad.length(); i++) assert(bundle_assets_compile(script, "#pragma asset \"" + bad[i] + "\"", error) != 0, bad[i] + " should not be accepted");
+	assert(file_exists(src + "/sounds/precious.txt") and file_exists(dir + "/sounds/up.txt"), "assets that can't be bundled should leave everything as it was");
+	// The product can be written to the directory of the script, where the assets already are.
+	assert(bundle_assets_compile(script, "#pragma compiled_basename " + cwdir() + "/" + src + "\n#pragma asset sounds", error) == 0, error);
+	assert(file_exists(src + "/sounds/precious.txt") and file_exists(script), "an asset must not be deleted by its own copy");
+	// Packages can have any name too, and what follows a period in it isn't always an extension.
+	string archive = system_is_windows ? ".zip" : ".tar.gz";
+	assert(file_put_contents(src + "/jeu é 1.2.nvgt", "#pragma asset \"../data/déép\"\nvoid main() {}"));
+	process@ p = run({SCRIPT_EXECUTABLE, "-c", "-q", src + "/jeu é 1.2.nvgt"}, PROCESS_CAPTURE);
+	assert(p.wait() == 0, p.stderr.read());
+	assert(file_exists(src + "/jeu é 1.2" + archive), "the package should have the whole name of the script");
+	if (system_is_windows) assert(file_get_contents(src + "/jeu é 1.2.zip").find("déép/中.txt") >= 0, "names in the package should be UTF-8");
+	assert(directory_delete(dir));
+}

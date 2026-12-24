@@ -13,6 +13,7 @@
 #define NOMINMAX
 #include <cassert>
 #include <memory>
+#include <numbers>
 #include <string>
 #include <thread>
 #include <vector>
@@ -289,38 +290,59 @@ class audio_engine_impl final : public audio_node_impl, public virtual audio_eng
 	std::unique_ptr<ma_resource_manager> resource_manager;
 	std::unique_ptr<ma_device> device;
 	std::atomic<asIScriptFunction*> script_data_callback;
+	mutable mutex script_data_callback_mutex; // Only held while the above is exchanged or copied, as the audio thread may wait for it.
 	audio_node *engine_endpoint; // Upon engine creation we'll call ma_engine_get_endpoint once so as to avoid creating more than one of our wrapper objects when our engine->get_endpoint() function is called.
-	int refcount;
+	atomic<int> refcount; // Replaces the one of audio_node_impl, see try_duplicate.
+	static thread_local audio_engine_impl* current_callback_engine; // The engine whose processing callback is running on this thread.
+	// The endpoint is part of the engine, so holding on to it holds on to the engine instead. If it owned a reference to the engine as other nodes do, the engine could never be destroyed.
+	class endpoint_node final : public audio_node_impl {
+	public:
+		endpoint_node(ma_node_base* node, audio_engine* e) : audio_node_impl(node, e) { e->release(); }
+		~endpoint_node() { engine = nullptr; }
+		void duplicate() override { engine->duplicate(); }
+		void release() override { engine->release(); }
+	};
+	bool try_duplicate() { // Fails if the engine is already being destroyed on another thread.
+		int count = refcount;
+		while (count > 0) if (refcount.compare_exchange_weak(count, count + 1)) return true;
+		return false;
+	}
 	static void data_callback(ma_device *pDevice, void *pOutput, const void *pInput, ma_uint32 frameCount) {
-		audio_engine_impl* engine = reinterpret_cast<audio_engine_impl*>(pDevice->pUserData);
-		engine->duplicate();
+		audio_engine_impl* engine = reinterpret_cast<audio_engine_impl*>(pDevice->pUserData); // Exists for as long as this runs, because its destructor stops the device first.
 		ma_uint64 frames_read = 0;
 		engine->read(pOutput, frameCount, &frames_read);
-		if (engine->script_data_callback && script_thread_begin()) {
-			asIScriptContext* ctx = g_ScriptEngine->RequestContext();
-			if (!ctx || ctx->Prepare(engine->script_data_callback) < 0) {
-				if (ctx) g_ScriptEngine->ReturnContext(ctx);
-				script_thread_end();
-				engine->release();
-				return; // Todo: Maybe find a way to log error state here?
-			}
-			script_memory_buffer buf(g_ScriptEngine->GetTypeInfoByDecl("memory_buffer<float>"), pOutput, pDevice->playback.channels * frames_read); // Todo: Support all data formats.
-			if (ctx->SetArgObject(0, static_cast<audio_engine*>(engine)) < 0 || ctx->SetArgObject(1, &buf) < 0 || ctx->SetArgQWord(2, frames_read) < 0) {
-				g_ScriptEngine->ReturnContext(ctx);
-				script_thread_end();
-				engine->release();
-				return;
-			}
-			script_thread_execute(ctx); // Really not sure what to do about exceptions and errors taking place in the audio thread yet as we don't have a fully established logging facility set up.
-			g_ScriptEngine->ReturnContext(ctx);
+		if (engine->script_data_callback) engine->run_processing_callback(pOutput, pDevice->playback.channels * frames_read, frames_read);
+	}
+	void run_processing_callback(void* output, ma_uint64 samples, ma_uint64 frames) {
+		if (g_shutting_down || !script_thread_begin()) return;
+		if (!try_duplicate()) { // The script receives a handle to the engine.
 			script_thread_end();
+			return;
 		}
-		engine->release();
+		current_callback_engine = this;
+		asIScriptFunction* callback;
+		{
+			lock_guard<mutex> lock(script_data_callback_mutex);
+			callback = script_data_callback;
+			if (callback) callback->AddRef(); // It may be replaced while it runs, even by itself.
+		}
+		bool failed = false;
+		asIScriptContext* ctx = callback? g_ScriptEngine->RequestContext() : nullptr;
+		if (ctx) {
+			script_memory_buffer buf(g_ScriptEngine->GetTypeInfoByDecl("memory_buffer<float>"), output, samples); // Todo: Support all data formats.
+			if (ctx->Prepare(callback) >= 0 && ctx->SetArgObject(0, static_cast<audio_engine*>(this)) >= 0 && ctx->SetArgObject(1, &buf) >= 0 && ctx->SetArgQWord(2, frames) >= 0 && script_thread_execute(ctx) == asEXECUTION_EXCEPTION) failed = thread_exception_report(ctx);
+			g_ScriptEngine->ReturnContext(ctx);
+		}
+		if (callback) callback->Release();
+		release();
+		current_callback_engine = nullptr;
+		if (failed) thread_exception_end_program(); // The main thread does this, so nothing is displayed here.
+		script_thread_end();
 	}
 
 public:
 	engine_flags flags;
-	audio_engine_impl(int flags, int sample_rate, int channels) : audio_node_impl(nullptr, this), engine(nullptr), resource_manager(nullptr), script_data_callback(nullptr), engine_endpoint(nullptr), flags(static_cast<engine_flags>(flags)) {
+	audio_engine_impl(int flags, int sample_rate, int channels) : audio_node_impl(nullptr, this), engine(nullptr), resource_manager(nullptr), script_data_callback(nullptr), engine_endpoint(nullptr), refcount(1), flags(static_cast<engine_flags>(flags)) {
 		if (channels > MA_MAX_CHANNELS) throw runtime_error(Poco::format("exceeded maximum channel count of %d", MA_MAX_CHANNELS));
 		init_sound();
 		engine = std::make_unique<ma_engine>();
@@ -393,7 +415,7 @@ public:
 		// Set some default properties for spatialization.
 		set_listener_direction(0, 0, 1, 0); // Y forward
 		set_listener_world_up(0, 0, 0, 1);  // Z up
-		engine_endpoint = new audio_node_impl(reinterpret_cast<ma_node_base *>(ma_engine_get_endpoint(&*engine)), this);
+		engine_endpoint = new endpoint_node(reinterpret_cast<ma_node_base *>(ma_engine_get_endpoint(&*engine)), this);
 	}
 	~audio_engine_impl() {
 		if (device) {
@@ -404,14 +426,26 @@ public:
 			script_data_callback.load()->Release();
 			script_data_callback = nullptr;
 		}
-		if (engine_endpoint)
-			engine_endpoint->release();
+		delete engine_endpoint;
 		if (engine) {
 			ma_engine_uninit(&*engine);
 			engine = nullptr;
 		}
 		if (resource_manager)
 			ma_resource_manager_uninit(&*resource_manager);
+	}
+	void duplicate() override { refcount++; }
+	void release() override {
+		if (--refcount > 0) return;
+		if (current_callback_engine != this) delete this;
+		else { // Stopping the device waits for the audio thread, so that thread can't do it.
+			script_thread_begin(true);
+			thread([this] {
+				delete this;
+				asThreadCleanup();
+				script_thread_end();
+			}).detach();
+		}
 	}
 	ma_engine *get_ma_engine() const override { return engine.get(); }
 	audio_node *get_endpoint() const override { return engine_endpoint; }
@@ -476,10 +510,19 @@ public:
 		return result;
 	}
 	void set_processing_callback(asIScriptFunction* cb) override {
-		if (script_data_callback) script_data_callback.load()->Release();
-		script_data_callback = cb;
+		asIScriptFunction* previous;
+		{
+			lock_guard<mutex> lock(script_data_callback_mutex);
+			previous = script_data_callback.exchange(cb);
+		}
+		if (previous) previous->Release();
 	}
-	asIScriptFunction* get_processing_callback() const override { return script_data_callback; }
+	asIScriptFunction* get_processing_callback() const override {
+		lock_guard<mutex> lock(script_data_callback_mutex);
+		asIScriptFunction* callback = script_data_callback;
+		if (callback) callback->AddRef();
+		return callback;
+	}
 	unsigned long long get_time() const override { return engine ? (flags & DURATIONS_IN_FRAMES ? get_time_in_frames() : get_time_in_milliseconds()) : 0; }
 	bool set_time(unsigned long long time) override { return engine ? (flags & DURATIONS_IN_FRAMES) ? set_time_in_frames(time) : set_time_in_milliseconds(time) : false; }
 	unsigned long long get_time_in_frames() const override { return engine ? ma_engine_get_time_in_pcm_frames(&*engine) : 0; }
@@ -558,6 +601,7 @@ public:
 	mixer *new_mixer() override { return ::new_mixer(this); }
 	sound *new_sound() override { return ::new_sound(this); }
 };
+thread_local audio_engine_impl* audio_engine_impl::current_callback_engine = nullptr;
 class audio_data_source_impl;
 audio_data_source* audio_data_source_get(ma_data_source* ptr, audio_engine* engine);
 class audio_data_source_impl : public audio_node_impl, public virtual audio_data_source {
@@ -1354,13 +1398,13 @@ public:
 		if (snd)
 			ma_sound_set_volume(&*snd, get_engine()->get_flags() & audio_engine::PERCENTAGE_ATTRIBUTES? ma_volume_db_to_linear(volume) : volume);
 	}
-	float get_volume() const override { return snd ? (get_engine()->get_flags() & audio_engine::PERCENTAGE_ATTRIBUTES ? ma_volume_linear_to_db(ma_sound_get_volume(&*snd)) : ma_sound_get_volume(&*snd)) : NAN; }
+	float get_volume() const override { return snd ? (get_engine()->get_flags() & audio_engine::PERCENTAGE_ATTRIBUTES ? ma_volume_linear_to_db(ma_sound_get_volume(&*snd)) : ma_sound_get_volume(&*snd)) : (get_engine()->get_flags() & audio_engine::PERCENTAGE_ATTRIBUTES ? 0.0f : 1.0f); } // Like most of the getters below, this returns what a newly loaded sound has if there is none.
 	void set_pan(float pan) override {
 		if (snd)
 			ma_sound_set_pan(&*snd, get_engine()->get_flags() & audio_engine::PERCENTAGE_ATTRIBUTES ? pan_db_to_linear(pan) : pan);
 	}
 	float get_pan() const override {
-		return snd ? (get_engine()->get_flags() & audio_engine::PERCENTAGE_ATTRIBUTES ? pan_linear_to_db(ma_sound_get_pan(&*snd)) : ma_sound_get_pan(&*snd)) : NAN;
+		return snd ? (get_engine()->get_flags() & audio_engine::PERCENTAGE_ATTRIBUTES ? pan_linear_to_db(ma_sound_get_pan(&*snd)) : ma_sound_get_pan(&*snd)) : 0;
 	}
 	void set_pan_mode(ma_pan_mode mode) override {
 		if (snd)
@@ -1374,7 +1418,7 @@ public:
 			ma_sound_set_pitch(&*snd, get_engine()->get_flags() & audio_engine::PERCENTAGE_ATTRIBUTES ? pitch / 100.0f : pitch);
 	}
 	float get_pitch() const override {
-		return snd ? (get_engine()->get_flags() & audio_engine::PERCENTAGE_ATTRIBUTES ? ma_sound_get_pitch(&*snd) * 100 : ma_sound_get_pitch(&*snd)) : NAN;
+		return snd ? (get_engine()->get_flags() & audio_engine::PERCENTAGE_ATTRIBUTES ? ma_sound_get_pitch(&*snd) * 100 : ma_sound_get_pitch(&*snd)) : (get_engine()->get_flags() & audio_engine::PERCENTAGE_ATTRIBUTES ? 100.0f : 1.0f);
 	}
 	void set_spatialization_enabled(bool enabled) override {
 		if (snd)
@@ -1462,28 +1506,28 @@ public:
 			ma_sound_set_min_gain(&*snd, gain);
 	}
 	float get_min_gain() const override {
-		return snd ? ma_sound_get_min_gain(&*snd) : NAN;
+		return snd ? ma_sound_get_min_gain(&*snd) : 0;
 	}
 	void set_max_gain(float gain) override {
 		if (snd)
 			ma_sound_set_max_gain(&*snd, gain);
 	}
 	float get_max_gain() const override {
-		return snd ? ma_sound_get_max_gain(&*snd) : NAN;
+		return snd ? ma_sound_get_max_gain(&*snd) : 1;
 	}
 	void set_min_distance(float distance) override {
 		if (snd)
 			ma_sound_set_min_distance(&*snd, distance);
 	}
 	float get_min_distance() const override {
-		return snd ? ma_sound_get_min_distance(&*snd) : NAN;
+		return snd ? ma_sound_get_min_distance(&*snd) : 1;
 	}
 	void set_max_distance(float distance) override {
 		if (snd)
 			ma_sound_set_max_distance(&*snd, distance);
 	}
 	float get_max_distance() const override {
-		return snd ? ma_sound_get_max_distance(&*snd) : NAN;
+		return snd ? ma_sound_get_max_distance(&*snd) : 50;
 	}
 	void set_cone(float inner_radians, float outer_radians, float outer_gain) override {
 		if (snd)
@@ -1494,11 +1538,11 @@ public:
 			ma_sound_get_cone(&*snd, inner_radians, outer_radians, outer_gain);
 		else {
 			if (inner_radians)
-				*inner_radians = NAN;
+				*inner_radians = 2 * std::numbers::pi_v<float>;
 			if (outer_radians)
-				*outer_radians = NAN;
+				*outer_radians = 2 * std::numbers::pi_v<float>;
 			if (outer_gain)
-				*outer_gain = NAN;
+				*outer_gain = 0;
 		}
 	}
 	void set_doppler_factor(float factor) override {
@@ -1506,7 +1550,7 @@ public:
 			ma_sound_set_doppler_factor(&*snd, factor);
 	}
 	float get_doppler_factor() const override {
-		return snd ? ma_sound_get_doppler_factor(&*snd) : NAN;
+		return snd ? ma_sound_get_doppler_factor(&*snd) : 1;
 	}
 	void set_directional_attenuation_factor(float factor) override { get_spatializer()->set_directional_attenuation_factor(factor); }
 	float get_directional_attenuation_factor() const override { return get_spatializer()->get_directional_attenuation_factor(); }
@@ -1541,7 +1585,7 @@ public:
 		ma_sound_set_fade_in_milliseconds(&*snd, start_volume, end_volume, milliseconds);
 	}
 	float get_current_fade_volume() const override {
-		return snd ? (get_engine()->get_flags() & audio_engine::PERCENTAGE_ATTRIBUTES ? ma_volume_linear_to_db(ma_sound_get_current_fade_volume(&*snd)) : ma_sound_get_current_fade_volume(&*snd)) : NAN;
+		return snd ? (get_engine()->get_flags() & audio_engine::PERCENTAGE_ATTRIBUTES ? ma_volume_linear_to_db(ma_sound_get_current_fade_volume(&*snd)) : ma_sound_get_current_fade_volume(&*snd)) : (get_engine()->get_flags() & audio_engine::PERCENTAGE_ATTRIBUTES ? 0.0f : 1.0f);
 	}
 	void set_start_time(ma_uint64 absolute_time) override {
 		if (!snd)
@@ -2287,7 +2331,7 @@ void RegisterSoundsystemEngine(asIScriptEngine *engine) {
 	engine->RegisterObjectMethod("audio_engine", "audio_node@+ get_endpoint() const property", asFUNCTION((virtual_call < audio_engine, &audio_engine::get_endpoint, audio_node * >)), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("audio_engine", "float[]@ read(uint64 frame_count)", asFUNCTION((virtual_call < audio_engine, &audio_engine::read_script, CScriptArray *, unsigned long long >)), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("audio_engine", "void set_processing_callback(audio_engine_processing_callback@ cb) property", asFUNCTION((virtual_call < audio_engine, &audio_engine::set_processing_callback, void, asIScriptFunction*>)), asCALL_CDECL_OBJFIRST);
-	engine->RegisterObjectMethod("audio_engine", "audio_engine_processing_callback@+ get_processing_callback() const property", asFUNCTION((virtual_call < audio_engine, &audio_engine::get_processing_callback, asIScriptFunction* >)), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("audio_engine", "audio_engine_processing_callback@ get_processing_callback() const property", asFUNCTION((virtual_call < audio_engine, &audio_engine::get_processing_callback, asIScriptFunction* >)), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("audio_engine", "uint64 get_time_in_frames() const property", asFUNCTION((virtual_call < audio_engine, &audio_engine::get_time_in_frames, unsigned long long >)), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("audio_engine", "bool set_time_in_frames(uint64 time_frames)", asFUNCTION((virtual_call < audio_engine, &audio_engine::set_time_in_frames, bool, unsigned long long >)), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("audio_engine", "uint64 get_time_in_milliseconds() const property", asFUNCTION((virtual_call < audio_engine, &audio_engine::get_time_in_milliseconds, unsigned long long >)), asCALL_CDECL_OBJFIRST);

@@ -9,3 +9,14 @@ Give a body a sudden spin.
 
 ## Remarks:
 This changes the body's angular velocity immediately and once.
+
+## Example:
+```NVGT
+void main() {
+	physics_world world;
+	world.gravity = vector(0, 0, 0);
+	physics_body_id ball = world.create_and_add_body(physics_sphere_shape_create(0.5), vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	world.add_angular_impulse(ball, vector(0, 0, 100)); // Around the vertical axis.
+	alert("Spin", round(world.get_angular_velocity(ball).z, 2) + " radians per second"); // At once, before any update.
+}
+```

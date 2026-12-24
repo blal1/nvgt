@@ -6,7 +6,12 @@
 		The first variable receives the value of each item, and the optional second one its index. The type of the variables may also be auto.
 		The value is a copy, so changing it doesn't change the array. If the array contains handles, declare the variable as a handle, and you can work with the objects themselves.
 		Don't add or remove items of the array inside of the loop.
-		These methods are called by the loop, and there is normally no need to call them yourself: opForBegin, opForEnd, opForNext, opForValue0 and opForValue1.
+		The loop calls these methods, and there is normally no need to call them yourself. The iterator is simply the index of the current item.
+		* `int64 array::opForBegin() const;` returns the iterator of the first item.
+		* `bool array::opForEnd(int64 iterator) const;` tells whether the loop is over.
+		* `int64 array::opForNext(int64 iterator) const;` returns the iterator of the next item.
+		* `const T& array::opForValue0(int64 index) const;` returns the item.
+		* `int64 array::opForValue1(int64 index) const;` returns the index of the item.
 */
 
 // Example:

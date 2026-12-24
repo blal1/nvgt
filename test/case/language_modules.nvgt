@@ -64,7 +64,7 @@ void test_language_global_variables() {
 }
 // Runs a program made of the given files, the first of which is the main script, and returns what it prints.
 string language_run_program(const string[]&in files) {
-	string folder = "tmp/language_program";
+	string folder = "tmp/language_program_" + random(0, 1000000000); // Several processes can run tests at once.
 	if (!directory_exists(folder)) assert(directory_create(folder));
 	for (uint i = 0; i < files.length(); i++) assert(file_put_contents(folder + "/file" + i + ".nvgt", files[i]));
 	process@ p = run({SCRIPT_EXECUTABLE, folder + "/file0.nvgt"}, PROCESS_CAPTURE);

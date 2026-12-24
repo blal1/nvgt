@@ -2,8 +2,14 @@
 	Returns a random element in the array.
 	1. const T& array::random() const;
 	2. const T& array::random(random_interface@ rng) const;
-	## Arguments (2):
-		* random_interface@ rng: the random number generator to use. You can also pass a random_pcg, random_well, random_gamerand, random_xorshift or random_generator directly.
+	3. const T& array::random(random_generator@ rng) const;
+	4. const T& array::random(G@ generator) const;
+	5. const T& array::random(const G&in generator) const;
+	## Arguments (2 to 5):
+		* random_interface@ rng (2): the random number generator to use, as a handle to the interface that all of them share.
+		* random_generator@ rng (3): the random number generator to use.
+		* G@ generator (4): the random number generator to use, where G is one of random_pcg, random_well, random_gamerand or random_xorshift.
+		* const G&in generator (5): the same, for a generator that you only have a const reference to.
 	## Returns:
 		const T&: a random item of the array.
 	## Remarks:

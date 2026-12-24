@@ -13,3 +13,18 @@ bool: true if the request was started, false if the URL's scheme isn't http or h
 
 ## Remarks:
 Any previous request made with this object is reset first. While the request runs, its status_code, response_headers, progress and response_body can be checked, and complete becomes true when it has finished, whether or not it succeeded.
+
+## Example:
+```NVGT
+// Find out how large a download is before starting it.
+void main() {
+	show_window("Checking the download");
+	http h;
+	h.head("https://nvgt.dev/");
+	while (!h.complete) wait(5);
+	http_response@ headers = h.response_headers;
+	if (h.status_code != 200) alert("Error", "The file isn't available.");
+	else if (headers.has_content_length) alert("Download", headers.content_length + " bytes");
+	else alert("Download", "The server doesn't tell the size.");
+}
+```

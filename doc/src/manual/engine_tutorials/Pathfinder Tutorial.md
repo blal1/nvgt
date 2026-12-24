@@ -307,7 +307,7 @@ An enemy who is losing the fight might decide that a run through the fire isn't 
 // A wall of fire at x 5, with a gap far away at y 9.
 int fire_callback(int x, int y, int z, any@ data) {
 	if (z != 0 or x < 0 or x > 9 or y < 0 or y > 9) return 10;
-	if (x == 5 and y != 9) return 8;
+	if (x == 5 and y != 9) return 9;
 	return 0;
 }
 
@@ -523,7 +523,7 @@ These are the differences to look out for:
 * The pathfinder must be created with caching turned off, as shown above.
 * The methods `create_map()` and `destroy_map()` don't exist, and neither does the `active` property. Remove them from your code. Because the pathfinder isn't told the size of the map, the callback must return 10 for coordinates outside of it. In BGT it never received such coordinates. If your callback uses them as an index into an array without checking, an exception occurs, and the tile is treated as blocked.
 * The version of `find()` without z coordinates only works together with this type of callback. With another type it returns null.
-* If the direction matters to your callback, read about the limitation in the section on the advanced callback.
+* If the direction matters to your callback, read the section on the advanced callback.
 
 The values from 0 to 10 have the same meaning as they had in BGT. For new projects, use the callback with three coordinates.
 
