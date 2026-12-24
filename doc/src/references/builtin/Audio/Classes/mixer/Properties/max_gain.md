@@ -5,3 +5,5 @@ The highest volume, as a linear gain, that the mixer is heard at after its dista
 
 ## Remarks:
 The default is 1.
+
+On a sound that has nothing loaded, this is always 1.

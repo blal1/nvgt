@@ -13,6 +13,7 @@
 #define NOMINMAX
 #include <cassert>
 #include <memory>
+#include <numbers>
 #include <string>
 #include <thread>
 #include <vector>
@@ -1387,13 +1388,13 @@ public:
 		if (snd)
 			ma_sound_set_volume(&*snd, get_engine()->get_flags() & audio_engine::PERCENTAGE_ATTRIBUTES? ma_volume_db_to_linear(volume) : volume);
 	}
-	float get_volume() const override { return snd ? (get_engine()->get_flags() & audio_engine::PERCENTAGE_ATTRIBUTES ? ma_volume_linear_to_db(ma_sound_get_volume(&*snd)) : ma_sound_get_volume(&*snd)) : NAN; }
+	float get_volume() const override { return snd ? (get_engine()->get_flags() & audio_engine::PERCENTAGE_ATTRIBUTES ? ma_volume_linear_to_db(ma_sound_get_volume(&*snd)) : ma_sound_get_volume(&*snd)) : (get_engine()->get_flags() & audio_engine::PERCENTAGE_ATTRIBUTES ? 0.0f : 1.0f); } // Like most of the getters below, this returns what a newly loaded sound has if there is none.
 	void set_pan(float pan) override {
 		if (snd)
 			ma_sound_set_pan(&*snd, get_engine()->get_flags() & audio_engine::PERCENTAGE_ATTRIBUTES ? pan_db_to_linear(pan) : pan);
 	}
 	float get_pan() const override {
-		return snd ? (get_engine()->get_flags() & audio_engine::PERCENTAGE_ATTRIBUTES ? pan_linear_to_db(ma_sound_get_pan(&*snd)) : ma_sound_get_pan(&*snd)) : NAN;
+		return snd ? (get_engine()->get_flags() & audio_engine::PERCENTAGE_ATTRIBUTES ? pan_linear_to_db(ma_sound_get_pan(&*snd)) : ma_sound_get_pan(&*snd)) : 0;
 	}
 	void set_pan_mode(ma_pan_mode mode) override {
 		if (snd)
@@ -1407,7 +1408,7 @@ public:
 			ma_sound_set_pitch(&*snd, get_engine()->get_flags() & audio_engine::PERCENTAGE_ATTRIBUTES ? pitch / 100.0f : pitch);
 	}
 	float get_pitch() const override {
-		return snd ? (get_engine()->get_flags() & audio_engine::PERCENTAGE_ATTRIBUTES ? ma_sound_get_pitch(&*snd) * 100 : ma_sound_get_pitch(&*snd)) : NAN;
+		return snd ? (get_engine()->get_flags() & audio_engine::PERCENTAGE_ATTRIBUTES ? ma_sound_get_pitch(&*snd) * 100 : ma_sound_get_pitch(&*snd)) : (get_engine()->get_flags() & audio_engine::PERCENTAGE_ATTRIBUTES ? 100.0f : 1.0f);
 	}
 	void set_spatialization_enabled(bool enabled) override {
 		if (snd)
@@ -1495,28 +1496,28 @@ public:
 			ma_sound_set_min_gain(&*snd, gain);
 	}
 	float get_min_gain() const override {
-		return snd ? ma_sound_get_min_gain(&*snd) : NAN;
+		return snd ? ma_sound_get_min_gain(&*snd) : 0;
 	}
 	void set_max_gain(float gain) override {
 		if (snd)
 			ma_sound_set_max_gain(&*snd, gain);
 	}
 	float get_max_gain() const override {
-		return snd ? ma_sound_get_max_gain(&*snd) : NAN;
+		return snd ? ma_sound_get_max_gain(&*snd) : 1;
 	}
 	void set_min_distance(float distance) override {
 		if (snd)
 			ma_sound_set_min_distance(&*snd, distance);
 	}
 	float get_min_distance() const override {
-		return snd ? ma_sound_get_min_distance(&*snd) : NAN;
+		return snd ? ma_sound_get_min_distance(&*snd) : 1;
 	}
 	void set_max_distance(float distance) override {
 		if (snd)
 			ma_sound_set_max_distance(&*snd, distance);
 	}
 	float get_max_distance() const override {
-		return snd ? ma_sound_get_max_distance(&*snd) : NAN;
+		return snd ? ma_sound_get_max_distance(&*snd) : 50;
 	}
 	void set_cone(float inner_radians, float outer_radians, float outer_gain) override {
 		if (snd)
@@ -1527,11 +1528,11 @@ public:
 			ma_sound_get_cone(&*snd, inner_radians, outer_radians, outer_gain);
 		else {
 			if (inner_radians)
-				*inner_radians = NAN;
+				*inner_radians = 2 * std::numbers::pi_v<float>;
 			if (outer_radians)
-				*outer_radians = NAN;
+				*outer_radians = 2 * std::numbers::pi_v<float>;
 			if (outer_gain)
-				*outer_gain = NAN;
+				*outer_gain = 0;
 		}
 	}
 	void set_doppler_factor(float factor) override {
@@ -1539,7 +1540,7 @@ public:
 			ma_sound_set_doppler_factor(&*snd, factor);
 	}
 	float get_doppler_factor() const override {
-		return snd ? ma_sound_get_doppler_factor(&*snd) : NAN;
+		return snd ? ma_sound_get_doppler_factor(&*snd) : 1;
 	}
 	void set_directional_attenuation_factor(float factor) override { get_spatializer()->set_directional_attenuation_factor(factor); }
 	float get_directional_attenuation_factor() const override { return get_spatializer()->get_directional_attenuation_factor(); }
@@ -1574,7 +1575,7 @@ public:
 		ma_sound_set_fade_in_milliseconds(&*snd, start_volume, end_volume, milliseconds);
 	}
 	float get_current_fade_volume() const override {
-		return snd ? (get_engine()->get_flags() & audio_engine::PERCENTAGE_ATTRIBUTES ? ma_volume_linear_to_db(ma_sound_get_current_fade_volume(&*snd)) : ma_sound_get_current_fade_volume(&*snd)) : NAN;
+		return snd ? (get_engine()->get_flags() & audio_engine::PERCENTAGE_ATTRIBUTES ? ma_volume_linear_to_db(ma_sound_get_current_fade_volume(&*snd)) : ma_sound_get_current_fade_volume(&*snd)) : (get_engine()->get_flags() & audio_engine::PERCENTAGE_ATTRIBUTES ? 0.0f : 1.0f);
 	}
 	void set_start_time(ma_uint64 absolute_time) override {
 		if (!snd)

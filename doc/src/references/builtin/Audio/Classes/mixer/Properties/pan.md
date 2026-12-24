@@ -8,6 +8,8 @@ In the default engine this goes from -100 for fully left to 100 for fully right,
 
 Values between the ends of the default engine's range work like decibels: a pan of 6 lowers the left channel by about 6 decibels, to half its amplitude, and at 20 it is at a tenth. A sound is therefore well to one side long before 50. In an engine you create the range is linear, so 0.5 halves the opposite channel. Values outside the range are limited to it.
 
+On a sound that has nothing loaded, this is always 0.
+
 ## Example:
 ```NVGT
 void main() {
