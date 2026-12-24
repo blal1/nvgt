@@ -1,0 +1,96 @@
+// Tests functions that crashed or never returned when given extreme values.
+string robustness_error(const string&in code, const string&in functions = "") { // Calls the code in a child process, which returns the exception it threw.
+	string path = cwdir() + "/tmp/robustness_child.nvgt";
+	assert(file_put_contents(path, "#pragma console\nvoid main() {\n\ttry {\n\t\t" + code + "\n\t} catch { println(get_exception_info()); }\n}\n" + functions));
+	process@ p = run({SCRIPT_EXECUTABLE, path}, PROCESS_CAPTURE, cwdir() + "/tmp");
+	assert(@p != null);
+	int result = p.wait();
+	string output = p.read().trim_whitespace();
+	file_delete(path);
+	assert(result == 0, code + " ended with " + result + ": " + output);
+	return output;
+}
+const int test_robustness_recursion_level = 3; // Takes seconds, as each growth of the call stack copies it.
+void test_robustness_recursion() {
+	assert(robustness_error("endless(0);", "int endless(int depth) { return endless(depth + 1) + 1; }") == "Stack overflow");
+}
+void test_robustness_values() {
+	assert(format_float(1e300, "", 0, 2).length() == 304);
+	assert(format_float(-1.7e308, "", 400, 10).length() == 400);
+
+	// Patterns that match an empty string.
+	assert(regexp_replace("abc", "", "-") == "-a-b-c");
+	assert(regexp_replace("axxb", "x*", "-") == "-a--b");
+	assert(regexp_replace("a\nb\nc", "^", "> ", RE_MULTILINE | RE_NEWLINE_LF) == "> a\n> b\n> c");
+	assert(regexp_replace("éà", "", "-") == "-é-à");
+	assert(regexp_replace("", "x*", "-") == "");
+	assert(regexp_replace("abc", "$", "-") == "abc");
+	// And the ones that always worked.
+	assert(regexp_replace("john smith", "(\\w+) (\\w+)", "$2 $1 $$ $9 $") == "smith john $$  $");
+	assert(regexp_replace("aXbXc", "X", "") == "abc");
+	string text = "one two three";
+	assert(regexp("\\w+").subst(text, 4, "$0$0", RE_GLOBAL) == 2 and text == "one twotwo threethree");
+	assert(regexp("e").subst(text, "$0", RE_NO_VARS) == 1 and text == "on$0 twotwo threethree");
+
+	json_object o;
+	o.set("a", 1);
+	bool thrown = false;
+	try { o.stringify(0xffffffff, 2); } catch { thrown = true; }
+	assert(thrown, "huge json indentation was accepted");
+	assert(o.stringify(0, -5) == o.stringify());
+	json_object twice;
+	twice.set("x", o);
+	twice.set("y", o);
+	assert(twice.stringify() == "{\"x\":{\"a\":1},\"y\":{\"a\":1}}");
+	o.set("self", o);
+	thrown = false;
+	try { o.stringify(); } catch { thrown = true; }
+	assert(thrown, "json that contains itself was written");
+	o.remove("self");
+	json_array list, top;
+	top.add(list);
+	list.add(top);
+	thrown = false;
+	try { list.stringify(); } catch { thrown = true; }
+	assert(thrown, "json that contains itself was written");
+	list.clear();
+
+	list.add(1);
+	assert(list.extend(list).length() == 2);
+
+	int width, height, short_width, short_height;
+	text_font font("Arial", 12);
+	if (font.get_string_size_wrapped("abc", 200, short_width, short_height)) assert(font.get_string_size_wrapped("abc\0def", 200, width, height) and width == short_width);
+
+	text_font second("Verdana", 12);
+	if (font.is_valid and second.is_valid) {
+		assert(!font.add_fallback_font(font));
+		assert(font.add_fallback_font(second) and !second.add_fallback_font(font));
+		font.render_text_solid_wrapped("abc\0def", 200, 0, 0, 0);
+	}
+
+	datetime d(2020, 5, 6);
+	int[] months = {0, 13, -1, 2147483647};
+	for (uint i = 0; i < months.length(); i++) {
+		thrown = false;
+		try { d.set(2020, months[i], 1); } catch { thrown = true; }
+		assert(thrown and d.year == 2020 and d.month == 5, "datetime.set accepted month " + months[i]);
+	}
+
+	dictionary saved;
+	saved["a"] = string[](3, "q");
+	string data = saved.serialize(), count = hex_to_string("03000000");
+	assert(data.find(count) > 0);
+	thrown = false;
+	try { deserialize(data.replace(count, hex_to_string("feffffff"))); } catch { thrown = true; }
+	assert(thrown, "damaged array size was accepted");
+
+	assert(robustness_error("println(get_mouse_name(-1) + get_touch_device_name(1) + \"ok\");") == "ok"); // No window was shown in this process.
+	assert(robustness_error("graphics_renderer r; r.flush(); println(\"ok\");").length() > 0);
+	assert(robustness_error("script_get_module(\"nvgt_game\").get_imported_function_decl(0); println(\"ok\");").length() > 0);
+	assert(robustness_error("script_get_module(\"nvgt_game\").discard();") == "can't discard a module that is running");
+	assert(robustness_error("script_get_module(\"nvgt_game\", 2);") == "can't replace a module that is running");
+	assert(robustness_error("sdl_set_hint(\"SDL_VIDEO_DRIVER\", \"dummy\", SDL_HINT_OVERRIDE); sdl_set_hint(\"SDL_RENDER_DRIVER\", \"software\", SDL_HINT_OVERRIDE);"
+		"game_window@ w = show_window(\"robustness\"); graphics_renderer@ r = w.renderer; w.draw_circle(5, 5, 2147483647, 1, 1, 1);"
+		"destroy_window(); @w = null; try { r.clear(); r.present(); r.flush(); } catch {} println(\"ok\");") == "ok");
+}
