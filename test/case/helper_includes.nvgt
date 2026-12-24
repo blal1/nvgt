@@ -18,6 +18,20 @@ void test_bgt_compat_strings() {
 	assert(string_to_number("+-3") == 0);
 	assert(string_to_number("+") == 0);
 }
+void test_bgt_compat_file_decrypt() {
+	string folder = DIRECTORY_TEMP + "nvgt_test_bgt_compat/";
+	assert(directory_create(folder));
+	string plain = folder + "plain.txt", secret = folder + "secret.dat", result = folder + "result.txt";
+	assert(file_put_contents(plain, "some\r\ntext"));
+	assert(file_encrypt(plain, secret, "key"));
+	assert(file_decrypt(secret, result, "key"));
+	assert(file_get_contents(result) == "some\r\ntext");
+	assert(!file_decrypt(secret, result, "wrong key")); // This used to throw an exception and empty the output file.
+	assert(file_get_contents(result) == "some\r\ntext");
+	assert(!file_decrypt(plain, result, "key"));
+	assert(!file_decrypt(folder + "missing.dat", result, "key"));
+	assert(directory_delete(folder));
+}
 void test_bgt_compat_screen_reader() {
 	string running = screen_reader_detect();
 	assert(screen_reader_is_running(SYSTEM_ACCESS) == (running == "SystemAccess"));

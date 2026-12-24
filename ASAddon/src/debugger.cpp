@@ -413,7 +413,10 @@ bool CDebugger::InterpretCommand(const string &cmd, asIScriptContext *ctx)
 		{
 			// Set break point
 			size_t p = cmd.find_first_not_of(" \t", 1);
-			size_t div = cmd.find(':'); 
+			// Only a number after the last colon makes it a line of a file, as in C:/game.nvgt:12, because the names of functions can contain colons too, as in player::jump
+			size_t div = cmd.rfind(':');
+			if( div != string::npos && (div + 1 >= cmd.size() || cmd.find_first_not_of("0123456789", div+1) != string::npos) )
+				div = string::npos;
 			if( div != string::npos && div > 2 && p > 1 )
 			{
 				string file = cmd.substr(2, div-2);
