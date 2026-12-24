@@ -473,32 +473,7 @@ void handle_sdl_event(SDL_Event* evt) {
 		if (renderer && renderer->is_blank()) renderer->require_initial_frame();
 	}
 }
-void nvgt_callback_frame_begin() {
-	anticheat_check();
-	#ifdef _WIN32
-	process_keyhook_commands();
-	#endif
-	update_joysticks();
-}
-void nvgt_callback_frame_present() {
-	if (g_window && !(g_window->get_flags() & SDL_WINDOW_HIDDEN)) {
-		graphics_renderer* renderer = g_window->get_renderer();
-		if (renderer && renderer->is_valid()) {
-			if (!renderer->has_presented() && !renderer->has_pending_frame()) {
-				g_window->clear(0, 0, 0);
-				renderer->mark_blank();
-			}
-			renderer->present_if_dirty();
-		}
-	}
-}
-void refresh_window() {
-	anticheat_check();
-	#ifdef _WIN32
-	process_keyhook_commands();
-	#endif
-	SDL_PumpEvents();
-	update_joysticks(); // Update all active joystick instances
+static void present_window() {
 	if (g_window && !(g_window->get_flags() & SDL_WINDOW_HIDDEN)) {
 		graphics_renderer* renderer = g_window->get_renderer();
 		if (renderer && renderer->is_valid()) {
@@ -510,24 +485,61 @@ void refresh_window() {
 			renderer->present_if_dirty();
 		}
 	}
+}
+// If a key_down and then a key_up from the same key gets received in one frame, we need to move the key_up to the next frame to make sure that nvgt code can detect the keydown between calls to wait.
+static std::unordered_set<int> keys_pressed_this_frame;
+static bool defer_key_up(const SDL_Event& evt) {
+	if (evt.type == SDL_EVENT_KEY_DOWN) keys_pressed_this_frame.insert(evt.key.scancode);
+	else if (evt.type == SDL_EVENT_KEY_UP && keys_pressed_this_frame.find(evt.key.scancode) != keys_pressed_this_frame.end()) {
+		post_events.push_back(evt);
+		return true;
+	}
+	return false;
+}
+static void push_deferred_events() {
+	for (SDL_Event& e : post_events)
+		SDL_PushEvent(&e);
+	post_events.clear();
+}
+static bool g_callback_frame_refreshed = false; // Set when the script called wait() or refresh_window() during the current frame of callback mode.
+bool nvgt_callback_event(SDL_Event* evt) {
+	if (defer_key_up(*evt)) return false;
+	handle_sdl_event(evt);
+	return true;
+}
+void nvgt_callback_frame_begin() {
+	anticheat_check();
+	#ifdef _WIN32
+	process_keyhook_commands();
+	#endif
+	update_joysticks();
+	g_callback_frame_refreshed = false;
+}
+void nvgt_callback_frame_end() {
+	present_window();
+	// SDL delivers events before each frame, so what they changed has been seen by now. When the script refreshed the window itself, that already cleared the frame and may have gathered input that only the next frame can see.
+	if (!g_callback_frame_refreshed) {
+		InputClearFrame();
+		keys_pressed_this_frame.clear();
+	}
+	push_deferred_events();
+}
+void refresh_window() {
+	g_callback_frame_refreshed = true;
+	anticheat_check();
+	#ifdef _WIN32
+	process_keyhook_commands();
+	#endif
+	SDL_PumpEvents();
+	update_joysticks(); // Update all active joystick instances
+	present_window();
 	SDL_Event evt;
-	std::unordered_set<int> keys_pressed_this_frame;
 	InputClearFrame();
+	keys_pressed_this_frame.clear();
 	while (SDL_PollEvent(&evt)) {
-		bool evt_handled = false;
-		// If a key_down and then a key_up from the same key gets received in one frame, we need to move the key_up to the next frame to make sure that nvgt code can detect the keydown between calls to wait.
-		if (evt.type == SDL_EVENT_KEY_DOWN) keys_pressed_this_frame.insert(evt.key.scancode);
-		else if (evt.type == SDL_EVENT_KEY_UP && keys_pressed_this_frame.find(evt.key.scancode) != keys_pressed_this_frame.end()) {
-			evt_handled = true;
-			post_events.push_back(evt);
-		}
-		if (!evt_handled) handle_sdl_event(&evt);
+		if (!defer_key_up(evt)) handle_sdl_event(&evt);
 	}
-	if (post_events.size() > 0) {
-		for (SDL_Event& e : post_events)
-			SDL_PushEvent(&e);
-		post_events.clear();
-	}
+	push_deferred_events();
 }
 void wait(int ms) {
 	anticheat_check();

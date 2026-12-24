@@ -371,10 +371,12 @@ void TranslateException(asIScriptContext *ctx, void* /*userParam*/) {
 	} catch (...) {
 	}
 }
+static asIScriptContext* g_callback_ctx = nullptr; // The context running an entry point in callback mode, if any.
 void Exit(int retcode = 0) {
 	g_shutting_down = true;
 	g_retcode = retcode;
 	g_ctxMgr->AbortAll();
+	if (g_callback_ctx) g_callback_ctx->Abort(); // Callback mode runs its entry points outside of the context manager.
 }
 asUINT GetTimeCallback() {
 	return ticks();
@@ -932,7 +934,21 @@ void report_script_runtime_failure(asIScriptContext* ctx, int r, int& retcode) {
 	}
 }
 
+int execute_callback(asIScriptContext* ctx) {
+	asIScriptContext* outer = g_callback_ctx; // SDL can deliver an event while another entry point is running.
+	g_callback_ctx = ctx;
+	int r = ctx->Execute();
+	g_callback_ctx = outer;
+	return r;
+}
+
+SDL_AppResult exit_callback_result(nvgt_sdl_callback_state* state) {
+	state->retcode = g_retcode;
+	return g_retcode == 0 ? SDL_APP_SUCCESS : SDL_APP_FAILURE;
+}
+
 SDL_AppResult invoke_callback_result(nvgt_sdl_callback_state* state, asIScriptFunction* fn, bool has_u32_arg = false, uint32_t u32_arg = 0) {
+	if (g_shutting_down) return exit_callback_result(state); // exit() was called from a coroutine, a nested call or another entry point.
 	if (!fn) return SDL_APP_CONTINUE;
 	asIScriptContext* ctx = state->engine->RequestContext();
 	if (!ctx) {
@@ -945,11 +961,13 @@ SDL_AppResult invoke_callback_result(nvgt_sdl_callback_state* state, asIScriptFu
 		return SDL_APP_FAILURE;
 	}
 	if (has_u32_arg) ctx->SetArgDWord(0, u32_arg);
-	int r = ctx->Execute();
+	int r = execute_callback(ctx);
 	SDL_AppResult app_res = SDL_APP_CONTINUE;
 	if (r != asEXECUTION_FINISHED) {
 		report_script_runtime_failure(ctx, r, state->retcode);
 		app_res = (r == asEXECUTION_ABORTED && state->retcode == 0) ? SDL_APP_SUCCESS : SDL_APP_FAILURE;
+	} else if (g_shutting_down) {
+		app_res = exit_callback_result(state);
 	} else {
 		int ret_id = fn->GetReturnTypeId();
 		if (ret_id == asTYPEID_VOID) {
@@ -979,7 +997,7 @@ SDL_AppResult SDLCALL nvgt_sdl_app_init(void** appstate, int argc, char* argv[])
 SDL_AppResult SDLCALL nvgt_sdl_app_event(void* appstate, SDL_Event* event) {
 	nvgt_sdl_callback_state* state = static_cast<nvgt_sdl_callback_state*>(appstate);
 	if (!state || !event) return SDL_APP_CONTINUE;
-	handle_sdl_event(event);
+	if (!nvgt_callback_event(event)) return SDL_APP_CONTINUE;
 	if (state->ep.event_func) {
 		return invoke_callback_result(state, state->ep.event_func, true, static_cast<uint32_t>(event->type));
 	}
@@ -994,7 +1012,7 @@ SDL_AppResult SDLCALL nvgt_sdl_app_iterate(void* appstate) {
 	if (g_GCMode == 2) garbage_collect_action();
 	if (g_ctxMgr) g_ctxMgr->ExecuteScripts();
 	SDL_AppResult res = invoke_callback_result(state, state->ep.iter_func);
-	nvgt_callback_frame_present();
+	nvgt_callback_frame_end();
 	InputClearFrame(); // SDL delivers the next frame's events before the next iteration.
 	return res;
 }
@@ -1006,10 +1024,27 @@ void SDLCALL nvgt_sdl_app_quit(void* appstate, SDL_AppResult result) {
 	if (!ctx) return;
 	if (ctx->Prepare(state->ep.quit_func) >= 0) {
 		if (state->ep.quit_func->GetParamCount() == 1) ctx->SetArgDWord(0, static_cast<asDWORD>(result));
-		int r = ctx->Execute();
+		int r = execute_callback(ctx);
 		if (r != asEXECUTION_FINISHED) report_script_runtime_failure(ctx, r, state->retcode);
 	}
 	state->engine->ReturnContext(ctx);
+}
+
+int run_app_callbacks() {
+	#ifdef SDL_PLATFORM_IOS
+	// SDL_EnterAppMainCallbacks returns at once on iOS and carries on from the system's run loop, after our caller has already torn the script engine down. Drive the callbacks here instead, as SDL does on other platforms.
+	void* appstate = nullptr;
+	SDL_AppResult res = nvgt_sdl_app_init(&appstate, 0, nullptr);
+	while (res == SDL_APP_CONTINUE) {
+		SDL_Event event;
+		while (res == SDL_APP_CONTINUE && SDL_PollEvent(&event)) res = nvgt_sdl_app_event(appstate, &event);
+		if (res == SDL_APP_CONTINUE) res = nvgt_sdl_app_iterate(appstate);
+	}
+	nvgt_sdl_app_quit(appstate, res);
+	return res == SDL_APP_FAILURE ? 1 : 0;
+	#else
+	return SDL_EnterAppMainCallbacks(0, nullptr, nvgt_sdl_app_init, nvgt_sdl_app_iterate, nvgt_sdl_app_event, nvgt_sdl_app_quit);
+	#endif
 }
 } // namespace
 
@@ -1058,9 +1093,9 @@ int ExecuteScript(asIScriptEngine *engine, const string &scriptFile) {
 		state.ep = ep;
 		state.retcode = 0;
 		g_active_callback_state = &state;
-		SDL_EnterAppMainCallbacks(0, nullptr, nvgt_sdl_app_init, nvgt_sdl_app_iterate, nvgt_sdl_app_event, nvgt_sdl_app_quit);
+		int r = run_app_callbacks();
 		g_active_callback_state = nullptr;
-		retcode = state.retcode;
+		retcode = state.retcode != 0 ? state.retcode : r; // SDL itself can fail to start, without calling any of ours.
 	} else {
 		asIScriptFunction *func = ep.main_func;
 		ctx = g_ctxMgr->AddContext(engine, func, true);

@@ -21,6 +21,8 @@
 #include <Poco/Net/HTTPRequest.h>
 #include <Poco/Net/HTTPResponse.h>
 #include <Poco/Net/HTTPSClientSession.h>
+#include <Poco/Net/StreamSocket.h>
+#include <Poco/Net/SocketImpl.h>
 #include <atomic>
 #include <vector>
 #include <cassert>
@@ -491,12 +493,18 @@ class http_session_streambuf : public std::streambuf {
 public:
 	http_session_streambuf(std::istream& istr, std::unique_ptr<Poco::Net::HTTPClientSession> session)
 		: _session(std::move(session)), _istr(istr) {}
+	// Wakes a thread that is blocked reading from the socket. HTTPSession::abort would also close it and, for HTTPS, free the TLS state that the other thread is still using, so only stop the traffic here and leave the rest to the destructor.
 	void abort() {
 		_failed.store(true, std::memory_order_release);
+		if (!_session) return;
+		Poco::Net::SocketImpl* socket = _session->socket().impl();
 		try {
-			if (_session) _session->abort();
+			socket->Poco::Net::SocketImpl::shutdownReceive(); // Not the TLS override, for the same reason.
 		} catch (const std::exception&) {
 		}
+		#ifdef _WIN32
+		CancelIoEx(reinterpret_cast<HANDLE>(socket->sockfd()), nullptr); // On Windows, shutting a socket down only affects later reads and not one that is already waiting.
+		#endif
 	}
 protected:
 	std::streamsize xsgetn(char* s, std::streamsize n) override {

@@ -72,9 +72,8 @@ class toml {
 			if (ei < 1) continue;
 			string key = l.substr(0, ei).trim_whitespace();
 			string value = l.substr(ei + 1).trim_whitespace();
-			if (key.length() >= 2 && ((key.starts_with("\"") && key.ends_with("\"")) || (key.starts_with("'") && key.ends_with("'")))) {
-				key = key.substr(1, key.length() - 2);
-			}
+			if (key.length() >= 2 && key.starts_with("\"") && key.ends_with("\"")) key = toml_unescape_basic_string(key.substr(1, key.length() - 2));
+			else if (key.length() >= 2 && key.starts_with("'") && key.ends_with("'")) key = key.substr(1, key.length() - 2);
 			if (key.is_empty() || value.is_empty()) continue;
 			// Accumulate multi-line arrays if opening '[' is not yet closed on this line.
 			while (value.starts_with("[") && !toml_brackets_balanced(value) && i + 1 < lines.length()) {
@@ -191,7 +190,7 @@ class toml_section {
 			var@ v = this.get(this.knames[a]);
 			if (@v is null) continue;
 			string formatted = toml_format_value(v);
-			final += (!this.name.is_empty() && head ? indent : "") + this.knames[a] + " = " + formatted + "\n";
+			final += (!this.name.is_empty() && head ? indent : "") + toml_format_key(this.knames[a]) + " = " + formatted + "\n";
 		}
 		return final;
 	}
@@ -410,12 +409,19 @@ var@ toml_parse_value(const string&in raw) {
 	return null;
 }
 
+string toml_format_key(const string&in key) {
+	return regexp_match(key, "^[A-Za-z0-9_.-]+$") ? key : "\"" + toml_escape_basic_string(key) + "\"";
+}
+
 string toml_format_value(var@ v) {
 	if (@v is null || v.empty) return "\"\"";
 	if (v.is_string) return "\"" + toml_escape_basic_string(string(v)) + "\"";
 	if (v.is_boolean) return bool(v) ? "true" : "false";
 	if (v.is_integer) return "" + int64(v);
-	if (v.is_numeric) return "" + double(v);
+	if (v.is_numeric) {
+		string number = "" + double(v);
+		return regexp_match(number, "^-?[0-9]+$") ? number + ".0" : number; // Without the fraction it would be read back as an integer.
+	}
 	json_array@ arr = null;
 	try {
 		@arr = v;
