@@ -592,6 +592,12 @@ class http : public RefCountedObject, Runnable, public SynchronizedObject {
 	streamsize _bytes_downloaded;
 	atomic<bool> _keepalive;
 	atomic<unsigned int> _max_retries, _retry_delay, _connect_timeout, _send_timeout, _receive_timeout, _keepalive_timeout;
+	static bool same_origin(const URI& a, const URI& b) { return a.getScheme() == b.getScheme() && a.getPort() == b.getPort() && icompare(a.getHost(), b.getHost()) == 0; }
+	// Credentials belong to the scheme, host and port they were given for. Call once a redirect leads elsewhere; they aren't used again even if a later redirect leads back.
+	void forget_credentials() {
+		_creds.clear();
+		for (const char* header : {"Authorization", "Proxy-Authorization", "Cookie"}) _request.erase(header);
+	}
 public:
 	http() : _session(nullptr), _uuid(UUIDGenerator::defaultGenerator().createOne()), _bytes_downloaded(0), _max_retries(10), _retry_delay(0), _keepalive(false), _connect_timeout(30000), _send_timeout(60000), _receive_timeout(60000),  _keepalive_timeout(10000) { set_user_agent(); }
 	bool request(const string& method, const URI& url, const NameValueCollection* headers, const string& body, const HTTPCredentials* creds = nullptr) {
@@ -678,7 +684,10 @@ public:
 					_response = tmp_response;
 					bool moved = (_response.getStatus() == HTTPResponse::HTTP_MOVED_PERMANENTLY || _response.getStatus() == HTTPResponse::HTTP_FOUND || _response.getStatus() == HTTPResponse::HTTP_SEE_OTHER || _response.getStatus() == HTTPResponse::HTTP_TEMPORARY_REDIRECT || _response.getStatus() == HTTPResponse::HTTP_PERMANENT_REDIRECT);
 					if (moved) {
-						_url.resolve(_response.get("Location"));
+						URI target = _url;
+						target.resolve(_response.get("Location"));
+						if (!same_origin(target, _url)) forget_credentials();
+						_url = target;
 						authorize = false;
 						delete _session;
 						_session = nullptr;
