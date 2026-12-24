@@ -119,3 +119,34 @@ void test_async_funcdef_and_delegates() {
 		assert(!loop_a.failed and loop_a.value == "nvgt:" + i);
 	}
 }
+enum async_test_enum { ASYNC_TEST_ZERO, ASYNC_TEST_FIVE = 5 }
+float async_half(float value) { return value / 2; }
+double async_sum(double a, int64 b, uint8 c, int16 d) { return a + b + c + d; }
+int async_enum_value(async_test_enum value) { return value; }
+int async_add_refs(const int&in a, const double&in b, const uint8&in c = 3, const async_test_enum&in d = ASYNC_TEST_FIVE) { return a + int(b) + c + d; }
+void async_out(int&out value) { value = 5; }
+void test_async_argument_conversion() { // Numbers were passed bit for bit whatever type the parameter had, and enums and references to numbers couldn't be passed at all.
+	int three = 3;
+	async<float> a(async_half, three);
+	assert(a.value == 1.5, "int to float gave " + a.value);
+	async<float> b(async_half, 5.0);
+	assert(b.value == 2.5, "double to float gave " + b.value);
+	async<double> c(async_sum, 1, -2, 200, three);
+	assert(c.value == 202, "mixed conversions gave " + c.value);
+	async<int> d(async_enum_value, ASYNC_TEST_FIVE);
+	assert(d.value == 5);
+	async<int> e(async_enum_value, 5);
+	assert(e.value == 5);
+	async<int> f(async_add_refs, three, 10);
+	assert(f.value == 21, "references gave " + f.value);
+	async<int> g(async_add_refs, 1, 2.5, 3, ASYNC_TEST_ZERO);
+	assert(g.value == 6, "references without defaults gave " + g.value);
+	bool caught = false;
+	try { async<void> h(async_out, three); } // There is nowhere to put the result.
+	catch { caught = true; }
+	assert(caught);
+	caught = false;
+	try { async<float> i(async_half, "3"); }
+	catch { caught = true; }
+	assert(caught);
+}
