@@ -22,7 +22,7 @@ Note: this client uses arrays of `uint8` for data handling. Strings are not supp
 The telnet handler class is not inheritable.
 */
 
-enum telnet_command {
+shared enum telnet_command {
 	TELNET_COMMAND_SE = 240,
 	TELNET_COMMAND_NOP,
 	TELNET_COMMAND_DM,
@@ -46,51 +46,52 @@ shared final class telnet_negotiation {
 	uint8 option;
 }
 
-funcdef void command_callback(const uint8);
-funcdef void data_callback(const uint8[]@);
-funcdef void negotiation_callback(const telnet_negotiation&);
-funcdef void subnegotiation_callback(const uint8[]@);
-funcdef void send_callback(const uint8[]@);
+shared funcdef void command_callback(const uint8);
+shared funcdef void data_callback(const uint8[]@);
+shared funcdef void negotiation_callback(const telnet_negotiation&);
+shared funcdef void subnegotiation_callback(const uint8[]@);
+shared funcdef void send_callback(const uint8[]@);
+
+shared enum telnet_state {
+	TELNET_STATE_START,
+	TELNET_STATE_IAC,
+	TELNET_STATE_COMMAND,
+	TELNET_STATE_NEGOTIATION_COMMAND,
+	TELNET_STATE_SUBNEGOTIATION_INIT,
+	TELNET_STATE_SUBNEGOTIATION_IAC_OR_DATA
+}
 
 shared final class TelnetHandler {
-	private enum telnet_state {
-		TELNET_STATE_START,
-		TELNET_STATE_IAC,
-		TELNET_STATE_COMMAND,
-		TELNET_STATE_NEGOTIATION_COMMAND,
-		TELNET_STATE_SUBNEGOTIATION_INIT,
-		TELNET_STATE_SUBNEGOTIATION_IAC_OR_DATA
-	}
-
 	private telnet_state state = TELNET_STATE_START;
 	private negotiation_callback@ negotiation_cb;
 	private subnegotiation_callback@ subnegotiation_cb;
 	private data_callback@ data_cb;
 	private send_callback@ send_cb;
 	private command_callback@ command_cb;
-	explicit TelnetHandler(const command_callback@ command_cb, const negotiation_callback@ negotiation_cb, const subnegotiation_callback@ subnegotiation_cb, const data_callback@ data_cb, const send_callback@ send_cb) {
-		assert(command_cb != null, "Telnet: Command callback is required");
-		assert(negotiation_cb != null, "Telnet: negotiation callback is required");
-		assert(subnegotiation_cb != null, "Telnet: Subnegotiation callback is required");
-		assert(data_cb != null, "Telnet: Data callback is required");
-		assert(send_cb != null, "Telnet: Send callback is required");
-		this.command_cb = command_cb;
-		this.subnegotiation_cb = subnegotiation_cb;
-		this.negotiation_cb = negotiation_cb;
-		this.data_cb = data_cb;
-		this.send_cb = send_cb;
+	private uint8 negotiation_request;
+	private uint8[] subnegotiation; // Kept between calls, as any sequence may be split between two pieces of data.
+	TelnetHandler(command_callback@ command_cb, negotiation_callback@ negotiation_cb, subnegotiation_callback@ subnegotiation_cb, data_callback@ data_cb, send_callback@ send_cb) {
+		assert(@command_cb != null, "Telnet: Command callback is required");
+		assert(@negotiation_cb != null, "Telnet: negotiation callback is required");
+		assert(@subnegotiation_cb != null, "Telnet: Subnegotiation callback is required");
+		assert(@data_cb != null, "Telnet: Data callback is required");
+		assert(@send_cb != null, "Telnet: Send callback is required");
+		@this.command_cb = command_cb;
+		@this.subnegotiation_cb = subnegotiation_cb;
+		@this.negotiation_cb = negotiation_cb;
+		@this.data_cb = data_cb;
+		@this.send_cb = send_cb;
 		this.state = TELNET_STATE_START;
 	}
 
-	public void handle_incoming_data(const uint8[]@ data) {
-		if (data.length == 0) return;
+	void handle_incoming_data(const uint8[]@ data) {
+		if (data.length() == 0) return;
 		uint8[] commands;
 		uint8[][] subnegotiations;
 		telnet_negotiation[] negotiations;
 		uint8[] ordinary_data;
 		uint64 index = 0;
-		uint8[] tmp;
-		while (index < data.length) {
+		while (index < data.length()) {
 			const auto byte = data[index];
 			switch (state) {
 				case TELNET_STATE_START: {
@@ -109,6 +110,8 @@ shared final class TelnetHandler {
 						case TELNET_COMMAND_WONT:
 						case TELNET_COMMAND_DO:
 						case TELNET_COMMAND_DONT: {
+							negotiation_request = byte;
+							index++;
 							state = TELNET_STATE_NEGOTIATION_COMMAND;
 							continue;
 						} break;
@@ -136,13 +139,11 @@ shared final class TelnetHandler {
 					continue;
 				} break;
 				case TELNET_STATE_NEGOTIATION_COMMAND: {
-					assert (byte == TELNET_COMMAND_DO or byte == TELNET_COMMAND_DONT or byte == TELNET_COMMAND_WILL or byte == TELNET_COMMAND_WONT, "Expected byte to be will/wont/do/dont");
-					const auto option = byte[index + 1];
 					telnet_negotiation negotiation;
-					negotiation.request = byte;
-					negotiation.option = option;
+					negotiation.request = negotiation_request;
+					negotiation.option = byte;
 					negotiations.insert_last(negotiation);
-					index += 2;
+					index++;
 					state = TELNET_STATE_START;
 					continue;
 				} break;
@@ -152,24 +153,25 @@ shared final class TelnetHandler {
 						state = TELNET_STATE_SUBNEGOTIATION_IAC_OR_DATA;
 						continue;
 					} else {
-						tmp.insert_last(byte);
+						subnegotiation.insert_last(byte);
 						index++;
 						continue;
 					}
 				break;
 				case TELNET_STATE_SUBNEGOTIATION_IAC_OR_DATA: {
 					if (byte == TELNET_COMMAND_SE) {
-						subnegotiations.insert_last(tmp);
-						tmp.clear();
+						subnegotiations.insert_last(subnegotiation);
+						subnegotiation.resize(0);
 						index++;
 						state = TELNET_STATE_START;
 						continue;
 					} else if (byte == TELNET_COMMAND_IAC) {
-						tmp.insert_last(TELNET_COMMAND_IAC);
-						index ++;
+						subnegotiation.insert_last(TELNET_COMMAND_IAC);
+						state = TELNET_STATE_SUBNEGOTIATION_INIT;
+						index++;
 						continue;
 					} else {
-						tmp.insert_last(byte);
+						subnegotiation.insert_last(byte);
 						state = TELNET_STATE_SUBNEGOTIATION_INIT;
 						index++;
 						continue;
@@ -178,86 +180,88 @@ shared final class TelnetHandler {
 			}
 		}
 
-		for (auto i = 0; i < commands.length; ++i)
+		for (uint i = 0; i < commands.length(); ++i)
 			command_cb(commands[i]);
 
-		for (auto i = 0; i < negotiations.length; ++i)
+		for (uint i = 0; i < negotiations.length(); ++i)
 			negotiation_cb(negotiations[i]);
 
-		for (auto i = 0; i < subnegotiations.length; ++i)
+		for (uint i = 0; i < subnegotiations.length(); ++i)
 			subnegotiation_cb(subnegotiations[i]);
 
-		if (ordinary_data.length == 0) return;
+		if (ordinary_data.length() == 0) return;
 		data_cb(ordinary_data);
 	}
 
-	publicc void send_nop() {
-		return send_cb({TELNET_COMMAND_IAC, TELNET_COMMAND_NOP});
-}
-
-	publicc void send_dm() {
-		return send_cb({TELNET_COMMAND_IAC, TELNET_COMMAND_DM});
-}
-
-	publicc void send_break() {
-		return send_cb({TELNET_COMMAND_IAC, TELNET_COMMAND_BRK});
-}
-
-	publicc void send_ip() {
-		return send_cb({TELNET_COMMAND_IAC, TELNET_COMMAND_IP});
-}
-
-	publicc void send_ao() {
-		return send_cb({TELNET_COMMAND_IAC, TELNET_COMMAND_AO});
-}
-
-	publicc void send_ayt() {
-		return send_cb({TELNET_COMMAND_IAC, TELNET_COMMAND_AYT});
-}
-
-	publicc void send_ec() {
-		return send_cb({TELNET_COMMAND_IAC, TELNET_COMMAND_EC});
-}
-
-	publicc void send_el() {
-		return send_cb({TELNET_COMMAND_IAC, TELNET_COMMAND_EL});
-}
-
-	publicc void send_ga() {
-		return send_cb({TELNET_COMMAND_IAC, TELNET_COMMAND_GA});
-}
-
-	public void send_will(const uint8 option) {
-		return send_cb({TELNET_COMMAND_IAC, TELNET_COMMAND_WILL, option});
+	void send_nop() {
+		send_cb({TELNET_COMMAND_IAC, TELNET_COMMAND_NOP});
 	}
 
-	public void send_wont(const uint8 option) {
-		return send_cb({TELNET_COMMAND_IAC, TELNET_COMMAND_WONT, option});
+	void send_dm() {
+		send_cb({TELNET_COMMAND_IAC, TELNET_COMMAND_DM});
 	}
 
-	public void send_do(const uint8 option) {
-		return send_cb({TELNET_COMMAND_IAC, TELNET_COMMAND_DO, option});
+	void send_break() {
+		send_cb({TELNET_COMMAND_IAC, TELNET_COMMAND_BRK});
 	}
 
-	public void send_dont(const uint8 option) {
-		return send_cb({TELNET_COMMAND_IAC, TELNET_COMMAND_DONT, option});
+	void send_ip() {
+		send_cb({TELNET_COMMAND_IAC, TELNET_COMMAND_IP});
 	}
 
-	public void send_iac() {
-		return send_cb({TELNET_COMMAND_IAC, TELNET_COMMAND_IAC});
+	void send_ao() {
+		send_cb({TELNET_COMMAND_IAC, TELNET_COMMAND_AO});
 	}
 
-	public void send_subnegotiation_data(const uint8[]@ data) {
+	void send_ayt() {
+		send_cb({TELNET_COMMAND_IAC, TELNET_COMMAND_AYT});
+	}
+
+	void send_ec() {
+		send_cb({TELNET_COMMAND_IAC, TELNET_COMMAND_EC});
+	}
+
+	void send_el() {
+		send_cb({TELNET_COMMAND_IAC, TELNET_COMMAND_EL});
+	}
+
+	void send_ga() {
+		send_cb({TELNET_COMMAND_IAC, TELNET_COMMAND_GA});
+	}
+
+	void send_will(const uint8 option) {
+		send_cb({TELNET_COMMAND_IAC, TELNET_COMMAND_WILL, option});
+	}
+
+	void send_wont(const uint8 option) {
+		send_cb({TELNET_COMMAND_IAC, TELNET_COMMAND_WONT, option});
+	}
+
+	void send_do(const uint8 option) {
+		send_cb({TELNET_COMMAND_IAC, TELNET_COMMAND_DO, option});
+	}
+
+	void send_dont(const uint8 option) {
+		send_cb({TELNET_COMMAND_IAC, TELNET_COMMAND_DONT, option});
+	}
+
+	void send_iac() {
+		send_cb({TELNET_COMMAND_IAC, TELNET_COMMAND_IAC});
+	}
+
+	void send_subnegotiation_data(const uint8[]@ data) {
 		// To do: figure out how to optimize this
 		uint8[] payload;
-		payload.reserve(data.length + 4);
+		payload.reserve(data.length() + 4);
 		payload.insert_last(TELNET_COMMAND_IAC);
 		payload.insert_last(TELNET_COMMAND_SB);
-		for (auto i = 0; i < data.length; ++i)
+		for (uint i = 0; i < data.length(); ++i) {
 			payload.insert_last(data[i]);
+			if (data[i] == TELNET_COMMAND_IAC) payload.insert_last(TELNET_COMMAND_IAC); // Doubled, so that it isn't taken for a command.
+		}
 
 		payload.insert_last(TELNET_COMMAND_IAC);
 		payload.insert_last(TELNET_COMMAND_SE);
-		return send_cb(@payload);
+		send_cb(@payload);
 	}
 }
