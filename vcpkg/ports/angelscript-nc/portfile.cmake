@@ -10,6 +10,10 @@ vcpkg_from_github(
         fix-dependency.patch
         fix-double-literal-precision.patch
         keep-parameters-in-catch.patch
+        reject-variadic-script-functions.patch
+        fix-enum-constants.patch
+        report-constant-division-overflow.patch
+        grow-call-stack-by-half.patch
 )
 
 vcpkg_cmake_configure(
