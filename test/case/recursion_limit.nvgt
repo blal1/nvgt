@@ -1,0 +1,33 @@
+// AI generated tests for the limit of nested calls, without which endless recursion looked like a freeze.
+int recursion_limit_endless(int n) { return recursion_limit_endless(n + 1) + 1; }
+int recursion_limit_deep(int n) { return n == 0 ? 0 : recursion_limit_deep(n - 1) + 1; }
+void test_endless_recursion() {
+	timer t;
+	string error;
+	try {
+		recursion_limit_endless(0);
+	} catch {
+		error = get_exception_info();
+	}
+	assert(error == "Stack overflow", error);
+	assert(t.elapsed < 15000, "took " + t.elapsed);
+	assert(last_exception_call_stack.length() < 50000, "the call stack should be shortened");
+	assert(last_exception_call_stack.find("more calls") > -1);
+	assert(recursion_limit_deep(10000) == 10000);
+}
+void test_recursion_limit_setting() {
+	string script = "tmp/recursion_limit.nvgt";
+	string code = "#pragma console\nint deep(int n) { return n == 0 ? 0 : deep(n - 1) + 1; }\nvoid main() { print(deep(%0)); }";
+	string[] settings = {"100", "0", "25000"};
+	int[] depths = {200, 22000, 22000};
+	for (uint i = 0; i < settings.length(); i++) {
+		assert(file_put_contents(script, code.format(depths[i])));
+		process@ p = run({SCRIPT_EXECUTABLE, "-s", "scripting.max_call_stack_size=" + settings[i], script}, PROCESS_CAPTURE);
+		assert(@p != null);
+		int result = p.wait();
+		string output = p.stdout.read(), error = p.stderr.read();
+		if (i == 0) assert(result == 70 && error.find("Stack overflow") > -1, error);
+		else assert(result == 0 && output == "" + depths[i], output + error);
+	}
+	file_delete(script);
+}

@@ -937,8 +937,15 @@ string GetExceptionInfo(asIScriptContext *ctx, bool showStack)
 	if( showStack && ctx->GetCallstackSize()>1)
 	{
 		text << "--- call stack ---\n";
-		for( asUINT n = 1; n < ctx->GetCallstackSize(); n++ )
+		asUINT size = ctx->GetCallstackSize();
+		for( asUINT n = 1; n < size; n++ )
 		{
+			// Endless recursion would otherwise result in thousands of lines
+			if( size > 100 && n == 50 )
+			{
+				text << "(" << size - 100 << " more calls)\n";
+				n = size - 50;
+			}
 			function = ctx->GetFunction(n);
 			if( function )
 			{

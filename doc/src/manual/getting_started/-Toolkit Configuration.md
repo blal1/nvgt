@@ -174,7 +174,7 @@ Options with an integer:
 * heredoc_trim_mode, default 1: when to remove the blank beginning and end of strings in triple quotes: 0 never, 1 if the string has several lines, 2 always.
 * init_call_stack_size, default 10: the initial size of the call stack of each script context.
 * init_stack_size, default 4096: the initial size in bytes of the stack of each script context.
-* max_call_stack_size, default 0: the maximum size of the call stack of each script context, 0 for no limit. With a limit, a function that calls itself forever ends with a stack overflow exception.
+* max_call_stack_size, default 20000: how many calls of script functions can be nested in each script context before a stack overflow exception is thrown, which stops a function that calls itself forever. 0 removes the limit. Raise it only if you need such deep recursion: the time it takes grows faster than the depth, and about 80,000 nested calls can take 15 seconds.
 * max_nested_calls, default 10000: how deeply NVGT and the script can call each other in turn, for example a sort callback that sorts with another callback, before a stack overflow exception is thrown. It doesn't limit script functions that call script functions directly: use max_call_stack_size for this.
 * max_stack_size, default 0: the maximum size in bytes of the stack of each script context, 0 for no limit.
 * member_init_mode, default 0: when class members that are given a value in their declaration receive it: 0 after the constructor of the parent class has been called, 1 at the beginning of the constructor.
