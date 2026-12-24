@@ -668,7 +668,7 @@ input_box() shows the password on the screen while it is typed. In a real game u
 
 NVGT checks the certificate of the server for you on Windows, Linux and macOS. On Android and iOS that check is off by default, see ssl_verify_certificates, so a login there isn't protected against somebody who pretends to be your server. Never turn ssl_verify_certificates off in a game that you release, because then anybody in between can do so everywhere and collect the passwords.
 
-On the server, never store the passwords themselves. Store a salted hash made by a function that is designed for passwords, such as Argon2 or bcrypt, which the common web frameworks offer. NVGT's string_hash functions are meant for other purposes and are far too fast: somebody who steals the file could try enormous numbers of passwords. Also limit the number of attempts per account and per address.
+On the server, never store the passwords themselves. Store the result of password_hash, which is designed for passwords, and check them with password_verify. The string_hash functions are meant for other purposes and are far too fast: somebody who steals the file could try enormous numbers of passwords. Also limit the number of attempts per account and per address.
 
 And don't put any secret into the client, such as the password of a database. Whatever is in your game can be extracted from it.
 

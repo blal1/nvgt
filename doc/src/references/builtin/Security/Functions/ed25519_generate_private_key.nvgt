@@ -1,0 +1,17 @@
+/**
+	Creates a random private key to sign data with.
+	string ed25519_generate_private_key();
+	## Returns:
+		string: a private key, which consists of 32 bytes of binary data.
+	## Remarks:
+		Create a key once, for example with a small script of your own, and keep it. If you lose it, you can no longer sign anything that the games already installed accept.
+		Whoever has the private key can sign in your name, so it must never be part of your game or of a public repository. Only the public key from ed25519_get_public_key belongs in the game.
+		An exception is thrown if the operating system can't provide random numbers.
+*/
+
+// Example:
+void main() {
+	string private_key = ed25519_generate_private_key();
+	string public_key = ed25519_get_public_key(private_key);
+	alert("Public key", string_to_hex(public_key)); // This can be written in your game.
+}

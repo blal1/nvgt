@@ -1,0 +1,26 @@
+/**
+	Signs data, so that others can verify that it comes from you and was not modified.
+	string ed25519_sign(const string&in message, const string&in private_key);
+	## Arguments:
+		* const string&in message: the text or binary data to sign.
+		* const string&in private_key: the private key of 32 bytes, from ed25519_generate_private_key.
+	## Returns:
+		string: the signature, which consists of 64 bytes of binary data.
+	## Remarks:
+		The signature doesn't contain the message and doesn't hide it. Send or store both.
+		This is Ed25519 as described in RFC 8032, so signatures can be exchanged with OpenSSL, the cryptography module of Python and most other programs.
+		Sign everything that matters in one message. For example, if you only sign the file of an update and not its version, somebody could offer an old version of your game as the newest one.
+		An exception is thrown if the private key doesn't have 32 bytes.
+*/
+
+// Example:
+void main() {
+	// On your computer:
+	string private_key = ed25519_generate_private_key();
+	string public_key = ed25519_get_public_key(private_key);
+	string news = "Version 1.2 is available.";
+	string signature = ed25519_sign(news, private_key);
+	// In the game, which only knows the public key:
+	if (ed25519_verify(news, signature, public_key)) alert("News", news);
+	if (!ed25519_verify("Send me your password.", signature, public_key)) alert("Warning", "A message with a wrong signature was ignored.");
+}

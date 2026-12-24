@@ -349,7 +349,7 @@ In an online game, cheating is a real problem because it spoils the game of othe
 If players have accounts, be careful with their passwords, because many people use the same one everywhere:
 
 * Never write passwords in a file or a database, even encrypted.
-* The string_hash functions are not made for passwords, with or without a salt. They are so fast that a stolen list can be attacked by trying billions of words. A function such as Argon2id, scrypt or bcrypt is needed. NVGT doesn't include one, so let a service or a program that has one manage the accounts, or use a well known library through the library class.
+* The string_hash functions are not made for passwords, with or without a salt. They are so fast that a stolen list can be attacked by trying billions of words. Use password_hash and password_verify, which are slow on purpose, for accounts.
 * The network class doesn't encrypt what it sends. Send passwords through https only.
 
 The introduction of the Security section of the reference summarizes what each function can and can't do.

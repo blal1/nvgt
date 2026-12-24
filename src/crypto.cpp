@@ -13,6 +13,7 @@
 
 #include "crypto.h"
 #include "aes.hpp"
+#include <cstdio>
 #include <string>
 #include <cstring>
 #include <sstream>
@@ -124,6 +125,131 @@ bool string_decrypt_authenticated(const std::string& encrypted, const std::strin
 	crypto_wipe(derived_key, sizeof(derived_key));
 	if (success) text = std::move(result);
 	return success;
+}
+
+// Ed25519 as in RFC 8032, which is EdDSA with SHA-512. crypto_eddsa_sign from Monocypher uses Blake2b instead and isn't compatible with other software, so these are built from its parts.
+static void ed25519_hash(uint8_t output[64], const uint8_t* a, size_t a_size, const uint8_t* b, size_t b_size, const std::string& message) {
+	Poco::SHA2Engine512 hash;
+	if (a_size > 0) hash.update(a, a_size);
+	if (b_size > 0) hash.update(b, b_size);
+	if (!message.empty()) hash.update(message.data(), message.size());
+	const Poco::DigestEngine::Digest& digest = hash.digest();
+	memcpy(output, digest.data(), 64);
+}
+static void ed25519_expand_key(uint8_t scalar_and_prefix[64], const std::string& private_key) {
+	if (private_key.size() != 32) throw std::invalid_argument("An Ed25519 private key has 32 bytes.");
+	ed25519_hash(scalar_and_prefix, (const uint8_t*)private_key.data(), 32, nullptr, 0, "");
+	crypto_eddsa_trim_scalar(scalar_and_prefix, scalar_and_prefix);
+}
+std::string ed25519_generate_private_key() {
+	std::string result(32, '\0');
+	if (rng_get_bytes((uint8_t*)&result[0], 32) != 32) throw std::runtime_error("Could not obtain random bytes for the key.");
+	return result;
+}
+std::string ed25519_get_public_key(const std::string& private_key) {
+	uint8_t expanded[64];
+	ed25519_expand_key(expanded, private_key);
+	std::string result(32, '\0');
+	crypto_eddsa_scalarbase((uint8_t*)&result[0], expanded);
+	crypto_wipe(expanded, sizeof(expanded));
+	return result;
+}
+std::string ed25519_sign(const std::string& message, const std::string& private_key) {
+	uint8_t expanded[64], hash[64], nonce[32], h_ram[32], public_key[32];
+	ed25519_expand_key(expanded, private_key);
+	crypto_eddsa_scalarbase(public_key, expanded); // Computed rather than accepted as an argument, as signing with a public key that doesn't match reveals the private one.
+	std::string signature(64, '\0');
+	uint8_t* output = (uint8_t*)&signature[0];
+	ed25519_hash(hash, expanded + 32, 32, nullptr, 0, message);
+	crypto_eddsa_reduce(nonce, hash);
+	crypto_eddsa_scalarbase(output, nonce);
+	ed25519_hash(hash, output, 32, public_key, 32, message);
+	crypto_eddsa_reduce(h_ram, hash);
+	crypto_eddsa_mul_add(output + 32, h_ram, expanded, nonce);
+	crypto_wipe(expanded, sizeof(expanded));
+	crypto_wipe(hash, sizeof(hash));
+	crypto_wipe(nonce, sizeof(nonce));
+	return signature;
+}
+bool ed25519_verify(const std::string& message, const std::string& signature, const std::string& public_key) {
+	if (signature.size() != 64 || public_key.size() != 32) return false;
+	uint8_t hash[64], h_ram[32];
+	ed25519_hash(hash, (const uint8_t*)signature.data(), 32, (const uint8_t*)public_key.data(), 32, message);
+	crypto_eddsa_reduce(h_ram, hash);
+	return crypto_eddsa_check_equation((const uint8_t*)signature.data(), (const uint8_t*)public_key.data(), h_ram) == 0;
+}
+
+// Argon2id for passwords. Monocypher computes lanes one after the other, so more than one only serves to verify hashes made by other software. The limits also protect a server from a stored hash that was modified to ask for all of its memory.
+static const uint32_t argon2_max_memory = 1024 * 1024, argon2_max_passes = 1000;
+static void argon2id(uint8_t* output, uint32_t output_size, const std::string& password, const std::string& salt, uint32_t memory, uint32_t passes, uint32_t lanes = 1) {
+	crypto_argon2_config config = {CRYPTO_ARGON2_ID, memory, passes, lanes};
+	crypto_argon2_inputs inputs = {(const uint8_t*)password.data(), (const uint8_t*)salt.data(), (uint32_t)password.size(), (uint32_t)salt.size()};
+	std::vector<uint64_t> work_area(size_t(memory) * 1024 / sizeof(uint64_t)); // Argon2 needs an alignment of 8 bytes.
+	crypto_argon2(output, output_size, work_area.data(), config, inputs, crypto_argon2_no_extras);
+	crypto_wipe(work_area.data(), work_area.size() * sizeof(uint64_t));
+}
+static void argon2_check_cost(uint32_t memory, uint32_t passes) {
+	if (memory < 8 || memory > argon2_max_memory) throw std::invalid_argument("The memory must be between 8 and 1048576 KiB.");
+	if (passes < 1 || passes > argon2_max_passes) throw std::invalid_argument("The number of passes must be between 1 and 1000.");
+}
+std::string password_derive_key(const std::string& password, const std::string& salt, asUINT length, asUINT memory, asUINT passes) {
+	argon2_check_cost(memory, passes);
+	if (salt.size() < 8) throw std::invalid_argument("The salt must have at least 8 bytes.");
+	if (length < 4 || length > 1024) throw std::invalid_argument("The length must be between 4 and 1024.");
+	std::string result(length, '\0');
+	argon2id((uint8_t*)&result[0], length, password, salt, memory, passes);
+	return result;
+}
+// The standard text form of Argon2 uses base64 without padding.
+static const char base64_digits[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+static std::string base64_encode_unpadded(const uint8_t* data, size_t size) {
+	std::string result;
+	uint32_t bits = 0;
+	int count = 0;
+	for (size_t i = 0; i < size; i++) {
+		bits = (bits << 8 | data[i]) & 0xffff;
+		for (count += 8; count >= 6; count -= 6) result += base64_digits[bits >> (count - 6) & 63];
+	}
+	if (count > 0) result += base64_digits[bits << (6 - count) & 63];
+	return result;
+}
+static bool base64_decode_unpadded(const std::string& text, std::string& result) {
+	result.clear();
+	uint32_t bits = 0;
+	int count = 0;
+	for (char c : text) {
+		const char* digit = c ? strchr(base64_digits, c) : nullptr;
+		if (!digit) return false;
+		bits = (bits << 6 | uint32_t(digit - base64_digits)) & 0xffff;
+		count += 6;
+		if (count >= 8) {
+			count -= 8;
+			result += char(bits >> count & 255);
+		}
+	}
+	return count < 6 && (bits & ((1u << count) - 1)) == 0;
+}
+std::string password_hash(const std::string& password, asUINT memory, asUINT passes) {
+	argon2_check_cost(memory, passes);
+	std::string salt(16, '\0');
+	if (rng_get_bytes((uint8_t*)&salt[0], 16) != 16) throw std::runtime_error("Could not obtain random bytes for the salt.");
+	uint8_t hash[32];
+	argon2id(hash, sizeof(hash), password, salt, memory, passes);
+	return "$argon2id$v=19$m=" + std::to_string(memory) + ",t=" + std::to_string(passes) + ",p=1$" + base64_encode_unpadded((const uint8_t*)salt.data(), salt.size()) + "$" + base64_encode_unpadded(hash, sizeof(hash));
+}
+bool password_verify(const std::string& password, const std::string& hash) {
+	unsigned int memory = 0, passes = 0, lanes = 0;
+	int position = 0;
+	if (hash.size() > 512 || sscanf(hash.c_str(), "$argon2id$v=19$m=%7u,t=%4u,p=%2u$%n", &memory, &passes, &lanes, &position) != 3 || position == 0) return false;
+	if (lanes < 1 || lanes > 64 || memory < 8 * lanes || memory > argon2_max_memory || passes < 1 || passes > argon2_max_passes) return false;
+	size_t separator = hash.find('$', position);
+	if (separator == std::string::npos) return false;
+	std::string salt, expected;
+	if (!base64_decode_unpadded(hash.substr(position, separator - position), salt) || !base64_decode_unpadded(hash.substr(separator + 1), expected)) return false;
+	if (salt.size() < 8 || expected.size() != 32) return false;
+	uint8_t actual[32];
+	argon2id(actual, sizeof(actual), password, salt, memory, passes, lanes);
+	return crypto_verify32(actual, (const uint8_t*)expected.data()) == 0;
 }
 
 std::string random_bytes(asUINT len) {
@@ -368,5 +494,12 @@ void RegisterScriptCrypto(asIScriptEngine* engine) {
 	engine->RegisterGlobalFunction(_O("string string_aes_decrypt(const string&in ciphertext, string key)"), asFUNCTION(string_aes_decrypt), asCALL_CDECL);
 	engine->RegisterGlobalFunction(_O("string string_encrypt_authenticated(const string&in plaintext, const string&in key)"), asFUNCTION(string_encrypt_authenticated), asCALL_CDECL);
 	engine->RegisterGlobalFunction(_O("bool string_decrypt_authenticated(const string&in ciphertext, const string&in key, string&out plaintext)"), asFUNCTION(string_decrypt_authenticated), asCALL_CDECL);
+	engine->RegisterGlobalFunction(_O("string ed25519_generate_private_key()"), asFUNCTION(ed25519_generate_private_key), asCALL_CDECL);
+	engine->RegisterGlobalFunction(_O("string ed25519_get_public_key(const string&in private_key)"), asFUNCTION(ed25519_get_public_key), asCALL_CDECL);
+	engine->RegisterGlobalFunction(_O("string ed25519_sign(const string&in message, const string&in private_key)"), asFUNCTION(ed25519_sign), asCALL_CDECL);
+	engine->RegisterGlobalFunction(_O("bool ed25519_verify(const string&in message, const string&in signature, const string&in public_key)"), asFUNCTION(ed25519_verify), asCALL_CDECL);
+	engine->RegisterGlobalFunction(_O("string password_hash(const string&in password, uint memory = 19456, uint passes = 2)"), asFUNCTION(password_hash), asCALL_CDECL);
+	engine->RegisterGlobalFunction(_O("bool password_verify(const string&in password, const string&in hash)"), asFUNCTION(password_verify), asCALL_CDECL);
+	engine->RegisterGlobalFunction(_O("string password_derive_key(const string&in password, const string&in salt, uint length = 32, uint memory = 19456, uint passes = 2)"), asFUNCTION(password_derive_key), asCALL_CDECL);
 	engine->RegisterGlobalFunction(_O("string random_bytes(uint count)"), asFUNCTION(random_bytes), asCALL_CDECL);
 }

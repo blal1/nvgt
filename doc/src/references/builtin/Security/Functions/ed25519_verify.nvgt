@@ -1,0 +1,24 @@
+/**
+	Checks whether a signature was made for exactly this data with the private key that belongs to a public key.
+	bool ed25519_verify(const string&in message, const string&in signature, const string&in public_key);
+	## Arguments:
+		* const string&in message: the data that was signed.
+		* const string&in signature: the signature of 64 bytes, from ed25519_sign.
+		* const string&in public_key: the public key of 32 bytes, from ed25519_get_public_key.
+	## Returns:
+		bool: true if the signature is valid, false if the message, the signature or the key is wrong.
+	## Remarks:
+		Verify data before you use it, for example before you start an update that was downloaded.
+		The public key must come from your game and not from the same place as the message. Otherwise, somebody who replaces the message can replace the key as well.
+		A player who modifies the game itself can also replace the public key in it. Signatures protect the players from others, not the game from its players.
+*/
+
+// Example:
+void main() {
+	string private_key = ed25519_generate_private_key();
+	string public_key = ed25519_get_public_key(private_key);
+	string data = "level 5";
+	string signature = ed25519_sign(data, private_key);
+	alert("Original", ed25519_verify(data, signature, public_key) ? "valid" : "invalid"); // valid
+	alert("Modified", ed25519_verify("level 9", signature, public_key) ? "valid" : "invalid"); // invalid
+}

@@ -1,0 +1,19 @@
+/**
+	Computes the public key that belongs to a private key.
+	string ed25519_get_public_key(const string&in private_key);
+	## Arguments:
+		* const string&in private_key: the private key of 32 bytes, from ed25519_generate_private_key.
+	## Returns:
+		string: the public key, which consists of 32 bytes of binary data.
+	## Remarks:
+		The public key is only able to verify signatures, so it doesn't have to be secret. The private key can't be computed from it.
+		An exception is thrown if the private key doesn't have 32 bytes.
+*/
+
+// Example:
+void main() {
+	string private_key = ed25519_generate_private_key();
+	string public_key = ed25519_get_public_key(private_key);
+	string signature = ed25519_sign("Hello", private_key);
+	alert("Is the signature valid?", ed25519_verify("Hello", signature, public_key) ? "Yes" : "No"); // Yes
+}

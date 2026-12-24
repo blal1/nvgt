@@ -5,6 +5,7 @@ Before you use them, it is important to know what each one can do for you.
 
 * Encryption (string_aes_encrypt, the asset_encryptor stream, and packs created with a key) hides data from anyone who doesn't have the key. It doesn't prove that the data was not modified: none of these detects a modification reliably.
 * Authenticated encryption (string_encrypt_authenticated) hides data and also detects a wrong key and any modification. Use it for new data, such as saved games.
+* A signature (ed25519_sign) proves that data comes from you and was not modified. The game only needs the public key, with which nobody can sign anything, so unlike an encryption key it can be found without harm. Use it for updates, downloaded packs and messages of the developer.
 * A hash such as string_hash_sha256 identifies data. If two files have the same SHA-256 hash, they are the same. But anyone can compute a hash, so a hash stored next to the data doesn't prevent anybody from changing both.
 * A checksum such as crc32 only detects accidents, for example a damaged file.
 * random_bytes gives numbers that can't be guessed, for keys and codes. The random function and the random generator classes are for gameplay only.
@@ -17,4 +18,4 @@ What must not be cheated with, such as the money of the players of an online gam
 ## Passwords of players:
 If you write an online game with accounts, the server should not store passwords, and neither encrypting them nor passing them to one of the string_hash functions is enough. These hashes are designed to be fast, so somebody who steals the list can try billions of common passwords. Adding a random salt prevents the use of precomputed lists and hides the fact that two players have the same password, but does not make each try slower.
 
-A function that is made for passwords, such as Argon2id, scrypt or bcrypt, is needed. NVGT doesn't have a function for this. You can let another program or a service that has one deal with the accounts, or call one from a well known library with the library class. The password must also be protected on its way to the server: the network class doesn't encrypt what it sends, whereas an address that starts with https does.
+Use password_hash, which is made for passwords, when an account is created, store its result, and call password_verify when the player logs in. The password must also be protected on its way to the server: the network class doesn't encrypt what it sends, whereas an address that starts with https does.

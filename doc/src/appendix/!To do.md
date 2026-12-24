@@ -51,8 +51,7 @@ Several building blocks are rewritten in nearly every game and should be provide
 * Constraints such as hinges, sliders and springs, as well as mesh, height field and compound shapes. These are currently left out of the build on purpose because they add about 500 KB, so consider making them optional.
 
 ### Cryptography additions
-* Digital signatures, for example Ed25519, to verify updates, packs and messages.
-* A password hashing and key derivation function such as Argon2id. Key derivation in crypto.cpp uses Blake2b, which is fast and thus not appropriate for passwords. It is used for every encrypted pack and asset, so a slower function must be optional and existing files must remain readable.
+* The keys of encrypted packs and assets are derived with Blake2b, which is fast and thus not appropriate for passwords. Scripts can pass the result of password_derive_key instead, but an option to do so in the pack object and when bundling is missing. It must stay optional, and existing files must remain readable.
 
 ### Motion sensors
 SDL can report the gyroscope and accelerometer of phones and of some gamepads, but NVGT does not expose them yet.
