@@ -11,10 +11,12 @@
  */
 
 #pragma once
+#include <cstdint>
 #include <string>
 #include "tts.h"
 
 bool screen_reader_is_speaking();
+uint64_t linux_idle_ticks();
 
 class speechd_engine : public tts_engine_impl {
 	void* connection;

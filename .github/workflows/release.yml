@@ -597,6 +597,7 @@ jobs:
         cd ..
         python3 docgen.py
         cd ..
+        cp -r android_release/lib_android release
         cp android_release/stub/* release/stub
         cp -r linux_release/lib release/lib_linux
         cp linux_release/stub/* release/stub
@@ -654,6 +655,7 @@ jobs:
         cd ..
         python3 docgen.py
         cd ..
+        cp -r android_release/lib_android release
         cp android_release/stub/* release/stub
         cp -r mac_release/lib release/lib_mac
         cp mac_release/stub/* release/stub
@@ -697,7 +699,7 @@ jobs:
         prerelease: true
         title: ${{ github.ref == 'refs/heads/main' && 'Latest/Bleeding Edge Development Version' || 'Fallback/Stable Development Version' }}
         automatic_release_tag: ${{ github.ref == 'refs/heads/main' && 'latest' || 'fallback' }}
-        files: '*_package/nvgt_${{env.nvgt_version}}.*'
+        files: '*_package/nvgt_${{env.nvgt_version}}*'
 
   publish_release:
     runs-on: ubuntu-latest
@@ -720,7 +722,7 @@ jobs:
     - name: publish
       run: |
         mkdir android_package
-        mv android_release/nvgt.apk android_package/nvgt_android_$nvgt_version.apk
+        mv android_release/nvgt.apk android_package/nvgt_$nvgt_version.apk
         curl -u "${{secrets.CIFTP}}" -s -T "android_package/nvgt_$nvgt_version.apk" ftp://nvgt.dev
         curl -u "${{secrets.CIFTP}}" -s -T "linux_package/nvgt_$nvgt_version.tar.gz" ftp://nvgt.dev
         curl -u "${{secrets.CIFTP}}" -s -T "mac_package/nvgt_$nvgt_version.dmg" ftp://nvgt.dev
@@ -731,4 +733,4 @@ jobs:
       with:
         checksumGenerateAssets: "false"
         assets: |
-          - path: '*_package/nvgt_${{env.nvgt_version}}.*'
+          - path: '*_package/nvgt_${{env.nvgt_version}}*'
