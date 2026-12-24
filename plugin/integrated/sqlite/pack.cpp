@@ -573,6 +573,9 @@ blob_stream_buf::blob_stream_buf(bool read_write) : Poco::BufferedBidirectionalS
 
 blob_stream_buf::~blob_stream_buf() {
 	if (blob) {
+		try {
+			sync(); // Write out what is still buffered.
+		} catch (exception&) {}
 		sqlite3_blob_close(blob);
 		blob = nullptr;
 	}
@@ -605,7 +608,7 @@ blob_stream_buf::pos_type blob_stream_buf::seekoff(off_type off, ios_base::seekd
 	}
 	if (new_pos < 0 || new_pos > blob_size) return pos_type(-1);
 	if ((which & ios_base::in) != 0) { setg(nullptr, nullptr, nullptr); read_pos = new_pos; }
-	else { setp(nullptr, nullptr); write_pos = new_pos; }
+	else write_pos = new_pos; // sync() above has emptied the write buffer, which must stay in place for the next write.
 	return pos_type(new_pos);
 }
 
