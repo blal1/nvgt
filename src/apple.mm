@@ -12,6 +12,7 @@
 */
 
 #import <AVFoundation/AVFoundation.h>
+#import <CoreText/CoreText.h>
 #import <Foundation/Foundation.h>
 #if TARGET_OS_IOS
 #import <UIKit/UIKit.h>
@@ -37,6 +38,28 @@
 std::string platform_get_font() {
 	for (const char* path : {"/System/Library/Fonts/Supplemental/Arial.ttf", "/Library/Fonts/Arial.ttf", "/System/Library/Fonts/Supplemental/Verdana.ttf", "/System/Library/Fonts/Helvetica.ttc"}) if (Poco::File(path).exists()) return path;
 	return "";
+}
+std::string apple_find_font(const std::string& name) {
+	std::string path;
+	@autoreleasepool {
+		NSString* value = [NSString stringWithUTF8String:name.c_str()];
+		if (!value) return path;
+		for (CFStringRef attribute : {kCTFontFamilyNameAttribute, kCTFontDisplayNameAttribute}) {
+			// Requiring the attribute stops CoreText from answering with a substitute.
+			CTFontDescriptorRef query = CTFontDescriptorCreateWithAttributes((CFDictionaryRef)@{(NSString*)attribute: value});
+			CTFontDescriptorRef match = CTFontDescriptorCreateMatchingFontDescriptor(query, (CFSetRef)[NSSet setWithObject:(NSString*)attribute]);
+			CFRelease(query);
+			if (!match) continue;
+			CFURLRef url = (CFURLRef)CTFontDescriptorCopyAttribute(match, kCTFontURLAttribute);
+			CFRelease(match);
+			if (!url) continue;
+			const char* file = [[(NSURL*)url path] UTF8String];
+			if (file) path = file;
+			CFRelease(url);
+			if (!path.empty()) break;
+		}
+	}
+	return path;
 }
 void register_native_tts() { tts_engine_register("avspeech", []() -> std::shared_ptr<tts_engine> { return std::make_shared<AVTTSVoice>(); }); }
 
