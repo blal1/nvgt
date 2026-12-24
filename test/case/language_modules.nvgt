@@ -100,3 +100,24 @@ void test_language_metadata() { // Metadata inside of final classes was once ref
 		"namespace n { [a] int v = 5; [b] class o { [d] int x = 6; } }\n[a[1]] void f(int a, string b = \"x;{\") {}\n[a] void main() { c p; d q; n::o r; print(\"\" + p.w() + q.x + g + gp + n::v + r.x); }"});
 	assert(output == "123456", output);
 }
+void test_language_coroutines() {
+	string output = language_run_program({
+		"#pragma console\nstring result;\n" +
+		"void worker(dictionary@ d) { for (int i = 0; i < 2; i++) { result += string(d[\"name\"]) + i; yield(); } }\n" +
+		"void failing(dictionary@ d) { try { yield(); throw(\"x\"); } catch { result += get_exception_info(); } }\n" +
+		"void main() { create_coroutine(worker, {{\"name\", \"a\"}}); create_coroutine(worker, {{\"name\", \"b\"}}); create_coroutine(failing, null);\n" +
+		"for (int i = 0; i < 4; i++) { result += \".\"; yield(); }\nprint(result); }"});
+	assert(output == ".a0b0.a1b1x..", output);
+}
+void test_language_script_information() {
+	string output = language_run_program({
+		"#pragma console\n#include \"file1.nvgt\"\nvoid main() {\n\tprint(SCRIPT_CURRENT_LINE + \"|\" + SCRIPT_CURRENT_FUNCTION + \"|\" + SCRIPT_COMPILED + \"|\" + ARGS.length() + \"|\");\n\tinfo();\n}",
+		"void info() {\n\tprint(SCRIPT_CURRENT_LINE + \"|\" + SCRIPT_CURRENT_FILE.ends_with(\"file1.nvgt\") + \"|\" + (SCRIPT_MAIN_PATH.find(\"language_program\") > -1));\n}"});
+	assert(output == "4|void main()|false|1|2|true|true", output);
+}
+void test_language_configuration() { // Options that change the language, all of them off by default.
+	string output = language_run_program({
+		"#pragma console\n#pragma config \"scripting.allow_unicode_identifiers=1\"\n#pragma config \"scripting.use_character_literals=1\"\n#pragma config \"scripting.always_impl_default_copy_construct=1\"\n#pragma config \"scripting.disable_foreach=1\"\n" +
+		"class c { int v; c(int v) { this.v = v; } }\nvoid main() { int été = 'a'; int foreach = 2; c a(3); c b(a); a.v = 0; print(\"\" + été + foreach + b.v); }"});
+	assert(output == "9723", output);
+}

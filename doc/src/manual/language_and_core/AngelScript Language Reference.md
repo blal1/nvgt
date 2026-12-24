@@ -708,7 +708,7 @@ As the last call shows, an argument can be given by name. Named arguments come a
 
 A default value can use global variables and functions, but not the other parameters. Once a parameter has one, all of the following ones need one too.
 
-NVGT also accepts an equal sign instead of the colon, as in `hit("Orc", critical = true)`. This means that you can't assign a value to a variable inside of a call if the variable has the name of one of the function's parameters: it is taken as a named argument, and the variable doesn't change.
+NVGT also accepts an equal sign instead of the colon, as in `hit("Orc", critical = true)`. This means that you can't assign a value to a variable inside of a call if the variable has the name of one of the function's parameters: it is taken as a named argument, and the variable doesn't change. For the same reason `save(dictionary = {{"level", 3}})` is an error, because `dictionary` looks like the name of an argument. Write only the list, `save({{"level", 3}})`, if the parameter is a dictionary.
 
 ### Function Overloading
 
@@ -1419,7 +1419,7 @@ These variables tell a running script about itself:
 
 * `SCRIPT_COMPILED`: whether this is a compiled program.
 * `SCRIPT_CURRENT_FUNCTION`, `SCRIPT_CURRENT_FILE`, `SCRIPT_CURRENT_LINE`: the place where the variable is used, for example for log messages.
-* `SCRIPT_MAIN_PATH`: the script that was started.
+* `SCRIPT_MAIN_PATH`: the folder of the script or compiled program that was started.
 * `SCRIPT_EXECUTABLE`: the program that runs the script, which is NVGT or your compiled game.
 * `SCRIPT_BUILD_TIME`: when the script was compiled.
 * `ARGS`: the command line arguments.
