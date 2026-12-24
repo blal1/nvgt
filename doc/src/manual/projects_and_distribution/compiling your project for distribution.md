@@ -41,7 +41,7 @@ The first command makes a release build, the second a debug build, and the third
 
 When it's done, NVGT tells you where it saved the result, normally beside the script and with the same name.
 
-**Warning: don't keep a directory with the name of your script beside it.** If you compile mygame.nvgt and there is a directory called mygame in the same place, NVGT takes it for the result of an earlier compilation and deletes it with everything in it, whatever kind of package you make. Give your sound or source directories other names, or choose another name for the result with `#pragma compiled_basename`.
+**Warning: don't keep a directory with the name of your script beside it.** If you compile mygame.nvgt and there is a directory called mygame in the same place, and you let NVGT produce a directory (`windows_bundle` or `linux_bundle` set to 1 or 3), the result would have the same name. NVGT replaces the directory if it contains the executable of an earlier build, together with everything else in it. Otherwise it stops with an error and deletes nothing. Give your sound or source directories other names, or choose another name for the result with `#pragma compiled_basename`.
 
 ## Adding sounds and documents
 NVGT can't know which files your scripts load, so you must list them with `#pragma` lines, usually at the top of the main script:
@@ -57,7 +57,7 @@ NVGT can't know which files your scripts load, so you must list them with `#prag
 
 Relative paths start at the directory of the main script, and the files keep their relative paths in the bundle. To use another path there, write it after a semicolon: `#pragma asset "build/sounds.dat;sounds.dat"`.
 
-**Always put the path in quotes.** Without them, a path that contains a period, slash or hyphen isn't read correctly, and compilation fails with a message such as "File not found: sounds . dat".
+**Put the path in quotes.** They are only necessary if the path contains several spaces in a row or something that looks like a comment, but earlier versions of NVGT also needed them for periods, slashes and hyphens.
 
 Load the files in your script with the same relative path, such as "sounds.dat". On desktop systems this works in the compiled game as well, because it changes to the directory with its assets when it starts.
 
@@ -104,7 +104,7 @@ NVGT doesn't write version information into Windows executables or macOS applica
 
 ## What the bundle contains
 * Windows and Linux: the executable, the assets and documents beside it, and a directory called lib with libraries, if there are any.
-* macOS: an application. Inside its Contents directory, the assets are in Resources and the libraries in Frameworks. In a disk image, the documents are beside the application. The disk image is a .dmg file if you compile on a Mac. On other systems NVGT makes an .iso file.
+* macOS: an application. Inside its Contents directory, the assets are in Resources and the libraries in Frameworks. In a disk image, the documents are beside the application. If you only produce the .app, they are in Resources as well. The disk image is a .dmg file if you compile on a Mac. On other systems NVGT makes an .iso file.
 * Android and iOS: the assets and documents are inside of the package.
 
 ### Signing

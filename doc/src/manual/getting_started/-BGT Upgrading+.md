@@ -58,7 +58,7 @@ These are the most important differences, because the script compiles and then d
 * `string_to_hex` returns lower case letters.
 * `url_encode` leaves characters that have a meaning in URLs, such as `&` and `=`, as they are. If you encode one value of a query, pass them as the second argument: `url_encode(value, "&=+/?#")`.
 * `directory_delete` deletes a directory with everything in it. Pass false as the second argument to only delete empty directories.
-* `calendar.diff_days` and the other diff methods return whole numbers without a sign, except `diff_years`. To know which date is first, compare the objects with `<`.
+* `calendar.diff_days` and the other diff methods never return a negative number, and the result is a whole number except for `diff_years`. To know which date is first, compare the objects with `<`.
 * `get` of a dictionary changes the variable even if the key doesn't exist: a number becomes 0 and a string empty. In BGT the variable kept its value. If it holds a default that you want to keep, check with `exists` first.
 * `get_keys` of a dictionary returns the keys in no particular order. If you relied on the order, sort them or keep an array.
 * `get_characters` returns UTF-8, so an accented letter is longer than one byte.
