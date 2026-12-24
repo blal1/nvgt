@@ -1,8 +1,8 @@
 /**
 	Wait a given number of milliseconds for an event to become signaled.
-	bool try_wait(uint milliseconds);
+	bool try_wait(uint ms);
 	## Arguments:
-		* uint milliseconds: The amount of time to wait, may be 0 to not wait at all.
+		* uint ms: The amount of time to wait, may be 0 to not wait at all.
 	## Returns:
 		bool: True if another thread has signaled the event, or false if the event is still unsignaled after the given number of milliseconds has elapsed.
 	## Remarks:
