@@ -5,6 +5,7 @@
 		bool: true if the window was successfully hidden, false otherwise.
 	## Remarks:
 		You can reshow the window by using show_window().
+		This function must only be called on your application's main thread. Running it on another thread, for example with the async class, can crash the program, particularly on MacOS.
 */
 
 // Example:

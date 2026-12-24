@@ -5,3 +5,5 @@ A warning that delving into this section will expose you to some rather low leve
 
 The highest level and most easily invoked method for multithreading in nvgt is the async template class, allowing you to call any script or system function on another thread and retrieve its return value later.
 
+Whichever mechanism you use, functions that involve the user interface such as `alert`, `input_box` or `show_window` must only be called on the main thread, and can crash the program if they are called on any other.
+

@@ -8,8 +8,13 @@
 */
 
 // Example:
+uint64 add_numbers(uint64 last) {
+	uint64 total = 0;
+	for (uint64 i = 1; i <= last; i++) total += i;
+	return total;
+}
 void main() {
-	async<string> result(input_box, "name", "please enter your name");
-	result.wait(); // Input_box creates a dialog on it's own thread so the remark about windowing doesn't apply in this situation.
-	alert("test", "hello " + result.value); // May not focus automatically because from a different thread than the input box.
+	async<uint64> result(add_numbers, uint64(1000000));
+	result.wait(); // There is no window in this example, so it does no harm that events can't be received here.
+	alert("test", "The sum of the numbers from 1 to 1000000 is " + result.value);
 }

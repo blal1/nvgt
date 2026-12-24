@@ -7,16 +7,21 @@
 */
 
 // Example:
+string slow_function() {
+	wait(5000); // Pretend to do something that takes a while.
+	return "finished";
+}
 void main() {
-	sound s; // Press space to play even while alert box is opened.
+	sound s; // Press space to play even while the slow function is running.
 	s.load("c:/windows/media/ding.wav");
-	async<int> call(alert, "test", "press ok to exit"); // May need to alt+tab to it, window is shown after.
-	show_window("example"); // Shown after alert because otherwise alert will be child of the window.
-	while(!call.complete) {
+	show_window("example");
+	async<string> call(slow_function);
+	while (!call.complete) {
 		wait(5);
 		if (key_pressed(KEY_SPACE)) {
 			s.stop();
 			s.play();
 		}
 	}
+	alert("slow function", call.value);
 }

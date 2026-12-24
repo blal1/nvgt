@@ -9,6 +9,7 @@
 	## Remarks:
 		If the main window already exists, its title is changed and it is shown if it was hidden, rather than a second window being created. The window is also available afterwards through the global window property.
 		This window doesn't do any event processing by default. As such, you have to create a loop in order to keep it alive, calling wait() or refresh_window() regularly.
+		This function must only be called on your application's main thread. Running it on another thread, for example with the async class, can crash the program, particularly on MacOS.
 */
 
 // Example:

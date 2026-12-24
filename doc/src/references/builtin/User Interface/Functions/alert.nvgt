@@ -8,6 +8,8 @@
 		* uint flags = 0: a combination of flags (see message_box_flags for more information).
 	## Returns:
 		int: the number of the button that was pressed, either OK or cancel.
+	## Remarks:
+		This function must only be called on your application's main thread. Running it on another thread, for example with the async class, can crash the program, particularly on MacOS.
 */
 
 // Example:

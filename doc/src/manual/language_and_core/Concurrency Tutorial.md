@@ -57,6 +57,8 @@ You may not realize it, but this constructor can take up to 16 parameters. (Wooh
 * A `wait()` method which pauses, or blocks, your code from continuing until the function completes or fails.
 * a `try_wait` function, returning type `bool`, which takes a timeout and will block until either the timeout( also known as the deadline) expires or the task completes.
 
+There is one important restriction. User interface functions such as `alert`, `question`, `input_box` and `show_window` must only be called on the main thread, so never pass them to `async` or call them from a function that you run with it. On some platforms, MacOS in particular, doing so crashes the program. Wait for the result, then show it to the user from your main loop. The same applies to the threads described later in this article.
+
 As stated previously, this is, for the majority of cases, the only thing you will need to reach for in your toolbox, and it's the highest level of concurrency available. The next two are much lower level, and give you more control, at the cost of raising the steaks by quite a bit. Even then, we strongly recommend reading the sections below about what can go wrong when 2 bits of code running at the same time try accessing the same global variable or bit of memory if you intend to write your own functions that are to be called with this async construct.
 
 ## Coroutines
