@@ -14,6 +14,7 @@
 #include <string>
 #include <thread>
 #include <type_traits>
+#include <Poco/Clock.h>
 #include <Poco/Event.h>
 #include <Poco/Format.h>
 #include <Poco/Mutex.h>
@@ -71,6 +72,22 @@ static bool convert_primitive(asIScriptEngine* engine, const void* source, int s
 		});
 	});
 	return converted;
+}
+
+// Exists while a thread uses the script engine, so that the engine isn't destroyed meanwhile.
+static std::atomic<int> g_engine_users = 0;
+std::atomic<bool> g_engine_closed = false;
+struct engine_user {
+	const bool allowed;
+	engine_user() : allowed((g_engine_users++, !g_engine_closed)) {}
+	~engine_user() { g_engine_users--; }
+	engine_user(const engine_user&) = delete;
+	engine_user& operator=(const engine_user&) = delete;
+};
+void threading_close_engine() {
+	g_engine_closed = true;
+	Clock start;
+	while (g_engine_users > 0 && !start.isElapsed(250000)) Thread::sleep(1); // A thread may be waiting for something that never happens, so it can't be given more than a moment.
 }
 
 // We'll put the code for the highest level of nvgt's multithreading support on the top this time. This allows an nvgt user to write a line of code such as async<string> result(url_get, "https://nvgt.dev"); and after result.try_wait(ms) returns true, user can fetch result with result.value or opImplCast.
@@ -262,6 +279,8 @@ public:
 		return true;
 	}
 	void run() {
+		engine_user user;
+		if (!user.allowed) return; // The program is ending.
 		int result = ctx->Execute();
 		if (result == asEXECUTION_ABORTED) exception = "function call aborted";
 		else if (result == asEXECUTION_SUSPENDED) exception = "function call suspended";
@@ -317,6 +336,8 @@ class script_runnable : public Runnable {
 public:
 	script_runnable(asIScriptFunction* func, CScriptDictionary* args, Thread* thread = nullptr) : func(func), args(args), thread(thread) {}
 	void run() {
+		engine_user user;
+		if (!user.allowed) return; // The program is ending.
 		bool failed = false;
 		asIScriptContext* ctx = nullptr;
 		if (!func) goto finish;

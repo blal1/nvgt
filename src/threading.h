@@ -12,7 +12,11 @@
 
 #pragma once
 
+#include <atomic>
+
 class asIScriptEngine;
 
 bool thread_is_main();
+extern std::atomic<bool> g_engine_closed; // Set once the script engine is about to be destroyed, script functions that still run in threads are then aborted.
+void threading_close_engine(); // Call this before the script engine is destroyed.
 void RegisterThreading(asIScriptEngine* engine);

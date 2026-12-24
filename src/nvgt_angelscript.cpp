@@ -111,7 +111,7 @@ CContextMgr* g_ctxMgr = nullptr;
 	CDebugger* g_dbg = nullptr;
 #endif
 int g_bcCompressionLevel = 9;
-string g_last_exception_callstack;
+static thread_local string g_last_exception_callstack; // Several threads can throw at the same time.
 vector<asIScriptContext*> g_ctxPool;
 Mutex g_ctxPoolMutex;
 vector<string> g_IncludeDirs;
@@ -315,6 +315,7 @@ static void end_after_thread_exception();
 static std::atomic<bool> g_thread_exception_pending = false; // An exception that a thread didn't catch is waiting for the main thread to end the program.
 void nvgt_line_callback(asIScriptContext *ctx, void* obj) {
 	if (g_thread_exception_pending.load(std::memory_order_relaxed)) end_after_thread_exception();
+	if (g_engine_closed.load(std::memory_order_relaxed) && !thread_is_main()) ctx->Abort();
 	#ifndef NVGT_STUB
 	if (g_dbg) {
 		if (g_ASDebugBreak) {
@@ -429,6 +430,7 @@ static void end_after_thread_exception() {
 	if (!g_thread_exception.empty()) report_unhandled_exception(g_thread_exception);
 	Exit(-1);
 }
+static string get_last_exception_call_stack() { return g_last_exception_callstack; }
 asUINT GetTimeCallback() {
 	return ticks();
 }
@@ -503,7 +505,7 @@ int ConfigureEngine(asIScriptEngine *engine) {
 	Print::asRegister(engine);
 	engine->SetDefaultAccessMask(NVGT_SUBSYSTEM_GENERAL);
 	RegisterExceptionRoutines(engine);
-	engine->RegisterGlobalProperty("const string last_exception_call_stack", &g_last_exception_callstack);
+	engine->RegisterGlobalFunction("string get_last_exception_call_stack() property", asFUNCTION(get_last_exception_call_stack), asCALL_CDECL);
 	engine->EndConfigGroup();
 	engine->SetDefaultAccessMask(NVGT_SUBSYSTEM_GENERAL);
 	engine->BeginConfigGroup("physics");
@@ -1137,6 +1139,7 @@ int run_app_callbacks() {
 } // namespace
 
 static int end_script(asIScriptEngine* engine, asIScriptModule* mod, int retcode) {
+	threading_close_engine();
 	if (g_ctxMgr) {
 		delete g_ctxMgr;
 		g_ctxMgr = 0;

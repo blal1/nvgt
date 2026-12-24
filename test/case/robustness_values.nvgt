@@ -104,3 +104,37 @@ void test_robustness_values() {
 		"game_window@ w = show_window(\"robustness\"); graphics_renderer@ r = w.renderer; w.draw_circle(5, 5, 2147483647, 1, 1, 1);"
 		"destroy_window(); @w = null; try { r.clear(); r.present(); r.flush(); } catch {} println(\"ok\");") == "ok");
 }
+
+void robustness_throwing_thread(dictionary@ args) {
+	string wanted = string(args["wanted"]);
+	for (int i = 0; i < 300; i++) {
+		try {
+			if (wanted == "one") robustness_throw_one();
+			else robustness_throw_two();
+		} catch {
+			if (last_exception_call_stack.find("robustness_throw_" + wanted) < 0) args["failed"] = true;
+		}
+	}
+}
+void robustness_throw_one() { throw("one"); }
+void robustness_throw_two() { throw("two"); }
+void test_robustness_exceptions_in_threads() { // All threads wrote to the same string.
+	dictionary[] args(4);
+	thread[] threads(4);
+	for (uint i = 0; i < 4; i++) {
+		args[i]["wanted"] = i % 2 == 0 ? "one" : "two";
+		threads[i].start(robustness_throwing_thread, args[i]);
+	}
+	for (uint i = 0; i < 4; i++) threads[i].join();
+	for (uint i = 0; i < 4; i++) assert(!args[i].exists("failed"), "a thread got the call stack of another one");
+}
+const int test_robustness_exit_with_threads_level = 3; // Slow because it is a matter of luck.
+void test_robustness_exit_with_threads() { // The engine was destroyed while threads were still returning their contexts to it.
+	string script = "tmp/robustness_exit.nvgt";
+	assert(file_put_contents(script, "#pragma console\nvoid f(dictionary@ args) {}\nvoid spin(dictionary@ args) { while (true) {} }\nint g(int n) { return n; }\nvoid main() { thread[] t(8); for (uint i = 0; i < 8; i++) t[i].start(f); for (int i = 0; i < 8; i++) async<int>(g, i); thread s; s.start(spin); }"));
+	for (int i = 0; i < 40; i++) {
+		process@ p = run({SCRIPT_EXECUTABLE, script}, PROCESS_CAPTURE);
+		assert(p.wait() == 0);
+	}
+	file_delete(script);
+}

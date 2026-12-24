@@ -51,6 +51,7 @@
 #include "random_interface.h"    // cleanup_default_random()
 #include "serialize.h" // current location of g_StringTypeid (subject to change)
 #include "sound.h"
+#include "threading.h"
 #include "tts.h"
 #include "UI.h" // message
 #include "version.h"
@@ -398,6 +399,7 @@ protected:
 		uninit_sound();
 		anticheat_deinit();
 		cleanup_default_random();
+		threading_close_engine();
 		if (g_ScriptEngine)
 			g_ScriptEngine->ShutDownAndRelease();
 		g_ScriptEngine = nullptr;
