@@ -1,0 +1,23 @@
+diff --git a/sdk/angelscript/source/as_scriptobject.cpp b/sdk/angelscript/source/as_scriptobject.cpp
+--- a/sdk/angelscript/source/as_scriptobject.cpp
++++ b/sdk/angelscript/source/as_scriptobject.cpp
+@@ -677,6 +677,19 @@ void asCScriptObject::CallDestructor()
+ 	while( ot )
+ 	{
+ 		int funcIndex = ot->beh.destruct;
++
++		// If an exception interrupted the constructor there may be members that were never
++		// created. The script can't check for that and would crash on them, so don't call
++		// the destructor of a class that has any. This includes the inherited members.
++		for( asUINT n = 0; funcIndex && n < ot->properties.GetLength(); n++ )
++		{
++			asCObjectProperty *prop = ot->properties[n];
++			if( prop->type.IsObject() && !prop->type.IsObjectHandle() &&
++				(prop->type.IsReference() || prop->type.GetTypeInfo()->flags & asOBJ_REF) &&
++				*(void**)(((char*)this) + prop->byteOffset) == 0 )
++				funcIndex = 0;
++		}
++
+ 		if( funcIndex )
+ 		{
+ 			if( ctx == 0 )
