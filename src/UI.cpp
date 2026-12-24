@@ -226,7 +226,13 @@ std::string input_box(const std::string& title, const std::string& text, const s
 	#elif defined(__ANDROID__)
 	return android_input_box(title, text, default_value);
 	#else
-	return "";
+	std::string r = linux_input_box(title, text, default_value);
+	if (g_window) g_window->raise();
+	if (r == "\xff") {
+		g_LastError = -12;
+		return "";
+	}
+	return r;
 	#endif
 }
 bool info_box(const std::string& title, const std::string& text, const std::string& value) {
@@ -242,7 +248,9 @@ bool info_box(const std::string& title, const std::string& text, const std::stri
 	#elif defined(__ANDROID__)
 	return android_info_box(title, text, value);
 	#else
-	return false;
+	bool r = linux_info_box(title, text, value);
+	if (g_window) g_window->raise();
+	return r;
 	#endif
 }
 

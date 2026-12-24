@@ -17,6 +17,8 @@
 
 bool screen_reader_is_speaking();
 uint64_t linux_idle_ticks();
+std::string linux_input_box(const std::string& title, const std::string& text, const std::string& default_value); // Returns "\xff" if the dialog was canceled or could not be shown.
+bool linux_info_box(const std::string& title, const std::string& text, const std::string& value);
 
 class speechd_engine : public tts_engine_impl {
 	void* connection;

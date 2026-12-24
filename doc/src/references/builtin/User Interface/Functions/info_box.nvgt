@@ -10,6 +10,7 @@
 		bool: true if the user pressed the close button, false otherwise.
 	## Remarks:
 		This function must only be called on your application's main thread. Running it on another thread, for example with the async class, can crash the program, particularly on MacOS.
+		On Linux, this function requires either zenity or kdialog to be installed on the user's system, zenity being used if both are available, and the label appears at the beginning of the text field.
 */
 
 // Example:

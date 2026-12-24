@@ -15,6 +15,9 @@ The official samples cover a range of common game development tasks:
 | sound environment example | sound_environment, mixer | Acoustic simulation |
 | sqlite_pack | nvgt_sqlite plugin | Database-backed file packs |
 | tabulated_settings | audio_form | Multi-tabbed settings UI |
+| dialog_sample | dialog.nvgt include | Dialog boxes in the game window |
+| log_kit_sample | log_kit.nvgt include | Logging |
+| timed_action sample | timed_action.nvgt include | Repeating or cooldown actions |
 
 ---
 
@@ -314,10 +317,8 @@ p.close();
 **Reading from pack:**
 ```nvgt
 p.open("data.pack", SQLITE_PACK_OPEN_MODE_READ_ONLY, "your_key_here");
-auto@ stream = p.open_file("readme.md", false);
-string text;
-text.resize(10000);
-stream >> text;
+auto@ stream = p.get_file("readme.md");
+string text = stream.read();
 stream.close();
 p.close();
 ```
