@@ -86,3 +86,28 @@ void test_failed_load_while_audio_plays() { // Another thread using the sound sy
 	assert(!reader.failed and reader.value > 0, "the reader should have run");
 	assert(wrong == 0, wrong + " of 1000 loads of a missing file were reported as successful");
 }
+void test_sound_properties_without_audio() { // Most of these were not a number while nothing was loaded.
+	string filename = "tmp/sound_properties.wav";
+	tone_synth t;
+	t.freq_ms(440, 100);
+	assert(t.write_wave_file(filename));
+	int[] flags = {AUDIO_ENGINE_NO_DEVICE, AUDIO_ENGINE_NO_DEVICE | AUDIO_ENGINE_PERCENTAGE_ATTRIBUTES};
+	for (uint i = 0; i < flags.length(); i++) {
+		audio_engine e(flags[i], 44100, 2);
+		sound@ s = e.sound();
+		string empty = sound_test_properties(s);
+		assert(empty.lower().find("nan") < 0, empty);
+		assert(s.load(filename));
+		string loaded = sound_test_properties(s);
+		assert(empty == loaded, "nothing loaded: " + empty + ", loaded: " + loaded);
+		s.volume = i == 0 ? 0.5 : -6;
+		s.close();
+		assert(sound_test_properties(s) == loaded, "after closing: " + sound_test_properties(s));
+	}
+	file_delete(filename);
+}
+string sound_test_properties(sound@ s) {
+	float inner, outer, gain;
+	s.get_cone(inner, outer, gain);
+	return s.volume + " " + s.pan + " " + s.pitch + " " + s.min_gain + " " + s.max_gain + " " + s.min_distance + " " + s.max_distance + " " + s.doppler_factor + " " + s.current_fade_volume + " " + round(inner, 3) + " " + round(outer, 3) + " " + gain;
+}

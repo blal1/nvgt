@@ -9,4 +9,4 @@ Get the cone of the mixer.
 * float&out outer_gain: set to the volume outside the outer angle.
 
 ## Remarks:
-See `set_cone()`.
+See `set_cone()`. A sound that has nothing loaded returns a full circle for both angles and an outer gain of 0.
