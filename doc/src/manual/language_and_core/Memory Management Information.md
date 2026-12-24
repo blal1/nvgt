@@ -237,7 +237,9 @@ The `garbage_collect_mode` property controls when it works:
 * Mode 2: a little at a time while your script is inside `wait()`. This is the default.
 * Mode 3: in a background thread
 
-In modes 2 and 3, a full cycle is also started from time to time. The property `garbage_collect_auto_frequency` holds the number of milliseconds between these cycles, 300000 (5 minutes) by default. Values below 2000 or above 86400000 (one day) are ignored.
+In mode 2 this only happens while your game has a window. A script without one, such as a console program, must call `garbage_collect()` itself if it creates circular references.
+
+In modes 2 and 3 the collector takes very small steps, so it can take many of them until a particular group of objects is found and destroyed. It never does a full cycle on its own. The property `garbage_collect_auto_frequency` only controls how often it does one step more than usual: every 300000 milliseconds (5 minutes) by default. Values below 2000 or above 86400000 (one day) are ignored.
 
 You can also start it yourself:
 ```
@@ -245,7 +247,9 @@ garbage_collect(false); // Do one small step.
 garbage_collect(); // Do a full cycle. The same as garbage_collect(true).
 ```
 
-In mode 3 a full cycle isn't done during the call, but requested from the background thread. In the other modes the call returns when the work is done, which can take a noticeable moment if there are very many objects. A good time for it is therefore between two levels, when nothing is moving.
+In modes 1 and 2 the call returns when the full cycle is done, which can take a noticeable moment if there are very many objects. A good time for it is therefore between two levels, when nothing is moving.
+
+In mode 3 there is no full cycle. `garbage_collect()` then only makes the background thread do its next additional step early, and `garbage_collect(false)` does nothing. To force a full cycle, set `garbage_collect_mode` to 1 or 2 first.
 
 For most games, the default mode works well.
 

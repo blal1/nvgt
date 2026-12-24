@@ -8,12 +8,25 @@ It aims to remove some of the headaches that anyone interested in audio game dev
 
 Find out more at [nvgt.dev](https://nvgt.dev).
 
+## Documentation
+The documentation can be read and downloaded from [nvgt.dev](https://nvgt.dev), and its source is in [doc/src](doc/src/Introduction.md). You only need to build NVGT if you want to change the engine or use changes that haven't been released yet; to make games, download it from the website.
+
+## What is in this repository?
+* src: the engine, written in C++.
+* ASAddon: the AngelScript addons that NVGT uses.
+* plugin and extra/plugin/integrated: the plugins.
+* release/include and extra/includes: scripts that games can include.
+* extra/samples: example scripts. The [extra](extra/readme.md) directory used to be a separate repository called nvgt_extra.
+* doc: the source and the generator of the documentation, see [its readme](doc/README.md).
+* test: the automated tests.
+* user: a place for your own configuration and private plugins, see [its readme](user/readme.md).
+
 ## Building
 You will need a C++ build toolchain if you want to build NVGT from source. On Windows we recommend the Visual Studio Build command line tools or the very latest version of Visual Studio 2026. On Mac-OS you will need at least the command line development tools if not Xcode, and a functioning GNU/G++ compiler collection is expected to be available on Linux.
 
 NVGT is built with [CMake](https://cmake.org) 3.22 or later and [Ninja](https://ninja-build.org). Visual Studio includes both in its C++ CMake tools component. On macOS you can get them with `brew install cmake ninja`, and on Ubuntu with `sudo apt install cmake ninja-build`.
 
-NVGT's dependencies come prebuilt, one archive per platform: [windev.zip](https://nvgt.dev/windev.zip), [macosdev.zip](https://nvgt.dev/macosdev.zip), [lindev.zip](https://nvgt.dev/lindev.zip) and [droidev.zip](https://nvgt.dev/droidev.zip). The build downloads the one for your platform into the root of the repository, such as nvgt/windev, and updates it when a newer one is published. If you'd rather build the dependencies yourself, clone the repository with submodules and configure with `-DNVGT_DEPS=build`, which runs vcpkg/build_dependencies.py. A separate readme is provided in the vcpkg directory for more information. `-DNVGT_DEPS=unmanaged` leaves whatever is in place alone, and `-DNVGT_DEPS_PATH=<path>` uses dependencies from somewhere else.
+NVGT's dependencies come prebuilt, one archive per platform: [windev.zip](https://nvgt.dev/windev.zip), [macosdev.zip](https://nvgt.dev/macosdev.zip), [lindev.zip](https://nvgt.dev/lindev.zip) and [droidev.zip](https://nvgt.dev/droidev.zip). The build downloads the one for your platform into the root of the repository, such as nvgt/windev, and updates it when a newer one is published. If you'd rather build the dependencies yourself, run `git submodule update --init` to get vcpkg, the only submodule of the repository, and configure with `-DNVGT_DEPS=build`, which runs vcpkg/build_dependencies.py and needs Python. A separate readme is provided in the vcpkg directory for more information. `-DNVGT_DEPS=unmanaged` leaves whatever is in place alone, and `-DNVGT_DEPS_PATH=<path>` uses dependencies from somewhere else.
 
 To build, open a terminal in the root of the NVGT repository and run:
 

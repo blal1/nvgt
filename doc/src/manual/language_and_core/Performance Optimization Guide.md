@@ -1,724 +1,489 @@
 # Performance Optimization Guide
+Your game works, but as it grows, something changes. Footsteps come a moment too late, music stutters when an enemy appears, or the fan of the laptop starts to roar. This guide shows how to find out what is slow and how to fix the causes that are most common in audio games.
 
-A well-performing game provides a smooth, responsive experience for players. This guide covers techniques for identifying and resolving performance issues in NVGT games, from profiling your code to optimizing audio, memory, and processing.
+The order of work is always the same: measure, find the one place that costs the most, change it, and measure again. Guessing rarely works. A line that looks expensive may take no time worth mentioning, while an innocent one runs 50000 times per frame.
 
-## Understanding Performance
+The numbers in this guide were measured on one laptop with an AMD Ryzen AI 5 340 processor and Windows 11. On your computer they will differ, so what matters is the difference between two ways of doing something. The programs that print results use `#pragma console`, so run them with the command line version of NVGT, for example `nvgt test.nvgt`.
 
-Performance issues typically fall into several categories:
+## How fast is fast enough?
+The main loop of a typical game does its work and then calls `wait(5)`. One turn of this loop is called a frame. If the work takes 1 millisecond, the game reacts to a key within a few milliseconds. If it takes 100 milliseconds, every key press can be noticed that much later, and sounds that should be moved or started have to wait as well.
 
-* **CPU bottlenecks**: Too much computation per frame
-* **Memory pressure**: Excessive allocations causing garbage collection pauses
-* **I/O delays**: Slow disk or network operations blocking gameplay
-* **Audio stuttering**: Too many sounds or inefficient loading
+There are two kinds of slowness, and they have different causes:
+* Every frame is a little too slow. Then something that runs in each frame does too much work, such as comparing every object with every other object.
+* Most frames are fast, but some take very long. The player hears this as hiccups. Typical causes are loading a sound, reading or writing a file, creating a map, or a request to the internet.
 
-Before optimizing, it is essential to identify where the actual problems lie. Premature optimization often wastes development time on code that is not causing issues.
+## Measuring time
+The `timer` object counts milliseconds:
 
-## Profiling Your Code
+```NVGT
+#pragma console
 
-NVGT includes a built-in profiler that measures how much time is spent in each function. This is the most important tool for identifying performance bottlenecks.
+void main() {
+	timer t;
+	int sum = 0;
+	for (int i = 0; i < 1000000; i++) sum += i;
+	println("The loop took " + t.elapsed + " ms");
+}
+```
 
-### Basic Profiling
+For something short, a millisecond is too coarse. Either repeat the work a thousand times and measure all of it together, or use `microticks()`, which returns a time in microseconds, thousandths of a millisecond.
+
+Measure more than once. The first run is often slower, and other programs also use the processor.
+
+### Finding slow frames
+An average hides hiccups, so also keep the worst value. This class measures the work of each frame, without the `wait`, and counts the frames that exceed a limit:
+
+```NVGT
+#pragma console
+class frame_meter {
+	uint frames = 0;
+	uint slow_frames = 0;
+	double total_ms = 0;
+	double worst_ms = 0;
+	double limit_ms;
+	private uint64 started = 0;
+
+	frame_meter(double limit_ms = 10) {
+		this.limit_ms = limit_ms;
+	}
+	void begin() {
+		started = microticks();
+	}
+	void end() {
+		double ms = (microticks() - started) / 1000.0;
+		frames++;
+		total_ms += ms;
+		if (ms > worst_ms) worst_ms = ms;
+		if (ms > limit_ms) slow_frames++;
+	}
+	string report() {
+		if (frames == 0) return "Nothing was measured.";
+		return frames + " frames, average " + round(total_ms / frames, 2) + " ms, worst " + round(worst_ms, 2) + " ms, " + slow_frames + " over " + limit_ms + " ms.";
+	}
+}
+
+void do_work(int amount) {
+	int sum = 0;
+	for (int i = 0; i < amount; i++) sum += i;
+}
+
+void main() {
+	frame_meter meter;
+	for (int frame = 1; frame <= 200; frame++) {
+		meter.begin();
+		do_work(1000);
+		if (frame % 50 == 0) do_work(500000); // Every now and then, something expensive happens.
+		meter.end();
+		wait(5);
+	}
+	println(meter.report());
+}
+```
+
+On the laptop mentioned above it printed "200 frames, average 0.83 ms, worst 47.88 ms, 4 over 10 ms." The average looks perfect, and yet the player would notice 4 hiccups.
+
+To use the class in a game, call `begin` at the start of the main loop and `end` right before `wait`, and let a key speak or copy the report. Then play. If the slow frames always come at the same moment, for example when a door opens, you already know where to look.
+
+## The profiler
+The profiler tells you which function the time is spent in. Switch it on, let the game run for a while, and look at the result:
+
+```NVGT
+#pragma console
+
+int distance_checks = 0;
+
+void check_distances() {
+	for (int i = 0; i < 20000; i++) distance_checks++;
+}
+
+void move_enemies() {
+	for (int i = 0; i < 2000; i++) distance_checks++;
+	check_distances();
+}
+
+void main() {
+	start_profiling();
+	for (int frame = 0; frame < 100; frame++) {
+		move_enemies();
+		wait(5);
+	}
+	string profile = generate_profile();
+	stop_profiling();
+	println(profile);
+}
+```
+
+The text begins with the number of functions that were called and the total time, here 3 functions and 1033 milliseconds. Then comes a line for each function, with the slowest first:
+* `void main(): 504ms (48.790%)`
+* `void check_distances(): 476ms (46.079%)`
+* `void move_enemies(): 51ms (4.937%)`
+
+To read it correctly, you need to know the following:
+* The time of a function doesn't include the script functions that it calls. move_enemies calls check_distances, but the time of check_distances only appears in its own line.
+* The time of engine functions is added to the script function that called them. This is why main is at the top here: it called `wait(5)` 100 times. This is no problem, since waiting is what a game should do most of the time.
+* A function at the top is either slow itself or called very often. The profiler doesn't tell which. If you don't know, count the calls with a variable.
+* Times are whole milliseconds. A function with 0ms was called, but isn't worth optimizing.
+* The profiler slows your script down. A loop that took 273 ms without it took 1018 ms with it. Compare the functions with each other, and use a timer for real times.
+
+`reset_profiler()` clears the results so far. Call it when loading is finished to see only the game itself, or start the profiler just before the part that interests you. In a game with a window you will want to save the text, for example with `file_put_contents("profile.txt", generate_profile());`.
+
+## The main loop
+
+### Always call wait
+Each loop that runs for longer than a moment must call `wait`, usually with 5. Without it, the loop runs as fast as it can and keeps a processor core busy all the time, which drains the battery. More importantly, `wait` is where a game with a window receives its key presses and other messages from the system. Without it, the window stops responding.
+
+A larger number saves more energy, but makes the game react later. In menus and pause screens, 10 or 20 is still fine.
+
+### Move by time, not by frames
+The length of a frame isn't constant: it is the time for the work, plus 5 milliseconds, plus whatever the system adds. If you move something by a fixed amount per frame, it moves more slowly on a slower computer, or whenever much is going on. Measure how much time has passed instead:
 
 ```NVGT
 void main() {
-    start_profiling();
-    
-    // Run your game or the code you want to profile
-    game_loop();
-    
-    stop_profiling();
-    
-    // Get the profiling report
-    string report = generate_profile();
-    
-    // Display or save the report
-    file f;
-    f.open("profile_report.txt", "w");
-    f.write(report);
-    f.close();
-    
-    alert("Profiling Complete", "Report saved to profile_report.txt");
+	show_window("Time based movement");
+	float x = 0;
+	const float speed = 4; // Steps per second.
+	timer frame_timer;
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		float seconds = frame_timer.elapsed / 1000.0f;
+		frame_timer.restart();
+		if (seconds > 0.1f) seconds = 0.1f; // After a long pause, don't jump through walls.
+		if (key_down(KEY_RIGHT)) x += speed * seconds;
+		if (key_down(KEY_LEFT)) x -= speed * seconds;
+		if (key_pressed(KEY_C)) screen_reader_speak("Position " + round(x, 1));
+	}
 }
 ```
 
-### Understanding Profile Output
+If a character makes one step every 300 milliseconds, a timer for the steps is enough: check whether `elapsed` has reached 300, move, and restart it.
 
-The profiler generates a report listing functions sorted by time consumed:
-
-```
-total functions called: 42
-total execution time: 5000ms
-
-void game_loop(): 4500ms (90.000%)
-void update_enemies(): 2100ms (42.000%)
-void check_collisions(): 1500ms (30.000%)
-void render_audio(): 800ms (16.000%)
-void main(): 500ms (10.000%)
-```
-
-This report tells you:
-* `update_enemies()` takes 42% of your game's time
-* `check_collisions()` takes 30%
-* These two functions are prime candidates for optimization
-
-### Profiling Specific Sections
-
-You can reset the profiler to measure specific sections:
+### Not everything has to happen in every frame
+The player's movement and the position of the sounds should be updated in each frame. An enemy's decision where to go next can be made 5 times per second without anyone noticing. Give each enemy its own timer:
 
 ```NVGT
-void measure_level_generation() {
-    reset_profiler();
-    start_profiling();
-    
-    generate_level();
-    
-    stop_profiling();
-    string report = generate_profile();
-    // Analyze report...
+class enemy {
+	timer thinking;
+	int decisions = 0;
+
+	void update() {
+		if (thinking.elapsed < 200) return;
+		thinking.restart();
+		decisions++; // Expensive decisions, such as finding a path, belong here.
+	}
 }
 ```
 
-### Manual Timing
+If you create all enemies at once, start their timers with different values, for example `thinking.force(random(0, 200));` in the constructor. Otherwise they all think in the same frame.
 
-For quick measurements without full profiling, use the `timer` class:
+## Loading sounds
+Loading a sound is one of the most expensive things that an audio game does. The file must be read, perhaps decrypted, and decoded. NVGT decodes it in the background, but opening the file happens during the call, and the sound isn't ready until enough of it has been decoded. For a wave file of 30 seconds, it took around 200 milliseconds until `load_complete` was true.
 
-```NVGT
-void measure_operation() {
-    timer t;
-    
-    expensive_operation();
-    
-    int elapsed = t.elapsed;
-    alert("Timing", "Operation took " + elapsed + "ms");
-}
-```
+NVGT has a remedy: as long as a sound with a file is loaded, a further sound object that loads the same file uses the same decoded data. The second `load` of the same 30 second file took less than a tenth of a millisecond. The two objects are still independent and can have different positions, volumes and pitches. When the last one is closed or destroyed, the data is removed from memory, and the next `load` starts from the beginning.
 
-For high-precision timing, use `microticks()`:
+The file must have the same name and come from the same pack or from the disk in both cases, and both sounds must belong to the same audio engine, which is the case unless you create your own.
+
+So the trick is to load the sounds that you will need when the level starts and to keep them:
 
 ```NVGT
-void precise_measurement() {
-    uint64 start = microticks();
-    
-    fast_operation();
-    
-    uint64 end = microticks();
-    uint64 microseconds = end - start;
-    
-    // Convert to milliseconds
-    double ms = microseconds / 1000.0;
+#include "sound_pool.nvgt"
+
+sound@[] preloaded;
+
+bool preload(string filename) {
+	sound s;
+	if (!s.load(filename)) return false;
+	preloaded.insert_last(s);
+	return true;
 }
-```
-
-## The Main Loop
-
-The game loop is the heart of performance. A well-structured loop ensures consistent frame timing.
-
-### Basic Loop Structure
-
-```NVGT
-void main() {
-    show_window("My Game");
-    
-    while (game_running) {
-        wait(5);  // Essential: yields CPU time
-        
-        process_input();
-        update_game();
-        update_audio();
-    }
-}
-```
-
-### The Importance of wait()
-
-The `wait()` function is crucial for performance:
-
-```NVGT
-// BAD: 100% CPU usage, system instability
-while (true) {
-    // No wait!
-}
-
-// GOOD: Reasonable CPU usage
-while (true) {
-    wait(5);  // 5ms pause between iterations
-    // Game logic...
-}
-```
-
-`wait()` does more than pause execution:
-* Yields CPU time to other processes
-* Processes window events
-* Triggers incremental garbage collection
-* Prevents system instability
-
-**Rule**: Always include `wait()` in any loop that runs for an extended period.
-
-### Frame-Rate Independent Updates
-
-For consistent gameplay across different machines, use delta time:
-
-```NVGT
-timer frame_timer;
-float delta_time;
 
 void main() {
-    show_window("My Game");
-    
-    while (game_running) {
-        // Calculate time since last frame
-        delta_time = frame_timer.elapsed / 1000.0;  // Convert to seconds
-        frame_timer.restart();
-        
-        wait(5);
-        
-        update_game(delta_time);
-    }
-}
-
-void update_game(float dt) {
-    // Movement is consistent regardless of frame rate
-    player_x += velocity_x * dt;
-    player_y += velocity_y * dt;
+	string[] needed = {"step1.ogg", "step2.ogg", "door.ogg", "robot.ogg"};
+	for (uint i = 0; i < needed.length(); i++) {
+		if (!preload(needed[i])) alert("Missing sound", needed[i]);
+	}
+	show_window("Preloading");
+	sound_pool pool;
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		if (key_pressed(KEY_SPACE)) pool.play_stationary("step" + random(1, 2) + ".ogg", false);
+	}
+	preloaded.resize(0); // The level is over, so the memory can be released.
 }
 ```
 
-## Memory Management
+This helps the `sound_pool` in particular, because it loads the file each time you play something. You don't need to change any other code: the pool finds the data that is already there.
 
-NVGT uses garbage collection to automatically free unused memory. Understanding how it works helps you write efficient code.
+Preloading costs memory. Decoded sound is much larger than an ogg file: a minute in stereo at 48000 hertz takes about 23 megabytes if each sample is stored as a 32 bit number, and half of that with 16 bits. Preload short sounds and what is used often, not an hour of music.
 
-### Garbage Collection Modes
+### Streams
+`sound.stream` reads and decodes the file while it plays, so a long file needs little memory. NVGT never decides this by itself: `load` always decodes the whole file, however long it is. Use `stream` for music, long ambiences and speech, of which only a few play at the same time. Each stream has to do its own reading and decoding for as long as it plays, and streams of the same file don't share anything. Use `load` for effects.
 
-NVGT offers three garbage collection modes:
+## Sounds that nobody hears
+Each playing sound costs time, also if it is far away. In a large map with hundreds of sound sources, only play those near the player. The `sound_pool` does this for you if you set `max_distance`:
 
 ```NVGT
-// Mode 1: Manual only
-set_garbage_collect_mode(1);
-// You must call garbage_collect() explicitly
+#include "sound_pool.nvgt"
 
-// Mode 2: Incremental (default)
-set_garbage_collect_mode(2);
-// Small amounts collected during wait()
-
-// Mode 3: Threaded
-set_garbage_collect_mode(3);
-// Collection runs in a background thread
+void main() {
+	sound_pool pool;
+	pool.max_distance = 40;
+	int waterfall = pool.play_2d("waterfall.ogg", 0, 0, 100, 0, true); // It is 100 away, so it isn't loaded yet.
+	alert("Waterfall", "The slot is " + waterfall);
+}
 ```
 
-### Explicit Garbage Collection
+A looping sound that is further away than this is closed, and loaded again when the player comes back, so preload it. A sound that doesn't loop isn't played at all if it starts outside of the distance, in which case the function returns -2. The value 0, which is the default, means no limit.
 
-Call `garbage_collect()` during natural pauses in gameplay:
+## Arrays
+When an array is full, adding an element makes NVGT allocate new memory with room for exactly one more element, and copy everything over. If you know how many elements will come, reserve the memory first. The array remains empty, but adding is cheap:
 
 ```NVGT
-void on_level_complete() {
-    // Good time for cleanup - player expects a brief pause
-    unload_level_resources();
-    garbage_collect();
-    load_next_level();
-}
+#pragma console
 
-void on_game_over() {
-    // Another good opportunity
-    garbage_collect();
-    show_game_over_screen();
+void main() {
+	const int count = 100000;
+	timer t;
+
+	int[] list;
+	for (int i = 0; i < count; i++) list.insert_last(i);
+	println("Without reserve: " + t.elapsed + " ms");
+
+	int[] reserved_list;
+	t.restart();
+	reserved_list.reserve(count);
+	for (int i = 0; i < count; i++) reserved_list.insert_last(i);
+	println("With reserve: " + t.elapsed + " ms");
 }
 ```
 
-### Avoiding Memory Pressure
+The first way took about 470 to 600 milliseconds, the second 10 to 25. For a list of 20 enemies the difference doesn't matter. Removing elements keeps the memory, so an array that has once been large doesn't have this problem when it is filled again.
 
-Reduce garbage collection overhead by minimizing allocations in hot paths:
+Inserting or removing at the beginning or in the middle moves all elements behind that position. Where the order isn't important, a fast way to remove an element is to copy the last one into its place and to remove the last one:
 
 ```NVGT
-// BAD: Creates new string every frame
-void update_bad() {
-    string status = "Health: " + health;  // New string allocation
-    string position = "Position: " + x + ", " + y;  // Another allocation
-}
-
-// BETTER: Reuse objects where possible
-string status_buffer;
-void update_better() {
-    // Only update when values change
-    if (health_changed) {
-        status_buffer = "Health: " + health;
-        health_changed = false;
-    }
+void remove_fast(int[]@ list, uint index) {
+	list[index] = list[-1];
+	list.remove_last();
 }
 ```
 
-### Array Optimization
-
-Pre-allocate array capacity when you know the approximate size:
+## Searching
+`array.find` compares one element after the other. A dictionary goes to the right entry almost directly, no matter how many there are:
 
 ```NVGT
-// BAD: Many small allocations as array grows
-int[] data;
-for (int i = 0; i < 10000; i++) {
-    data.insert_last(i);  // May reallocate multiple times
-}
+#pragma console
 
-// GOOD: Single allocation
-int[] data;
-data.reserve(10000);  // Pre-allocate space
-for (int i = 0; i < 10000; i++) {
-    data.insert_last(i);  // No reallocation needed
+void main() {
+	string[] names;
+	dictionary positions;
+	for (int i = 0; i < 1000; i++) {
+		names.insert_last("item" + i);
+		positions["item" + i] = i;
+	}
+
+	timer t;
+	int found = 0;
+	for (int i = 0; i < 100; i++) {
+		if (names.find("item999") > -1) found++;
+	}
+	println("Array: " + t.elapsed + " ms for " + found + " searches");
+
+	t.restart();
+	found = 0;
+	for (int i = 0; i < 100; i++) {
+		if (positions.exists("item999")) found++;
+	}
+	println("Dictionary: " + t.elapsed + " ms for " + found + " searches");
 }
 ```
 
-This technique dramatically improves performance for large arrays:
+Here the array took 244 milliseconds for 100 searches, the dictionary less than one. Use a dictionary when you look things up by name, for example items or rooms.
+
+When you only need to tell a few kinds of things apart, use an enum instead of a string. One million comparisons took about 155 milliseconds with strings and 80 with an enum, nearly all of which was the loop itself. That is a real difference in a function that runs thousands of times per frame, and none in a menu. An enum has a second advantage: a typing mistake in its name is reported by the compiler.
+
+## Only check what is nearby
+The most effective optimization is usually to do less. Suppose there are 2000 creatures on a map and you want to know which ones hear an explosion. Checking all of them is simple, but if each creature also looks for its neighbors, this makes 4 million checks.
+
+The remedy is to divide the map into cells and to keep a list of the creatures in each cell. Then only the cells around a position have to be checked:
 
 ```NVGT
-void demonstrate_reserve() {
-    timer t;
-    
-    // Without reserve
-    int[] list1;
-    t.restart();
-    for (int i = 0; i < 100000; i++) {
-        list1.insert_last(i);
-    }
-    int without_reserve = t.elapsed;
-    
-    // With reserve
-    int[] list2;
-    list2.reserve(100000);
-    t.restart();
-    for (int i = 0; i < 100000; i++) {
-        list2.insert_last(i);
-    }
-    int with_reserve = t.elapsed;
-    
-    // with_reserve is typically 100x+ faster
+#pragma console
+
+class creature {
+	float x, y;
+	creature() {
+		x = random(0, 999);
+		y = random(0, 999);
+	}
+}
+
+const int cell_size = 50;
+const int cells_per_side = 20; // 20 cells of 50 make up the 1000 by 1000 map.
+
+creature@[] creatures;
+creature@[][] cells(cells_per_side * cells_per_side);
+
+int cell_of(float position) {
+	return clamp(int(position) / cell_size, 0, cells_per_side - 1);
+}
+
+bool is_near(creature@ c, float x, float y, float range) {
+	float dx = c.x - x;
+	float dy = c.y - y;
+	return dx * dx + dy * dy <= range * range; // Comparing the squares saves a square root.
+}
+
+int count_all(float x, float y, float range) {
+	int found = 0;
+	for (uint i = 0; i < creatures.length(); i++) {
+		if (is_near(creatures[i], x, y, range)) found++;
+	}
+	return found;
+}
+
+int count_in_cells(float x, float y, float range) {
+	int found = 0;
+	for (int row = cell_of(y - range); row <= cell_of(y + range); row++) {
+		for (int column = cell_of(x - range); column <= cell_of(x + range); column++) {
+			creature@[]@ cell = cells[row * cells_per_side + column];
+			for (uint i = 0; i < cell.length(); i++) {
+				if (is_near(cell[i], x, y, range)) found++;
+			}
+		}
+	}
+	return found;
+}
+
+void main() {
+	for (int i = 0; i < 2000; i++) {
+		creature c;
+		creatures.insert_last(c);
+		cells[cell_of(c.y) * cells_per_side + cell_of(c.x)].insert_last(c);
+	}
+	timer t;
+	int found = 0;
+	for (int i = 0; i < 200; i++) found += count_all(500, 500, 40);
+	println("Checking every creature: " + t.elapsed + " ms, found " + found);
+	t.restart();
+	found = 0;
+	for (int i = 0; i < 200; i++) found += count_in_cells(500, 500, 40);
+	println("Checking only the cells nearby: " + t.elapsed + " ms, found " + found);
 }
 ```
 
-## Sound Optimization
+It took 254 milliseconds to check every creature 200 times, and 3 milliseconds with the cells. Both ways find the same creatures.
 
-Audio is often the largest performance factor in audio games. Optimize carefully.
+When a creature moves, compare its old cell with the new one, and if they differ, remove it from the one list and add it to the other. As a rule of thumb, cells should be about as large as the distance over which you usually search.
 
-### Sound Preloading
+Before you build something like this, look at the simple means. Do the cheap check first, such as whether the enemy is alive, and leave a loop with `break` or `return` as soon as the result is known.
 
-Loading sounds from disk is slow. Preload frequently-used sounds at startup:
+## Long work
+Some work can't be made fast: reading a large map, or creating a dungeon. The player shouldn't believe that the game has crashed. Do a part of it in each frame and report the progress in between:
 
 ```NVGT
-class preload_cache {
-    sound@[] sounds;
-    string[] filenames;
-    
-    void add(string filename) {
-        sound s;
-        if (s.load(filename)) {
-            sounds.insert_last(s);
-            filenames.insert_last(filename);
-        }
-    }
-    
-    void clear() {
-        sounds.resize(0);
-        filenames.resize(0);
-        garbage_collect();
-    }
+#pragma console
+
+class loader {
+	string[] waiting;
+	uint total = 0;
+
+	void add(string filename) {
+		waiting.insert_last(filename);
+		total++;
+	}
+	bool get_done() property {
+		return waiting.is_empty();
+	}
+	int get_percent() property {
+		return total == 0 ? 100 : (total - waiting.length()) * 100 / total;
+	}
+	// Works for about the given number of milliseconds, then returns.
+	void work(int milliseconds) {
+		timer t;
+		while (!done and t.elapsed < milliseconds) {
+			string filename = waiting[-1];
+			waiting.remove_last();
+			process(filename);
+		}
+	}
+	void process(string filename) {
+		wait(3); // Stands for the real work, such as reading a map.
+	}
 }
 
-preload_cache cache;
-
-void preload_level_sounds() {
-    cache.add("footstep.ogg");
-    cache.add("jump.ogg");
-    cache.add("enemy_hit.ogg");
-    cache.add("pickup.ogg");
-    // These sounds are now in memory and load instantly
+void main() {
+	loader l;
+	for (int i = 1; i <= 100; i++) l.add("map" + i + ".txt");
+	int announced = 0;
+	while (!l.done) {
+		l.work(10);
+		wait(5); // Here your game would also check keys and update its sounds.
+		if (l.percent >= announced + 25) {
+			announced = l.percent / 25 * 25;
+			println(announced + " percent");
+		}
+	}
 }
 ```
 
-When NVGT loads a sound that is already in memory, it clones the data instead of reading from disk. This makes subsequent loads nearly instant.
+The same idea works for coroutines, which can pause in the middle of a function, and for threads, which run at the same time as the rest of the game. Both are explained in the Concurrency Tutorial. Data from the internet should always be fetched in this way, since a server may take many seconds to answer.
 
-### Sound Pooling
+Files are fast if you write them in one piece. Writing 100000 short lines with one call of `file.write` each took about 900 milliseconds. Putting them together in a string first and writing it once took 130.
 
-Reuse sound objects instead of creating new ones:
+## Garbage collection
+Most objects are destroyed as soon as nothing refers to them any more, and you don't need to do anything. Only objects that refer to each other in a circle are left for the garbage collector, for example a player with a handle to a weapon that has a handle to its player. While your game has a window, `wait` does a small part of this work each time.
+
+If your game creates many such objects, they can pile up faster than they are collected. Call `garbage_collect()` where a pause doesn't matter, such as after a level or before the main menu. It does all of the work at once: for 200000 objects in circles it took 432 milliseconds, so don't call it during the game. It is even better to avoid circles by using `weakref`. See Memory Management Information for both.
+
+## Exercise
+This program writes a log in which the newest line comes first. It becomes slower with each line. Why, and what would you change?
 
 ```NVGT
-class sound_pool_simple {
-    sound@[] pool;
-    uint pool_index = 0;
-    const uint POOL_SIZE = 32;
-    
-    sound_pool_simple() {
-        pool.resize(POOL_SIZE);
-        for (uint i = 0; i < POOL_SIZE; i++) {
-            @pool[i] = sound();
-        }
-    }
-    
-    sound@ get() {
-        sound@ s = pool[pool_index];
-        pool_index = (pool_index + 1) % POOL_SIZE;
-        s.stop();
-        return s;
-    }
-    
-    void play(string filename, float volume = 0, float pan = 0) {
-        sound@ s = get();
-        s.load(filename);
-        s.volume = volume;
-        s.pan = pan;
-        s.play();
-    }
+#pragma console
+
+string[] log_lines;
+
+void add_line(string text) {
+	log_lines.insert_at(0, text);
+}
+
+void main() {
+	timer t;
+	for (int i = 0; i < 100000; i++) add_line("Event " + i);
+	println(t.elapsed + " ms");
+	println("Newest: " + log_lines[0]);
 }
 ```
 
-For more advanced spatial audio, use the `sound_pool.nvgt` include.
-
-### Avoid Excessive Streams
-
-Streaming sounds (for music, ambience) is memory-efficient but CPU-intensive:
+### Solution
+Each new line is inserted at the beginning, so all lines that are already there must be moved. In addition, the array has to be made larger every time. It is better to add new lines at the end and to read the array backwards, from the last element to the first, and to reserve the memory if you know roughly how many lines there will be:
 
 ```NVGT
-// Use load() for short sounds (effects)
-sound sfx;
-sfx.load("explosion.ogg");
+#pragma console
 
-// Use load() for most sounds - NVGT automatically optimizes
-// streaming is handled internally based on file size
-sound music;
-music.load("background_music.ogg");
-music.play_looped();
-```
+string[] log_lines;
 
-Modern NVGT automatically handles the streaming/loading decision based on file characteristics. Trust the defaults unless profiling shows issues.
-
-### Limit Simultaneous Sounds
-
-Too many sounds playing at once causes stuttering:
-
-```NVGT
-const int MAX_SOUNDS = 32;
-int active_sound_count = 0;
-
-bool can_play_sound() {
-    return active_sound_count < MAX_SOUNDS;
+void add_line(string text) {
+	log_lines.insert_last(text);
 }
 
-void play_sound_limited(sound@ s) {
-    if (!can_play_sound()) return;
-    
-    s.play();
-    active_sound_count++;
-    // Decrement when sound finishes (using callbacks or polling)
+void main() {
+	log_lines.reserve(100000);
+	timer t;
+	for (int i = 0; i < 100000; i++) add_line("Event " + i);
+	println(t.elapsed + " ms");
+	println("Newest: " + log_lines[-1]);
 }
 ```
 
-## String Optimization
-
-String operations are slower than numeric operations. Optimize string handling in performance-critical code.
-
-### Avoid String Comparisons in Hot Paths
-
-```NVGT
-// SLOW: String comparison
-void update_slow() {
-    if (enemy_type == "robot") {
-        // Handle robot...
-    } else if (enemy_type == "alien") {
-        // Handle alien...
-    }
-}
-
-// FAST: Integer comparison
-enum EnemyType {
-    ROBOT,
-    ALIEN,
-    ZOMBIE
-}
-
-void update_fast() {
-    switch (enemy_type) {
-        case ROBOT:
-            // Handle robot...
-            break;
-        case ALIEN:
-            // Handle alien...
-            break;
-    }
-}
-```
-
-### Cache String Results
-
-```NVGT
-// SLOW: Rebuilds string every call
-string get_status_slow() {
-    return "Player: " + name + " HP: " + health + "/" + max_health;
-}
-
-// FAST: Cache and update only when needed
-string cached_status;
-bool status_dirty = true;
-
-string get_status_fast() {
-    if (status_dirty) {
-        cached_status = "Player: " + name + " HP: " + health + "/" + max_health;
-        status_dirty = false;
-    }
-    return cached_status;
-}
-
-void set_health(int new_health) {
-    health = new_health;
-    status_dirty = true;  // Mark for update
-}
-```
-
-## Algorithm Optimization
-
-Choose efficient algorithms for common operations.
-
-### Spatial Partitioning
-
-For collision detection with many objects, use spatial partitioning:
-
-```NVGT
-class spatial_grid {
-    dictionary cells;
-    int cell_size;
-    
-    spatial_grid(int size = 100) {
-        cell_size = size;
-    }
-    
-    string get_cell_key(int x, int y) {
-        int cx = x / cell_size;
-        int cy = y / cell_size;
-        return cx + "," + cy;
-    }
-    
-    void add_entity(entity@ e) {
-        string key = get_cell_key(int(e.x), int(e.y));
-        entity@[]@ cell;
-        
-        if (!cells.exists(key)) {
-            entity@[] new_cell;
-            cells.set(key, new_cell);
-        }
-        
-        cells.get(key, @cell);
-        cell.insert_last(e);
-    }
-    
-    entity@[]@ get_nearby(int x, int y) {
-        // Only check entities in same and adjacent cells
-        // Much faster than checking all entities
-        string key = get_cell_key(x, y);
-        entity@[]@ result;
-        cells.get(key, @result);
-        return result;
-    }
-}
-```
-
-### Early Exit Patterns
-
-Exit loops and functions as soon as possible:
-
-```NVGT
-// SLOW: Always checks everything
-bool find_target_slow(entity@[]@ entities, int target_id) {
-    entity@ result = null;
-    for (uint i = 0; i < entities.length(); i++) {
-        if (entities[i].id == target_id) {
-            @result = entities[i];
-        }
-    }
-    return result !is null;
-}
-
-// FAST: Returns immediately when found
-bool find_target_fast(entity@[]@ entities, int target_id) {
-    for (uint i = 0; i < entities.length(); i++) {
-        if (entities[i].id == target_id) {
-            return true;  // Found it, stop looking
-        }
-    }
-    return false;
-}
-```
-
-### Avoid Redundant Work
-
-Cache expensive calculations:
-
-```NVGT
-// SLOW: Calculates distance every access
-float get_distance_slow() {
-    return sqrt(dx * dx + dy * dy + dz * dz);
-}
-
-// FAST: Calculate once, cache result
-float cached_distance;
-bool distance_valid = false;
-
-float get_distance_fast() {
-    if (!distance_valid) {
-        cached_distance = sqrt(dx * dx + dy * dy + dz * dz);
-        distance_valid = true;
-    }
-    return cached_distance;
-}
-
-void on_position_changed() {
-    distance_valid = false;  // Invalidate cache
-}
-```
-
-## I/O Optimization
-
-Disk and network operations can cause noticeable pauses.
-
-### Batch File Operations
-
-```NVGT
-// SLOW: Many small writes
-void save_slow(int[] data) {
-    file f;
-    f.open("data.bin", "wb");
-    for (uint i = 0; i < data.length(); i++) {
-        f.write("" + data[i] + "\n");  // Individual write per item
-    }
-    f.close();
-}
-
-// FAST: Single write
-void save_fast(int[] data) {
-    string buffer = "";
-    for (uint i = 0; i < data.length(); i++) {
-        buffer += "" + data[i] + "\n";
-    }
-    
-    file f;
-    f.open("data.bin", "wb");
-    f.write(buffer);  // One write operation
-    f.close();
-}
-```
-
-### Asynchronous Operations
-
-For large files, consider loading in chunks to avoid freezing:
-
-```NVGT
-class async_loader {
-    string[] files_to_load;
-    uint current_index = 0;
-    int files_per_frame = 2;
-    
-    bool is_loading() {
-        return current_index < files_to_load.length();
-    }
-    
-    void update() {
-        if (!is_loading()) return;
-        
-        for (int i = 0; i < files_per_frame and is_loading(); i++) {
-            load_file(files_to_load[current_index]);
-            current_index++;
-        }
-    }
-    
-    float get_progress() {
-        if (files_to_load.length() == 0) return 1.0;
-        return float(current_index) / files_to_load.length();
-    }
-}
-```
-
-## Common Pitfalls
-
-### Pitfall 1: Tight Loops Without wait()
-
-```NVGT
-// DANGEROUS: Freezes the system
-while (!condition) {
-    check_something();
-}
-
-// SAFE: Includes wait
-while (!condition) {
-    wait(5);
-    check_something();
-}
-```
-
-### Pitfall 2: Creating Objects in Loops
-
-```NVGT
-// SLOW: Creates new sound every iteration
-void play_footsteps_slow() {
-    while (walking) {
-        sound s;  // New object each time!
-        s.load("footstep.ogg");
-        s.play();
-        wait(300);
-    }
-}
-
-// FAST: Reuse sound object
-void play_footsteps_fast() {
-    sound s;
-    s.load("footstep.ogg");
-    
-    while (walking) {
-        s.stop();
-        s.play();
-        wait(300);
-    }
-}
-```
-
-### Pitfall 3: Unnecessary Work Every Frame
-
-```NVGT
-// SLOW: Sorts every frame
-void update_slow() {
-    enemies.sort_by_distance();  // Even if nothing moved!
-    // Process enemies...
-}
-
-// FAST: Sort only when needed
-bool enemies_moved = false;
-
-void update_fast() {
-    if (enemies_moved) {
-        enemies.sort_by_distance();
-        enemies_moved = false;
-    }
-    // Process enemies...
-}
-```
-
-## Performance Checklist
-
-Use this checklist when optimizing:
-
-1. **Profile first**: Use `start_profiling()` to find actual bottlenecks
-2. **Check wait() calls**: Ensure all long-running loops have `wait(5)`
-3. **Preload sounds**: Load frequently-used sounds at startup
-4. **Reserve array capacity**: Use `reserve()` for arrays that will grow
-5. **Avoid string comparisons**: Use enums or integers for type checking
-6. **Cache expensive results**: Store and reuse calculated values
-7. **Batch I/O operations**: Combine multiple small operations
-8. **Call garbage_collect()**: Clean up at natural pause points
-9. **Limit simultaneous sounds**: Cap the number of playing sounds
-10. **Use spatial partitioning**: For collision detection with many objects
-
-## Summary
-
-Performance optimization is an iterative process:
-
-1. **Measure**: Use the profiler to identify bottlenecks
-2. **Analyze**: Understand why the code is slow
-3. **Optimize**: Apply targeted improvements
-4. **Verify**: Re-profile to confirm improvements
-
-Focus your efforts on code that the profiler identifies as problematic. Well-optimized games provide smooth, responsive experiences that keep players engaged.
-
-Remember: readable, maintainable code is usually more important than micro-optimizations. Only optimize when profiling shows a real problem.
+## Checklist
+1. Measure first, with a timer around the work of a frame, and with the profiler to find the function.
+2. Is `wait` called in every loop that lasts longer than a moment?
+3. Are the sounds that a level needs loaded before it begins, and kept?
+4. Are only long sounds streamed, and only a few of them at once?
+5. Is `max_distance` of the sound pool set?
+6. Does anything run in each frame that could run a few times per second?
+7. Is every object compared with every other one?
+8. Are large arrays searched or built up one element at a time?
+9. Are files and internet requests kept out of the main loop?
+10. Measure again. If a change didn't help, undo it, because simple code is easier to maintain.
