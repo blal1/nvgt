@@ -81,6 +81,15 @@ void test_toml_include() {
 	assert(t.initialize_section("", false) is null, "after removing root section, initialize_section('', false) must return null, not another section");
 
 	// 5. save(), load(filename), load(datastream@)
+	// Keys that need quotes and whole floats must survive a round trip.
+	toml original, copy;
+	original.set("", "a = \"b\" # c", 1);
+	original.set("", "whole", 10.0);
+	assert(original.dump() == "\"a = \\\"b\\\" # c\" = 1\nwhole = 10.0\n", original.dump());
+	assert(copy.loads(original.dump()));
+	assert(int(copy.get("", "a = \"b\" # c")) == 1);
+	assert(copy.dump() == original.dump());
+
 	string dir = "tmp/toml_include_test";
 	if (directory_exists(dir)) directory_delete(dir);
 	assert(directory_create(dir));
