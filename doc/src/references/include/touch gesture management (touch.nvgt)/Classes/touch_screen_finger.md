@@ -9,10 +9,11 @@ The properties are:
 * vector start_pos: the position where the finger was put down.
 * vector current_pos: the current position.
 * vector last_swipe_pos: the position at which the last segment of a swipe was recognized.
-* float pressure: the pressure when the finger was put down, from 0.0 to 1.0. It isn't updated afterwards. Read only.
+* float pressure: the pressure at the last movement of the finger, from 0.0 to 1.0. Read only.
 * int64 active_time: the number of milliseconds since the finger was put down. Read only.
 * uint64 creation_time: the value of `ticks()` at that moment.
 * int64 id: a number that identifies the finger while it's down.
+* bool is_released: has the finger been lifted?
 * bool has_swiped: has this finger performed a swipe?
 * int[] swipe_sequence: the directions of the swipe so far (see `swipe_touch_directions`).
 * bool is_long_press_triggered: has a long press been reported?

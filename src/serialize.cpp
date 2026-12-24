@@ -12,6 +12,7 @@
 
 // Protocol format: the first 4 bytes are a magic header. Dictionaries serialized by old versions of NVGT begin with \x0e\x16\x07\x14 and are still readable by deserialize() below (see deserialize_legacy). Anything written from now on begins with "\x0e\x16\x07\x04" followed by 4 reserved bytes (currently zero, reserved for a future format revision number) and is read/written using the tagged value_tag format implemented in this file.
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <functional>
@@ -62,8 +63,19 @@ static thread_local int g_serialize_depth = 0;
 class serialize_depth_guard {
 public:
 	bool exceeded;
-	serialize_depth_guard() : exceeded(++g_serialize_depth > 128) {}
+	serialize_depth_guard(int limit) : exceeded(++g_serialize_depth > limit) {}
 	~serialize_depth_guard() { g_serialize_depth--; }
+};
+// Reading counts every value while writing only counts containers, so the writer must stop one level earlier or its deepest values couldn't be read back.
+static const int max_read_depth = 128, max_write_depth = max_read_depth - 1;
+
+// The objects that are being written at this moment, from the outermost to the innermost. One that contains itself, directly or not, can't be represented and is treated as unsupported at the point where it repeats.
+static thread_local std::vector<const void*> g_open_containers;
+class open_container_guard {
+public:
+	open_container_guard(const void* obj) { g_open_containers.push_back(obj); }
+	~open_container_guard() { g_open_containers.pop_back(); }
+	static bool is_open(const void* obj) { return std::find(g_open_containers.begin(), g_open_containers.end(), obj) != g_open_containers.end(); }
 };
 
 // Runs a registered/script function (which must return an object handle) through a pooled context. Only needed for the script_object contract below, everything else we can talk to directly in c++.
@@ -141,7 +153,7 @@ static bool write_script_object(Poco::BinaryWriter& w, void* obj, asITypeInfo* t
 	asIScriptFunction* opcast = find_dictionary_opcast(ti);
 	if (!factory || !opcast) return false;
 	w << (unsigned char)value_tag::script_object;
-	w << std::string(ti->GetName());
+	w << std::string(g_ScriptEngine->GetTypeDeclaration(ti->GetTypeId(), true)); // The namespace is needed to find the class again.
 	w << is_null;
 	if (is_null) return true;
 	CScriptDictionary* d = (CScriptDictionary*)invoke(opcast, obj);
@@ -180,13 +192,14 @@ static bool write_value(Poco::BinaryWriter& w, const void* ref, int type_id) {
 		return true;
 	}
 	if (!(type_id & asTYPEID_MASK_OBJECT)) return false;
-	serialize_depth_guard depth;
+	serialize_depth_guard depth(max_write_depth);
 	if (depth.exceeded) return false;
 	bool is_handle = type_id & asTYPEID_OBJHANDLE;
 	void* obj = is_handle ? *(void**)ref : const_cast<void*>(ref);
 	bool is_null = is_handle && !obj;
 	asITypeInfo* ti = g_ScriptEngine->GetTypeInfoById(type_id);
-	if (!ti) return false;
+	if (!ti || !is_null && open_container_guard::is_open(obj)) return false;
+	open_container_guard container(obj);
 	const char* name = ti->GetName();
 	if (!strcmp(name, "dictionary")) {
 		w << (unsigned char)value_tag::dictionary;
@@ -245,15 +258,41 @@ static bool write_value(Poco::BinaryWriter& w, const void* ref, int type_id) {
 // Invoked with the raw value/type produced by read_value; implemented differently by dictionary and array bodies since CScriptDictionary::Set needs an explicit type id while CScriptArray::SetValue infers it from the array's own element type.
 using value_setter = std::function<void(void*, int)>;
 
+// The data may come from the network or a modified file, so a size is checked against what is left of it before anything is allocated.
+static void check_remaining(Poco::BinaryReader& r, Poco::UInt64 size) {
+	if (size > (Poco::UInt64)std::max<std::streamsize>(r.stream().rdbuf()->in_avail(), 0)) throw std::runtime_error("serialized data is truncated or corrupt");
+}
+static void read_bytes(Poco::BinaryReader& r, Poco::UInt32 size, std::string& out) {
+	check_remaining(r, size);
+	r.readRaw(size, out);
+}
+static std::string read_string(Poco::BinaryReader& r) {
+	Poco::UInt32 size = 0;
+	r.read7BitEncoded(size);
+	std::string result;
+	read_bytes(r, size, result);
+	return result;
+}
+static Poco::UInt32 read_count(Poco::BinaryReader& r) {
+	Poco::UInt32 count = 0;
+	r >> count;
+	check_remaining(r, (Poco::UInt64)count * 2); // No entry of any container takes less than 2 bytes.
+	return count;
+}
+static std::string read_type_name(Poco::BinaryReader& r) {
+	std::string name = read_string(r);
+	if (name.size() > 2048) throw std::runtime_error("corrupt serialized data"); // Parsing a declaration is recursive, so an absurdly long one could overflow the stack.
+	return name;
+}
 static CScriptDictionary* read_dictionary_body(Poco::BinaryReader& r, asIScriptModule* mod);
 static void read_array_body(Poco::BinaryReader& r, asIScriptModule* mod, CScriptArray* arr);
 static void read_value(Poco::BinaryReader& r, asIScriptModule* mod, const value_setter& set) {
-	serialize_depth_guard depth;
+	serialize_depth_guard depth(max_read_depth);
 	if (depth.exceeded) throw std::runtime_error("serialized data is nested too deeply");
 	unsigned char tag;
 	r >> tag;
 	switch ((value_tag)tag) {
-		case value_tag::boolean: { bool v; r >> v; set(&v, asTYPEID_BOOL); return; }
+		case value_tag::boolean: { unsigned char byte; r >> byte; bool v = byte != 0; set(&v, asTYPEID_BOOL); return; }
 		case value_tag::int8: { int8_t v; r >> v; set(&v, asTYPEID_INT8); return; }
 		case value_tag::uint8: { uint8_t v; r >> v; set(&v, asTYPEID_UINT8); return; }
 		case value_tag::int16: { int16_t v; r >> v; set(&v, asTYPEID_INT16); return; }
@@ -264,14 +303,13 @@ static void read_value(Poco::BinaryReader& r, asIScriptModule* mod, const value_
 		case value_tag::uint64: { uint64_t v; r >> v; set(&v, asTYPEID_UINT64); return; }
 		case value_tag::float32: { float v; r >> v; set(&v, asTYPEID_FLOAT); return; }
 		case value_tag::float64: { double v; r >> v; set(&v, asTYPEID_DOUBLE); return; }
-		case value_tag::string: { std::string v; r >> v; set(&v, string_type_id()); return; }
+		case value_tag::string: { std::string v = read_string(r); set(&v, string_type_id()); return; }
 		case value_tag::pod: {
-			std::string decl;
-			r >> decl;
+			std::string decl = read_type_name(r);
 			Poco::UInt32 size = 0;
 			r >> size;
 			std::string bytes;
-			r.readRaw(size, bytes);
+			read_bytes(r, size, bytes);
 			asITypeInfo* ti = mod ? mod->GetTypeInfoByDecl(decl.c_str()) : nullptr;
 			if (ti && decl == "vector" && size == sizeof(float) * 3) {
 				float xyz[3];
@@ -295,8 +333,7 @@ static void read_value(Poco::BinaryReader& r, asIScriptModule* mod, const value_
 			return;
 		}
 		case value_tag::array: {
-			std::string elem_decl;
-			r >> elem_decl;
+			std::string elem_decl = read_type_name(r);
 			bool is_null;
 			r >> is_null;
 			asITypeInfo* arr_ti = mod ? mod->GetTypeInfoByDecl(("array<" + elem_decl + ">").c_str()) : nullptr;
@@ -319,8 +356,7 @@ static void read_value(Poco::BinaryReader& r, asIScriptModule* mod, const value_
 			r >> is_null;
 			asITypeInfo* ti = g_ScriptEngine->GetTypeInfoByName("json_object");
 			if (is_null) { if (ti) { void* n = nullptr; int tid = ti->GetTypeId() | asTYPEID_OBJHANDLE; set(&n, tid); } return; }
-			std::string text;
-			r >> text;
+			std::string text = read_string(r);
 			Poco::JSON::Parser parser;
 			poco_json_object* obj = new poco_json_object(parser.parse(text).extract<Poco::JSON::Object::Ptr>());
 			if (ti) { void* p = obj; set(&p, ti->GetTypeId() | asTYPEID_OBJHANDLE); }
@@ -332,8 +368,7 @@ static void read_value(Poco::BinaryReader& r, asIScriptModule* mod, const value_
 			r >> is_null;
 			asITypeInfo* ti = g_ScriptEngine->GetTypeInfoByName("json_array");
 			if (is_null) { if (ti) { void* n = nullptr; int tid = ti->GetTypeId() | asTYPEID_OBJHANDLE; set(&n, tid); } return; }
-			std::string text;
-			r >> text;
+			std::string text = read_string(r);
 			Poco::JSON::Parser parser;
 			poco_json_array* obj = new poco_json_array(parser.parse(text).extract<Poco::JSON::Array::Ptr>());
 			if (ti) { void* p = obj; set(&p, ti->GetTypeId() | asTYPEID_OBJHANDLE); }
@@ -345,13 +380,10 @@ static void read_value(Poco::BinaryReader& r, asIScriptModule* mod, const value_
 			r >> is_null;
 			asITypeInfo* ti = g_ScriptEngine->GetTypeInfoByName("name_value_collection");
 			if (is_null) { if (ti) { void* n = nullptr; int tid = ti->GetTypeId() | asTYPEID_OBJHANDLE; set(&n, tid); } return; }
-			Poco::UInt32 count = 0;
-			r >> count;
+			Poco::UInt32 count = read_count(r);
 			std::unique_ptr<Poco::Net::NameValueCollection, void(*)(Poco::Net::NameValueCollection*)> guard(new (angelscript_refcounted_create<Poco::Net::NameValueCollection>()) Poco::Net::NameValueCollection(), angelscript_refcounted_release<Poco::Net::NameValueCollection>);
 			for (Poco::UInt32 i = 0; i < count; i++) {
-				std::string name, value;
-				r >> name;
-				r >> value;
+				std::string name = read_string(r), value = read_string(r);
 				guard->add(name, value);
 			}
 			Poco::Net::NameValueCollection* nvc = guard.release();
@@ -360,11 +392,10 @@ static void read_value(Poco::BinaryReader& r, asIScriptModule* mod, const value_
 			return;
 		}
 		case value_tag::script_object: {
-			std::string class_name;
-			r >> class_name;
+			std::string class_name = read_type_name(r);
 			bool is_null;
 			r >> is_null;
-			asITypeInfo* ti = mod ? mod->GetTypeInfoByName(class_name.c_str()) : nullptr;
+			asITypeInfo* ti = mod ? mod->GetTypeInfoByDecl(class_name.c_str()) : nullptr;
 			if (is_null) {
 				if (ti) { void* n = nullptr; int tid = ti->GetTypeId() | asTYPEID_OBJHANDLE; set(&n, tid); }
 				return;
@@ -387,18 +418,15 @@ static void read_value(Poco::BinaryReader& r, asIScriptModule* mod, const value_
 }
 static CScriptDictionary* read_dictionary_body(Poco::BinaryReader& r, asIScriptModule* mod) {
 	std::unique_ptr<CScriptDictionary, void(*)(CScriptDictionary*)> dict(CScriptDictionary::Create(g_ScriptEngine), [](CScriptDictionary* d) { d->Release(); });
-	Poco::UInt32 count = 0;
-	r >> count;
+	Poco::UInt32 count = read_count(r);
 	for (Poco::UInt32 i = 0; i < count; i++) {
-		std::string key;
-		r >> key;
+		std::string key = read_string(r);
 		read_value(r, mod, [&](void* v, int t) { dict->Set(key, v, t); });
 	}
 	return dict.release();
 }
 static void read_array_body(Poco::BinaryReader& r, asIScriptModule* mod, CScriptArray* arr) {
-	Poco::UInt32 count = 0;
-	r >> count;
+	Poco::UInt32 count = read_count(r);
 	if (arr) arr->Resize(count);
 	for (Poco::UInt32 i = 0; i < count; i++) {
 		read_value(r, mod, [&](void* v, int t) {
@@ -468,6 +496,7 @@ std::string serialize(CScriptDictionary& dict) {
 	std::ostringstream ss;
 	ss.write(CURRENT_HEADER, sizeof(CURRENT_HEADER));
 	Poco::BinaryWriter w(ss);
+	open_container_guard container(&dict);
 	write_dictionary_body(w, &dict);
 	return ss.str();
 }

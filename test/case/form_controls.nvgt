@@ -206,8 +206,27 @@ void test_form_text_cursor() {
 	c.edit("\u00e9z");
 	assert(c.text == "xy\u00e9z");
 	assert(c.cursor == int(c.text.length()));
-	c.edit("k"); // Overwrite mode never makes the text longer.
-	assert(c.text == "xy\u00e9z");
+	c.edit("k"); // There is nothing left to replace, so this is appended.
+	assert(c.text == "xy\u00e9zk" and c.cursor == int(c.text.length()));
+	c.max_length = 7;
+	c.edit("\u00e9"); // Takes 2 bytes, of which only one is left.
+	assert(c.text == "xy\u00e9zk");
+	c.edit("lm");
+	assert(c.text == "xy\u00e9zkl");
+	c.cursor = 0;
+	c.edit("X"); // Replacing remains possible when the text is full.
+	assert(c.text == "Xy\u00e9zkl" and c.cursor == 1);
+	c.text = "";
+	c.cursor = 0;
+	c.edit("abc");
+	assert(c.text == "abc");
+	c.highlight_all();
+	c.edit("z"); // A selection is replaced like in insert mode.
+	assert(c.text == "z" and c.sel_start == -1);
+	c.cursor = 1;
+	c.add("bcdefg\u00e9"); // The maximum is in bytes, even if several characters arrive at once.
+	assert(c.text == "zbcdefg");
+	c.max_length = 0;
 	// Moving to a word that nothing follows must still speak it.
 	c.text = "hello";
 	c.cursor = 5;
@@ -219,5 +238,198 @@ void test_form_text_cursor() {
 	assert(speechbuff == "hello");
 	c.move_word_left();
 	assert(speechbuff == "say ");
+	form_test_unmute();
+}
+
+void test_form_control_limit() {
+	form_test_mute();
+	audio_form f;
+	f.create_window();
+	for (int i = 0; i < 50; i++) assert(f.create_button("button") == i);
+	assert(f.create_button("button") == -1);
+	assert(f.get_last_error() == form_error_window_full);
+	assert(f.create_input_box("text") == -1);
+	assert(f.get_control_count() == 50);
+	// Deleting a control makes room for another.
+	assert(f.delete_control(3));
+	assert(f.create_checkbox("box") == 50);
+	assert(f.create_checkbox("box") == -1);
+	f.reset();
+	f.create_window();
+	assert(f.create_button("button") == 0);
+	form_test_unmute();
+}
+
+int form_test_events;
+int form_test_count_event(audio_form@ f, int c, control_event_type event, dictionary@ args) {
+	if (event != event_focus) form_test_events++;
+	return 0;
+}
+void test_form_disabled_controls() {
+	form_test_mute();
+	audio_form f;
+	f.create_window();
+	@f.event_callback = form_test_count_event;
+	form_test_events = 0;
+	int text = f.create_input_box("text", "ab\ncd", multiline: true);
+	int box = f.create_checkbox("box");
+	int slider = f.create_slider("slider");
+	int list = f.create_list("list", 0, true);
+	int tabs = f.create_tab_panel("tabs");
+	for (int i = 0; i < 3; i++) {
+		f.add_list_item(list, "item" + i);
+		f.add_list_item(tabs, "page" + i);
+	}
+	f.set_list_position(list, 1);
+	f.set_list_position(tabs, 1);
+	int[] keys = {KEY_SPACE, KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_HOME, KEY_END, KEY_PAGEUP, KEY_PAGEDOWN, KEY_DELETE, KEY_BACK, KEY_RETURN, KEY_F3};
+	for (int c = text; c <= tabs; c++) {
+		f.set_state(c, false, true);
+		speechbuff = "";
+		f.focus(c);
+		assert(speechbuff != ""); // Can still be read.
+		for (uint i = 0; i < keys.length(); i++) form_test_press(keys[i], f);
+		simulate_key_down(KEY_LCTRL);
+		form_test_press(KEY_A, f);
+		form_test_press(KEY_G, f);
+		assert((@f.utility_form != null) == (c == text)); // In a text field this only moves the cursor.
+		@f.utility_form = null;
+		form_test_press(KEY_F, f);
+		assert((@f.utility_form != null) == (c == text));
+		@f.utility_form = null;
+		simulate_key_up(KEY_LCTRL);
+		refresh_window();
+	}
+	assert(form_test_events == 0);
+	assert(f.get_text(text) == "ab\r\ncd");
+	assert(!f.is_checked(box));
+	assert(f.get_slider(slider) == 50);
+	assert(f.get_list_position(list) == 1 and f.get_checked_list_items(list).length() == 0);
+	assert(f.get_list_position(tabs) == 1);
+	// The script can still change them.
+	assert(f.set_text(text, "new") and f.get_text(text) == "new");
+	assert(f.set_checkbox_mark(box, true) and f.is_checked(box));
+	assert(f.set_slider(slider, 10) and f.get_slider(slider) == 10);
+	assert(f.set_list_position(list, 2) and f.get_list_position(list) == 2);
+	// And they work again as soon as they are enabled.
+	for (int c = text; c <= tabs; c++) f.set_state(c, true, true);
+	f.focus(text);
+	form_test_press(KEY_DELETE, f);
+	assert(f.get_text(text) == "ew");
+	f.focus(box);
+	form_test_press(KEY_SPACE, f);
+	assert(!f.is_checked(box));
+	f.focus(slider);
+	form_test_press(KEY_RIGHT, f);
+	assert(f.get_slider(slider) == 11);
+	f.focus(list);
+	form_test_press(KEY_SPACE, f);
+	form_test_press(KEY_UP, f);
+	assert(f.is_list_item_checked(list, 2) and f.get_list_position(list) == 1);
+	f.focus(tabs);
+	form_test_press(KEY_RIGHT, f);
+	assert(f.get_list_position(tabs) == 2);
+	form_test_unmute();
+}
+
+void test_form_disallowed_chars() {
+	form_test_mute();
+	audio_form f;
+	f.create_window();
+	int i = f.create_input_box("text");
+	assert(f.set_disallowed_chars(i, "abc"));
+	assert(f.set_disallowed_chars(i, "0123", true)); // Replaces the previous set.
+	assert(f.is_disallowed_char(i, "a") and !f.is_disallowed_char(i, "12"));
+	assert(f.set_disallowed_chars(i, "x"));
+	assert(f.is_disallowed_char(i, "ax") and !f.is_disallowed_char(i, "a1"));
+	assert(f.set_disallowed_chars(i, ""));
+	assert(!f.is_disallowed_char(i, "x"));
+	// Characters which share some of their bytes are still different ones.
+	assert(f.set_disallowed_chars(i, "\u00e9"));
+	assert(f.is_disallowed_char(i, "caf\u00e9") and f.is_disallowed_char(i, "\u00e9", false));
+	assert(!f.is_disallowed_char(i, "\u00e0"));
+	form_test_unmute();
+}
+
+void test_form_shortcuts_and_deleted_controls() {
+	form_test_mute();
+	audio_form f, inner;
+	f.create_window();
+	int first = f.create_button("&save", true, true);
+	int hidden = f.create_button("&save");
+	f.set_state(hidden, true, false);
+	inner.create_window();
+	inner.create_button("&save");
+	int page = f.create_subform("page", inner);
+	f.set_state(page, true, false);
+	f.delete_control(first);
+	assert(f.get_default_button() == -1 and f.get_cancel_button() == -1);
+	int box = f.create_checkbox("&save");
+	int button = f.create_button("ok", true, true, false); // The deleted button must not count as the current one.
+	assert(f.get_default_button() == button and f.get_cancel_button() == button);
+	f.focus(button);
+	simulate_key_down(KEY_LALT);
+	form_test_press(KEY_S, f); // Used to be taken by controls that can't be focused.
+	simulate_key_up(KEY_LALT);
+	refresh_window();
+	assert(f.get_current_focus() == box);
+	int l = f.create_list("list", 0, true);
+	f.add_list_item(l, "item");
+	assert(!f.edit_list_item(l, "new", -1) and f.get_last_error() == form_error_invalid_list_index);
+	assert(!f.edit_list_item_id(l, "new", -1));
+	assert(!f.is_list_item_checked(l, -1));
+	form_test_unmute();
+}
+
+void test_form_text_selection() {
+	form_test_mute();
+	control c;
+	c.type = ct_input;
+	c.text = "abc def";
+	c.cursor = 3;
+	c.highlight_to_field_start(); // Used to select the character after the cursor as well.
+	assert(speechbuff == "abc Selected");
+	c.delete_highlighted();
+	assert(c.text == " def" and c.cursor == 0);
+	c.multiline = true;
+	c.text = "abc\ndef\nghi";
+	c.cursor = 6;
+	c.highlight_to_line_start();
+	assert(speechbuff == "de Selected" and c.sel_start == 4 and c.sel_end == 5 and c.cursor == 4);
+	c.highlight_up();
+	assert(speechbuff == "abc\n Selected" and c.sel_start == 0 and c.sel_end == 5);
+	c.highlight_to_line_end();
+	assert(speechbuff == "abc Unselected" and c.sel_start == 3 and c.sel_end == 5 and c.cursor == 3);
+	c.sel_start = c.sel_end = -1;
+	c.cursor = 1;
+	c.highlight_to_line_end();
+	assert(speechbuff == "bc Selected" and c.sel_start == 1 and c.sel_end == 2);
+	c.highlight_to_line_end(); // Already there.
+	assert(c.sel_end == 2);
+	c.highlight_down();
+	assert(c.sel_start == 1 and c.sel_end == 6 and c.cursor == 7);
+	c.highlight_to_line_start();
+	assert(speechbuff == "def Unselected" and c.sel_start == 1 and c.sel_end == 3);
+	c.highlight_to_line_start(); // Already there.
+	assert(c.sel_end == 3);
+	c.cursor = 5;
+	c.sel_start = c.sel_end = -1;
+	c.highlight_to_line_end();
+	c.delete_highlighted();
+	assert(c.text == "abc\nd\nghi"); // The line break must stay.
+	c.cursor = c.text.length();
+	c.highlight_to_line_start();
+	assert(speechbuff == "ghi Selected" and c.sel_end == int(c.text.length()) - 1);
+	// Moving without shift ends the selection.
+	c.multiline = false;
+	c.highlight_all();
+	c.line_start();
+	assert(c.sel_start == -1 and c.sel_end == -1);
+	c.highlight_all();
+	c.move_word_right();
+	assert(c.sel_start == -1);
+	c.highlight_all();
+	c.move_word_left();
+	assert(c.sel_start == -1);
 	form_test_unmute();
 }

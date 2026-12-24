@@ -77,3 +77,22 @@ void test_datastream_failed_connection() {
 	assert(caught);
 	assert(file_delete(filename)); // Fails on Windows while the file is open.
 }
+void test_file_open_failures() {
+	string filename = DIRECTORY_TEMP + "nvgt_test_open_failures.txt";
+	assert(file_put_contents(filename, "text"));
+	file f;
+	bool threw = false;
+	#if windows
+	// A name that the system refuses is an ordinary failure, not an exception.
+	assert(!f.open(DIRECTORY_TEMP + "a<b", "wb") and !f.active);
+	assert(!f.open("con:x:y", "rb"));
+	#endif
+	assert(!f.open("", "rb") and !f.open(DIRECTORY_TEMP, "rb") and !f.open(filename, "z"));
+	try {
+		f.open(filename, "rb", "no such encoding");
+	} catch {
+		threw = true;
+	}
+	assert(threw);
+	assert(file_delete(filename)); // Fails on Windows while the file is open.
+}

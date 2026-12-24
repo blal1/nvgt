@@ -7,10 +7,10 @@ Makes NVGT behave as if the user had pressed a key.
 * int key: the key to press, one of the values in the `key_code` enum.
 
 ## Returns:
-bool: true if the key press was added to the events waiting to be processed, false if the key code is invalid, no window has been shown or the event was refused.
+bool: true if the key press was added to the events waiting to be processed, false if the key code is invalid, no window has been shown, the key is forced by `force_key_down()` or `force_key_up()`, or the event was refused.
 
 ## Remarks:
-`key_down()` reports the key as held at once. `key_pressed()` and the `on_key_press` event report the press once events are processed, which happens in `wait()` or `refresh_window()`. The key stays held until you call `simulate_key_up()` for it. Simulating shift, control, alt or the Windows/command key also changes `keyboard_modifiers`.
+`key_down()` reports the key as held at once. `key_pressed()` and the `on_key_press` event report the press once events are processed, which happens in `wait()` or `refresh_window()`. The key stays held until you call `simulate_key_up()` for it or the player presses and releases it. To prevent the player from changing it, use `force_key_down()`. Simulating shift, control, alt or the Windows/command key also changes `keyboard_modifiers`.
 
 This is useful to control a game that was written for the keyboard with something else, such as touch gestures, a gamepad or voice commands, and for tutorials and automated tests. It doesn't generate text for `get_characters()`.
 

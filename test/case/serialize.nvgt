@@ -114,3 +114,156 @@ class serializable_object {
 		return d;
 	}
 }
+enum serialize_test_enum { SERIALIZE_TEST_A, SERIALIZE_TEST_B = 300 }
+namespace serialize_test_space {
+	enum inner_enum { INNER_A, INNER_B = 9 }
+	class inner_object {
+		int v = 1;
+		inner_object() {}
+		inner_object(dictionary@ d) { d.get("v", v); }
+		dictionary@ opCast() { return {{"v", v}}; }
+	}
+}
+void test_serialize_numeric_types() {
+	int8 a = -3;
+	uint8 b = 200;
+	int16 c = -300;
+	uint16 d = 60000;
+	uint e = 4000000000;
+	uint64 f = 18446744073709551615;
+	float g = 1.5;
+	serialize_test_enum h = SERIALIZE_TEST_B;
+	dictionary data;
+	data.set("a", a);
+	data.set("b", b);
+	data.set("c", c);
+	data.set("d", d);
+	data.set("e", e);
+	data.set("f", f);
+	data.set("g", g);
+	data.set("h", h);
+	uint64[] list = {f, 1};
+	data.set("list", list);
+	int[][] nested = {{1, 2}, {}, {3}};
+	data.set("nested", nested);
+	dictionary@ copy = deserialize(data.serialize());
+	assert(copy.size() == 10);
+	int8 a2;
+	uint8 b2;
+	int16 c2;
+	uint16 d2;
+	uint e2;
+	uint64 f2;
+	float g2;
+	serialize_test_enum h2;
+	assert(copy.get("a", a2) && a2 == a);
+	assert(copy.get("b", b2) && b2 == b);
+	assert(copy.get("c", c2) && c2 == c);
+	assert(copy.get("d", d2) && d2 == d);
+	assert(copy.get("e", e2) && e2 == e);
+	assert(copy.get("f", f2) && f2 == f);
+	assert(copy.get("g", g2) && g2 == g);
+	assert(copy.get("h", h2) && h2 == h);
+	uint64[]@ list2;
+	assert(copy.get("list", @list2) && list2.length() == 2 && list2[0] == f);
+	int[][]@ nested2;
+	assert(copy.get("nested", @nested2) && nested2.length() == 3 && nested2[0][1] == 2 && nested2[1].length() == 0 && nested2[2][0] == 3);
+}
+// Objects of a class in a namespace used to disappear when loading.
+void test_serialize_namespaces() {
+	serialize_test_space::inner_object obj;
+	obj.v = 7;
+	serialize_test_space::inner_object@[] objects = {obj};
+	serialize_test_space::inner_enum e = serialize_test_space::INNER_B;
+	dictionary data;
+	data.set("object", @obj);
+	data.set("objects", objects);
+	data.set("enum", e);
+	dictionary@ copy = deserialize(data.serialize());
+	serialize_test_space::inner_object@ obj2;
+	assert(copy.get("object", @obj2) && @obj2 != null && obj2.v == 7);
+	serialize_test_space::inner_object@[]@ objects2;
+	assert(copy.get("objects", @objects2) && objects2.length() == 1 && @objects2[0] != null && objects2[0].v == 7);
+	serialize_test_space::inner_enum e2;
+	assert(copy.get("enum", e2) && e2 == e);
+}
+// Data must remain readable by other versions of the engine, so these strings may never change.
+void test_serialize_format() {
+	string header = hex_to_string("0E16070400000000"), legacy_header = hex_to_string("0E160714");
+	dictionary i = {{"k", 7}}, d = {{"k", 0.5}}, b = {{"k", true}}, s = {{"k", "hi"}};
+	assert(i.serialize() == header + hex_to_string("01000000016B080700000000000000"), string_to_hex(i.serialize()));
+	assert(d.serialize() == header + hex_to_string("01000000016B0B000000000000E03F"), string_to_hex(d.serialize()));
+	assert(b.serialize() == header + hex_to_string("01000000016B0101"), string_to_hex(b.serialize()));
+	assert(s.serialize() == header + hex_to_string("01000000016B0C026869"), string_to_hex(s.serialize()));
+	dictionary@ old = deserialize(legacy_header + hex_to_string("04000000" + "0100610101" + "010062020700000000000000" + "01006303000000000000E03F" + "01006404020000006869"));
+	assert(old.size() == 4 && bool(old["a"]) && int(old["b"]) == 7 && double(old["c"]) == 0.5 && string(old["d"]) == "hi");
+}
+dictionary@ serialize_nested_dictionary(int depth) {
+	dictionary@ d = dictionary();
+	for (int i = 0; i < depth; i++) {
+		dictionary@ outer = {{"level", i}};
+		outer.set("inner", @d);
+		@d = outer;
+	}
+	return d;
+}
+int serialize_test_depth(dictionary@ d) {
+	int depth = 0;
+	while (d.exists("inner") && d.get("inner", @d)) depth++;
+	return depth;
+}
+void test_serialize_depth() {
+	assert(serialize_test_depth(deserialize(serialize_nested_dictionary(100).serialize())) == 100);
+	// What is nested too deeply is left out. It used to be written, but then nothing could be read back.
+	assert(serialize_test_depth(deserialize(serialize_nested_dictionary(500).serialize())) == 127);
+	dictionary cycle = {{"number", 5}}, child;
+	child.set("parent", @cycle);
+	child.set("number", 6);
+	dictionary@[] children = {child, child};
+	cycle.set("child", @child);
+	cycle.set("self", @cycle);
+	cycle.set("again", @cycle);
+	cycle.set("children", children); // The same object twice is not a cycle.
+	dictionary@ copy = deserialize(cycle.serialize());
+	child.delete_all();
+	cycle.delete_all();
+	assert(copy.size() == 3 && int(copy["number"]) == 5 && !copy.exists("self"));
+	dictionary@ child_copy;
+	assert(copy.get("child", @child_copy) && child_copy.size() == 1 && int(child_copy["number"]) == 6);
+	dictionary@[]@ children_copy;
+	assert(copy.get("children", @children_copy) && children_copy.length() == 2 && int(children_copy[1]["number"]) == 6);
+}
+bool deserialize_fails(const string&in hex) {
+	try {
+		deserialize(hex_to_string("0E16070400000000" + hex));
+	} catch {
+		return true;
+	}
+	return false;
+}
+// Sizes in damaged or malicious data must be rejected before memory is allocated for them.
+void test_deserialize_corrupt() {
+	const string key = "01000000016B";
+	timer elapsed;
+	assert(deserialize_fails("FFFFFFFF"));
+	assert(deserialize_fails(key));
+	assert(deserialize_fails(key + "FF"));
+	assert(deserialize_fails(key + "0CFFFFFFFF07616263")); // string
+	assert(deserialize_fails(key + "0E04696E743800FFFFFF7E")); // int8[]
+	assert(deserialize_fails(key + "0E06737472696E6700FFFFFF7E")); // string[]
+	assert(deserialize_fails(key + "0F0178FFFFFF7E")); // pod
+	assert(deserialize_fails(key + "1200FFFFFFFF")); // name_value_collection
+	assert(deserialize_fails(key + "0EC09A0C" + string_to_hex("array<" * 33300) + "0000000000")); // An element type that would exhaust the stack.
+	assert(elapsed.elapsed < 200, "took " + elapsed.elapsed);
+	dictionary data = {{"list", array<string> = {"a", "b"}}, {"n", 5}};
+	string good = data.serialize();
+	for (uint i = 8; i < good.length(); i++) {
+		bool failed = false;
+		try {
+			deserialize(good.substr(0, i));
+		} catch {
+			failed = true;
+		}
+		assert(failed, "accepted " + i + " bytes");
+	}
+}

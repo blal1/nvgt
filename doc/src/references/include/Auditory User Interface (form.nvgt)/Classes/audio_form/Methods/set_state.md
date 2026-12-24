@@ -14,7 +14,9 @@ bool: true if the state was successfully set, false otherwise.
 ## Remarks:
 A hidden control is skipped when the user presses tab, and `focus` fails on it. Your program can still read and change it. If you hide the control that is currently focused, call `focus` on another one. A button that is hidden is still pressed by enter or escape if it's the primary or cancel button.
 
-Buttons and links can't be pressed while they are disabled. Other types of controls are announced as disabled, but still react to the keyboard. For input boxes and checkboxes, use `set_read_only`.
+The user can still move to a disabled control, with tab or its shortcut, and hear it announced as disabled, but can't press or change it: buttons and links don't react, checkboxes and sliders keep their value, and lists and tab panels keep their position and checked items. In a disabled input box the user can still move the cursor, select and copy text. The event callback only receives `event_focus` for it. Your program can still change a disabled control with methods such as `set_text` or `set_list_position`.
+
+If you disable a subform, the controls inside it aren't affected. Set the state of each of them instead.
 
 At least one control on the form must remain visible.
 

@@ -30,6 +30,6 @@ The ranges turn the sound from a point into a box. Inside of the box, the sound 
 
 If a looping sound goes out of range and comes back, it starts again from offset.
 
-A sound that is created with start_playing set to false is started with `resume_sound()`. If it doesn't loop, set persistent to true as well, or the next sound that is played may take its slot.
+A sound that is created with start_playing set to false is started with `resume_sound()`.
 
 The fx argument was a list of effects in the older sound system. It is accepted but has no effect with the current engine.
