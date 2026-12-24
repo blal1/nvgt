@@ -1,0 +1,35 @@
+/**
+	An encoder that turns audio into raw Opus packets, each of which can be sent over a network by itself, for voice chat and other live audio.
+	opus_packet_encoder(uint sample_rate, uint channels, uint packet_channels = 1, float frame_duration = 20, opus_application_type application = OPUS_APPLICATION_VOIP);
+	## Arguments:
+		* uint sample_rate: the sample rate of the audio that will be given to the encoder, from 8000 to 384000. For a microphone this is the sample rate of its engine.
+		* uint channels: the number of channels of that audio. For a microphone this is the number of channels of its engine.
+		* uint packet_channels = 1: the number of channels to encode, 1 or 2. Speech rarely needs more than one, and the audio is converted if this differs from channels.
+		* float frame_duration = 20: how many milliseconds of audio each packet holds, one of 2.5, 5, 10, 20, 40, 60, 80, 100 or 120. Shorter packets reduce the delay but use more bandwidth.
+		* opus_application_type application = OPUS_APPLICATION_VOIP: what the audio is, see opus_application_type.
+	## Remarks:
+		An exception is thrown if any of the arguments is not supported.
+		Unlike an audio_opus_encoder, which writes an Ogg Opus stream that has to arrive complete and in order, this class adds nothing around the packets, so an opus_packet_decoder can carry on when some of them are lost. This also means that a packet doesn't tell its place in the stream. If packets can be lost or arrive in the wrong order, as with `network::send_unreliable()`, send a number that goes up by one with each of them so that the receiver can tell.
+		Opus works at 8000, 12000, 16000, 24000 or 48000 hertz. Audio at any other sample rate is resampled to 48000, which delays it by a fraction of a millisecond and is why the first packet can take slightly more audio to fill.
+		An encoder belongs to one stream of audio, so use one for each. It can be shared between threads, as its methods wait for each other, but the audio must still be given to it in order.
+*/
+
+// Example:
+void main() {
+	microphone mic;
+	uint rate = sound_default_engine.sample_rate, channels = sound_default_engine.channels;
+	opus_packet_encoder encoder(rate, channels);
+	opus_packet_decoder decoder(rate, channels);
+	audio_ring_buffer output(channels, rate); // Holds up to a second.
+	mixer speaker;
+	output.attach_output_bus(0, speaker, 0);
+	show_window("Speak to hear yourself, escape to exit");
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		string[]@ packets = encoder.encode(mic.read());
+		for (uint i = 0; i < packets.length(); i++) {
+			// A game would send the packet over the network here, and do the rest where it is received.
+			output.write(decoder.decode(packets[i]));
+		}
+	}
+}

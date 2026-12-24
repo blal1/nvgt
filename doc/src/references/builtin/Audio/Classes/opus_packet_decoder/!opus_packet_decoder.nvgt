@@ -1,0 +1,40 @@
+/**
+	A decoder that turns the packets of an opus_packet_encoder back into audio, and fills in for those that were lost.
+	opus_packet_decoder(uint sample_rate, uint channels);
+	## Arguments:
+		* uint sample_rate: the sample rate to decode to, from 8000 to 384000. It doesn't have to be that of the encoder, so use that of the engine which will play the audio.
+		* uint channels: the number of channels to decode to, whatever the packets hold.
+	## Remarks:
+		An exception is thrown if any of the arguments is not supported.
+		Use one decoder for each person that is heard, since it remembers the audio before each packet. Call exactly one of `decode()`, `decode_fec()` and `conceal()` for each packet that was sent, in the order they were sent. Packets that arrive after their place has been filled should be dropped.
+		It is safe to decode packets from people you don't trust. A packet that isn't valid is refused without affecting the decoder, and none can hold more than 120 ms of audio. Still, anybody who can send packets can send noise, and Opus can't tell whether a packet was changed on its way.
+		The decoder doesn't wait for late packets. To keep playback steady write its audio to an audio_ring_buffer, starting with a little silence, for example 60 ms, to make up for uneven arrival.
+		It can be shared between threads, as its methods wait for each other, but the packets must still be given to it in order.
+*/
+
+// Example:
+void main() {
+	// Encode a second of a tone, then decode it as if every fifth packet had been lost.
+	float[] tone(48000);
+	for (uint i = 0; i < tone.length(); i++) tone[i] = sin(i * 2 * 3.14159 * 440 / 48000) * 0.3;
+	opus_packet_encoder encoder(48000, 1);
+	encoder.fec = true;
+	encoder.packet_loss_percent = 20;
+	string[]@ packets = encoder.encode(tone);
+	opus_packet_decoder decoder(48000, 1);
+	float[] result;
+	int expected = 0;
+	for (uint number = 0; number < packets.length(); number++) { // The number would be sent along with the packet.
+		if (number % 5 == 4) continue; // Lost.
+		for (; expected < number; expected++) {
+			float[]@ filler = expected == number - 1 ? decoder.decode_fec(packets[number]) : decoder.conceal(); // Only the packet right before this one can be recovered from it.
+			for (uint i = 0; i < filler.length(); i++) result.insert_last(filler[i]);
+		}
+		float[]@ audio = decoder.decode(packets[number]);
+		for (uint i = 0; i < audio.length(); i++) result.insert_last(audio[i]);
+		expected++;
+	}
+	sound s;
+	s.load_pcm(result, 48000, 1);
+	s.play_wait();
+}
