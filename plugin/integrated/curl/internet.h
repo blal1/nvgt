@@ -34,6 +34,7 @@ public:
 	double upload_size;
 	double upload_percent;
 	bool follow_redirects; // true by default, allows curl to follow location headers.
+	bool ssl_verify_certificates; // true by default, rejects servers whose certificate is not trusted or not for the requested host.
 	bool keepalive; // Set to true for ftp or any other contiguous connection.
 	int max_redirects; // 50 by default, the maximum number of location headers to follow.
 	int status_code; // Contains the status code of the request.

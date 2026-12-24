@@ -12,6 +12,12 @@
 
 #include <sstream>
 #include <cstring>
+#ifdef __ANDROID__
+	#include <filesystem>
+	#include <fstream>
+#elif defined(__linux__)
+	#include <unistd.h>
+#endif
 #include "internet.h"
 #ifndef NVGT_PLUGIN_STATIC
 	#define THREAD_IMPLEMENTATION
@@ -95,6 +101,36 @@ size_t internet_request_curl_read(void* ptr, size_t isize, size_t nmemb, interne
 	req->payload_cursor += size;
 	return size;
 }
+// Verification is on by default in curl, this only makes sure that it finds the system's trusted certificates. On Windows that is Schannel's certificate store, on Apple systems SecTrust.
+static void set_trusted_certificates(CURL* curl) {
+	#ifdef _WIN32
+	curl_easy_setopt(curl, CURLOPT_SSL_OPTIONS, (long)CURLSSLOPT_REVOKE_BEST_EFFORT); // Still rejects revoked certificates, but not those whose revocation list can't be reached.
+	#elif defined(__ANDROID__)
+	// OpenSSL can't look certificates up in Android's folder because the file names use an older hash, so hand it all of them.
+	static const std::string certificates = []() {
+		std::stringstream all;
+		for (const char* path : {"/apex/com.android.conscrypt/cacerts", "/system/etc/security/cacerts"}) {
+			std::error_code error;
+			for (std::filesystem::directory_iterator it(path, error), end; !error && it != end; it.increment(error)) {
+				std::ifstream f(it->path(), std::ios::binary);
+				if (f.peek() != EOF) all << f.rdbuf() << "\n";
+			}
+			if (all.tellp() > 0) break;
+		}
+		return all.str();
+	}();
+	curl_blob blob = {(void*)certificates.data(), certificates.size(), CURL_BLOB_NOCOPY};
+	if (!certificates.empty()) curl_easy_setopt(curl, CURLOPT_CAINFO_BLOB, &blob);
+	#elif defined(__linux__)
+	// Curl remembers where the computer that built it keeps this file, but distributions differ.
+	const char* built_in = curl_version_info(CURLVERSION_NOW)->cainfo;
+	for (const char* path : {built_in, "/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt", "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem", "/etc/ssl/ca-bundle.pem", "/etc/ssl/cert.pem"}) {
+		if (!path || access(path, R_OK) != 0) continue;
+		curl_easy_setopt(curl, CURLOPT_CAINFO, path);
+		break;
+	}
+	#endif
+}
 int internet_request_thread(void* raw_request) {
 	if (!raw_request)
 		return 0;
@@ -102,8 +138,11 @@ int internet_request_thread(void* raw_request) {
 	CURL* curl = curl_easy_init();
 	if (curl) {
 		curl_slist* headers = NULL;
-		if (request->mail_to == "")
+		if (request->ssl_verify_certificates) set_trusted_certificates(curl);
+		else {
 			curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
+			curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
+		}
 		if (request->debug_file != "") {
 			curl_easy_setopt(curl, CURLOPT_VERBOSE, 1);
 			curl_easy_setopt(curl, CURLOPT_DEBUGFUNCTION, internet_request_curl_debug);
@@ -205,6 +244,7 @@ void internet_request::initial_setup() {
 	upload_size = 0;
 	upload_percent = 0;
 	follow_redirects = true;
+	ssl_verify_certificates = true;
 	keepalive = false;
 	max_redirects = 50;
 	status_code = 0;
@@ -366,6 +406,7 @@ void RegisterInternetPlugin(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("internet_request", "bool get_complete() const property", asMETHOD(internet_request, get_complete), asCALL_THISCALL);
 	engine->RegisterObjectMethod("internet_request", "bool get_in_progress() const property", asMETHOD(internet_request, get_in_progress), asCALL_THISCALL);
 	engine->RegisterObjectProperty("internet_request", "bool follow_redirects", asOFFSET(internet_request, follow_redirects));
+	engine->RegisterObjectProperty("internet_request", "bool ssl_verify_certificates", asOFFSET(internet_request, ssl_verify_certificates));
 	engine->RegisterObjectProperty("internet_request", "int max_redirects", asOFFSET(internet_request, max_redirects));
 	engine->RegisterObjectProperty("internet_request", "const double bytes_downloaded", asOFFSET(internet_request, bytes_downloaded));
 	engine->RegisterObjectProperty("internet_request", "const double download_size", asOFFSET(internet_request, download_size));
