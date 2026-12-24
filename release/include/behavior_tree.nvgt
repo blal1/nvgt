@@ -1,0 +1,220 @@
+/* behavior_tree.nvgt - decisions of non-player characters, built from small conditions and actions.
+ *
+ * NVGT - NonVisual Gaming Toolkit
+ * Copyright (c) 2022-2026 Sam Tupy
+ * https://nvgt.dev
+ * This software is provided "as-is", without any express or implied warranty. In no event will the authors be held liable for any damages arising from the use of this software.
+ * Permission is granted to anyone to use this software for any purpose, including commercial applications, and to alter it and redistribute it freely, subject to the following restrictions:
+ * 1. The origin of this software must not be misrepresented; you must not claim that you wrote the original software. If you use this software in a product, an acknowledgment in the product documentation would be appreciated but is not required.
+ * 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+ * 3. This notice may not be removed or altered from any source distribution.
+*/
+
+// Easing functions turn the part of the time that has passed, from 0 to 1, into the part of the change that has been made.
+
+enum behavior_status { BEHAVIOR_SUCCESS, BEHAVIOR_FAILURE, BEHAVIOR_RUNNING }
+funcdef behavior_status behavior_action_callback(dictionary@ data);
+funcdef bool behavior_condition_callback(dictionary@ data);
+
+// Base of all nodes. A node returns BEHAVIOR_RUNNING to be continued in the next update.
+abstract class behavior_node {
+	protected bool running = false;
+	bool is_running { get const { return running; } }
+	behavior_status update(dictionary@ data) {
+		if (!running) on_start(data);
+		running = true;
+		behavior_status status = on_update(data);
+		running = status == BEHAVIOR_RUNNING;
+		return status;
+	}
+	// Called instead of further updates when something more important interrupts the node.
+	void cancel(dictionary@ data) {
+		if (!running) return;
+		running = false;
+		on_cancel(data);
+	}
+	protected void on_start(dictionary@ data) {}
+	protected void on_cancel(dictionary@ data) {}
+	protected behavior_status on_update(dictionary@ data) { return BEHAVIOR_SUCCESS; }
+}
+
+class behavior_action : behavior_node {
+	private behavior_action_callback@ callback, cancel_callback;
+	behavior_action(behavior_action_callback@ callback, behavior_action_callback@ cancel_callback = null) {
+		@this.callback = callback;
+		@this.cancel_callback = cancel_callback;
+	}
+	protected behavior_status on_update(dictionary@ data) override { return @callback == null ? BEHAVIOR_FAILURE : callback(data); }
+	protected void on_cancel(dictionary@ data) override { if (@cancel_callback != null) cancel_callback(data); }
+}
+
+class behavior_condition : behavior_node {
+	private behavior_condition_callback@ callback;
+	behavior_condition(behavior_condition_callback@ callback) { @this.callback = callback; }
+	protected behavior_status on_update(dictionary@ data) override { return @callback != null and callback(data) ? BEHAVIOR_SUCCESS : BEHAVIOR_FAILURE; }
+}
+
+class behavior_wait : behavior_node {
+	private uint64 minimum, maximum, duration;
+	private timer clock;
+	behavior_wait(uint64 minimum, uint64 maximum = 0) {
+		this.minimum = minimum;
+		this.maximum = maximum;
+	}
+	protected void on_start(dictionary@ data) override {
+		duration = maximum > minimum ? uint64(random(int(minimum), int(maximum))) : minimum;
+		clock.restart();
+	}
+	protected behavior_status on_update(dictionary@ data) override { return clock.elapsed >= duration ? BEHAVIOR_SUCCESS : BEHAVIOR_RUNNING; }
+}
+
+abstract class behavior_composite : behavior_node {
+	protected behavior_node@[] children;
+	uint size { get const { return children.length(); } }
+	behavior_composite@ add(behavior_node@ node) {
+		if (@node != null) children.insert_last(node);
+		return this;
+	}
+	behavior_composite@ action(behavior_action_callback@ callback, behavior_action_callback@ cancel_callback = null) { return add(behavior_action(callback, cancel_callback)); }
+	behavior_composite@ condition(behavior_condition_callback@ callback) { return add(behavior_condition(callback)); }
+	protected void on_cancel(dictionary@ data) override { for (uint i = 0; i < children.length(); i++) children[i].cancel(data); }
+}
+
+// Both kinds of lists: runs children until one doesn't return the status that means to go on.
+abstract class behavior_list : behavior_composite {
+	protected behavior_status go_on;
+	protected bool reactive;
+	private uint position = 0;
+	protected void on_start(dictionary@ data) override { position = 0; }
+	protected behavior_status on_update(dictionary@ data) override {
+		for (uint i = reactive ? 0 : position; i < children.length(); i++) {
+			behavior_status status = children[i].update(data);
+			if (status == go_on) continue;
+			// Only happens if reactive: an earlier child took over from the one that was running.
+			for (uint j = i + 1; j < children.length(); j++) children[j].cancel(data);
+			position = i;
+			return status;
+		}
+		return go_on;
+	}
+}
+// Succeeds if all children do, one after the other.
+class behavior_sequence : behavior_list {
+	behavior_sequence(bool reactive = false) {
+		go_on = BEHAVIOR_SUCCESS;
+		this.reactive = reactive;
+	}
+}
+// Tries children in order until one doesn't fail.
+class behavior_selector : behavior_list {
+	behavior_selector(bool reactive = false) {
+		go_on = BEHAVIOR_FAILURE;
+		this.reactive = reactive;
+	}
+}
+// Tries children in random order until one doesn't fail.
+class behavior_random_selector : behavior_composite {
+	private uint[] order;
+	private uint position;
+	protected void on_start(dictionary@ data) override {
+		order.resize(children.length());
+		for (uint i = 0; i < order.length(); i++) order[i] = i;
+		order.shuffle();
+		position = 0;
+	}
+	protected behavior_status on_update(dictionary@ data) override {
+		for (; position < order.length(); position++) {
+			behavior_status status = children[order[position]].update(data);
+			if (status != BEHAVIOR_FAILURE) return status;
+		}
+		return BEHAVIOR_FAILURE;
+	}
+}
+// Runs all children at once. Fails as soon as one does, and succeeds when all have, or when the first one has if any is true.
+class behavior_parallel : behavior_composite {
+	private bool any;
+	private bool[] done;
+	behavior_parallel(bool any = false) { this.any = any; }
+	protected void on_start(dictionary@ data) override {
+		done.resize(0);
+		done.resize(children.length());
+	}
+	protected behavior_status on_update(dictionary@ data) override {
+		done.resize(children.length());
+		uint count = 0;
+		for (uint i = 0; i < children.length(); i++) {
+			behavior_status status = done[i] ? BEHAVIOR_SUCCESS : children[i].update(data);
+			if (status == BEHAVIOR_SUCCESS) {
+				done[i] = true;
+				count++;
+			}
+			if (status == BEHAVIOR_FAILURE or any and count > 0) {
+				on_cancel(data);
+				return status;
+			}
+		}
+		return count == children.length() ? BEHAVIOR_SUCCESS : BEHAVIOR_RUNNING;
+	}
+}
+
+abstract class behavior_decorator : behavior_node {
+	protected behavior_node@ child;
+	protected void on_cancel(dictionary@ data) override { if (@child != null) child.cancel(data); }
+	protected behavior_status update_child(dictionary@ data) { return @child == null ? BEHAVIOR_FAILURE : child.update(data); }
+}
+// Swaps success and failure.
+class behavior_inverter : behavior_decorator {
+	behavior_inverter(behavior_node@ child) { @this.child = child; }
+	protected behavior_status on_update(dictionary@ data) override {
+		behavior_status status = update_child(data);
+		return status == BEHAVIOR_SUCCESS ? BEHAVIOR_FAILURE : status == BEHAVIOR_FAILURE ? BEHAVIOR_SUCCESS : status;
+	}
+}
+// Succeeds even if its child fails, for optional steps.
+class behavior_optional : behavior_decorator {
+	behavior_optional(behavior_node@ child) { @this.child = child; }
+	protected behavior_status on_update(dictionary@ data) override { return update_child(data) == BEHAVIOR_RUNNING ? BEHAVIOR_RUNNING : BEHAVIOR_SUCCESS; }
+}
+// Runs its child several times, at most once per update, or without end if times is negative. Fails if the child does.
+class behavior_repeat : behavior_decorator {
+	private int times, count;
+	behavior_repeat(behavior_node@ child, int times = -1) {
+		@this.child = child;
+		this.times = times;
+	}
+	protected void on_start(dictionary@ data) override { count = 0; }
+	protected behavior_status on_update(dictionary@ data) override {
+		if (times == 0) return BEHAVIOR_SUCCESS;
+		behavior_status status = update_child(data);
+		if (status != BEHAVIOR_SUCCESS) return status;
+		if (times < 0) return BEHAVIOR_RUNNING;
+		return ++count >= times ? BEHAVIOR_SUCCESS : BEHAVIOR_RUNNING;
+	}
+}
+// Fails without running its child until a time has passed since the child last succeeded.
+class behavior_cooldown : behavior_decorator {
+	private uint64 duration;
+	private timer clock;
+	private bool used = false;
+	behavior_cooldown(behavior_node@ child, uint64 duration) {
+		@this.child = child;
+		this.duration = duration;
+	}
+	protected behavior_status on_update(dictionary@ data) override {
+		if (used and clock.elapsed < duration) return BEHAVIOR_FAILURE;
+		behavior_status status = update_child(data);
+		if (status == BEHAVIOR_SUCCESS) {
+			used = true;
+			clock.restart();
+		}
+		return status;
+	}
+}
+
+class behavior_tree {
+	behavior_node@ root;
+	dictionary data; // Passed to every callback.
+	behavior_tree(behavior_node@ root) { @this.root = root; }
+	behavior_status update() { return @root == null ? BEHAVIOR_FAILURE : root.update(data); }
+	void cancel() { if (@root != null) root.cancel(data); }
+}

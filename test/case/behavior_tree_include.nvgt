@@ -1,0 +1,73 @@
+// Tests the behavior_tree include. AI-generated.
+#include "behavior_tree.nvgt"
+
+string bt_log;
+bool bt_danger = false;
+int bt_steps = 0;
+behavior_status bt_ok(dictionary@ d) { bt_log += "ok "; return BEHAVIOR_SUCCESS; }
+behavior_status bt_fail(dictionary@ d) { bt_log += "fail "; return BEHAVIOR_FAILURE; }
+behavior_status bt_walk(dictionary@ d) { bt_log += "walk "; return ++bt_steps >= 3 ? BEHAVIOR_SUCCESS : BEHAVIOR_RUNNING; }
+behavior_status bt_stop(dictionary@ d) { bt_log += "stop "; return BEHAVIOR_SUCCESS; }
+behavior_status bt_flee(dictionary@ d) { bt_log += "flee "; d.set("fled", true); return BEHAVIOR_RUNNING; }
+bool bt_in_danger(dictionary@ d) { return bt_danger; }
+void bt_expect(behavior_status got, behavior_status status, const string&in text) {
+	assert(got == status and bt_log == text, "" + got + " " + bt_log);
+	bt_log = "";
+}
+void bt_reset() { bt_log = ""; bt_steps = 0; bt_danger = false; }
+
+void test_behavior_lists() {
+	bt_reset();
+	behavior_tree t(behavior_sequence().action(bt_ok).action(bt_walk).action(bt_ok));
+	bt_expect(t.update(), BEHAVIOR_RUNNING, "ok walk ");
+	bt_expect(t.update(), BEHAVIOR_RUNNING, "walk "); // Continues where it was.
+	bt_expect(t.update(), BEHAVIOR_SUCCESS, "walk ok ");
+	bt_expect(behavior_tree(behavior_sequence().action(bt_fail).action(bt_ok)).update(), BEHAVIOR_FAILURE, "fail ");
+	bt_expect(behavior_tree(behavior_selector().action(bt_fail).action(bt_ok).action(bt_ok)).update(), BEHAVIOR_SUCCESS, "fail ok ");
+	bt_expect(behavior_tree(behavior_selector().action(bt_fail)).update(), BEHAVIOR_FAILURE, "fail ");
+	bt_expect(behavior_tree(behavior_random_selector().action(bt_fail).action(bt_fail)).update(), BEHAVIOR_FAILURE, "fail fail ");
+	bt_expect(behavior_tree(null).update(), BEHAVIOR_FAILURE, "");
+}
+void test_behavior_reactive() {
+	bt_reset();
+	behavior_tree t(behavior_selector(true).add(behavior_sequence(true).condition(bt_in_danger).action(bt_flee)).action(bt_walk, bt_stop));
+	bt_expect(t.update(), BEHAVIOR_RUNNING, "walk ");
+	bt_danger = true;
+	bt_expect(t.update(), BEHAVIOR_RUNNING, "flee stop ");
+	assert(t.data.exists("fled"));
+	bt_expect(t.update(), BEHAVIOR_RUNNING, "flee ");
+	bt_danger = false;
+	bt_expect(t.update(), BEHAVIOR_RUNNING, "walk ");
+	t.cancel();
+	t.cancel();
+	assert(bt_log == "stop " and !t.root.is_running);
+}
+void test_behavior_parallel() {
+	bt_reset();
+	behavior_tree t(behavior_parallel().action(bt_ok).action(bt_walk));
+	bt_expect(t.update(), BEHAVIOR_RUNNING, "ok walk ");
+	bt_expect(t.update(), BEHAVIOR_RUNNING, "walk ");
+	bt_expect(t.update(), BEHAVIOR_SUCCESS, "walk ");
+	bt_reset();
+	bt_expect(behavior_tree(behavior_parallel().action(bt_walk, bt_stop).action(bt_fail)).update(), BEHAVIOR_FAILURE, "walk fail stop ");
+	bt_expect(behavior_tree(behavior_parallel(true).action(bt_walk, bt_stop).action(bt_ok)).update(), BEHAVIOR_SUCCESS, "walk ok stop ");
+}
+void test_behavior_decorators() {
+	bt_reset();
+	bt_expect(behavior_inverter(behavior_action(bt_ok)).update(null), BEHAVIOR_FAILURE, "ok ");
+	bt_expect(behavior_optional(behavior_action(bt_fail)).update(null), BEHAVIOR_SUCCESS, "fail ");
+	behavior_repeat r(behavior_action(bt_ok), 2);
+	bt_expect(r.update(null), BEHAVIOR_RUNNING, "ok ");
+	bt_expect(r.update(null), BEHAVIOR_SUCCESS, "ok ");
+	bt_expect(r.update(null), BEHAVIOR_RUNNING, "ok ");
+	behavior_cooldown c(behavior_action(bt_ok), 30);
+	bt_log = "";
+	bt_expect(c.update(null), BEHAVIOR_SUCCESS, "ok ");
+	bt_expect(c.update(null), BEHAVIOR_FAILURE, "");
+	wait(40);
+	bt_expect(c.update(null), BEHAVIOR_SUCCESS, "ok ");
+	behavior_wait w(20, 30);
+	assert(w.update(null) == BEHAVIOR_RUNNING);
+	wait(40);
+	assert(w.update(null) == BEHAVIOR_SUCCESS and w.update(null) == BEHAVIOR_RUNNING);
+}
