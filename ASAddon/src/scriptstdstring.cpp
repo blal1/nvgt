@@ -685,7 +685,7 @@ static string formatFloat(double value, const string &options, asUINT width, asU
 	else fmt += "f";
 
 	string buf;
-	buf.resize(size_t(width)+precision+50);
+	buf.resize(size_t(width)+precision+350); // The largest double has 309 digits before the decimal point.
 #if _MSC_VER >= 1400 && !defined(__S3E__)
 	// MSVC 8.0 / 2005 or newer
 	sprintf_s(&buf[0], buf.size(), fmt.c_str(), width, precision, value);
