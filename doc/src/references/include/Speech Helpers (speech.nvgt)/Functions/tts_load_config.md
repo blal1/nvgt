@@ -24,7 +24,7 @@ If a fifth element is present, it will be used to set the global `use_sr` variab
 
 void main() {
 	show_window("TTS Config Load");
-	string saved_config = "default||3||0||90||1";
+	string saved_config = "default||3||0||-10||1";
 	if (tts_load_config(saved_config, tts)) {
 		speak("Configuration loaded successfully!");
 	} else {

@@ -96,7 +96,7 @@ public:
 	}
 	unsigned int stream_read_script(unsigned int idx, unsigned char* buffer, unsigned int size);
 	std::string stream_read_string(unsigned int idx, unsigned int size);
-	bool stream_seek_script(unsigned int idx, unsigned int offset, int origen = SEEK_SET);
+	unsigned int stream_seek_script(unsigned int idx, unsigned int offset, int origen = SEEK_SET); // Registered as returning uint, so it can't return a bool.
 	unsigned int stream_size_script(unsigned int idx) {
 		return pack_streams.find(idx) != pack_streams.end() ? pack_streams[idx]->filesize : 0;
 	}

@@ -75,6 +75,7 @@ public:
 
 private:
 	int bgt_to_tonar_waveform(int type);
+	int tonar_to_bgt_waveform(int type);
 
 	int refCount = 1;
 	el_tonar* gen = nullptr;
