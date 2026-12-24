@@ -11,7 +11,7 @@ Use `wait()` instead in nearly every case. It pauses for the same time, but keep
 
 Coroutines all share this pause: whichever one calls `sleep()`, none of the others runs until the time is over, and neither does the main function.
 
-The function has no effect in a function run by the thread class, by a thread_pool or by an async object, where it returns immediately. Use `thread_sleep()` there.
+In a function run by the thread class, a thread_pool or an async object, only that thread pauses, and `wake_up()` can end the pause early, as with `thread_sleep()`.
 
 ## Example:
 ```NVGT
