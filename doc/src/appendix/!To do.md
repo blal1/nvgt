@@ -36,7 +36,6 @@ Several building blocks are rewritten in nearly every game and should be provide
 * Translations: i18n.nvgt provides catalogs, but the words that form.nvgt and menu.nvgt speak by themselves, such as the types of controls, still have to be taken from it.
 
 ### Audio additions
-* A compressor/limiter node with sidechain input, which also allows ducking music or ambience while speech is playing.
 * Time stretching and pitch shifting that are independent of each other.
 * Adaptive music: layers and transitions synchronized to beats or bars.
 

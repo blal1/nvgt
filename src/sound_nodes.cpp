@@ -14,6 +14,7 @@
 #include <atomic>
 #include <cmath>
 #include <exception>
+#include <limits>
 #include <memory>
 #include <unordered_set>
 #include <Poco/NotificationQueue.h>
@@ -565,6 +566,73 @@ public:
 	float get_width() const override { return target_width.load(memory_order_relaxed); }
 };
 stereo_width_node* stereo_width_node::create(float width, audio_engine* e) { return new stereo_width_node_impl(width, e); }
+
+class compressor_node_impl : public effect_node_impl, public virtual compressor_node {
+	atomic<float> threshold {-20.0f}, ratio {4.0f}, knee {6.0f}, attack {10.0f}, release_ms {150.0f}, makeup {0.0f}; // Set from the script thread, read on the audio thread.
+	atomic<bool> use_sidechain {false};
+	atomic<float> shown_reduction {0.0f};
+	float reduction = 0.0f; // In decibels. This and the next are only touched on the audio thread.
+	float current_makeup = 1.0f;
+	static void store(atomic<float>& target, float value, float low, float high) { if (!isnan(value)) target.store(clamp(value, low, high), memory_order_relaxed); }
+	float smoothing(float ms) const { return ms <= 0.0f ? 0.0f : exp(-1000.0f / (ms * get_engine()->get_sample_rate())); }
+public:
+	compressor_node_impl(float threshold, float ratio, float attack, float release_time, audio_engine* e) : effect_node_impl(e ? e : g_audio_engine, 0, 0, 2, 1, MA_NODE_FLAG_CONTINUOUS_PROCESSING | MA_NODE_FLAG_ALLOW_NULL_INPUT) {
+		set_threshold(threshold);
+		set_ratio(ratio);
+		set_attack(attack);
+		set_release_time(release_time);
+	}
+	~compressor_node_impl() { destroy_node(); }
+	void process(const float** frames_in, unsigned int* frame_count_in, float** frames_out, unsigned int* frame_count_out) override {
+		const unsigned int frames = *frame_count_out, channels = get_engine()->get_channels();
+		const unsigned int in_frames = frames_in && frame_count_in ? min(*frame_count_in, frames) : 0;
+		const float* in = in_frames ? frames_in[0] : nullptr;
+		const float* key = in_frames && use_sidechain.load(memory_order_relaxed) ? frames_in[1] : in;
+		float* out = frames_out[0];
+		const float cur_threshold = threshold.load(memory_order_relaxed), cur_knee = knee.load(memory_order_relaxed), slope = 1.0f - 1.0f / ratio.load(memory_order_relaxed);
+		const float attack_factor = smoothing(attack.load(memory_order_relaxed)), release_factor = smoothing(release_ms.load(memory_order_relaxed)), makeup_factor = smoothing(5.0f);
+		const float target_makeup = ma_volume_db_to_linear(makeup.load(memory_order_relaxed));
+		const float quiet = ma_volume_db_to_linear(cur_threshold - cur_knee / 2); // Nothing below this is reduced, which saves the logarithm most of the time.
+		float gain = ma_volume_db_to_linear(-reduction);
+		for (unsigned int f = 0; f < frames; f++) {
+			float level = 0.0f, wanted = 0.0f;
+			if (key && f < in_frames) {
+				for (unsigned int c = 0; c < channels; c++) level = max(level, abs(key[f * channels + c])); // One level for all channels, or the stereo image would move.
+			}
+			if (level > quiet && isfinite(level)) {
+				const float over = 20.0f * log10(level) - cur_threshold;
+				if (cur_knee > 0.0f && over < cur_knee / 2) wanted = slope * (over + cur_knee / 2) * (over + cur_knee / 2) / (2 * cur_knee);
+				else wanted = slope * over;
+				wanted = max(wanted, 0.0f);
+			}
+			if (wanted != reduction) {
+				reduction = wanted + (reduction - wanted) * (wanted > reduction ? attack_factor : release_factor);
+				if (abs(reduction - wanted) < 0.0001f) reduction = wanted;
+				gain = ma_volume_db_to_linear(-reduction);
+			}
+			current_makeup = target_makeup + (current_makeup - target_makeup) * makeup_factor;
+			const float factor = gain * current_makeup;
+			for (unsigned int c = 0; c < channels; c++) out[f * channels + c] = in && f < in_frames ? in[f * channels + c] * factor : 0.0f;
+		}
+		shown_reduction.store(reduction, memory_order_relaxed);
+	}
+	void set_threshold(float value) override { store(threshold, value, -100.0f, 0.0f); }
+	float get_threshold() const override { return threshold.load(memory_order_relaxed); }
+	void set_ratio(float value) override { store(ratio, value, 1.0f, numeric_limits<float>::infinity()); }
+	float get_ratio() const override { return ratio.load(memory_order_relaxed); }
+	void set_knee(float value) override { store(knee, value, 0.0f, 40.0f); }
+	float get_knee() const override { return knee.load(memory_order_relaxed); }
+	void set_attack(float value) override { store(attack, value, 0.0f, 10000.0f); }
+	float get_attack() const override { return attack.load(memory_order_relaxed); }
+	void set_release_time(float value) override { store(release_ms, value, 0.0f, 60000.0f); }
+	float get_release_time() const override { return release_ms.load(memory_order_relaxed); }
+	void set_makeup_gain(float value) override { store(makeup, value, -100.0f, 40.0f); }
+	float get_makeup_gain() const override { return makeup.load(memory_order_relaxed); }
+	void set_use_sidechain(bool value) override { use_sidechain.store(value, memory_order_relaxed); }
+	bool get_use_sidechain() const override { return use_sidechain.load(memory_order_relaxed); }
+	float get_gain_reduction() const override { return shown_reduction.load(memory_order_relaxed); }
+};
+compressor_node* compressor_node::create(float threshold, float ratio, float attack, float release_time, audio_engine* e) { return new compressor_node_impl(threshold, ratio, attack, release_time, e); }
 
 class reverb3d_impl : public passthrough_node_impl, public virtual reverb3d {
 	audio_node* reverb;

@@ -66,6 +66,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 * Enums of any size can be stored in a dictionary.
 * force_key_down, force_key_up, reset_forced_key and reset_all_forced_keys, as in BGT.
 * ed25519_sign and ed25519_verify, to prove that updates and other data come from you, and password_hash, password_verify and password_derive_key, which use Argon2id.
+* audio_compressor_node, a compressor and limiter with a sidechain, which can also lower music while somebody speaks.
 * server_socket, which accepts TCP connections, and datagram_socket, which sends and receives UDP datagrams.
 * http_server, which answers HTTP requests and accepts web sockets from the game loop.
 * `stream_socket::receive_bytes(length)` works without giving the flags.

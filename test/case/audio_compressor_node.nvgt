@@ -1,0 +1,104 @@
+// Tests for audio_compressor_node using a device-less engine so nothing is played. AI-generated.
+sound@ compressor_test_sound(audio_engine@ e, float left, float right) { // A looped constant value in each channel.
+	float[] pcm(4410 * 2);
+	for (uint i = 0; i < pcm.length(); i += 2) {
+		pcm[i] = left;
+		pcm[i + 1] = right;
+	}
+	sound@ s = e.sound();
+	assert(s.load_pcm(pcm, 44100, 2), "loading the test sound");
+	while (!s.load_complete) wait(1);
+	return s;
+}
+float compressor_db(float value) { return 20 * log10(abs(value)); }
+bool compressor_close(float a, float b, float tolerance = 0.02) { return abs(a - b) < tolerance; }
+float[]@ compressor_settle(audio_engine@ e) {
+	e.read(44100);
+	return e.read(256);
+}
+void test_audio_compressor_node() {
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+	audio_compressor_node c(engine: e);
+	assert(c.threshold == -20 and c.ratio == 4 and c.attack == 10 and c.release_time == 150 and c.knee == 6 and c.makeup_gain == 0 and !c.use_sidechain and c.gain_reduction == 0);
+	assert(c.input_bus_count == 2 and c.output_bus_count == 1);
+	sound@ s = compressor_test_sound(e, 1, -0.5); // 0 dB, so 20 over the threshold, of which 5 remain.
+	assert(s.effects_chain.add_node(c));
+	s.play_looped();
+	float[]@ res = compressor_settle(e);
+	assert(compressor_close(compressor_db(res[200]), -15), "got " + compressor_db(res[200]) + " dB");
+	assert(compressor_close(res[201], -res[200] / 2, 0.001), "both channels are reduced alike, got " + res[200] + ", " + res[201]);
+	assert(compressor_close(c.gain_reduction, 15));
+	c.makeup_gain = 6;
+	@res = compressor_settle(e);
+	assert(compressor_close(compressor_db(res[200]), -9), "got " + compressor_db(res[200]) + " dB with makeup gain");
+	c.makeup_gain = 0;
+	c.threshold = 0; // In the middle of the knee: slope * (6 / 2)^2 / (2 * 6).
+	@res = compressor_settle(e);
+	assert(compressor_close(compressor_db(res[200]), -0.5625), "got " + compressor_db(res[200]) + " dB in the knee");
+	c.knee = 0;
+	compressor_settle(e);
+	@res = compressor_settle(e);
+	assert(compressor_close(res[200], 1, 0.0001) and c.gain_reduction == 0, "got " + res[200] + " with " + c.gain_reduction);
+	c.threshold = -20;
+	c.ratio = 1;
+	@res = compressor_settle(e);
+	assert(compressor_close(res[200], 1, 0.0001), "a ratio of 1 changes nothing");
+}
+void test_audio_compressor_node_limiter() {
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+	float[] pcm(44100 * 2);
+	random_pcg r;
+	r.seed(1);
+	for (uint i = 0; i < pcm.length(); i++) pcm[i] = r.nextf() * 2 - 1;
+	sound@ s = e.sound();
+	assert(s.load_pcm(pcm, 44100, 2));
+	while (!s.load_complete) wait(1);
+	audio_compressor_node c(-12, float(1.0e30), 0, 50, e);
+	assert(s.effects_chain.add_node(c));
+	s.play_looped();
+	float[]@ res = e.read(44100);
+	float loudest = 0;
+	for (uint i = 0; i < res.length(); i++) loudest = abs(res[i]) > loudest ? abs(res[i]) : loudest;
+	assert(loudest <= pow(10, -12 / 20.0) + 0.0001 and loudest > 0.2, "without an attack time nothing is louder than the threshold, but " + loudest + " was");
+}
+void test_audio_compressor_node_times() {
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+	sound@ music = compressor_test_sound(e, 0.01, 0.01), voice = compressor_test_sound(e, 1, 1);
+	audio_compressor_node c(-20, 4, 50, 200, e);
+	c.use_sidechain = true;
+	assert(music.effects_chain.add_node(c));
+	assert(voice.detach_all_output_buses() and voice.attach_output_bus(0, c, 1), "attaching a sound to the sidechain");
+	music.play_looped();
+	float[]@ res = compressor_settle(e);
+	assert(compressor_close(res[200], 0.01, 0.0001), "nothing speaks yet, got " + res[200]);
+	voice.play_looped();
+	e.read(2205 + 441); // The engine may have mixed 10 ms ahead.
+	assert(c.gain_reduction > 9 and c.gain_reduction < 11, "after the attack time 63 percent of the 15 dB are reached, got " + c.gain_reduction);
+	@res = compressor_settle(e);
+	assert(compressor_close(compressor_db(res[200]), -55), "the voice isn't heard, but lowers the music, got " + compressor_db(res[200]) + " dB");
+	voice.pause();
+	e.read(8820 + 441);
+	assert(c.gain_reduction > 4.5 and c.gain_reduction < 6.5, "after the release time 37 percent remain, got " + c.gain_reduction);
+	e.read(88200);
+	@res = compressor_settle(e);
+	assert(compressor_close(res[200], 0.01, 0.0001) and c.gain_reduction == 0, "got " + res[200] + " with " + c.gain_reduction);
+	c.use_sidechain = false;
+	voice.play_looped();
+	compressor_settle(e);
+	assert(c.gain_reduction == 0, "the sidechain is ignored when it isn't used");
+}
+void test_audio_compressor_node_limits() {
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+	audio_compressor_node c(5, 0.5, -1, -1, e);
+	assert(c.threshold == 0 and c.ratio == 1 and c.attack == 0 and c.release_time == 0, "values out of range are limited");
+	c.knee = bytes_to_float(hex_to_string("0000c07f")); // NaN
+	assert(c.knee == 6, "NaN should be ignored");
+	c.ratio = bytes_to_float(hex_to_string("0000807f")); // Infinity, a limiter.
+	c.threshold = -20;
+	c.knee = 0;
+	sound@ s = compressor_test_sound(e, 1, 1);
+	assert(s.effects_chain.add_node(c));
+	s.play_looped();
+	float[]@ res = compressor_settle(e);
+	assert(compressor_close(compressor_db(res[200]), -20), "got " + compressor_db(res[200]));
+}

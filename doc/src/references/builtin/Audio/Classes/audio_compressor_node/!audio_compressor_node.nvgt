@@ -1,0 +1,41 @@
+/**
+	Lowers the volume of audio while it is loud, so that the difference between quiet and loud becomes smaller. It can also lower one sound while another one plays.
+	audio_compressor_node(float threshold = -20, float ratio = 4, float attack = 10, float release_time = 150, audio_engine@ engine = sound_default_engine);
+	## Arguments:
+		* float threshold = -20: the volume in decibels above which audio is reduced, see the `threshold` property.
+		* float ratio = 4: how strongly it is reduced, see the `ratio` property.
+		* float attack = 10: how many milliseconds the reduction takes to begin, see the `attack` property.
+		* float release_time = 150: how many milliseconds it takes to end, see the `release_time` property.
+		* audio_engine@ engine = sound_default_engine: the engine to create the node in.
+	## Remarks:
+		This is an audio_node with two input buses and one output bus, and has all of the methods and properties of audio_node as well as the ones listed here. All channels are reduced alike, so sounds keep their place in the stereo image.
+		### As a compressor
+		Put the node in the effects chain of a sound or mixer. With the default settings only loud parts are reduced. If the result should be as loud as before, raise `makeup_gain`.
+		### As a limiter
+		With a very high ratio such as 1000, an attack of 0 and a threshold just below 0, such as -1, hardly anything becomes louder than the threshold. In the effects chain of a mixer that all sounds play through, this prevents the distortion that is heard when many loud sounds play at once.
+		### Lowering music while somebody speaks
+		Put the node in the effects chain of the music, set `use_sidechain` to true, and attach the speech to the input bus 1. The volume of the speech then decides how much the music is reduced. What arrives at the sidechain isn't heard, so send the speech through an audio_splitter_node, which has one output for the sidechain and another one to be heard, as in the example.
+*/
+
+// Example:
+void main() {
+	// Music that becomes quieter while a voice speaks.
+	show_window("Compressor");
+	sound music, voice;
+	music.load("C:/Windows/media/Ring05.wav");
+	voice.load("C:/Windows/media/tada.wav");
+	audio_compressor_node ducking(-40, 4, 30, 500);
+	ducking.use_sidechain = true;
+	music.effects_chain.add_node(ducking);
+	audio_splitter_node both;
+	both.attach_output_bus(0, sound_default_engine.endpoint, 0); // To be heard,
+	both.attach_output_bus(1, ducking, 1); // and to lower the music.
+	voice.detach_all_output_buses();
+	voice.attach_output_bus(0, both, 0);
+	music.play_looped();
+	screen_reader_speak("Press space to play the voice, escape to exit.", true);
+	while (!key_pressed(KEY_ESCAPE)) {
+		if (key_pressed(KEY_SPACE)) voice.play();
+		wait(5);
+	}
+}

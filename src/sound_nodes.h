@@ -250,6 +250,26 @@ class stereo_width_node : public virtual audio_node {
 	virtual float get_width() const = 0;
 	static stereo_width_node* create(float width, audio_engine* engine);
 };
+// Reduces the volume of whatever is louder than a threshold. The second input bus is a sidechain, which can decide about the volume in place of the audio itself.
+class compressor_node : public virtual audio_node {
+	public:
+	virtual void set_threshold(float value) = 0;
+	virtual float get_threshold() const = 0;
+	virtual void set_ratio(float value) = 0;
+	virtual float get_ratio() const = 0;
+	virtual void set_knee(float value) = 0;
+	virtual float get_knee() const = 0;
+	virtual void set_attack(float value) = 0;
+	virtual float get_attack() const = 0;
+	virtual void set_release_time(float value) = 0;
+	virtual float get_release_time() const = 0;
+	virtual void set_makeup_gain(float value) = 0;
+	virtual float get_makeup_gain() const = 0;
+	virtual void set_use_sidechain(bool value) = 0;
+	virtual bool get_use_sidechain() const = 0;
+	virtual float get_gain_reduction() const = 0;
+	static compressor_node* create(float threshold, float ratio, float attack, float release_time, audio_engine* engine);
+};
 struct audio_spatialization_parameters;
 class reverb3d;
 // Lets a subsystem such as sound_environment supply the node through which each source is sent to a reverb3d, for reverbs that need to process every source individually. The handler is owned by the reverb3d it is created with.
