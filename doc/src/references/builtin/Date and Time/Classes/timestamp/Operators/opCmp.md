@@ -1,7 +1,7 @@
 # opCmp
 Compare two timestamps.
 
-`int timestamp::opCmp(const timestamp&in other);`
+`int timestamp::opCmp(const timestamp&in other) const;`
 
 ## Arguments:
 * const timestamp&in other: the timestamp to compare against.

@@ -1,10 +1,10 @@
 # get
 Retrieves a function of the library, to call it several times.
 
-`library_function@ library::get(const string&in signature);`
+`library_function@ library::get(const string&in sig);`
 
 ## Arguments:
-* const string&in signature: the declaration of the function, in the form `return_type name(type, type)`. See the library class for the types.
+* const string&in sig: the declaration of the function, in the form `return_type name(type, type)`. See the library class for the types.
 
 ## Returns:
 library_function@: an object that you can call like a function.

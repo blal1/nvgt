@@ -2,7 +2,13 @@
 Play raw samples that arrive a piece at a time, such as voice chat received over a network.
 
 1. `bool sound::stream_pcm(const float[]@ data, uint sample_rate = 0, uint channels = 0, uint buffer_size = 0);`
-2. `bool sound::stream_pcm(const memory_buffer<float>&in data, uint sample_rate = 0, uint channels = 0, uint buffer_size = 0);`
+2. `bool sound::stream_pcm(const int[]@ data, uint sample_rate = 0, uint channels = 0, uint buffer_size = 0);`
+3. `bool sound::stream_pcm(const int16[]@ data, uint sample_rate = 0, uint channels = 0, uint buffer_size = 0);`
+4. `bool sound::stream_pcm(const uint8[]@ data, uint sample_rate = 0, uint channels = 0, uint buffer_size = 0);`
+5. `bool sound::stream_pcm(const memory_buffer<float>&in data, uint sample_rate = 0, uint channels = 0, uint buffer_size = 0);`
+6. `bool sound::stream_pcm(const memory_buffer<int>&in data, uint sample_rate = 0, uint channels = 0, uint buffer_size = 0);`
+7. `bool sound::stream_pcm(const memory_buffer<int16>&in data, uint sample_rate = 0, uint channels = 0, uint buffer_size = 0);`
+8. `bool sound::stream_pcm(const memory_buffer<uint8>&in data, uint sample_rate = 0, uint channels = 0, uint buffer_size = 0);`
 
 ## Arguments:
 * data: the next samples to play, as `float[]`, `int[]`, `int16[]` or `uint8[]`, or a `memory_buffer` of one of those types, interleaved when there is more than one channel.
@@ -18,7 +24,7 @@ The first call closes anything that was loaded before, sets the sound up for str
 
 The buffer holds `buffer_size` frames. If more samples arrive than there is room for, because they arrive faster than they are played or the sound isn't playing, those that don't fit are dropped and false is returned. Make the buffer large enough to absorb the jitter of whatever is sending you the audio.
 
-A streamed sound can't be looped, paused or seeked, and playing it again with `play()` discards anything waiting to be played. The method is shown with two of its types, but every type accepted by `load_pcm()` works.
+A streamed sound can't be looped, paused or seeked, and playing it again with `play()` discards anything waiting to be played.
 
 ## Example:
 ```NVGT

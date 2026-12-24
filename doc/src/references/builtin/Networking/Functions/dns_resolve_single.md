@@ -11,3 +11,16 @@ spec::ip_address: the first address the host resolved to.
 
 ## Remarks:
 This blocks until the lookup completes and throws an exception if the host isn't found.
+
+## Example:
+```NVGT
+void main() {
+	string host = input_box("Lookup", "Enter a host name", "nvgt.dev");
+	if (host.empty()) return;
+	try {
+		alert(host, dns_resolve_single(host));
+	} catch {
+		alert(host, "The host was not found.");
+	}
+}
+```

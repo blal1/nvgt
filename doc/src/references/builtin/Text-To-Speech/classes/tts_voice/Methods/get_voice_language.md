@@ -1,7 +1,7 @@
 # get_voice_language
 Get the language code associated with a voice at a given index.
 
-`string tts_voice::get_voice_language(int index);`
+`string tts_voice::get_voice_language(int index) const;`
 
 ## Arguments:
 * int index: the index of the voice to query (0-based).

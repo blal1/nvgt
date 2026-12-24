@@ -1,6 +1,6 @@
 /**
 	Get a count of all available text to speech voices, including the builtin one.
-	int tts_voice::get_voice_count();
+	int tts_voice::get_voice_count() const;
 	## Returns:
 		int: the number of voices. This is the same as the `voice_count` property.
 	## Remarks:

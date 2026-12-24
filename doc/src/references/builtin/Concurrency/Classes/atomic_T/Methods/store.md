@@ -1,13 +1,13 @@
 # store
-Atomically replaces the current value with `desired`. Memory is affected according to the value of `order`.  If order is either MEMORY_ORDER_ACQUIRE or MEMORY_ORDER_ACQ_REL, the behavior is undefined. 
+Atomically replaces the current value with `val`. Memory is affected according to the value of `order`.  If order is either MEMORY_ORDER_ACQUIRE or MEMORY_ORDER_ACQ_REL, the behavior is undefined. 
 
 ```nvgt
-void store(T desired, memory_order order = MEMORY_ORDER_SEQ_CST);
+void store(T val, memory_order order = MEMORY_ORDER_SEQ_CST);
 ```
 
 ## Parameters:
-* `T desired`: the value that should be stored into this atomic object.
-* `memory_order order`: which memory ordering constraints should be enforced during this operation.
+* `T val`: the value that should be stored into this atomic object.
+* `memory_order order = MEMORY_ORDER_SEQ_CST`: which memory ordering constraints should be enforced during this operation.
 
 ## Remarks:
 This function is available on all atomic types.

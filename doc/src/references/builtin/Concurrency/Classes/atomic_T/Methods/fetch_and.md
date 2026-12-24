@@ -7,7 +7,7 @@ T fetch_and(T arg, memory_order order = MEMORY_ORDER_SEQ_CST);
 
 ## Parameters:
 * `T arg`: the right-hand side of the bitwise AND operation.
-* `memory_order order`: which memory order SHALL govern this operation.
+* `memory_order order = MEMORY_ORDER_SEQ_CST`: which memory order SHALL govern this operation.
 
 ## Returns:
 The prior value of this atomic object.

@@ -89,6 +89,7 @@ class text_font {
 	std::vector<text_font*> _fallback_fonts;
 	int _refcount;
 	static graphic* graphic_or_null(SDL_Surface* s) { return s ? new graphic(s) : nullptr; }
+	void select_collection_face(const std::string& path, const std::string& name, float size);
 public:
 	text_font(const std::string& name, float size, unsigned int initial_style = TTF_STYLE_NORMAL);
 	~text_font();

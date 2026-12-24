@@ -12,6 +12,12 @@ The calendar class supports assignment, comparison and arithmetic.
 9. `calendar& opAddAssign(const timespan&in value);`
 10. `calendar& opSubAssign(const timespan&in value);`
 
+## Arguments:
+* const calendar&in other (1, 4, 5, 8): the calendar to copy, compare with or subtract.
+* const timestamp&in value (2): the point in time to copy.
+* double julian_day (3): the julian day to copy.
+* const timespan&in value (6, 7, 9, 10): the length of time to add or subtract.
+
 ## Remarks:
 Assigning with `=` copies the value (1 to 3). A timestamp and a julian day are taken as UTC and converted to local time.
 

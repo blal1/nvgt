@@ -9,3 +9,12 @@ Split the user info of a URL into a username and password.
 * string&out username: receives the username.
 * string&out password: receives the password, or an empty string if there is none.
 * const spec::uri&in uri (2): a URI whose user info to split.
+
+## Example:
+```NVGT
+void main() {
+	string username, password;
+	http_credentials_extract("sam:secret", username, password);
+	alert("Credentials", "The user is " + username + " and the password has " + password.length() + " characters."); // sam, 6
+}
+```

@@ -1,12 +1,12 @@
 /**
 	Returns the square root of a value.
-	double sqrt(double x);
+	double sqrt(double a);
 	## Arguments:
-		* double x: The value whose square root is to be calculated.
+		* double a: The value whose square root is to be calculated.
 	## Returns:
-		double: the square root of the given value, or NaN if x is negative.
+		double: the square root of the given value, or NaN if a is negative.
 	## Remarks:
-		The square root of x is the number that gives x when it is multiplied by itself.
+		The square root of a is the number that gives a when it is multiplied by itself.
 */
 
 // Example:

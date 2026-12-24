@@ -2,7 +2,10 @@
 	Open a stream that was closed or created without arguments.
 	bool open(const string&in initial_data = "", const string&in encoding = "", int byteorder = STREAM_BYTE_ORDER_NATIVE);
 	## Arguments:
-		The same as those of the constructor. Every stream class has an open function that takes the arguments of its own constructor, which are documented on the main page of the class.
+		* const string&in initial_data = "": the initial contents of the stream.
+		* const string&in encoding = "": the text encoding for strings, see the datastream class.
+		* int byteorder = STREAM_BYTE_ORDER_NATIVE: the byte order for numbers, see the datastream class.
+		These are the same as those of the constructor. Every stream class has an open function that takes the arguments of its own constructor, which are documented on the main page of the class.
 	## Returns:
 		bool: true if the stream could be opened, false otherwise.
 	## Remarks:

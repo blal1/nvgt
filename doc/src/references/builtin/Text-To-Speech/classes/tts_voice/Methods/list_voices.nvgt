@@ -1,6 +1,6 @@
 /**
 	List all the available voices of the tts_voice object.
-	string[]@ tts_voice::list_voices();
+	string[]@ tts_voice::list_voices() const;
 	## Returns:
 		string[]@: a handle to an array containing all the voice names (as strings).
 */

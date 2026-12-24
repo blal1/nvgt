@@ -1,6 +1,6 @@
 /**
 	Determine whether the given number of microseconds has elapsed since the time point stored in this timestamp.
-	bool has_elapsed(int64 microseconds);
+	bool has_elapsed(int64 microseconds) const;
 	## Arguments:
 		* int64 microseconds: the number of microseconds to check elapsed status of
 	## Returns:

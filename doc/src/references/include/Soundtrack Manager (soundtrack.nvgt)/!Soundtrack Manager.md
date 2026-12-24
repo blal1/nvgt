@@ -26,6 +26,7 @@ Commands are written one after another without spaces. Any character that is not
 * A number after a note is its length as a fraction of a whole note, from 1 to 64. C4 is a quarter note and C8 is an eighth note. Without a number, the default length is used.
 * A dot after a note, or after its length, makes it one and a half times as long, as in C4. or C.
 * p1 to p64: a rest, with its length written like that of a note. The length is required, and a dot is not supported.
+* &: placed after a note, makes the next note start at the same time as it. See the section about chords.
 
 ### Octaves
 * o1 to o6: set the octave. The default is 4.
@@ -53,7 +54,10 @@ The octave changes at C, so a scale that continues past B needs a `>` before the
 ### Repetition
 * [commands]2 to [commands]100: play the commands in brackets this many times. Brackets can be placed inside of each other. Settings are not restored between repetitions, so if the part ends in a different octave than it began in, the next repetition starts there.
 
-## Several voices
-Each call to `add_channel()` adds a voice that starts at the beginning of the music, and all of them are played together. This is also the way to play chords: use one channel for each note.
+## Chords
+Connect notes with an & sign to play them at the same time, so that C&E&G is a C major chord. Other commands may stand between the & and the next note, for example to change the octave, as in G&>C.
 
-In BGT, an & between notes joined them into a chord. In NVGT, the & command is accepted but the notes are played one after another instead of together. Its only effect is that the note before it ignores the q setting.
+The notes can have different lengths. The & only makes sure that they start together, and what follows the chord starts once the last note of it is over, even if other notes of the chord are longer. In "l1C&E&G&>l8CDEFGAG4", a chord that lasts for a whole note is held while a melody is played above it.
+
+## Several voices
+Each call to `add_channel()` adds a voice that starts at the beginning of the music, and all of them are played together. Many notes at once can exceed the maximum level and distort, so lower the volume with the v command if you use chords or several channels.

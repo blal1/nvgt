@@ -1,12 +1,12 @@
 # android_request_permission
 Request a permission from the Android operating system either synchronously or asynchronously.
 
-`bool android_request_permission(string permission, android_permission_request_callback@ callback = null, string callback_data = "");`
+`bool android_request_permission(const string&in permission, android_permission_request_callback@ callback = null, const string&in callback_data = "");`
 
 ## Arguments:
-* string permission: A permission identifier such as android.permission.RECORD_AUDIO.
+* const string&in permission: A permission identifier such as android.permission.RECORD_AUDIO.
 * android_permission_request_callback@ callback = null: An optional function that should be called when the user responds to the permission request (see remarks).
-* string callback_data = "": An arbitrary string that is passed to the given callback function.
+* const string&in callback_data = "": An arbitrary string that is passed to the given callback function as its user_data argument.
 
 ## Returns:
 bool: true if the request succeeded (see remarks), false otherwise or if this function was not called on Android.

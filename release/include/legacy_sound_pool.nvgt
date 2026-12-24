@@ -320,6 +320,7 @@ class sound_pool {
 					items[slot].reset();
 					return -2;
 				} else {
+					items[slot].paused = !start_playing;
 					if (dimension > 0)
 						last_listener_x = listener_x;
 					if (dimension > 1) {
@@ -641,7 +642,8 @@ class sound_pool {
 		for (uint slot = 0; slot <= highest_slot; slot++) {
 			if (items[slot].owner.substr(0, owner.length()) != owner or items[slot].priority != priority)
 				continue;
-			items[slot].handle.set_fx("$amp:volume:" + amp);
+			if (@items[slot].handle != null)
+				items[slot].handle.set_fx("$amp:volume:" + amp);
 		}
 		return true;
 	}
@@ -715,9 +717,9 @@ class sound_pool {
 
 	// Internal properties.
 
-	int last_listener_x;
-	int last_listener_y;
-	int last_listener_z;
+	float last_listener_x;
+	float last_listener_y;
+	float last_listener_z;
 	double last_listener_rotation;
 	sound_pool_item[] items;
 	uint highest_slot;
@@ -735,7 +737,7 @@ class sound_pool {
 			@current = @items[i];
 			if (current.looping == false and @current.handle == null)
 				continue;
-			if (current.looping == false and current.handle.playing == false)
+			if (current.looping == false and current.persistent == false and current.paused == false and current.handle.playing == false)
 				continue;
 			highest_slot = i;
 		}
@@ -810,7 +812,7 @@ class sound_pool {
 				slot = i;
 				break;
 			}
-			if (current.handle.playing == false) {
+			if (current.handle.playing == false and current.paused == false) {
 				slot = i;
 				break;
 			}

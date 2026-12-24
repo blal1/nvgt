@@ -959,7 +959,7 @@ class audio_form {
 			form_error = form_error_invalid_control;
 			return false;
 		}
-		if (position > c_form[control_index].list_length) {
+		if (position < 0 || position > c_form[control_index].list_length) {
 			form_error = form_error_invalid_list_index;
 			return false;
 		}
@@ -984,7 +984,7 @@ class audio_form {
 			form_error = form_error_invalid_control;
 			return false;
 		}
-		if (position > c_form[control_index].list_length) {
+		if (position < 0 || position > c_form[control_index].list_length) {
 			form_error = form_error_invalid_list_index;
 			return false;
 		}
@@ -1288,12 +1288,9 @@ class audio_form {
 			form_error = form_error_invalid_control;
 			return false;
 		}
-		if (chars.length() < 1)
-			c_form[control_index].disallowed_chars.resize(0);
-		else {
-			for (uint i = 0; i < chars.length(); i++)
-				c_form[control_index].disallowed_chars.insert_last(chars[i]);
-		}
+		c_form[control_index].disallowed_chars.resize(0);
+		for (int i = 0; i < chars.length(); i = utf8next(chars, i))
+			c_form[control_index].disallowed_chars.insert_last(chars.substr(i, utf8next(chars, i) - i));
 		c_form[control_index].use_only_disallowed_chars = use_only_disallowed_chars;
 		c_form[control_index].char_disallowed_description = char_disallowed_description;
 		return true;
@@ -1441,7 +1438,7 @@ class audio_form {
 			form_error = form_error_invalid_control;
 			return false;
 		}
-		if (item_index > c_form[control_index].list_length) {
+		if (item_index < 0 || item_index > c_form[control_index].list_length) {
 			form_error = form_error_invalid_list_index;
 			return false;
 		}
@@ -1634,7 +1631,7 @@ class audio_form {
 			return -1;
 		}
 		for (int counter = 0; counter < c_form.length(); counter++) {
-			if (c_form[counter].primary)
+			if (c_form[counter].active && c_form[counter].primary)
 				return counter;
 		}
 		return -1;
@@ -1645,7 +1642,7 @@ class audio_form {
 			return -1;
 		}
 		for (int counter = 0; counter < c_form.length(); counter++) {
-			if (c_form[counter].cancel)
+			if (c_form[counter].active && c_form[counter].cancel)
 				return counter;
 		}
 		return -1;
@@ -2307,7 +2304,7 @@ class audio_form {
 		active = false;
 		control_focus = -1;
 		control_counter = -1;
-		active_controls = -1;
+		active_controls = 0;
 		speech_output = 0;
 		c_form.resize(0);
 		@ui_speech = null;
@@ -2379,11 +2376,12 @@ class audio_form {
 		return true;
 	}
 	private void check(int tab_index) {
-		if (c_form[tab_index].type == ct_input or c_form[tab_index].type == ct_list) {
+		bool can_navigate = c_form[tab_index].type == ct_input or c_form[tab_index].type == ct_list and c_form[tab_index].enabled; // In a list, moving the cursor changes what is selected.
+		if (can_navigate) {
 			if (keyboard_modifiers & KEYMOD_CTRL != 0 and key_pressed(KEY_G) and c_form[tab_index].enable_go_to_index)
 				go_to_index(this, tab_index);
 		}
-		if (c_form[tab_index].enable_search && ((c_form[tab_index].type == ct_input && c_form[tab_index].multiline && c_form[tab_index].text != "") or c_form[tab_index].type == ct_list)) {
+		if (can_navigate && c_form[tab_index].enable_search && ((c_form[tab_index].type == ct_input && c_form[tab_index].multiline && c_form[tab_index].text != "") or c_form[tab_index].type == ct_list)) {
 			if (keyboard_modifiers & KEYMOD_CTRL != 0 and key_pressed(KEY_F))
 				search_for(this, tab_index);
 			else if (key_repeating(KEY_F3)) {
@@ -2424,7 +2422,7 @@ class audio_form {
 	}
 	bool check_shortcuts(bool for_subform = false) {
 		for (int counter = 0; counter < c_form.length(); counter++) {
-			if (c_form[counter].hotkey_letter == "")
+			if (c_form[counter].hotkey_letter == "" || !c_form[counter].active || !c_form[counter].visible)
 				continue;
 			if (letter_to_key(c_form[counter].hotkey_letter) != c_form[counter].hotkey) {
 				c_form[counter].hotkey_letter = "";
@@ -2444,7 +2442,7 @@ class audio_form {
 			}
 		}
 		for (int i = 0; i <= control_counter; i++) {
-			if (@c_form[i].subform != null and c_form[i].subform.check_shortcuts(true)) {
+			if (@c_form[i].subform != null and c_form[i].active and c_form[i].visible and c_form[i].subform.check_shortcuts(true)) {
 				focus(i);
 				return true;
 			}
@@ -2781,9 +2779,9 @@ class control {
 		if (char.length() < 1)
 			return false;
 		if (search_all) {
-			for (uint i = 0; i < char.length(); i++) {
-				if (this.disallowed_chars.find(char[i]) < 0 && this.use_only_disallowed_chars) return true;
-				else if (this.disallowed_chars.find(char[i]) > -1 && !this.use_only_disallowed_chars) return true;
+			for (int i = 0; i < char.length(); i = utf8next(char, i)) {
+				bool listed = this.disallowed_chars.find(char.substr(i, utf8next(char, i) - i)) > -1;
+				if (listed != this.use_only_disallowed_chars) return true;
 			}
 			return false;
 		}
@@ -2793,7 +2791,7 @@ class control {
 		string char;
 		char = get_characters();
 		if ((type == ct_input) && (key_up(KEY_LALT) || key_down(KEY_LCTRL) || key_down(KEY_RCTRL)) && (focused)) {
-			if (!read_only) {
+			if (!read_only && enabled) {
 				if (char != "") {
 					if (this.disallowed_chars.length() > 0 && this.is_disallowed_char(char)) {
 						if (this.char_disallowed_description != "") speak(this.char_disallowed_description);
@@ -2925,7 +2923,7 @@ class control {
 				}
 			}
 		}
-		if (type == ct_slider) {
+		if (type == ct_slider && enabled) {
 			double increment = 0;
 			// we don't want to add to the slider_value if it touches the edges.
 			bool slider_edge = false;
@@ -2973,7 +2971,7 @@ class control {
 			}
 		}
 		if (type == ct_list) {
-			if (list_length == -1)
+			if (list_length == -1 || !enabled)
 				return;
 			if (multinav_characters != "" && multinav_timer.elapsed > 1000) {
 				multinav_timer.pause();
@@ -3090,7 +3088,7 @@ class control {
 			}
 		}
 		if (type == ct_checkbox) {
-			if ((key_repeating(KEY_SPACE)) && (read_only == false)) {
+			if ((key_repeating(KEY_SPACE)) && (read_only == false) && enabled) {
 				if (@event_callback != null and event_callback(f, tab_index, event_checkbox, {}) == 1) return;
 				checkbox_toggle();
 			}
@@ -3340,6 +3338,12 @@ class control {
 		else
 			speak(selection + " " + highlight_selection_speech_text, true, null);
 	}
+	private void speak_unselected(const string& in selection) {
+		if (selection.length() >= 1024 || password_mask != "")
+			speak(selection.length() + " characters " + highlight_unselection_speech_text);
+		else
+			speak(selection + " " + highlight_unselection_speech_text, true, null);
+	}
 	void add(string character, bool silent = false) {
 		if(type != ct_input)
 		return;
@@ -3350,8 +3354,15 @@ class control {
 			sel_start = -1;
 			sel_end = -1;
 		}
-		if ((max_length > 0) && (new_text.length() >= max_length))
-			return;
+		if (max_length > 0) {
+			// Several characters can arrive at once, and each can take several bytes. Keep those that fit.
+			uint fits = 0;
+			while (fits < character.length() && new_text.length() + fits + utf8size(character.substr(fits, 1)) <= max_length)
+				fits += utf8size(character.substr(fits, 1));
+			if (fits == 0)
+				return;
+			character = character.substr(0, fits);
+		}
 		new_text = new_text.substr(0, cursor) + character + new_text.substr(cursor);
 		if (read_only == false) {
 			text = new_text;
@@ -3371,12 +3382,14 @@ class control {
 		}
 	}
 	void edit(string character) {
+		if (sel_start > -1 && sel_end > -1) {
+			add(character); // Replaces the selection, whatever the mode.
+			return;
+		}
 		if ((max_length > 0) && (text.length() > max_length))
 			return;
-		if (text.length() == 0)
-			return;
-		if (cursor >= text.length())
-			return;
+		if (cursor > text.length())
+			cursor = text.length();
 		if (read_only == false) {
 			// Replace as many characters as were typed, each of which can take several bytes, then move past them as add does.
 			uint typed = 0;
@@ -3385,6 +3398,14 @@ class control {
 				typed += utf8size(character.substr(typed, 1));
 				end = utf8next(text, end);
 			}
+			// Whatever is typed at the end of the text is appended, as long as it fits.
+			while (typed < character.length()) {
+				uint size = utf8size(character.substr(typed, 1));
+				if (max_length > 0 && cursor + typed + size > max_length) break;
+				typed += size;
+			}
+			if (typed == 0)
+				return;
 			text = text.substr(0, cursor) + character.substr(0, typed) + text.substr(end);
 			cursor += typed;
 		}
@@ -3509,7 +3530,7 @@ class control {
 			speak("clipboard empty", true);
 			return;
 		}
-		if ((max_length > 0) && ((text + paste).length() - (sel_end - sel_start) > max_length)) {
+		if ((max_length > 0) && (text.length() + paste.length() - (sel_start > -1 && sel_end > -1 ? sel_end - sel_start + 1 : 0) > max_length)) {
 			speak("clipboard data can't fit", true);
 			return;
 		}
@@ -3818,6 +3839,8 @@ class control {
 			speak(temp, interrupt, null);
 	}
 	void line_start() {
+		sel_start = -1;
+		sel_end = -1;
 		if (cursor == 0) {
 			if (text != "")
 				speak(input_box_speak(find_appropriate_character(text.substr(0, 4)), true));
@@ -3830,8 +3853,6 @@ class control {
 			cursor = line_start;
 			speak(input_box_speak(find_appropriate_character(text.substr(cursor, 4)), true));
 		}
-		sel_start = -1;
-		sel_end = -1;
 	}
 	void line_end() {
 		int i = cursor;
@@ -3874,6 +3895,8 @@ class control {
 				return;
 			}
 		}
+		sel_start = -1;
+		sel_end = -1;
 		if (cursor <= 0) {
 			speak(read_word_from_position(0), true, null);
 			return;
@@ -3924,6 +3947,8 @@ class control {
 				return;
 			}
 		}
+		sel_start = -1;
+		sel_end = -1;
 		cursor = new_word;
 		if (cursor < text.length())
 			speak(read_word_from_position(cursor), true, null);
@@ -3970,7 +3995,7 @@ class control {
 		if (cursor == 0)
 			return;
 		sel_start = 0;
-		sel_end = cursor;
+		sel_end = cursor - 1;
 		cursor = 0;
 		speak_selected(text.substr(0, sel_end + 1));
 	}
@@ -3986,74 +4011,68 @@ class control {
 	}
 	void highlight_to_word_end() {
 	}
+	// In both of these, the cursor is either at the start of the selection or just after its end.
 	void highlight_to_line_start(bool continuation = false) {
 		if (cursor == 0)
 			return;
-		if (cursor == text.length())
-			cursor -= 1;
-		if (cursor == text.length() - 1 && cursor >= 0 && text[cursor] == "\n" && !continuation)
-			cursor -= 1;
 		int line_start = current_line_start_position();
 		if (cursor <= line_start) {
 			if (!continuation)
 				return;
-			else {
-				int tmp_cursor = cursor;
-				cursor = line_start - 1;
-				line_start = current_line_start_position();
-				if (line_start < 0) line_start = 0;
-				cursor = tmp_cursor;
-			}
+			int tmp_cursor = cursor;
+			cursor = line_start - 1;
+			line_start = current_line_start_position();
+			if (line_start < 0 || line_start > cursor) line_start = cursor;
+			cursor = tmp_cursor;
 		}
-		if (sel_start < 0 || cursor == sel_start || cursor - 1 == sel_start) {
+		if (sel_start < 0 || cursor == sel_start) {
+			if (sel_start < 0)
+				sel_end = cursor - 1;
 			sel_start = line_start;
-			if (!continuation || sel_end == -1)
-				sel_end = cursor;
-			speak_selected(text.substr(sel_start, cursor - sel_start));
-			cursor = sel_start;
-		} else if (cursor == sel_end || cursor - 1 == sel_end) {
-			sel_end = line_start;
-			speak(text.substr(sel_end, cursor - sel_end) + " " + highlight_unselection_speech_text, true, null);
-			cursor = sel_end;
+			speak_selected(text.substr(line_start, cursor - line_start));
+		} else if (cursor != sel_end + 1)
+			return;
+		else if (line_start >= sel_start) {
+			sel_end = line_start - 1;
+			speak_unselected(text.substr(line_start, cursor - line_start));
+		} else {
+			sel_end = sel_start - 1;
+			sel_start = line_start;
+			speak_selected(text.substr(sel_start, sel_end - sel_start + 1));
 		}
+		cursor = line_start;
 		if (sel_end < sel_start) {
 			sel_start = -1;
 			sel_end = -1;
 		}
 	}
 	void highlight_to_line_end(bool continuation = false) {
-		if (cursor >= text.length() - 1)
+		if (cursor >= text.length())
 			return;
-		int line_end = cursor + 1;
-		for (line_end; line_end < text.length(); line_end++) {
-			if (text[line_end] == "\r" || text[line_end] == "\n")
-				break;
-		}
-		if (sel_end == line_end) {
+		int line_end = cursor;
+		if (text[cursor] == "\r" || text[cursor] == "\n") {
 			if (!continuation)
 				return;
-			else {
-				if (text[line_end] == "\r") line_end += 2;
-				else if (text[line_end] == "\n") line_end += 1;
-				for (line_end; line_end < text.length(); line_end++) {
-					if (text[line_end] == "\r" || text[line_end] == "\n")
-						break;
-				}
-			}
+			line_end += text.substr(cursor, 2) == "\r\n" ? 2 : 1;
 		}
-		//line_end-=1;
-		if (sel_start < 0 || cursor == sel_end || cursor - 1 == sel_end) {
-			if (!continuation or sel_start == -1)
+		while (line_end < text.length() && text[line_end] != "\r" && text[line_end] != "\n")
+			line_end++;
+		if (sel_start < 0 || cursor == sel_end + 1) {
+			if (sel_start < 0)
 				sel_start = cursor;
-			sel_end = line_end;
-			int old_cursor = cursor;
-			cursor = line_end;
-			speak_selected(text.substr(old_cursor, sel_end - old_cursor));
-		} else if (cursor == sel_start || cursor - 1 == sel_start) {
+			sel_end = line_end - 1;
+			speak_selected(text.substr(cursor, line_end - cursor));
+		} else if (cursor != sel_start)
+			return;
+		else if (line_end <= sel_end + 1) {
 			sel_start = line_end;
-			speak(text.substr(cursor, line_end - cursor) + " " + highlight_unselection_speech_text, true, null);
-			cursor = line_end;
+			speak_unselected(text.substr(cursor, line_end - cursor));
+		} else {
+			sel_start = sel_end + 1;
+			sel_end = line_end - 1;
+			speak_selected(text.substr(sel_start, sel_end - sel_start + 1));
 		}
+		cursor = line_end;
 		if (sel_end < sel_start) {
 			sel_start = -1;
 			sel_end = -1;

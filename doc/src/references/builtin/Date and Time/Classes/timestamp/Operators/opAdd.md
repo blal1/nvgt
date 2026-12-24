@@ -2,8 +2,8 @@
 Add a time value to a timestamp.
 
 ```
-timestamp timestamp::opAdd(int64 microseconds);
-timestamp timestamp::opAdd(const timespan&in value);
+timestamp timestamp::opAdd(int64 microseconds) const;
+timestamp timestamp::opAdd(const timespan&in value) const;
 ```
 
 ## Arguments:

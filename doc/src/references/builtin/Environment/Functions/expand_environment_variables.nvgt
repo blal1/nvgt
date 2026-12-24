@@ -1,8 +1,8 @@
 /**
 	Replace the environment variables in a text by their values.
-	string expand_environment_variables(const string&in variables);
+	string expand_environment_variables(const string&in text);
 	## Arguments:
-		* const string&in variables: a text that contains names of variables.
+		* const string&in text: a text that contains names of variables.
 	## Returns:
 		string: the text with the values of the variables.
 	## Remarks:

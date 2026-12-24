@@ -5,7 +5,7 @@ Check if a string contains valid UTF-8 encoded text.
 
 ## Arguments:
 * const string&in text: the string to validate.
-* bool ban_ascii_special: if true (default), also reject ASCII control characters (0-31 and 127).
+* bool ban_ascii_special = true: if true (default), also reject ASCII control characters (0-31 and 127).
 
 ## Returns:
 bool: true if the string is valid UTF-8, false otherwise.

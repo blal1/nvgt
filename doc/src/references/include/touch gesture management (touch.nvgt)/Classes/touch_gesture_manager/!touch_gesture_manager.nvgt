@@ -4,6 +4,7 @@
 	## Remarks:
 		To use touch in a game, include touch.nvgt, create one manager as a global variable, attach one or more interfaces to it with add_touch_interface, and call the monitor method in every loop of your program.
 		An interface is an object that receives the gestures. There are two ways to get one. The touch_keyboard_interface class turns gestures into simulated key presses, so that a game written for the keyboard can be played by touch with hardly any changes. For everything else, extend the touch_interface class and write methods that react to the gestures.
+		For more kinds of gestures, such as pinches, circles and drags, and for an analog stick or explore by touch, use the interfaces of the touch_gestures.nvgt include with the same manager.
 		Interfaces can cover the whole screen or a part of it. Each gesture belongs to the interface in which the finger was put down, even if it then leaves the area. If several interfaces cover that point, the one that was added last receives the gesture, and the others don't unless its allow_passthrough property is true.
 		Positions and distances are normalized: x goes from 0.0 at the left to 1.0 at the right, y from 0.0 at the top to 1.0 at the bottom.
 		Creating a manager also stops the system from turning touches into mouse events.
@@ -14,7 +15,7 @@
 		* int64 last_input_time: the value of ticks() at the last touch event, or -1 if there hasn't been any. Read only.
 		* bool was_last_instant_input: true if there was a touch event in the last 100 milliseconds. Read only.
 		* bool available: the same as is_available(). Read only.
-		The methods internal_on_down, internal_on_up, internal_on_move, internal_on_cancel and dispatch_release are called by the include and shouldn't be used directly.
+		The methods internal_on_down, internal_on_up, internal_on_move, internal_on_cancel, dispatch_raw and dispatch_release are called by the include and shouldn't be used directly.
 */
 
 // Example:
