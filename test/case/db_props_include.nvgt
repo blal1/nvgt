@@ -1,0 +1,66 @@
+#pragma plugin nvgt_sqlite
+#include "db_props.nvgt"
+
+class db_props_article : database_object {
+	database_int id("id", "auto");
+	database_string title("title");
+	database_list tags("tags");
+
+	db_props_article(sqlite3@ db, sqlite3statement@ s = null) {
+		super(db, "articles", "id");
+		postconstruct(s);
+	}
+}
+
+class db_props_note : database_object {
+	database_string title("title");
+	database_int id("rowid", "auto");
+
+	db_props_note(sqlite3@ db) {
+		super(db, "notes", "rowid");
+		postconstruct();
+	}
+}
+
+// Leaves the tags out of the query, so that they are only read from the database when they are used.
+db_props_article@ db_props_load(sqlite3@ db) {
+	sqlite3statement@ s = db.prepare("SELECT id, title FROM articles WHERE id = 1");
+	assert(s.step() == SQLITE_ROW);
+	return db_props_article(db, s);
+}
+
+void test_db_props_include() {
+	sqlite3 db;
+	assert(db.open(":memory:") == SQLITE_OK);
+	db_props_article a(db);
+	assert(db.execute(a.schema) == SQLITE_OK);
+	a.title = "Title";
+	a.tags = {"a", "b", "c"};
+	assert(a.commit());
+	assert(a.id == 1);
+	// Changing a list which wasn't read yet must keep its other items.
+	db_props_article@ b = db_props_load(db);
+	b.tags.insert_last("d");
+	assert(b.tags.length() == 4);
+	assert(b.commit());
+	@b = db_props_load(db);
+	assert(b.tags.length() == 4);
+	assert(b.tags[3] == "d");
+	@b = db_props_load(db);
+	b.tags[0] = "z";
+	assert(b.tags.length() == 4);
+	assert(b.commit());
+	@b = db_props_load(db);
+	b.tags.remove_at(1);
+	b.tags.reverse();
+	assert(b.tags.length() == 3);
+	assert(b.tags[2] == "z");
+	b.tags.reserve(20);
+	assert(b.tags.length() == 3);
+	// The rowid isn't part of the schema, wherever it is declared.
+	db_props_note n(db);
+	assert(db.execute(n.schema) == SQLITE_OK);
+	n.title = "Note";
+	assert(n.commit());
+	assert(n.id == 1);
+}
