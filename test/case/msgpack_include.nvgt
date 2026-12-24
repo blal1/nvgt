@@ -1,0 +1,284 @@
+#include "msgpack.nvgt"
+
+const int test_msgpack_vectors_level = 1;
+const int test_msgpack_malformed_level = 1;
+
+string msgpack_test_hex(const string&in data) {
+	return string_to_hex(data).lower();
+}
+void msgpack_test_vector(mp_value@ v, const string&in hex) {
+	string packed = mp_dumps(v);
+	assert(msgpack_test_hex(packed) == hex, "expected " + hex + ", got " + msgpack_test_hex(packed));
+	mp_value@ back = mp_loads(packed);
+	assert(@back != null, hex + " should decode");
+	assert(back == v, hex + " should decode to the value it was made from");
+	assert(msgpack_test_hex(mp_dumps(back)) == hex, hex + " should encode to the same bytes again");
+}
+string msgpack_test_repeat(const string&in text, uint count) {
+	string ret;
+	for (uint i = 0; i < count; i++) ret += text;
+	return ret;
+}
+
+// Byte sequences worked out from the MessagePack specification, at every boundary between two formats.
+void test_msgpack_vectors() {
+	msgpack_test_vector(mp_value(), "c0");
+	msgpack_test_vector(mp_value(false), "c2");
+	msgpack_test_vector(mp_value(true), "c3");
+	// Unsigned integers.
+	msgpack_test_vector(mp_value(uint64(0)), "00");
+	msgpack_test_vector(mp_value(uint64(127)), "7f");
+	msgpack_test_vector(mp_value(uint64(128)), "cc80");
+	msgpack_test_vector(mp_value(uint64(255)), "ccff");
+	msgpack_test_vector(mp_value(uint64(256)), "cd0100");
+	msgpack_test_vector(mp_value(uint64(65535)), "cdffff");
+	msgpack_test_vector(mp_value(uint64(65536)), "ce00010000");
+	msgpack_test_vector(mp_value(uint64(4294967295)), "ceffffffff");
+	msgpack_test_vector(mp_value(uint64(4294967296)), "cf0000000100000000");
+	msgpack_test_vector(mp_value(uint64(0xffffffffffffffff)), "cfffffffffffffffff");
+	// Signed integers.
+	msgpack_test_vector(mp_value(int64(-1)), "ff");
+	msgpack_test_vector(mp_value(int64(-32)), "e0");
+	msgpack_test_vector(mp_value(int64(-33)), "d0df");
+	msgpack_test_vector(mp_value(int64(-128)), "d080");
+	msgpack_test_vector(mp_value(int64(-129)), "d1ff7f");
+	msgpack_test_vector(mp_value(int64(-32768)), "d18000");
+	msgpack_test_vector(mp_value(int64(-32769)), "d2ffff7fff");
+	msgpack_test_vector(mp_value(int64(-2147483648)), "d280000000");
+	msgpack_test_vector(mp_value(int64(-2147483649)), "d3ffffffff7fffffff");
+	msgpack_test_vector(mp_value(int64(1) << 63), "d38000000000000000");
+	// Floats, where a double only takes 8 bytes if it has to.
+	msgpack_test_vector(mp_value(1.5f), "ca3fc00000");
+	msgpack_test_vector(mp_value(double(-2.0)), "cac0000000");
+	msgpack_test_vector(mp_value(double(1.1)), "cb3ff199999999999a");
+	// Strings and binary.
+	msgpack_test_vector(mp_value(""), "a0");
+	msgpack_test_vector(mp_value("a"), "a161");
+	msgpack_test_vector(mp_value("", true), "c400");
+	msgpack_test_vector(mp_value(hex_to_string("00ff"), true), "c40200ff");
+	string[] text_headers = {"bf", "d920", "d9ff", "da0100", "daffff", "db00010000"};
+	uint[] text_lengths = {31, 32, 255, 256, 65535, 65536};
+	for (uint i = 0; i < text_lengths.length(); i++) {
+		string text = msgpack_test_repeat("x", text_lengths[i]);
+		string packed = mp_dumps(mp_value(text));
+		string header = hex_to_string(text_headers[i]);
+		assert(packed == header + text, "wrong encoding of a string of " + text_lengths[i] + " bytes");
+		assert(mp_loads(packed).get_string() == text);
+	}
+	string[] bin_headers = {"c4ff", "c50100", "c5ffff", "c600010000"};
+	uint[] bin_lengths = {255, 256, 65535, 65536};
+	for (uint i = 0; i < bin_lengths.length(); i++) {
+		string data = msgpack_test_repeat("\x00", bin_lengths[i]);
+		string packed = mp_dumps(mp_value(data, true));
+		assert(packed == hex_to_string(bin_headers[i]) + data, "wrong encoding of " + bin_lengths[i] + " bytes of binary data");
+		mp_value@ back = mp_loads(packed);
+		assert(back.type == MPT_BIN and back.get_string() == data);
+	}
+	// Extension types.
+	string[] ext_headers = {"c70005", "d405", "d505", "c70305", "d605", "d705", "d805", "c71105", "c7ff05", "c8010005", "c90001000005"};
+	uint[] ext_lengths = {0, 1, 2, 3, 4, 8, 16, 17, 255, 256, 65536};
+	for (uint i = 0; i < ext_lengths.length(); i++) {
+		string data = msgpack_test_repeat("e", ext_lengths[i]);
+		string packed = mp_dumps(mp_value(mp_ext(5, data)));
+		assert(packed == hex_to_string(ext_headers[i]) + data, "wrong encoding of an extension of " + ext_lengths[i] + " bytes");
+		mp_ext@ back = mp_loads(packed).get_ext();
+		assert(back.type == 5 and back.data == data);
+	}
+	// The example on the front page of msgpack.org: {"compact": true, "schema": 0}
+	mp_map m;
+	m.set("schema", 0);
+	m.set("compact", true);
+	assert(msgpack_test_hex(mp_dumps(mp_value(m), true)) == "82a7636f6d70616374c3a6736368656d6100");
+}
+
+void test_msgpack_conversions() {
+	// Formats wider than needed are valid too.
+	assert(mp_loads(hex_to_string("cf0000000000000005")).get_int() == 5);
+	assert(mp_loads(hex_to_string("d3fffffffffffffffe")).get_int8() == -2);
+	assert(mp_loads(hex_to_string("cb3ff8000000000000")).get_float() == 1.5f);
+	assert(mp_loads(hex_to_string("db0000000161")).get_string() == "a");
+	assert(string(mp_value(uint64(0xffffffffffffffff))) == "18446744073709551615");
+	assert(string(mp_value(-5)) == "-5");
+	assert(string(mp_value()) == "null");
+	assert(mp_value(3).get_double(true) == 3.0);
+	assert(mp_value(uint(200)).get_int64() == 200 and mp_value(uint16(60000)).get_uint64() == 60000);
+	assert(mp_value(int8(-100)).get_int64() == -100 and mp_value(int16(-30000)).get_int() == -30000);
+	bool threw = false;
+	try {
+		mp_value("text").get_int();
+	} catch {
+		threw = get_exception_info() == MP_TYPE_MISMATCH_EXCEPTION;
+	}
+	assert(threw, "reading a string as an integer should throw");
+	// Casting to the wrong type gives null like any other cast, while the get methods throw.
+	mp_map@ as_map = cast<mp_map>(mp_value(1));
+	mp_ext@ as_ext = cast<mp_ext>(mp_value(1));
+	assert(@as_map == null and @as_ext == null);
+	@as_map = cast<mp_map>(mp_value(mp_map()));
+	assert(@as_map != null);
+	// A string and binary data are different types.
+	assert(!(mp_value("a") == mp_value("a", true)));
+	assert(!(mp_value(1) == mp_value(2)));
+}
+
+void test_msgpack_containers() {
+	mp_value@[] inner = {mp_value(1), mp_value("two"), mp_value(3.25), mp_value(), null};
+	mp_map m;
+	m.set("list", inner);
+	m.set("name", "é");
+	m.set_bin("raw", hex_to_string("0001"));
+	m.set("flag", false);
+	mp_map outer;
+	outer.set("child", m);
+	outer.set("empty_list", array<mp_value@>(0));
+	outer.set("empty_map", mp_map());
+	string packed = mp_dumps(mp_value(outer), true);
+	mp_value@ back = mp_loads(packed);
+	assert(@back != null and back.type == MPT_MAP);
+	assert(mp_dumps(back, true) == packed);
+	mp_map@ child;
+	assert(back.get_map().get("child", @child));
+	mp_value@[]@ list;
+	assert(child.get("list", @list) and list.length() == 5);
+	assert(list[0].get_int() == 1 and list[1].get_string() == "two" and list[2].get_double() == 3.25 and list[3].is_nil() and list[4].is_nil());
+	string text;
+	assert(child.get("name", text) and text == "é");
+	assert(child.get("raw").type == MPT_BIN);
+	assert(back.get_map().get("empty_map").get_map().get_size() == 0);
+	assert(back.get_map().get("empty_list").get_array().length() == 0);
+	assert(back == mp_loads(packed), "two copies of the same map should be equal");
+	child.set("flag", true);
+	assert(!(back == mp_loads(packed)), "a changed map should not be equal to the original");
+	// Array and map headers at the format boundaries.
+	uint[] counts = {15, 16, 65535, 65536};
+	string[] headers = {"9f", "dc0010", "dcffff", "dd00010000"};
+	for (uint i = 0; i < counts.length(); i++) {
+		mp_value one(1);
+		mp_value@[] items(counts[i]);
+		for (uint j = 0; j < counts[i]; j++) @items[j] = one;
+		string data = mp_dumps(mp_value(items));
+		assert(data == hex_to_string(headers[i]) + msgpack_test_repeat("\x01", counts[i]), "wrong encoding of an array of " + counts[i] + " items");
+		if (counts[i] <= 16) assert(mp_loads(data).get_array().length() == counts[i]);
+	}
+	mp_map sixteen;
+	for (uint i = 0; i < 15; i++) sixteen.set("k" + i, i);
+	assert(mp_dumps(mp_value(sixteen))[0] == "\x8f");
+	sixteen.set("k15", 15);
+	string data = mp_dumps(mp_value(sixteen));
+	assert(msgpack_test_hex(data.substr(0, 3)) == "de0010");
+	assert(mp_loads(data).get_map().get("k15").get_int() == 15);
+}
+
+void test_msgpack_map_keys() {
+	mp_map m;
+	m.set("a", 1);
+	assert(m.exists("a") and m.has_key(mp_value("a")));
+	assert(m.delete("a"));
+	assert(!m.exists("a") and !m.has_key(mp_value("a")), "delete() should forget the key as well as the value");
+	assert(!m.delete("a"));
+	// Keys that aren't strings are only accepted outside of strict mode, and keep their type.
+	string packed = hex_to_string("8101a161");
+	assert(@mp_loads(packed) == null);
+	mp_value@ v = mp_loads(packed, false);
+	assert(@v != null and v.get_map().get("1").get_string() == "a");
+	assert(v.get_map().has_key(mp_value(1)) and !v.get_map().has_key(mp_value("1")));
+	assert(mp_dumps(v, false, false) == packed);
+	assert(@mp_loads(hex_to_string("819001"), false) == null, "an array can't be a key");
+}
+
+void test_msgpack_timestamp() {
+	// Seconds, nanoseconds and the bytes that the specification calls for.
+	int64[] seconds = {0, 1, 4294967295, 4294967296, 17179869183, 17179869184, 1, -1};
+	uint[] nanoseconds = {0, 0, 0, 0, 999999999, 0, 1, 500000000};
+	string[] expected = {"d6ff00000000", "d6ff00000001", "d6ffffffffff", "d7ff0000000100000000", "d7ffee6b27ffffffffff", "c70cff000000000000000400000000", "d7ff0000000400000001", "c70cff1dcd6500ffffffffffffffff"};
+	for (uint i = 0; i < seconds.length(); i++) {
+		mp_timestamp ts(seconds[i], nanoseconds[i]);
+		mp_ext@ e = cast<mp_ext>(ts);
+		string packed = mp_dumps(mp_value(e));
+		assert(msgpack_test_hex(packed) == expected[i], "timestamp " + seconds[i] + ": expected " + expected[i] + ", got " + msgpack_test_hex(packed));
+		mp_timestamp back(mp_loads(packed).get_ext());
+		assert(back.seconds == seconds[i] and back.nanoseconds == nanoseconds[i]);
+	}
+	mp_timestamp before(int64(-1500000)); // 1.5 seconds before the epoch.
+	assert(before.seconds == -2 and before.nanoseconds == 500000000 and before.as_microseconds() == -1500000);
+	assert(mp_timestamp(1, 0) > timestamp(int64(5)) and mp_timestamp(1, 0) > mp_timestamp(0, 5) and mp_timestamp(1, 0) < mp_timestamp(1, 5));
+	string[] invalid = {"d4ff00", "d7ffffffffff00000000", "c70cffffffffff0000000000000000"}; // 1 byte, and too many nanoseconds in both formats that have them.
+	for (uint i = 0; i < invalid.length(); i++) {
+		bool threw = false;
+		try {
+			mp_timestamp ts(mp_loads(hex_to_string(invalid[i])).get_ext());
+		} catch {
+			threw = get_exception_info().starts_with("msgpack ");
+		}
+		assert(threw, "timestamp " + invalid[i] + " should be refused");
+	}
+	vector position(1.5, -2, 3);
+	mp_ext packed_position(position);
+	assert(vector(mp_loads(mp_dumps(mp_value(packed_position))).get_ext()) == position);
+}
+
+void test_msgpack_malformed() {
+	assert(@mp_loads("") == null);
+	assert(@mp_loads("\xc1") == null, "0xc1 is never valid");
+	// Every incomplete start of a valid message has to be refused.
+	string packed = hex_to_string("87a16101a162cd0100a163cb3ff199999999999aa164d9036f6e65a165920102a166d6ff00000001a16781a178c0");
+	assert(@mp_loads(packed) != null);
+	for (uint i = 0; i < packed.length(); i++) assert(@mp_loads(packed.substr(0, i)) == null, "the first " + i + " bytes should not decode");
+	// Lengths far beyond the data must neither decode nor allocate memory for what was announced.
+	string[] hostile = {"dbffffffff61", "c6ffffffff00", "c9ffffffff0500", "ddffffffff", "ddffffffff01", "dfffffffff", "dfffffffffa16101", "dd7fffffff01", "91ddffffffff01"};
+	timer t;
+	for (uint i = 0; i < hostile.length(); i++) {
+		mp_decoder dec(hex_to_string(hostile[i]));
+		assert(dec.try_read_value() == MPDS_MORE_DATA, hostile[i] + " should wait for more data");
+		assert(@mp_loads(hex_to_string(hostile[i])) == null);
+	}
+	assert(t.elapsed < 1000, "hostile lengths took " + t.elapsed + "ms");
+	// Nesting is limited to 100 levels by default.
+	string deep = msgpack_test_repeat("\x91", 99) + "\x90";
+	assert(@mp_loads(deep) != null and mp_dumps(mp_loads(deep)) == deep);
+	assert(@mp_loads("\x91" + deep) == null);
+	assert(@mp_loads(msgpack_test_repeat("\x91", 10000)) == null);
+	assert(mp_dumps(mp_value(array<mp_value@>(1)), false, true, 1) == "\x91\xc0", "the encoder should allow as many levels as the decoder");
+	bool threw = false;
+	mp_decoder dec("\x91\x91\x90", true, true, 2);
+	try {
+		dec.try_read_value();
+	} catch {
+		threw = get_exception_info() == MP_RECURSION_LIMIT_EXCEPTION;
+	}
+	assert(threw and dec.get_state() == MPDS_INVALID);
+	// A chain stops at the first error.
+	assert(mp_loads_chain("\x01\x02\xc1\x03").length() == 2);
+	assert(mp_loads_chain("\x01\xa5ab").length() == 1);
+}
+
+void test_msgpack_streaming() {
+	mp_value@[] values = {mp_value(1), mp_value("some text"), mp_value(), mp_value(1.1), mp_value(mp_ext(3, "abc")), mp_value(array<mp_value@> = {mp_value(300), mp_value("x")})};
+	mp_map m;
+	m.set("key", msgpack_test_repeat("long", 100));
+	values.insert_last(mp_value(m));
+	string packed = mp_dumps_chain(values);
+	assert(mp_loads_chain(packed) == values);
+	// One byte at a time, as badly as a network could split it.
+	mp_decoder dec;
+	uint received = 0;
+	for (uint i = 0; i < packed.length(); i++) {
+		dec.push(packed.substr(i, 1));
+		while (dec.try_read_value() == MPDS_READ) {
+			assert(received < values.length() and dec.get_value() == values[received], "value " + received + " was not received intact");
+			received++;
+		}
+	}
+	assert(received == values.length(), "only received " + received + " values");
+	assert(dec.get_state() == MPDS_END_DATA);
+	dec.reset();
+	dec.push("\x07");
+	assert(dec.try_read_value() == MPDS_READ and dec.get_value().get_int() == 7);
+	// The encoder can be emptied and used again.
+	mp_encoder enc;
+	enc.write("a");
+	enc.write(5);
+	assert(enc.flush() == "\xa1\x61\x05");
+	enc.write_nil();
+	assert(enc.available == 1 and enc.flush() == "\xc0");
+}
