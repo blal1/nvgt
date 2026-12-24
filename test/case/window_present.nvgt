@@ -1,0 +1,45 @@
+// Tests that wait() never presents a frame the script has already presented itself, which made the window flicker (issue #392).
+// SDL's dummy video driver shows no window and can save each presented frame as a bitmap, so a child process runs with it and we look at the saved frames.
+string[]@ window_present_frames(const string&in name, const string&in code) {
+	string dir = cwdir() + "/tmp/window_present_" + name;
+	if (directory_exists(dir)) directory_delete(dir, true);
+	assert(directory_create(dir), "failed to create " + dir);
+	assert(file_put_contents(dir + "/child.nvgt",
+		"void main() {\n"
+		"	sdl_set_hint(\"SDL_VIDEO_DRIVER\", \"dummy\", SDL_HINT_OVERRIDE);\n"
+		"	sdl_set_hint(\"SDL_VIDEO_DUMMY_SAVE_FRAMES\", \"1\", SDL_HINT_OVERRIDE);\n"
+		"	sdl_set_hint(\"SDL_RENDER_DRIVER\", \"software\", SDL_HINT_OVERRIDE);\n"
+		"	game_window@ w = show_window(\"window_present\");\n"
+		"	if (@w == null) exit(2);\n"
+		"	" + code + "\n"
+		"}\n"
+	));
+	process@ p = run({SCRIPT_EXECUTABLE, dir + "/child.nvgt"}, PROCESS_CAPTURE, dir);
+	assert(@p != null and p.wait() == 0, name + " child failed: " + (@p != null ? p.read() : ""));
+	string[]@ files = find_files(dir + "/*.bmp");
+	files.sort_ascending();
+	string[] pixels; // The first pixel of each frame in blue, green, red order.
+	for (uint i = 0; i < files.length(); i++) pixels.insert_last(string_to_hex(file_get_contents(dir + "/" + files[i]).substr(54, 3)).upper());
+	directory_delete(dir, true);
+	return pixels;
+}
+void window_present_check(const string&in name, const string&in code, const string&in expected) {
+	string result = join(window_present_frames(name, code), " ");
+	assert(result == expected, name + " presented [" + result + "], expected [" + expected + "]");
+}
+void window_present_check_black(const string&in name, const string&in code) { // The system may ask for the default black frame more than once.
+	string[]@ frames = window_present_frames(name, code);
+	assert(!frames.empty(), name + " presented nothing");
+	for (uint i = 0; i < frames.length(); i++) assert(frames[i] == "000000", name + " presented " + frames[i]);
+}
+void test_window_present() {
+	string idle = " for (int i = 0; i < 5; i++) wait(5);";
+	string forget = " string[]@ f = find_files(\"*.bmp\"); for (uint i = 0; i < f.length(); i++) file_delete(f[i]);"; // Only look at frames presented from here on.
+	window_present_check("explicit", "w.clear(0, 0, 200); w.present();" + idle, "C80000"); // The script from the issue.
+	window_present_check("implicit", "w.clear(0, 0, 200);" + idle, "C80000"); // Drawing without present() is still shown by wait().
+	window_present_check("animated", "for (int i = 1; i < 4; i++) { w.clear(0, 0, i); w.present(); wait(5); }", "010000 020000 030000");
+	window_present_check("drawn_resized", "w.clear(0, 0, 200); w.present();" + idle + " w.set_size(300, 200);" + idle, "C80000"); // Never painted over with black.
+	window_present_check_black("untouched", idle); // A game that never draws gets its black window,
+	window_present_check_black("reshown", idle + forget + " w.hide(); wait(5); w.show();" + idle); // again after being hidden,
+	window_present_check_black("resized", idle + forget + " w.set_size(300, 200);" + idle); // and after being resized.
+}
