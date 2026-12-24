@@ -77,6 +77,11 @@ void timer_queue_item::execute() {
 	int ms = 0;
 	if (xr == asEXECUTION_FINISHED) ms = ctx->GetReturnDWord();
 	else if (!is_scheduled || xr == asEXECUTION_EXCEPTION) repeating = false;
+	if (xr == asEXECUTION_EXCEPTION) {
+		int column;
+		int line = ctx->GetExceptionLineNumber(&column);
+		parent->failures += Poco::format("%s; exception; %s in %s at line %d, %d\r\n", id, std::string(ctx->GetExceptionString()), std::string(ctx->GetExceptionFunction()->GetDeclaration()), line, column);
+	}
 	if (repeating && ms < 1) ms = timeout;
 	end_nested_call(ctx, new_context);
 	if (!parent->owns(this)) return;
@@ -143,16 +148,20 @@ void timer_queue::set(const std::string &id, asIScriptFunction *callback, const 
 		it->second->repeating = repeating;
 		it->second->is_scheduled = true;
 		it->second->cancel();
-		timers.schedule(it->second, timeout);
+		schedule(it->second, timeout);
 		return;
 	}
 	timer_objects[id] = new timer_queue_item(this, id, callback, callback_data, timeout, repeating);
-	timers.schedule(timer_objects[id], timeout);
+	schedule(timer_objects[id], timeout);
+}
+void timer_queue::schedule(timer_queue_item* t, Tick delta) {
+	t->scheduled_on = timers.now();
+	timers.schedule(t, delta);
 }
 uint64_t timer_queue::elapsed(const std::string &id) {
 	auto it = timer_objects.find(id);
 	if (it == timer_objects.end()) return 0;
-	return timers.now() - it->second->scheduled_at();
+	return timers.now() - it->second->scheduled_on;
 }
 uint64_t timer_queue::timeout(const std::string &id) {
 	auto it = timer_objects.find(id);
@@ -164,7 +173,7 @@ bool timer_queue::restart(const std::string &id) {
 	if (it == timer_objects.end()) return false;
 	it->second->is_scheduled = true;
 	it->second->cancel();
-	timers.schedule(it->second, it->second->timeout);
+	schedule(it->second, it->second->timeout);
 	return true;
 }
 bool timer_queue::is_repeating(const std::string &id) {
@@ -179,7 +188,7 @@ bool timer_queue::set_timeout(const std::string &id, uint64_t timeout, bool repe
 	it->second->repeating = repeating;
 	if (timeout > 0 || repeating) {
 		it->second->is_scheduled = true;
-		timers.schedule(it->second, timeout);
+		schedule(it->second, timeout);
 	}
 	return true;
 }
@@ -589,7 +598,7 @@ template <class t> void register_date_time_extensions(asIScriptEngine *engine, s
 	register_diff_units(double, years);
 	register_diff_units(int64, months);
 	engine->RegisterObjectMethod(classname.c_str(), "bool get_valid() const property", asFUNCTION(is_valid<t>), asCALL_CDECL_OBJFIRST);
-	engine->RegisterObjectMethod(classname.c_str(), "bool get_leap_year()", asFUNCTION(is_leap_year<t>), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod(classname.c_str(), "bool get_leap_year() const property", asFUNCTION(is_leap_year<t>), asCALL_CDECL_OBJFIRST);
 }
 void RegisterScriptTimeGlobals(asIScriptEngine *engine) {
 	engine->SetDefaultAccessMask(NVGT_SUBSYSTEM_DATETIME);

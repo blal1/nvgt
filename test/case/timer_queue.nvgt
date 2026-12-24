@@ -1,0 +1,29 @@
+uint timer_queue_fired = 0;
+uint timer_queue_callback(string id, string data) {
+	timer_queue_fired++;
+	return 0;
+}
+uint timer_queue_bad_callback(string id, string data) {
+	throw("oh no");
+	return 0;
+}
+void test_timer_queue() {
+	timer_queue q;
+	q.set("a", timer_queue_callback, 10000);
+	assert(q.elapsed("a") == 0); // This was once the time that remains, wrapped around to a huge number.
+	timer t;
+	while (t.elapsed < 50) {
+		wait(5);
+		q.loop();
+	}
+	assert(q.elapsed("a") >= 40 and q.elapsed("a") < 5000, "" + q.elapsed("a"));
+	q.restart("a");
+	assert(q.elapsed("a") < 40 and q.elapsed("missing") == 0);
+	q.set("bad", timer_queue_bad_callback, 5, true);
+	t.restart();
+	while (q.exists("bad") and t.elapsed < 5000) {
+		wait(5);
+		q.loop();
+	}
+	assert(!q.exists("bad") and q.failures.find("bad") == 0 and q.failures.find("oh no") > 0, q.failures); // Exceptions were once left out of the failures.
+}
