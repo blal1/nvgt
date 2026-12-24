@@ -1,0 +1,270 @@
+// Tests for opus_packet_encoder and opus_packet_decoder.
+const double opus_packet_pi = 3.14159265358979;
+float[]@ opus_packet_tone(uint rate, uint channels, uint frames, float freq = 440, float right_gain = 1) {
+	float[] pcm(frames * channels);
+	for (uint i = 0; i < frames; i++) {
+		float sample = 0.5 * sin(2 * opus_packet_pi * freq * i / rate);
+		for (uint c = 0; c < channels; c++) pcm[i * channels + c] = c == 1 ? sample * right_gain : sample;
+	}
+	return pcm;
+}
+// The amplitude of one frequency in one channel, ignoring its phase since codecs and resamplers delay the audio.
+float opus_packet_amplitude(const float[]@ pcm, uint rate, uint channels, uint channel, float freq, uint first_frame, uint frames) {
+	double re = 0, im = 0;
+	for (uint i = 0; i < frames; i++) {
+		double angle = 2 * opus_packet_pi * freq * i / rate, sample = pcm[(first_frame + i) * channels + channel];
+		re += sample * cos(angle);
+		im += sample * sin(angle);
+	}
+	return 2 * sqrt(re * re + im * im) / frames;
+}
+float opus_packet_rms(const float[]@ pcm) {
+	if (pcm.length() == 0) return 0;
+	double total = 0;
+	for (uint i = 0; i < pcm.length(); i++) total += pcm[i] * pcm[i];
+	return sqrt(total / pcm.length());
+}
+void opus_packet_append(float[]@ to, const float[]@ from) {
+	for (uint i = 0; i < from.length(); i++) to.insert_last(from[i]);
+}
+void test_opus_packets_round_trip() {
+	opus_packet_encoder enc(48000, 1);
+	opus_packet_decoder dec(48000, 1);
+	assert(enc.sample_rate == 48000 and enc.channels == 1 and enc.packet_channels == 1 and enc.frame_duration == 20 and enc.application == OPUS_APPLICATION_VOIP, "encoder defaults");
+	assert(dec.sample_rate == 48000 and dec.channels == 1, "decoder format");
+	enc.bitrate = 64000;
+	string[]@ packets = enc.encode(opus_packet_tone(48000, 1, 48000));
+	assert(packets.length() == 50, "a second holds 50 packets of 20 ms, got " + packets.length());
+	float[] result;
+	for (uint i = 0; i < packets.length(); i++) {
+		assert(opus_get_packet_duration(packets[i]) == 20, "packet duration");
+		float[]@ pcm = dec.decode(packets[i]);
+		assert(pcm.length() == 960, "each packet decodes to 960 frames, got " + pcm.length());
+		opus_packet_append(result, pcm);
+	}
+	float tone = opus_packet_amplitude(result, 48000, 1, 0, 440, 24000, 12000);
+	assert(tone > 0.4 and tone < 0.6, "the tone survives, but its amplitude is " + tone);
+	float other = opus_packet_amplitude(result, 48000, 1, 0, 1000, 24000, 12000);
+	assert(other < 0.05, "no other tone appears, but 1000 hz has an amplitude of " + other);
+}
+void test_opus_packets_any_write_size() { // Microphones hand over however much they recorded, so packets must not depend on how the audio was split up.
+	float[]@ pcm = opus_packet_tone(48000, 1, 9600);
+	opus_packet_encoder whole(48000, 1), split(48000, 1);
+	string[]@ expected = whole.encode(pcm);
+	string[] got;
+	for (uint pos = 0; pos < pcm.length(); pos += 331) {
+		float[] part;
+		for (uint i = pos; i < pcm.length() and i < pos + 331; i++) part.insert_last(pcm[i]);
+		string[]@ packets = split.encode(part);
+		for (uint i = 0; i < packets.length(); i++) got.insert_last(packets[i]);
+	}
+	assert(expected.length() == 10 and got.length() == 10, "ten packets either way, got " + expected.length() + " and " + got.length());
+	for (uint i = 0; i < got.length(); i++) assert(got[i] == expected[i], "packet " + i + " differs");
+	assert(split.encode(float[](0)).length() == 0, "nothing in, nothing out");
+	assert(split.flush().empty(), "nothing is left to flush");
+	assert(split.encode(float[](100)).length() == 0, "100 frames don't fill a packet");
+	assert(opus_get_packet_duration(split.flush()) == 20, "flushing pads the rest to a whole packet");
+	split.encode(float[](100));
+	split.reset();
+	assert(split.flush().empty(), "resetting drops the audio that was waiting");
+}
+void test_opus_packets_frame_durations() {
+	float[] durations = {2.5, 5, 10, 20, 40, 60, 80, 100, 120};
+	uint[] rates = {8000, 12000, 16000, 24000, 48000};
+	for (uint r = 0; r < rates.length(); r++) {
+		for (uint d = 0; d < durations.length(); d++) {
+			string what = durations[d] + " ms at " + rates[r] + " hz";
+			opus_packet_encoder enc(rates[r], 1, 1, durations[d]);
+			opus_packet_decoder dec(rates[r], 1);
+			uint frames = uint(rates[r] * durations[d] / 1000);
+			string[]@ packets = enc.encode(opus_packet_tone(rates[r], 1, frames * 2));
+			assert(packets.length() == 2, what + " made " + packets.length() + " packets instead of 2");
+			assert(opus_get_packet_duration(packets[1]) == durations[d], what + " reports a duration of " + opus_get_packet_duration(packets[1]));
+			for (uint i = 0; i < 2; i++) assert(dec.decode(packets[i]).length() == frames, what + " decodes to the wrong length");
+			assert(dec.conceal().length() == frames, what + " conceals the wrong length");
+		}
+	}
+}
+void test_opus_packets_channels() {
+	opus_packet_encoder stereo(48000, 2, 2, 20, OPUS_APPLICATION_AUDIO);
+	stereo.bitrate = 128000;
+	opus_packet_decoder dec(48000, 2), mono_dec(48000, 1);
+	string[]@ packets = stereo.encode(opus_packet_tone(48000, 2, 24000, 440, 0)); // Only in the left channel.
+	float[] result, mono;
+	for (uint i = 0; i < packets.length(); i++) {
+		opus_packet_append(result, dec.decode(packets[i]));
+		opus_packet_append(mono, mono_dec.decode(packets[i]));
+	}
+	assert(result.length() == 48000 and mono.length() == 24000, "a packet decodes to the channel count of the decoder");
+	float left = opus_packet_amplitude(result, 48000, 2, 0, 440, 12000, 6000), right = opus_packet_amplitude(result, 48000, 2, 1, 440, 12000, 6000);
+	assert(left > 0.4 and right < 0.1, "the channels stay apart, got " + left + " and " + right);
+	// Stereo audio, as microphones usually record, goes into mono packets that a stereo decoder plays on both sides.
+	opus_packet_encoder down(48000, 2);
+	down.bitrate = 64000;
+	opus_packet_decoder up(48000, 2);
+	@packets = down.encode(opus_packet_tone(48000, 2, 24000));
+	float[] both;
+	for (uint i = 0; i < packets.length(); i++) opus_packet_append(both, up.decode(packets[i]));
+	left = opus_packet_amplitude(both, 48000, 2, 0, 440, 12000, 6000);
+	right = opus_packet_amplitude(both, 48000, 2, 1, 440, 12000, 6000);
+	assert(left > 0.4 and right > 0.4, "mono packets play on both sides, got " + left + " and " + right);
+}
+void test_opus_packets_resampling() { // Sound engines often run at 44100 hz, which Opus itself doesn't support.
+	opus_packet_encoder enc(44100, 1);
+	enc.bitrate = 64000;
+	opus_packet_decoder dec(44100, 1);
+	string[]@ packets = enc.encode(opus_packet_tone(44100, 1, 44100));
+	assert(packets.length() >= 48 and packets.length() <= 50, "a second is about 50 packets, got " + packets.length());
+	float[] result;
+	for (uint i = 0; i < packets.length(); i++) opus_packet_append(result, dec.decode(packets[i]));
+	assert(abs(int(result.length()) - int(packets.length() * 882)) < 200, "the length at 44100 hz is kept, got " + result.length());
+	float tone = opus_packet_amplitude(result, 44100, 1, 0, 440, 22050, 11025);
+	assert(tone > 0.4 and tone < 0.6, "the tone keeps its pitch, amplitude " + tone);
+}
+void test_opus_packets_concealment() {
+	opus_packet_encoder enc(48000, 1);
+	opus_packet_decoder dec(48000, 1);
+	float[]@ early = dec.conceal();
+	assert(early.length() == 960 and opus_packet_rms(early) == 0, "concealing before any packet gives 20 ms of silence");
+	string[]@ packets = enc.encode(opus_packet_tone(48000, 1, 9600));
+	for (uint i = 0; i < 5; i++) dec.decode(packets[i]);
+	float[]@ hidden = dec.conceal();
+	assert(hidden.length() == 960, "the gap is as long as the last packet, got " + hidden.length());
+	assert(opus_packet_rms(hidden) > 0.1, "the gap is filled with something like the tone, not silence, rms " + opus_packet_rms(hidden));
+	assert(dec.decode(packets[6]).length() == 960, "decoding goes on after a loss");
+	assert(dec.conceal(2.5).length() == 120, "2.5 ms");
+	assert(dec.conceal(11).length() == 600, "durations are rounded up to a multiple of 2.5 ms");
+	assert(dec.conceal(120).length() == 5760, "120 ms");
+	assert(dec.conceal(121).length() == 0, "too long");
+	assert(dec.conceal(-1).length() == 0, "negative");
+	assert(dec.conceal(bytes_to_float(hex_to_string("0000c07f"))).length() == 0, "NaN");
+	dec.reset();
+	assert(opus_packet_rms(dec.conceal()) == 0, "resetting forgets the audio");
+}
+void test_opus_packets_fec() { // Loses the only packet that holds a different tone, which can then only come from the copy in the packet after it.
+	opus_packet_encoder enc(16000, 1);
+	enc.fec = true;
+	enc.packet_loss_percent = 30;
+	enc.bitrate = 32000;
+	enc.signal_type = OPUS_SIGNAL_VOICE;
+	assert(enc.fec and enc.packet_loss_percent == 30 and enc.bitrate == 32000 and enc.signal_type == OPUS_SIGNAL_VOICE, "settings read back");
+	float[]@ pcm = opus_packet_tone(16000, 1, 320 * 20, 300);
+	for (uint i = 320 * 10; i < 320 * 11; i++) pcm[i] = 0.5 * sin(2 * opus_packet_pi * 900 * i / 16000);
+	string[]@ packets = enc.encode(pcm);
+	opus_packet_decoder fec(16000, 1), plc(16000, 1);
+	for (uint i = 0; i < 10; i++) {
+		fec.decode(packets[i]);
+		plc.decode(packets[i]);
+	}
+	float[]@ recovered = fec.decode_fec(packets[11]), guessed = plc.conceal();
+	assert(recovered.length() == 320 and guessed.length() == 320, "both are as long as the lost packet");
+	float recovered_tone = opus_packet_amplitude(recovered, 16000, 1, 0, 900, 120, 200), guessed_tone = opus_packet_amplitude(guessed, 16000, 1, 0, 900, 120, 200);
+	assert(recovered_tone > 0.15 and recovered_tone > guessed_tone * 2, "error correction brings back the lost tone, got " + recovered_tone + " against " + guessed_tone + " when concealing");
+	assert(fec.decode(packets[11]).length() == 320, "the packet that carried the copy still decodes itself");
+}
+void test_opus_packets_dtx() {
+	opus_packet_encoder enc(16000, 1);
+	enc.dtx = true;
+	enc.signal_type = OPUS_SIGNAL_VOICE;
+	string[]@ packets = enc.encode(float[](320 * 100));
+	opus_packet_decoder dec(16000, 1);
+	uint tiny = 0;
+	for (uint i = 0; i < packets.length(); i++) {
+		if (packets[i].length() <= 2) tiny++;
+		assert(dec.decode(packets[i]).length() == 320, "packets of silence can still be decoded");
+	}
+	assert(packets.length() == 100 and tiny > 50, "most packets of silence are tiny, got " + tiny);
+}
+void test_opus_packets_hostile() {
+	opus_packet_encoder enc(48000, 1);
+	string[]@ packets = enc.encode(opus_packet_tone(48000, 1, 9600));
+	opus_packet_decoder dec(48000, 1), reference(48000, 1);
+	string too_long(1, 0xfc);
+	too_long.resize(70000);
+	string[] bad = {"", too_long, hex_to_string("03"), hex_to_string("0300"), hex_to_string("fb3f"), hex_to_string("1b04"), hex_to_string("fafc"), hex_to_string("01ff"), hex_to_string("fb41ffff")}; // Empty, oversized, no frame count, no frames, 63 frames, 240 ms, truncated lengths, frames of uneven size and padding longer than the packet.
+	for (uint i = 0; i < packets.length(); i++) {
+		for (uint b = 0; b < bad.length(); b++) {
+			assert(opus_get_packet_duration(bad[b]) == 0, "bad packet " + b + " has a duration");
+			assert(dec.decode(bad[b]).length() == 0, "bad packet " + b + " was decoded");
+			assert(SOUNDSYSTEM_LAST_ERROR == AUDIO_ERROR_STATE_INVALID_DATA, "bad packet " + b + " sets the last error");
+			assert(dec.decode_fec(bad[b]).length() == 0, "bad packet " + b + " was used for error correction");
+		}
+		assert(dec.decode(packets[i]) == reference.decode(packets[i]), "refused packets must not disturb the decoder, at packet " + i);
+	}
+	// Random and damaged packets may decode to noise, but never to too much of it or anything out of range.
+	for (uint i = 0; i < 3000; i++) {
+		string packet;
+		if (i % 2 == 0) {
+			packet.resize(random(1, 200));
+			for (uint c = 0; c < packet.length(); c++) packet[c] = random(0, 255);
+		} else {
+			packet = packets[i % packets.length()];
+			packet[random(0, packet.length() - 1)] = random(0, 255);
+			packet.resize(random(1, packet.length()));
+		}
+		float[]@ pcm = i % 3 == 0 ? dec.decode_fec(packet) : dec.decode(packet);
+		assert(pcm.length() <= 5760, "no more than 120 ms, got " + pcm.length());
+		for (uint s = 0; s < pcm.length(); s += 7) assert(pcm[s] >= -1 and pcm[s] <= 1, "sample out of range " + pcm[s]);
+	}
+	dec.reset();
+	reference.reset();
+	assert(dec.decode(packets[0]) == reference.decode(packets[0]), "resetting recovers from anything");
+}
+void test_opus_packets_bad_input_audio() { // One NaN must not silence the encoder for good.
+	float[]@ pcm = opus_packet_tone(44100, 1, 44100);
+	pcm[100] = bytes_to_float(hex_to_string("0000c07f"));
+	pcm[200] = bytes_to_float(hex_to_string("0000807f"));
+	opus_packet_encoder enc(44100, 1);
+	opus_packet_decoder dec(44100, 1);
+	string[]@ packets = enc.encode(pcm);
+	float[] result;
+	for (uint i = 0; i < packets.length(); i++) opus_packet_append(result, dec.decode(packets[i]));
+	float tone = opus_packet_amplitude(result, 44100, 1, 0, 440, 22050, 11025);
+	assert(tone > 0.4, "the tone goes on after invalid samples, amplitude " + tone);
+}
+void test_opus_packets_ring_buffer() { // How received audio is usually played.
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+	opus_packet_encoder enc(e.sample_rate, e.channels);
+	enc.bitrate = 64000;
+	opus_packet_decoder dec(e.sample_rate, e.channels);
+	audio_ring_buffer output(e.channels, e.sample_rate, e);
+	string[]@ packets = enc.encode(opus_packet_tone(44100, 2, 22050));
+	for (uint i = 0; i < packets.length(); i++) output.write(dec.decode(packets[i]));
+	assert(output.available_read > 20000, "the buffer takes all of the audio, got " + output.available_read);
+	assert(output.attach_output_bus(0, e.endpoint, 0), "attaching the buffer");
+	e.read(8820);
+	float[]@ played = e.read(4410);
+	float tone = opus_packet_amplitude(played, 44100, 2, 1, 440, 0, 4410);
+	assert(tone > 0.4 and tone < 0.6, "the engine plays the decoded tone, amplitude " + tone);
+}
+bool opus_packet_encoder_throws(uint rate, uint channels, uint packet_channels, float duration, int application) {
+	try {
+		opus_packet_encoder e(rate, channels, packet_channels, duration, opus_application_type(application));
+	} catch {
+		return true;
+	}
+	return false;
+}
+bool opus_packet_decoder_throws(uint rate, uint channels) {
+	try {
+		opus_packet_decoder d(rate, channels);
+	} catch {
+		return true;
+	}
+	return false;
+}
+void test_opus_packets_arguments() {
+	assert(!opus_packet_encoder_throws(48000, 1, 1, 20, OPUS_APPLICATION_VOIP), "valid encoder");
+	assert(opus_packet_encoder_throws(0, 1, 1, 20, OPUS_APPLICATION_VOIP) and opus_packet_encoder_throws(uint(-1), 1, 1, 20, OPUS_APPLICATION_VOIP), "sample rate");
+	assert(opus_packet_encoder_throws(48000, 0, 1, 20, OPUS_APPLICATION_VOIP) and opus_packet_encoder_throws(48000, 1000, 1, 20, OPUS_APPLICATION_VOIP), "channels");
+	assert(opus_packet_encoder_throws(48000, 1, 0, 20, OPUS_APPLICATION_VOIP) and opus_packet_encoder_throws(48000, 1, 3, 20, OPUS_APPLICATION_VOIP), "packet channels");
+	assert(opus_packet_encoder_throws(48000, 1, 1, 15, OPUS_APPLICATION_VOIP) and opus_packet_encoder_throws(48000, 1, 1, 0, OPUS_APPLICATION_VOIP), "frame duration");
+	assert(opus_packet_encoder_throws(48000, 1, 1, 20, 5), "application");
+	assert(opus_packet_decoder_throws(0, 1) and opus_packet_decoder_throws(48000, 0) and opus_packet_decoder_throws(48000, 1000), "decoder");
+	opus_packet_encoder enc(48000, 1);
+	int bitrate = enc.bitrate, complexity = enc.complexity;
+	enc.bitrate = 1;
+	enc.complexity = 11;
+	enc.packet_loss_percent = 101;
+	assert(enc.bitrate == bitrate and enc.complexity == complexity and enc.packet_loss_percent == 0, "settings out of range are ignored");
+}
