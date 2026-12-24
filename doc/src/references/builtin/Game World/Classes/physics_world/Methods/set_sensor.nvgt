@@ -1,0 +1,33 @@
+/**
+	Make a body a sensor, which reports contacts but lets everything pass through it.
+	void physics_world::set_sensor(const physics_body_id&in id, bool sensor);
+	## Arguments:
+		* const physics_body_id&in id: the body to change.
+		* bool sensor: true to make it a sensor, false to make it solid again.
+	## Remarks:
+		Sensors are used for areas in which something should happen, such as a doorway, a trap or the range in which a guard hears the player. The functions passed to `set_contact_listener()` are called when a body enters or leaves the area.
+		The motion type of the sensor decides what it notices:
+		* A kinematic sensor on PHYSICS_LAYER_MOVING is the best choice for most areas. It also notices bodies that have fallen asleep, so somebody who stands still in it is still inside.
+		* A static sensor on PHYSICS_LAYER_NON_MOVING costs less, but only notices bodies that are awake. When a body in it falls asleep, it is reported as having left, and as having entered again when it wakes up.
+		* A dynamic sensor falls, as nothing stops it.
+		`cast_ray()` and `cast_shape()` pass through sensors, and so does sound when the world is used for acoustics. `get_overlapping_bodies()` and `get_bodies_at()` do list them, which is a way to find out which areas something is in.
+*/
+
+// Example:
+physics_world world;
+physics_body_id zone;
+string events;
+void on_enter(const physics_body_id&in body1, const physics_body_id&in body2, const vector&in normal, float depth) {
+	if (body1 == zone or body2 == zone) events += "Something entered the zone.\n";
+}
+void on_leave(const physics_body_id&in body1, const physics_body_id&in body2) {
+	if (body1 == zone or body2 == zone) events += "Something left the zone.\n";
+}
+void main() {
+	zone = world.create_and_add_body(physics_box_shape_create(vector(1, 1, 1)), vector(0, 0, 5), IDENTITY_QUATERNION, PHYSICS_BODY_KINEMATIC);
+	world.set_sensor(zone, true);
+	world.set_contact_listener(on_enter, null, on_leave);
+	world.create_and_add_body(physics_sphere_shape_create(0.2), vector(0, 0, 8), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC); // Falls through the zone.
+	for (int i = 0; i < 90; i++) world.update(1 / 60.0);
+	alert("Sensor", events);
+}

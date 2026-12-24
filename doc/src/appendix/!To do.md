@@ -42,7 +42,6 @@ Several building blocks are rewritten in nearly every game and should be provide
 * TLS for `http_server` and `server_socket`. Today a reverse proxy has to provide it.
 
 ### Physics additions
-* Sensors, bodies that report contacts without colliding, for trigger zones.
 * Constraints such as hinges, sliders and springs, as well as mesh, height field and compound shapes. These are currently left out of the build on purpose because they add about 500 KB, so consider making them optional.
 
 ### Cryptography additions

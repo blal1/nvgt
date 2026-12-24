@@ -807,11 +807,20 @@ static void jolt_world_move_kinematic(jolt_physics_world* w, const BodyID& id, c
 	w->system.GetBodyInterface().MoveKinematic(id, target_pos, target_rot, delta_time);
 }
 
+// Sensors report contacts without colliding
+static bool jolt_world_get_sensor(jolt_physics_world* w, const BodyID& id) { return w->system.GetBodyInterface().IsSensor(id); }
+static void jolt_world_set_sensor(jolt_physics_world* w, const BodyID& id, bool sensor) { w->system.GetBodyInterface().SetIsSensor(id, sensor); }
+class solid_body_filter : public IgnoreSingleBodyFilter { // For casts, which look for what is in the way.
+public:
+	using IgnoreSingleBodyFilter::IgnoreSingleBodyFilter;
+	bool ShouldCollideLocked(const Body& body) const override { return !body.IsSensor(); }
+};
+
 // Raycast: returns true if hit, fills out_body_id and out_fraction
 static bool jolt_world_cast_ray(jolt_physics_world* w, const Vec3& origin, const Vec3& direction, BodyID& out_body, float& out_fraction, const BodyID& ignore) {
 	RRayCast ray(origin, direction);
 	RayCastResult result;
-	if (w->system.GetNarrowPhaseQuery().CastRay(ray, result, {}, {}, IgnoreSingleBodyFilter(ignore))) {
+	if (w->system.GetNarrowPhaseQuery().CastRay(ray, result, {}, {}, solid_body_filter(ignore))) {
 		out_body = result.mBodyID;
 		out_fraction = result.mFraction;
 		return true;
@@ -824,7 +833,7 @@ static bool jolt_world_cast_shape(jolt_physics_world* w, jolt_shape_ref* shape, 
 	ShapeCastSettings settings;
 	settings.mReturnDeepestPoint = true; // Otherwise the normal is meaningless if the shape already touches something at the start.
 	ClosestHitCollisionCollector<CastShapeCollector> collector;
-	w->system.GetNarrowPhaseQuery().CastShape(RShapeCast::sFromWorldTransform(shape->shape.GetPtr(), Vec3::sOne(), RMat44::sRotationTranslation(rotation, origin), direction), settings, origin, collector, {}, {}, IgnoreSingleBodyFilter(ignore));
+	w->system.GetNarrowPhaseQuery().CastShape(RShapeCast::sFromWorldTransform(shape->shape.GetPtr(), Vec3::sOne(), RMat44::sRotationTranslation(rotation, origin), direction), settings, origin, collector, {}, {}, solid_body_filter(ignore));
 	if (!collector.HadHit()) return false;
 	out_body = collector.mHit.mBodyID2;
 	out_fraction = collector.mHit.mFraction;
@@ -1006,7 +1015,7 @@ public:
 		BodyLockRead lock(locks, result.mBodyID);
 		if (!lock.SucceededAndIsInBroadPhase()) return; // The body could have been removed since the broadphase found it.
 		const Body& body = lock.GetBody();
-		if (body.GetUserData() & BODY_ACOUSTICALLY_TRANSPARENT) return;
+		if (body.IsSensor() || body.GetUserData() & BODY_ACOUSTICALLY_TRANSPARENT) return;
 		shape_collector collector;
 		collector.shape = body.GetShape();
 		collector.UpdateEarlyOutFraction(GetEarlyOutFraction());
@@ -1719,6 +1728,10 @@ static void RegisterJoltWorld(asIScriptEngine* engine) {
 
 	// Kinematic
 	engine->RegisterObjectMethod("physics_world", "void move_kinematic(const physics_body_id&in id, const vector&in target_pos, const quaternion&in target_rot, float delta_time)", asFUNCTION(jolt_world_move_kinematic), asCALL_CDECL_OBJFIRST);
+
+	// Sensors
+	engine->RegisterObjectMethod("physics_world", "bool is_sensor(const physics_body_id&in id) const", asFUNCTION(jolt_world_get_sensor), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_world", "void set_sensor(const physics_body_id&in id, bool sensor)", asFUNCTION(jolt_world_set_sensor), asCALL_CDECL_OBJFIRST);
 
 	// Contact query
 	engine->RegisterObjectMethod("physics_world", "bool were_bodies_in_contact(const physics_body_id&in a, const physics_body_id&in b) const", asFUNCTION(jolt_world_were_bodies_in_contact), asCALL_CDECL_OBJFIRST);

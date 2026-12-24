@@ -67,6 +67,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 * force_key_down, force_key_up, reset_forced_key and reset_all_forced_keys, as in BGT.
 * ed25519_sign and ed25519_verify, to prove that updates and other data come from you, and password_hash, password_verify and password_derive_key, which use Argon2id.
 * audio_compressor_node, a compressor and limiter with a sidechain, which can also lower music while somebody speaks.
+* physics_world::set_sensor and is_sensor, for areas that report who enters and leaves them without being in the way.
 * physics_world::cast_shape, get_overlapping_bodies and get_bodies_at, which find what is in the way of a shape or inside an area. cast_ray can now ignore a body, such as that of the player.
 * audio_pitch_shift_node, which changes the pitch of audio without its speed, or, together with the pitch of a sound, the speed without the pitch.
 * server_socket, which accepts TCP connections, and datagram_socket, which sends and receives UDP datagrams.

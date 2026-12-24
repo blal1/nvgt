@@ -339,6 +339,7 @@ The callbacks are called at the end of `update()`, when the bodies have already 
 Three more things to know:
 
 * You can't rely on the order of the two bodies, so check both.
+* For an area that nothing bumps into, such as a doorway that triggers something, make its body a sensor with `set_sensor()`. The first and third functions then tell you who enters and leaves.
 * A sleeping body has no contacts. The third function is therefore also called when a crate that lies on the floor falls asleep, and the first one when it wakes up.
 * If your function throws an exception, you won't see an error message. If nothing seems to happen, look there first.
 

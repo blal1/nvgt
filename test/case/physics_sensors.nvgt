@@ -1,0 +1,65 @@
+// Tests for sensors, the bodies of physics_world that report contacts without colliding. AI-generated.
+int physics_sensors_entered, physics_sensors_left;
+physics_body_id physics_sensors_zone;
+void physics_sensors_on_enter(const physics_body_id&in a, const physics_body_id&in b, const vector&in normal, float depth) { if (a == physics_sensors_zone or b == physics_sensors_zone) physics_sensors_entered++; }
+void physics_sensors_on_leave(const physics_body_id&in a, const physics_body_id&in b) { if (a == physics_sensors_zone or b == physics_sensors_zone) physics_sensors_left++; }
+physics_world@ physics_sensors_world(physics_body_type type) {
+	physics_world w;
+	physics_sensors_entered = physics_sensors_left = 0;
+	physics_sensors_zone = w.create_and_add_body(physics_box_shape_create(vector(1, 1, 1)), vector(0, 0, 5), IDENTITY_QUATERNION, type, type == PHYSICS_BODY_STATIC ? PHYSICS_LAYER_NON_MOVING : PHYSICS_LAYER_MOVING);
+	w.set_contact_listener(physics_sensors_on_enter, null, physics_sensors_on_leave);
+	return w;
+}
+void test_physics_sensors() {
+	physics_body_type[] types = {PHYSICS_BODY_STATIC, PHYSICS_BODY_KINEMATIC};
+	for (uint t = 0; t < types.length(); t++) {
+		physics_world@ w = physics_sensors_world(types[t]);
+		assert(!w.is_sensor(physics_sensors_zone));
+		w.set_sensor(physics_sensors_zone, true);
+		assert(w.is_sensor(physics_sensors_zone));
+		physics_body_id ball = w.create_and_add_body(physics_sphere_shape_create(0.2), vector(0, 0, 8), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+		for (int i = 0; i < 90; i++) w.update(1.0 / 60);
+		vector position = w.get_position(ball);
+		assert(position.z < 0, "the ball should fall through, but is at " + position);
+		assert(physics_sensors_entered == 1 and physics_sensors_left == 1, "entered " + physics_sensors_entered + " and left " + physics_sensors_left + " times");
+		// The same body stops the ball once it isn't a sensor.
+		w.set_sensor(physics_sensors_zone, false);
+		w.set_linear_velocity(ball, vector(0, 0, 0));
+		w.set_position(ball, vector(0, 0, 8));
+		for (int i = 0; i < 90; i++) w.update(1.0 / 60);
+		position = w.get_position(ball);
+		assert(position.z > 6, "the ball should lie on the box, but is at " + position);
+	}
+}
+void test_physics_sensors_queries() {
+	physics_world@ w = physics_sensors_world(PHYSICS_BODY_STATIC);
+	physics_body_id hit;
+	float fraction;
+	physics_sphere_shape@ ball = physics_sphere_shape_create(0.2);
+	assert(w.cast_ray(vector(0, 0, 0), vector(0, 0, 10), hit, fraction) and w.cast_shape(ball, vector(0, 0, 0), IDENTITY_QUATERNION, vector(0, 0, 10), hit, fraction));
+	w.set_sensor(physics_sensors_zone, true);
+	assert(!w.cast_ray(vector(0, 0, 0), vector(0, 0, 10), hit, fraction) and !w.cast_shape(ball, vector(0, 0, 0), IDENTITY_QUATERNION, vector(0, 0, 10), hit, fraction), "a sensor isn't in the way");
+	assert(w.get_bodies_at(vector(0, 0, 5)).length() == 1 and w.get_overlapping_bodies(ball, vector(0, 0, 5)).length() == 1, "but it is there");
+	w.set_sensor(physics_body_id(), true);
+	assert(!w.is_sensor(physics_body_id()));
+}
+void test_physics_sensors_character() {
+	physics_world@ w = physics_sensors_world(PHYSICS_BODY_KINEMATIC);
+	w.set_sensor(physics_sensors_zone, true);
+	physics_body_id floor = w.create_and_add_body(physics_box_shape_create(vector(20, 20, 0.5)), vector(0, 0, 3.5), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING); // Its top is at the bottom of the zone.
+	physics_character@ c = physics_character(w, 1.8, 0.3, vector(-3, 0, 4));
+	for (int i = 0; i < 180; i++) { // Walk through the zone.
+		w.update(1.0 / 60);
+		vector v = c.linear_velocity;
+		c.linear_velocity = vector(2, 0, v.z);
+		if (i > 10) assert(c.ground_state == PHYSICS_GROUND_STATE_ON_GROUND and c.ground_body == floor, "step " + i + ": the ground is " + string(c.ground_body) + ", state " + c.ground_state);
+	}
+	vector position = c.position;
+	assert(position.x > 2.5, "the character should have passed the zone, but is at " + position);
+	assert(physics_sensors_entered == 1 and physics_sensors_left == 1, "entered " + physics_sensors_entered + " and left " + physics_sensors_left + " times");
+	// A character that stands still in the zone stays in it, even asleep.
+	c.position = vector(0, 0, 4);
+	c.linear_velocity = vector(0, 0, 0);
+	for (int i = 0; i < 180; i++) w.update(1.0 / 60);
+	assert(physics_sensors_entered == 2 and physics_sensors_left == 1, "entered " + physics_sensors_entered + " and left " + physics_sensors_left + " times");
+}
