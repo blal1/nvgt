@@ -114,6 +114,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 * input_box and info_box on Windows were written again, without the code they contained that came from an article under another license. They are now standard dialogs, info_box also accepts lines separated with \n alone, and an input of just "ÿ" is no longer taken for a canceled dialog.
 * legacy_sound no longer crashes with sound environments, several mixers or damaged packs.
 * The Windows installer only installs the plugins that were selected, and its context menu works if NVGT is in a folder with spaces. It can download the documentation for a new installation, and uninstalling keeps files of your own in the folder of NVGT.
+* SOUNDSYSTEM_LAST_ERROR is no longer replaced with success by the audio that plays in the background.
 
 ## New in 0.89.1-beta (10/09/2024):
 * Fixes copying of shared libraries while bundling on MacOS which was resulting in an assertion violation from Poco.

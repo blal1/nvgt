@@ -310,7 +310,7 @@ class audio_engine_impl final : public audio_node_impl, public virtual audio_eng
 	static void data_callback(ma_device *pDevice, void *pOutput, const void *pInput, ma_uint32 frameCount) {
 		audio_engine_impl* engine = reinterpret_cast<audio_engine_impl*>(pDevice->pUserData); // Exists for as long as this runs, because its destructor stops the device first.
 		ma_uint64 frames_read = 0;
-		engine->read(pOutput, frameCount, &frames_read);
+		ma_engine_read_pcm_frames(&*engine->engine, pOutput, frameCount, &frames_read); // Not read(), which would replace the last error that the script is about to look at.
 		if (engine->script_data_callback) engine->run_processing_callback(pOutput, pDevice->playback.channels * frames_read, frames_read);
 	}
 	void run_processing_callback(void* output, ma_uint64 samples, ma_uint64 frames) {

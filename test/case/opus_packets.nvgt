@@ -268,3 +268,14 @@ void test_opus_packets_arguments() {
 	enc.packet_loss_percent = 101;
 	assert(enc.bitrate == bitrate and enc.complexity == complexity and enc.packet_loss_percent == 0, "settings out of range are ignored");
 }
+void test_last_error_with_running_engine() {
+	assert(sound_default_engine.time_in_frames >= 0); // Its device now asks for audio in the background, which used to replace the last error with success.
+	opus_packet_decoder dec(48000, 1);
+	int wrong = 0;
+	timer t;
+	while (t.elapsed < 1000) {
+		dec.decode("");
+		if (SOUNDSYSTEM_LAST_ERROR != AUDIO_ERROR_STATE_INVALID_DATA) wrong++;
+	}
+	assert(wrong == 0, "the last error was replaced " + wrong + " times");
+}
