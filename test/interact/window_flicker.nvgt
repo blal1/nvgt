@@ -1,0 +1,19 @@
+// The window should stay a steady blue without flickering (issue #392). Space toggles between steady and animated drawing, escape exits.
+void main() {
+	game_window@ w = show_window("window flicker test");
+	w.clear(0, 0, 200);
+	w.present();
+	bool animated = false;
+	int shade = 0;
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(10);
+		if (key_pressed(KEY_SPACE)) {
+			animated = !animated;
+			screen_reader_output(animated ? "animated" : "steady", true);
+		}
+		if (!animated) continue;
+		shade = (shade + 1) % 200;
+		w.clear(0, 0, shade);
+		w.present();
+	}
+}

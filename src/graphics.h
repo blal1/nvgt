@@ -158,6 +158,7 @@ class graphics_renderer {
 	int _refcount;
 	bool _dirty;
 	bool _presented_once;
+	bool _blank; // True while the window only shows the default black frame, which we can safely repaint ourselves.
 public:
 	graphics_renderer();
 	graphics_renderer(game_window* window);
@@ -168,7 +169,9 @@ public:
 	bool has_presented() const { return _presented_once; }
 	bool has_pending_frame() const { return _dirty; }
 	void require_initial_frame() { _presented_once = false; }
-	void mark_dirty() { _dirty = true; }
+	void mark_dirty() { _dirty = true; _blank = false; }
+	void mark_blank() { _blank = true; }
+	bool is_blank() const { return _blank; }
 	std::string get_name() const { return from_cstr(SDL_GetRendererName(_renderer)); }
 	bool clear() { bool ok = SDL_RenderClear(_renderer); if (ok) mark_dirty(); return ok; }
 	bool present() { bool ok = SDL_RenderPresent(_renderer); if (ok) { _dirty = false; _presented_once = true; } return ok; }

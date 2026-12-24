@@ -461,6 +461,11 @@ void handle_sdl_event(SDL_Event* evt) {
 	if (InputEvent(evt)) return;
 	else if (evt->type == SDL_EVENT_WINDOW_FOCUS_LOST) lost_window_focus();
 	else if (evt->type == SDL_EVENT_WINDOW_FOCUS_GAINED) regained_window_focus();
+	else if ((evt->type == SDL_EVENT_WINDOW_EXPOSED || evt->type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) && g_window && evt->window.windowID == g_window->get_id()) {
+		// The system may have discarded what the window showed. Repaint our default frame, but never present over what the script has drawn.
+		graphics_renderer* renderer = g_window->get_renderer();
+		if (renderer && renderer->is_blank()) renderer->require_initial_frame();
+	}
 }
 void nvgt_callback_frame_begin() {
 	anticheat_check();
@@ -473,7 +478,10 @@ void nvgt_callback_frame_present() {
 	if (g_window && !(g_window->get_flags() & SDL_WINDOW_HIDDEN)) {
 		graphics_renderer* renderer = g_window->get_renderer();
 		if (renderer && renderer->is_valid()) {
-			if (!renderer->has_presented() && !renderer->has_pending_frame()) g_window->clear(0, 0, 0);
+			if (!renderer->has_presented() && !renderer->has_pending_frame()) {
+				g_window->clear(0, 0, 0);
+				renderer->mark_blank();
+			}
 			renderer->present_if_dirty();
 		}
 	}
@@ -489,7 +497,10 @@ void refresh_window() {
 		graphics_renderer* renderer = g_window->get_renderer();
 		if (renderer && renderer->is_valid()) {
 			// Wayland needs one buffer before a new window appears. Let existing drawing be that first frame.
-			if (!renderer->has_presented() && !renderer->has_pending_frame()) g_window->clear(0, 0, 0);
+			if (!renderer->has_presented() && !renderer->has_pending_frame()) {
+				g_window->clear(0, 0, 0);
+				renderer->mark_blank();
+			}
 			renderer->present_if_dirty();
 		}
 	}
