@@ -55,8 +55,9 @@ bool urlopen(const std::string& url);
 bool is_console_available();
 extern bool g_app_callback_mode;
 void handle_sdl_event(SDL_Event* evt);
+bool nvgt_callback_event(SDL_Event* evt); // Returns false when the event was put off until the next frame.
 void nvgt_callback_frame_begin();
-void nvgt_callback_frame_present();
+void nvgt_callback_frame_end();
 
 class game_window {
 	SDL_Window* _window;

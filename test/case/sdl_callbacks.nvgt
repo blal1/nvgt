@@ -79,5 +79,46 @@ void test_sdl_callbacks() {
 	assert(@p6 != null && p6.wait() != 0, "APP_FAILURE should yield non-zero exit code");
 	assert(file_get_contents(fail_out) == "q=2", "expected app_quit(APP_FAILURE), got " + file_get_contents(fail_out));
 
+	// 4. exit() stops the running callback at once, still calls app_quit and sets the exit code.
+	string exit_script = dir + "/exit.nvgt";
+	string exit_out = dir + "/exit_out.txt";
+	assert(file_put_contents(exit_script,
+		"string trace_log;\n"
+		"int n = 0;\n"
+		"app_result app_iterate() {\n"
+		"    trace_log += \"iter\" + (++n) + \";\";\n"
+		"    if (n == 2) exit(3);\n"
+		"    return n > 4 ? APP_SUCCESS : APP_CONTINUE;\n"
+		"}\n"
+		"void app_quit(app_result res) { file_put_contents(\"" + exit_out + "\", trace_log + \"q=\" + int(res)); }\n"
+	));
+	process@ p7 = run({SCRIPT_EXECUTABLE, exit_script}, PROCESS_CAPTURE);
+	assert(@p7 != null);
+	int exit_code = p7.wait();
+	assert(exit_code == 3, "exit(3) in app_iterate should set the exit code, got " + exit_code);
+	assert(file_get_contents(exit_out) == "iter1;iter2;q=2", "unexpected exit() log: " + file_get_contents(exit_out));
+
+	// 5. With legacy_input_mode off, a tap is pressed for exactly one frame and released for the next, though both events arrive together.
+	string input_script = dir + "/input.nvgt";
+	string input_out = dir + "/input_out.txt";
+	assert(file_put_contents(input_script,
+		"string trace_log;\n"
+		"int n = 0;\n"
+		"void app_init() {\n"
+		"    clipboard_get_text(); // Initializes the input system without needing to show a window.\n"
+		"    legacy_input_mode = false;\n"
+		"    simulate_key_down(KEY_F20);\n"
+		"    simulate_key_up(KEY_F20);\n"
+		"}\n"
+		"app_result app_iterate() {\n"
+		"    trace_log += (key_pressed(KEY_F20) ? \"p\" : \"-\") + (key_released(KEY_F20) ? \"r\" : \"-\") + \";\";\n"
+		"    return ++n == 3 ? APP_SUCCESS : APP_CONTINUE;\n"
+		"}\n"
+		"void app_quit() { file_put_contents(\"" + input_out + "\", trace_log); }\n"
+	));
+	process@ p8 = run({SCRIPT_EXECUTABLE, input_script}, PROCESS_CAPTURE);
+	assert(@p8 != null && p8.wait() == 0, "callback input script failed: " + p8.read());
+	assert(file_get_contents(input_out) == "p-;-r;--;", "unexpected input log: " + file_get_contents(input_out));
+
 	assert(directory_delete(dir));
 }
