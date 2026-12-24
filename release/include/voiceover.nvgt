@@ -213,7 +213,7 @@ class voiceover {
 		if (!regexp_match(text, "^-?[0-9]+(\\.[0-9]+)?$")) return {};
 		string[] words;
 		if (text.starts_with("-")) {
-			words.insert_last("minus");
+			words.insert_last(!sound_exists("minus") and sound_exists("negative") ? "negative" : "minus"); // number_speaker accepts both names too.
 			text = text.substr(1);
 		}
 		string[] parts = text.split(".", true);

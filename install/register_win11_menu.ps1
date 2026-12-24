@@ -15,9 +15,13 @@ if ($osBuild -lt 22000) {
 $packageName = "SamTupy.NVGT"
 
 if ($Uninstall) {
-	$pkgs = Get-AppxPackage -Name $packageName -ErrorAction SilentlyContinue
+	# The uninstaller runs elevated, possibly as a different account than the one that registered the package, so remove it for every user. This needs administrator rights.
+	$principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+	$scope = @{}
+	if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { $scope.AllUsers = $true }
+	$pkgs = Get-AppxPackage @scope -Name $packageName -ErrorAction SilentlyContinue
 	foreach ($pkg in $pkgs) {
-		Remove-AppxPackage -Package $pkg.PackageFullName -ErrorAction SilentlyContinue
+		Remove-AppxPackage @scope -Package $pkg.PackageFullName -ErrorAction SilentlyContinue
 	}
 	exit 0
 }
