@@ -1,6 +1,8 @@
 /**
-	The number of the currently selected voice.
-	int tts_voice::voice;
+	The index of the currently selected voice, or -1 if there is no voice.
+	const int tts_voice::voice;
+	## Remarks:
+		To select another voice, call `set_voice()`.
 */
 
 // Example:

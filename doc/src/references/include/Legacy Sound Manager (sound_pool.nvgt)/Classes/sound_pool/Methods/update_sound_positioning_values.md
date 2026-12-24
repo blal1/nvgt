@@ -1,0 +1,16 @@
+# update_sound_positioning_values
+Give one sound its own pan step and volume step.
+
+`bool sound_pool::update_sound_positioning_values(int slot, float pan_step = -1, float volume_step = -1, bool update_sound = true);`
+
+## Arguments:
+* int slot: the slot of the sound, as returned by one of the play methods.
+* float pan_step = -1: the new pan step. A negative value means the `pan_step` property of the pool.
+* float volume_step = -1: the new volume step. A negative value means the `volume_step` property of the pool.
+* bool update_sound = true: whether to reposition the sound now. If false, the new values are used the next time the listener or the sound is updated.
+
+## Returns:
+bool: true if the values were changed, false if the slot is not in use.
+
+## Remarks:
+Use this to make something audible over a longer or shorter distance than the rest of the map. For example, a volume step below that of the pool makes a sound fade less with distance.

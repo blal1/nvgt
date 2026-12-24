@@ -5,12 +5,14 @@
 		* const string&in text: the text to be spoken.
 		* bool interrupt = false: whether or not to interrupt the previously speaking speech to speak the new string.
 	## Returns:
-		bool: true if speech was successful, false otherwise.
+		bool: true if speech was successful, false otherwise, for example if there is no voice.
+	## Remarks:
+		This method returns at once, while the text is still being spoken. If interrupt is false and the voice is already speaking, the text is spoken afterwards.
 */
 
 // Example:
 void main() {
 	tts_voice v;
 	v.speak("Hello, world!");
-	while (v.speaking) {}
+	while (v.speaking) wait(5);
 }

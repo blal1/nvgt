@@ -8,4 +8,4 @@ The default is 16 and values are clamped between 0 and 1024. Rather than simulat
 
 The cost of reflections is proportional to this number rather than to the number of sounds, so it is the main control over performance. See also `reflection_group_size`.
 
-Changing this rebuilds the environment's simulator and audio effects the next time the simulation is idle and `update()` is called, which cuts off reverb tails, so reflections briefly drop out. Avoid changing it every frame.
+Changing this rebuilds the environment's simulator the next time the simulation is idle and `update()` is called, so reflections briefly drop out until they have been simulated again. Avoid changing it every frame.

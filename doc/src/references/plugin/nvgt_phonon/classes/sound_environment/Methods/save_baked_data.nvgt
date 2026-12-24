@@ -8,6 +8,7 @@
 */
 
 // Example:
+#pragma plugin nvgt_phonon
 void main() {
 	physics_world world;
 	// ... create level ...

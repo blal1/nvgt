@@ -1,8 +1,13 @@
 /**
-	This class provides a convenient way to communicate with all of the text-to-speech voices a user has installed on their system.
-	tts_voice();
+	Speaks text with the text to speech voices that are installed on the player's computer or device.
+	tts_voice(const string&in engines = "");
+	## Arguments:
+		* const string&in engines = "": the speech engines to use, separated by commas. If this is empty, all engines of the platform are used.
 	## Remarks:
-		NVGT implements a tiny [builtin fallback speech synthesizer](https://github.com/mattiasgustavsson/libs/blob/main/speech.h) that is used either when there is no speech engine available on the system, or if it is explicitly set with the tts_voice::set_voice() function. It sounds terrible, and is only intended for emergencies, after all understandable speech is better than no speech at all. It was used heavily when porting NVGT to other platforms, because it allowed focus to be primarily fixed on getting nvgt to run while individual tts engine support on each platform could be added later. If you don't want your end users to be able to select this speech synthesizer, pass a blank string to this constructor.
+		The names of the engines are "sapi5" on Windows, "avspeech" on macOS and iOS, "speechd" on Linux, and "fallback" on every platform. On Android, the name of an engine is the package name of the app that provides it.
+		The fallback engine is a [very small speech synthesizer](https://github.com/mattiasgustavsson/libs/blob/main/speech.h) built into NVGT. It is hard to understand, and is only meant to provide some speech on a system that has no other. It is selected automatically only if there is no other voice, but it does appear in the list of voices. If you do not want players to be able to select it, pass the names of the other engines, for example "sapi5" on Windows.
+		Each object has its own voice, rate, pitch and volume. If no voice is found, `voice_count` is 0 and the speak methods return false.
+		On Linux, the speechd engine currently does not support changing the rate, pitch and volume, does not report whether it is speaking, and does not wait in `speak_wait()`.
 */
 
 // Example:

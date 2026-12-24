@@ -1,10 +1,26 @@
 # set_voice
-Set the voice of the TTS voice.
+Select a voice.
 
 `bool tts_voice::set_voice(int index);`
 
 ## Arguments:
-* int index: index of the voice to switch to.
+* int index: the index of the voice, from 0 to one less than `voice_count`.
 
 ## Returns:
-bool: true if the voice was successfully set, false otherwise.
+bool: true if the voice was selected, false if the index is invalid.
+
+## Remarks:
+The current rate, pitch and volume are applied to the new voice, without their fractions.
+
+If you save the choice of the player, save the name of the voice and look up its index when the game starts. The index of a voice can change when voices are installed or removed.
+
+## Example:
+```NVGT
+void main() {
+	tts_voice v;
+	for (int i = 0; i < v.voice_count; i++) {
+		v.set_voice(i);
+		v.speak_wait("This is " + v.get_voice_name(i));
+	}
+}
+```

@@ -13,6 +13,7 @@
 */
 
 // Example:
+#pragma plugin nvgt_phonon
 void progress(float amount) {
 	screen_reader_speak(round(amount * 100, 0) + " percent", true);
 }

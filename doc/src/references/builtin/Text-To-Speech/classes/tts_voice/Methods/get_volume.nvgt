@@ -1,15 +1,15 @@
 /**
-	Get the text to speech voice's volume (how loud it is).
-	int tts_voice::get_volume();
+	Get the volume of the voice. This is the same as reading the `volume` property.
+	float tts_voice::get_volume();
 	## Returns:
-		int: the current volume in percentage.
+		float: the volume, from -100 (silent) to 0 (full volume).
 	## Remarks:
-		0 is silent, 100 is loudest. If this hasn't been assigned, it will use the OS setting which may not be 100%. Beware if running old code, this is different from bgt having 0 be the max.
+		The scale is the same as in BGT.
 */
 
 // Example:
 void main() {
 	tts_voice v;
-	v.set_volume(50);
-	alert("the current volume is: ", ""+v.get_volume());
+	v.set_volume(-20);
+	alert("The current volume is", v.get_volume());
 }

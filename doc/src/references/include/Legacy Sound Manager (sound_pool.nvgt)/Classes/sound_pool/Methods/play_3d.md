@@ -1,61 +1,48 @@
 # play_3d
-Play a sound in 3 dimensions and return a slot.
+Play a sound in 3 dimensions.
 
-1. `int sound_pool::play_3d(string filename, pack@ packfile, float listener_x, float listener_y, float listener_z, float sound_x, float sound_y, float sound_z, double rotation, bool looping, bool persistent = false);`
-2. `int sound_pool::play_3d(string filename, pack@ packfile, vector listener, vector sound_coordinate, double rotation, bool looping, bool persistent = false);`
+1. `int sound_pool::play_3d(string filename, pack_interface@ packfile, float listener_x, float listener_y, float listener_z, float sound_x, float sound_y, float sound_z, double rotation, bool looping, bool persistent = false);`
+2. `int sound_pool::play_3d(string filename, pack_interface@ packfile, vector listener, vector sound_coordinate, double rotation, bool looping, bool persistent = false);`
+3. `int sound_pool::play_3d(string filename, float listener_x, float listener_y, float listener_z, float sound_x, float sound_y, float sound_z, double rotation, bool looping, bool persistent = false);`
+4. `int sound_pool::play_3d(string filename, vector listener, vector sound_coordinate, double rotation, bool looping, bool persistent = false);`
 
-## Arguments (1):
-* string filename: the file to play.
-* pack@ packfile: the pack to use. This can be omitted
-* float listener_x, listener_y, listener_z: the listener coordinates in X, Y, Z form.
-* float sound_x, sound_y, sound_z: the coordinates of the sound in X, Y, Z form.
-* double rotation: the listener's rotation.
-* bool looping: should the sound play continuously?
-* bool persistent = false: should the sound be cleaned up once the sound is finished playing?
-
-## Arguments (2):
-* string filename: the file to play.
-* pack@ packfile: the pack to use. This can be omitted
-* vector listener: the coordinates of listener in vector form.
-* vector sound_coordinate: the coordinates of the sound in vector form.
-* double rotation: the listener's rotation.
-* bool looping: should the sound play continuously?
-* bool persistent = false: should the sound be cleaned up once the sound is finished playing?
+## Arguments:
+* string filename: the sound to play.
+* pack_interface@ packfile: the pack to load the sound from. Leave it out or pass null to use the `pack_file` property of the pool.
+* float listener_x, listener_y, listener_z: the position of the listener (1, 3).
+* float sound_x, sound_y, sound_z: the position of the sound (1, 3).
+* vector listener: the position of the listener (2, 4).
+* vector sound_coordinate: the position of the sound (2, 4).
+* double rotation: the direction the listener faces, in radians. Use `calculate_theta()` to convert from degrees.
+* bool looping: whether the sound should repeat until it is destroyed.
+* bool persistent = false: whether the slot stays reserved after the sound has finished, until you call `destroy_sound()`.
 
 ## Returns:
-int: the index of the sound which can be modified later, or -1 if error. This method may return -2 if the sound is out of earshot.
+int: the slot of the sound, -1 if the sound could not be loaded or no slot is free, or -2 if the sound does not loop and is further away than `max_distance`.
 
-## Remarks
-If the looping parameter is set to true and the sound object is inactive, the sound is still considered to be active as this just means that we are currently out of earshot. A non-looping sound that has finished playing is considered to be dead, and will be cleaned up if it is not set to be persistent.
+## Remarks:
+A looping sound that is too far away to be heard still gets a slot, and starts when the listener comes into range. See the introduction to this include for how long a slot number stays valid.
 
-## Example
-```nvgt
+## Example:
+```NVGT
 #include "sound_pool.nvgt"
 
 void main() {
 	show_window("3D Sound Demo");
 	sound_pool pool;
-	pool.max_distance = 100;
-
-	float px = 0, py = 0, pz = 0;
-	double rotation = 0;
-
-	// Place an ambient sound at coordinates (20, 30, 0)
-	int ambient = pool.play_3d("campfire.ogg", null, px, py, pz, 20, 30, 0, rotation, true);
-
+	pool.max_distance = 60;
+	vector me(0, 0, 0);
+	double facing = 0; // Degrees.
+	// A bird in a tree, 10 tiles east, 15 tiles north and 5 tiles up.
+	pool.play_3d("bird.ogg", me, vector(10, 15, 5), calculate_theta(facing), true);
 	while (!key_pressed(KEY_ESCAPE)) {
 		wait(5);
-		if (key_down(KEY_LEFT)) rotation -= 1;
-		if (key_down(KEY_RIGHT)) rotation += 1;
-		if (key_down(KEY_UP)) {
-			px += cos(rotation * 3.14159 / 180);
-			py += sin(rotation * 3.14159 / 180);
-		}
-		if (key_down(KEY_DOWN)) {
-			px -= cos(rotation * 3.14159 / 180);
-			py -= sin(rotation * 3.14159 / 180);
-		}
-		pool.update_listener_3d(px, py, pz, rotation);
+		if (key_pressed(KEY_LEFT)) facing = turnleft(facing, 45);
+		if (key_pressed(KEY_RIGHT)) facing = turnright(facing, 45);
+		if (key_pressed(KEY_UP)) me = move(me.x, me.y, facing);
+		if (key_pressed(KEY_PAGEUP)) me.z += 1;
+		if (key_pressed(KEY_PAGEDOWN)) me.z -= 1;
+		pool.update_listener_3d(me, calculate_theta(facing));
 	}
 }
 ```

@@ -1,10 +1,10 @@
 # volume
 The volume of the current voice.
 
-`float volume { get; set; }`
+`float tts_voice::volume;`
 
 ## Remarks:
-This property controls the volume of the synthesized speech. The value ranges from -100.0 (quietest/muted) to 0.0 (loudest/full volume), with -50.0 being approximately half volume. This follows a decibel-like scale where 0 is maximum and negative values reduce the volume. The value is automatically clamped to the valid range. When switching voices, the volume setting is preserved.
+This property controls the volume of the synthesized speech. The value ranges from -100.0 (quietest/muted) to 0.0 (loudest/full volume), with -50.0 being approximately half volume. The scale is the same as in BGT. Values outside of the range are moved to its nearest end, so any positive number means full volume. When you select another voice, the volume is applied to it without its fraction.
 
 ## Example:
 ```nvgt

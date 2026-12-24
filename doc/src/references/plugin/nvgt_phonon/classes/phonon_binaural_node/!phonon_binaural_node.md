@@ -15,7 +15,8 @@ An exception is thrown if channels is not 1 or 2, or if Steam Audio could not be
 The node has 1 input bus and 1 output bus, accessible with the `node` property (or by passing the object where an audio_node is expected), and should be connected between a sound and the engine's endpoint with the attach_output_bus method of audio nodes. Its output is always stereo, with the left and right channels in the engine's first 2 channels.
 
 ## Example:
-```
+```NVGT
+#pragma plugin nvgt_phonon
 void main() {
 	phonon_binaural_node binaural(sound_default_engine, 2, 44100);
 	sound s;

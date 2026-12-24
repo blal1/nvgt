@@ -1,18 +1,31 @@
 # read_file
-Get the contents of a file contained in a pack.
+Get the contents of a file contained in a pack, or a part of them.
 
-`string pack::read_file(const string&in pack_filename, uint offset_in_file, uint size);`
+`string pack::read_file(const string&in pack_filename, uint offset_in_file, uint read_byte_count);`
 
 ## Arguments:
 * const string&in pack_filename: the name of the file to be read.
-* uint offset_in_file: the offset within the file to begin reading data from (do not confuse this with pack::get_file_offset)
-* uint size: the number of bytes to read (see `pack::get_file_size` to read the entire file).
+* uint offset_in_file: the position in the file to begin reading from, where 0 is its beginning. Do not confuse this with the result of `pack::get_file_offset()`.
+* uint read_byte_count: the number of bytes to read. Use `pack::get_file_size()` to read the entire file.
 
 ## Returns:
-string: the contents of the file.
+string: the data. It is shorter than requested if the file ends earlier, and empty if the file does not exist.
 
 ## Remarks:
-This function allows you to read chunks of data from a file, as well as an entire file in one call. To facilitate this, the offset and size parameters are provided. offset is relative to the file being read E. 0 for the beginning of it. So to read a file in one chunk, you could execute:
-```
-string file_contents = my_pack.read_file("filename", 0, my_pack.get_file_size("filename"));
+The pack must be open in read mode.
+
+## Example:
+```NVGT
+#pragma namespace sound new_audio
+#pragma plugin legacy_sound
+
+void main() {
+	pack p;
+	if (!p.open("data.dat")) {
+		alert("Error", "Could not open data.dat");
+		return;
+	}
+	string text = p.read_file("story.txt", 0, p.get_file_size("story.txt"));
+	alert("Story", text);
+}
 ```

@@ -8,6 +8,7 @@
 */
 
 // Example:
+#pragma plugin nvgt_phonon
 void main() {
 	sound_environment env;
 	if (!env.load_baked_data(file_get_contents("level1.baked"))) alert("Error", "The baked data could not be loaded.");

@@ -7,7 +7,7 @@ Get the offset of a file in your pack.
 * const string&in filename: the name of the file to get the offset of.
 
 ## Returns:
-uint: the offset of the file (in bytes).
+uint: the offset of the file (in bytes), or 0 if no file with that name was found.
 
 ## Remarks:
-Do not confuse this with the offset parameter in the pack::read_file method. This function is provided encase you wish to re-open the pack file with your own file object and seek to a file's data within that external object. The offset_in_file parameter in the read_file method is relative to the file being read.
+Do not confuse this with the offset parameter in the `pack::read_file()` method. This function is provided in case you wish to re-open the pack file with your own file object and seek to a file's data within that external object. The offset_in_file parameter in the read_file method is relative to the file being read.

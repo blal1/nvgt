@@ -17,7 +17,7 @@ The plugin adds these to the script engine:
 ## Quick Start Example
 This example demonstrates the basic workflow: create a physics world with some geometry, set up a sound_environment, and play a sound that responds to walls.
 
-```nvgt
+```NVGT
 #pragma plugin nvgt_phonon
 void main() {
 	show_window("Sound Environment Demo");
@@ -41,12 +41,12 @@ void main() {
 	
 	// Position the listener
 	float lx = -5, ly = 0, lz = 1.5;
-	sound_default_engine.set_listener_position(lx, ly, lz, 0);
+	sound_default_engine.set_listener_position(0, lx, ly, lz);
 	
 	// Create a sound through the environment (auto-attaches it)
 	sound@ s = env.new_sound();
 	s.load("music.ogg"); // Replace with your audio file
-	s.set_position(5, 0, 1.5, 0, 0, 0, 0, 1.0, 1.0); // On the other side of the wall
+	s.set_position_3d(5, 0, 1.5); // On the other side of the wall
 	s.play_looped();
 	
 	// Get source info for debugging
@@ -60,7 +60,7 @@ void main() {
 		if (key_repeating(KEY_RIGHT)) lx += 0.1;
 		if (key_repeating(KEY_UP)) ly += 0.1;
 		if (key_repeating(KEY_DOWN)) ly -= 0.1;
-		sound_default_engine.set_listener_position(lx, ly, lz, 0);
+		sound_default_engine.set_listener_position(0, lx, ly, lz);
 		
 		// Update the environment simulation
 		env.update();

@@ -10,3 +10,6 @@ Add a file on disk to a pack.
 
 ## Returns:
 bool: true if the file was successfully added, false otherwise.
+
+## Remarks:
+This only works while the pack is open in append or create mode.

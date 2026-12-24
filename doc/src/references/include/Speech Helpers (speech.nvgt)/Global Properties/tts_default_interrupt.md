@@ -1,13 +1,9 @@
 # tts_default_interrupt
-The default value for the interrupt parameter in the speak function.
+Whether `speak()` interrupts speech that is still in progress when its interrupt argument is left out. The default is true.
 
 `bool tts_default_interrupt;`
 
-## Remarks:
-This variable defaults to true, meaning that calls to `speak` will interrupt any currently speaking text by default. You can change this to false if you want `speak` to queue text instead of interrupting.
-
 ## Example:
-
 ```NVGT
 #include "speech.nvgt"
 
@@ -15,8 +11,8 @@ void main() {
 	show_window("Default Interrupt Demo");
 	tts_default_interrupt = false;
 	speak("First message.");
-	speak("Second message will queue.");
-	speak("Third message will also queue.");
+	speak("The second message waits for the first.");
+	speak("This one interrupts both of them.", true);
 	wait(5000);
 }
 ```

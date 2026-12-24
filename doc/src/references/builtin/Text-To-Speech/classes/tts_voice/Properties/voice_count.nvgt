@@ -1,6 +1,8 @@
 /**
-	Represents the total number of available tex-to-speech voices on your system.
-	int tts_voice::voice_count;
+	Represents the total number of available text-to-speech voices on your system.
+	const int tts_voice::voice_count;
+	## Remarks:
+		This includes the fallback voice that is built into NVGT, unless you excluded it when you created the object. If a language filter is set, only voices that match it are counted.
 */
 
 // Example:

@@ -11,6 +11,7 @@
 */
 
 // Example:
+#pragma plugin nvgt_phonon
 void main() {
 	physics_world world;
 	// ... create the bodies of your level here ...

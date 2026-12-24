@@ -1,8 +1,8 @@
 # set_direction
 Set the direction the node positions its sound in.
 
-1. void phonon_binaural_node::set_direction(float x, float y, float z, float distance);
-2. void phonon_binaural_node::set_direction(const vector&in direction, float distance);
+1. `void phonon_binaural_node::set_direction(float x, float y, float z, float distance);`
+2. `void phonon_binaural_node::set_direction(const vector&in direction, float distance);`
 
 ## Arguments:
 * float x: the right component of the direction (1).

@@ -1,17 +1,18 @@
 /**
-	Set the text to speech voice's volume (how loud it is).
-	void tts_voice::set_volume(int volume);
+	Set the volume of the voice. This is the same as assigning to the `volume` property.
+	void tts_voice::set_volume(float volume);
 	## Arguments:
-		* int volume: the desired volume level.
+		* float volume: the volume, from -100 (silent) to 0 (full volume). Values outside of this range are moved to its nearest end.
 	## Remarks:
-		0 is silent, 100 is loudest. If this hasn't been assigned, it will use the OS setting which may not be 100%. Beware if running old code, this is different from bgt having 0 be the max. It's better to use this instead of directly setting volume property.
+		The scale is the same as in BGT. Be careful with percentages: any positive number means full volume. To convert a percentage, subtract 100 from it.
 */
 
 // Example:
 void main() {
 	tts_voice v;
-	v.set_volume(50);
-	v.speak("This is at 50 volume");
-	v.set_volume(100);
-	v.speak_wait("this is at 100 volume");
+	v.set_volume(0);
+	v.speak_wait("This is full volume.");
+	int percent = 70;
+	v.set_volume(percent - 100);
+	v.speak_wait("This is 70 percent.");
 }

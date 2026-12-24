@@ -1,21 +1,21 @@
 # tts
-The global tts_voice object used by the speech helpers module.
+The voice that is used when text is not spoken by the screen reader.
 
 `tts_voice tts;`
 
 ## Remarks:
-This is the main text-to-speech voice object used by all functions in the speech helpers module. You can configure it directly or use the `tts_config` function to open a configuration dialog.
+Change its properties to adjust the speech, or let the player do so with `tts_config()`. The volume goes from -100 (silent) to 0 (full volume), and the rate from -10 to 10. The settings do not affect the screen reader.
 
 ## Example:
-
 ```NVGT
 #include "speech.nvgt"
 
 void main() {
 	show_window("TTS Object Demo");
-	tts.set_rate(5);
-	tts.set_volume(80);
-	speak("Speaking with modified rate and volume.");
-	wait(2000);
+	use_sr = false; // Otherwise the screen reader speaks if there is one.
+	tts.rate = 5;
+	tts.volume = -20;
+	speak("This is spoken faster and more quietly than usual.");
+	wait(3000);
 }
 ```

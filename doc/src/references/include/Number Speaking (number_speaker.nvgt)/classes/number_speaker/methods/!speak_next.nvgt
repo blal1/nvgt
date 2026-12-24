@@ -1,20 +1,22 @@
 /**
-	This method is used to check the status of a number that is currently being spoken or has already been spoken, and, if necessary, initiates the playback of the next number.
+	Play the next part of a number if the previous part has finished.
 	int number_speaker::speak_next();
 	## Returns:
-		int: 0 if there are no more files to be played, 1 if there are more files to be played or if the last file is still playing, and -1 if an error occurs.
+		int: 1 while the number is being spoken, 0 when it has just finished, or -1 if no number is being spoken or a file could not be found.
 	## Remarks:
-		The speak_next method works in conjunction with the speak method and should be used continuously while the number is being spoken.
-		This method functions not only as a status indicator but also as a trigger, checking and playing numbers as needed. To ensure that the numbers are spoken smoothly and fluently, it is essential to perform this check at regular intervals, approximately every 5 milliseconds.
+		After you have started a number with `speak()`, call this method in your game loop until it returns something other than 1. If you call it too rarely, there are pauses between the words.
+		0 is returned only once, and further calls return -1. If a file is missing in the middle of a number, the rest of it is not spoken.
 */
 
 // Example:
 #include "number_speaker.nvgt"
 void main() {
-	// Speak a number using speak and speak_next.
-	number_speaker test;
-	test.speak(350);
-	while(test.speak_next()==1) {
+	number_speaker number;
+	number.speak(1250);
+	int result = 1;
+	while (result == 1) {
 		wait(5);
+		result = number.speak_next();
 	}
+	if (result == -1) alert("Error", "A sound file is missing.");
 }

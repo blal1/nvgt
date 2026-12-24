@@ -11,7 +11,7 @@ Speak text and wait until speech completes before returning.
 bool: true if speech was successful, false otherwise.
 
 ## Remarks:
-This method is a blocking version of `speak()`. It will not return until the speech has finished playing. This is useful in sequential scripts where you need to ensure one message completes before continuing. If interrupt is false (the default), the method will wait for any queued speech to finish before playing, then wait for this speech to finish. If interrupt is true, it will stop current speech immediately.
+This method is a blocking version of `speak()`. It will not return until the speech has finished playing, and your game loop does not run in the meantime, so use it for scenes in which nothing else happens. If interrupt is false (the default), the method will wait for any queued speech to finish before playing, then wait for this speech to finish. If interrupt is true, it will stop current speech immediately.
 
 ## Example:
 ```nvgt

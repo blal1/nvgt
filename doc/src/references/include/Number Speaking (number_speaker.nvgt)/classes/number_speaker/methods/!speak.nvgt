@@ -1,21 +1,26 @@
 /**
-	This method will speak a number.
+	Start speaking a number and return without waiting for it to finish.
 	int number_speaker::speak(double the_number);
 	## Arguments:
 		* double the_number: the number to speak.
 	## Returns:
-		int: 0 on success, -1 on failure.
+		int: 0 on success, or -1 if the number is out of range or no file was found for its first word.
 	## Remarks:
-		The speak method searches for sound files based on the values stored in the prepend and append properties, determining the most appropriate sound files to use by performing multiple searches based on the given number.
-		When this function is called, it returns immediately, allowing the script to continue running while the number is being spoken. To ensure that numbers are spoken smoothly and fluently, it is necessary to call the speak_next method continuously.
+		The number is converted to words, and the class looks for the longest filename that matches them, with an underscore between words. For 72 it first tries seventy_two.wav, and if that does not exist, seventy.wav and then two.wav. The `prepend` and `append` properties are added to each filename.
+		The range is from -999999999 to 999999999, and digits after the decimal point are not spoken.
+		For negative numbers, the first word is currently "negative", so you need a file named negative.wav. In BGT this file was named minus.wav.
+		Only the first file is started by this method. Call `speak_next()` in your game loop to play the others. If a number is already being spoken, it is stopped.
 */
 
 // Example:
 #include "number_speaker.nvgt"
 void main() {
 	number_speaker number;
-	number.speak(350);
-	while(number.speak_next()==1) {
-		wait(5);
+	if (number.speak(350) == -1) {
+		alert("Error", "The sound files could not be found.");
+		return;
+	}
+	while (number.speak_next() == 1) {
+		wait(5); // The rest of your game could run here.
 	}
 }

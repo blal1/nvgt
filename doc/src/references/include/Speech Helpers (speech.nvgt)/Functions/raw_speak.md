@@ -1,27 +1,13 @@
 # raw_speak
-Low-level speech function that outputs text using either screen reader or SAPI based on current settings.
+Speak text with the screen reader or the `tts` object, without the additional steps of `speak()`.
 
 `void raw_speak(string text, bool interrupt);`
 
 ## Arguments:
 * string text: the text to speak.
-* bool interrupt: whether to interrupt any currently speaking text.
+* bool interrupt: whether to interrupt speech that is still in progress.
 
 ## Remarks:
-This is an internal function used by `speak`. It checks if a configuration form is active and reads settings from it, or uses the global settings otherwise.
+`speak()` calls this function after it has stored the text in `speechbuff`, called the text processing callback, sent the text to the braille display and split up very long text. Use `speak()` unless you want to skip these steps.
 
-If `use_sr` is true and a screen reader with speech capabilities is available, the text will be spoken using `screen_reader_speak`. Otherwise, it will use the global `tts` voice object.
-
-Most users should use the `speak` function instead of calling this directly.
-
-## Example:
-
-```NVGT
-#include "speech.nvgt"
-
-void main() {
-	show_window("Raw Speak Demo");
-	raw_speak("This is a raw speak call.", true);
-	wait(2000);
-}
-```
+While the dialog of `tts_config()` is open with its main_config argument set to true, this function first applies the settings that are selected in the dialog, so that the player hears them.

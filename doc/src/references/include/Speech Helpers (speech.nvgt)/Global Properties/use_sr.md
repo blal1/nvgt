@@ -1,25 +1,25 @@
 # use_sr
-Controls whether to use the screen reader for speech output when available.
+Whether `speak()` uses the screen reader when one is available. The default is true.
 
 `bool use_sr;`
 
 ## Remarks:
-When set to true (the default), the speech functions will use the user's screen reader for speech output if one with speech capabilities is detected. When set to false, SAPI TTS will always be used.
-
-This variable can be automatically set via the TTS configuration dialog or by loading a saved configuration with `tts_load_config`.
+If this is false, `speak()` always uses the `tts` object. Text is still sent to the braille display. The player can change this in the dialog of `tts_config()`, and `tts_load_config()` sets it if the setting was saved.
 
 ## Example:
-
 ```NVGT
 #include "speech.nvgt"
 
 void main() {
 	show_window("Use SR Demo");
-	use_sr = false; // Force SAPI TTS
-	speak("This will always use SAPI TTS.");
-	wait(2000);
-	use_sr = true; // Allow screen reader
-	speak("This may use your screen reader if available.");
-	wait(2000);
+	speak("Press S to turn the use of your screen reader on or off.");
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		if (key_pressed(KEY_S)) {
+			stop_speech();
+			use_sr = !use_sr;
+			speak(use_sr ? "Using the screen reader if there is one." : "Using text to speech.");
+		}
+	}
 }
 ```

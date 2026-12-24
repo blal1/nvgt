@@ -1,5 +1,5 @@
 # get_file_size
-Returns the size of a particula file in the pack.
+Returns the size of a particular file in the pack.
 
 `uint pack::get_file_size(const string&in filename);`
 

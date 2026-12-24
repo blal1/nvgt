@@ -1,37 +1,26 @@
 # Speech Helpers
-This include provides high-level text-to-speech output and configuration routines, making it easy to speak text using either the user's screen reader or SAPI voices.
-
-The module maintains a global `tts_voice` object and configuration state, allowing you to speak text with a simple function call. It also provides utilities for saving and loading TTS configurations, and a built-in configuration dialog for users to customize their speech settings.
+This include gives you one function, `speak()`, that reads text with the player's screen reader if one is running and with a text to speech voice if not. It also has a dialog that lets the player choose a voice.
 
 `#include "speech.nvgt"`
 
 ## Example
-
 ```NVGT
 #include "speech.nvgt"
 
 void main() {
 	show_window("Speech Demo");
-	speak("Hello, welcome to the speech demo!");
-	wait(2000);
-	speak("Press escape to open TTS configuration, or enter to exit.");
-	while (true) {
+	speak("Press space to hear a message, F1 to choose a voice, or escape to exit.");
+	while (!key_pressed(KEY_ESCAPE)) {
 		wait(5);
-		if (key_pressed(KEY_ESCAPE)) {
-			tts_config(tts);
-		}
-		if (key_pressed(KEY_RETURN)) {
-			speak("Goodbye!");
-			wait(1500);
-			exit();
-		}
+		if (key_pressed(KEY_SPACE)) speak("Hello!");
+		if (key_pressed(KEY_F1)) tts_config(tts, true);
 	}
 }
 ```
 
 ## Remarks
-The speech helpers module uses the built-in `screen_reader_speak` and `screen_reader_braille` functions when a screen reader is available, or falls back to SAPI TTS when no screen reader is detected. The `use_sr` global variable controls this behavior.
+If the global `use_sr` property is true, which is the default, and a screen reader that can speak is running, `speak()` uses `screen_reader_speak()`. In all other cases it uses the global `tts` object, which is a `tts_voice`.
 
-By default, the module will also output text to braille displays when speaking. You can disable this by passing `false` to the `braille` parameter of the `speak` function.
+The text is also sent to the braille display of the screen reader. This happens even if `use_sr` is false, unless you pass false for the braille argument of `speak()`.
 
-For large text (over 10,000 characters), the `speak` function automatically splits the text into smaller chunks to avoid overwhelming the speech engine.
+Several other includes, such as form.nvgt, use this one for their speech, so the settings made here apply to them too.

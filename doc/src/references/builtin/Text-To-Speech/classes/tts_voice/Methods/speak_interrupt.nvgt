@@ -13,9 +13,10 @@ void main() {
 	tts_voice v;
 	v.speak("This is an incredibly long string that will eventually get cut off by a much worse one.");
 	while (v.speaking) {
+		wait(5);
 		if ((ticks() - orig_ticks) > 250)
 			break;
 	}
 	v.speak_interrupt("You have been interrupted!");
-	while (v.speaking) {}
+	while (v.speaking) wait(5);
 }

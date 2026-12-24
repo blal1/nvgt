@@ -10,7 +10,9 @@ Get the language code associated with a voice at a given index.
 string: the language code for the voice (e.g., "en-US", "es-ES"), or an empty string if the index is invalid.
 
 ## Remarks:
-This method is useful for filtering voices by language when building voice selection interfaces. The language codes are typically in BCP 47 format (e.g., "en-US" for US English, "en-GB" for British English).
+The text comes from the speech engine, and its form is not the same for all engines. Some voices have no language information, in which case this returns an empty string even though the index is valid. On Windows this can be the case for every installed voice, so do not depend on it. The fallback voice reports "en-us".
+
+This method is useful for filtering voices by language when building voice selection interfaces.
 
 ## Example:
 ```nvgt

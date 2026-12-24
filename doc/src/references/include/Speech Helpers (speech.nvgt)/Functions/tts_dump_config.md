@@ -1,31 +1,16 @@
 # tts_dump_config
-Serializes the current TTS settings into a string that can be saved to a file.
+Turn the settings of a voice into a string that you can save.
 
 `string tts_dump_config(tts_voice@ v, bool save_screen_reader_setting = false);`
 
 ## Arguments:
-* tts_voice@ v: a handle to the tts_voice object to serialize.
-* bool save_screen_reader_setting = false: whether to include the screen reader toggle setting in the output.
+* tts_voice@ v: the voice object.
+* bool save_screen_reader_setting = false: whether to include the global `use_sr` property.
 
 ## Returns:
-string: a serialized string containing the voice name, rate, and volume (and optionally the screen reader setting), separated by "||".
+string: the settings, which `tts_load_config()` can read.
 
 ## Remarks:
-The returned format is: `voice_name||rate||0||volume` or `voice_name||rate||0||volume||sr_enabled` if `save_screen_reader_setting` is true.
+The string contains the name of the voice, the rate, a 0 that is reserved, the volume, and 1 or 0 for `use_sr` if it is included. The parts are separated by "||", for example "Microsoft Zira Desktop||2||0||-10||1". If no voice is selected, the name is "default". The pitch is not included.
 
-The third field (always "0") is reserved for future use.
-
-## Example:
-
-```NVGT
-#include "speech.nvgt"
-
-void main() {
-	show_window("TTS Config Dump");
-	tts.set_rate(5);
-	tts.set_volume(80);
-	string config = tts_dump_config(tts, true);
-	speak("Configuration: " + config);
-	wait(3000);
-}
-```
+See `tts_config()` for an example that saves the settings to a file.

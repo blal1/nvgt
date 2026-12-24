@@ -1,19 +1,22 @@
 /**
-	This method allows you to specify an existing sound object to be used for any auditory feedback in the number speaker.
+	Choose the sound object that numbers are played with.
 	bool number_speaker::set_sound_object(sound@ handle);
 	## Arguments:
-		* sound@ handle: a reference to an existing sound object that will be utilized for all future sound output.
+		* sound@ handle: the sound object to use, or null to go back to the internal one.
 	## Returns:
-		bool: true on success, false on failure.
+		bool: always true.
 	## Remarks:
-		The object specified in this function will handle all future auditory feedback provided by the number speaker. If this method is not called, an internal sound object will be used by default for sound output.
+		Use this to control how numbers sound, for example their volume or pan. The object should not be used for anything else in the meantime, because speaking a number closes whatever is loaded in it.
 */
 
 // Example:
 #include "number_speaker.nvgt"
 void main() {
-	sound test;
+	sound voice;
+	mixer voice_mixer;
+	voice_mixer.volume = -10; // The volume of a mixer stays the same when another file is loaded.
+	voice.set_mixer(voice_mixer);
 	number_speaker number;
-	number.set_sound_object(test);
+	number.set_sound_object(voice);
 	number.speak_wait(350);
 }

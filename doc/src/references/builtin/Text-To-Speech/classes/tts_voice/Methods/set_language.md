@@ -1,28 +1,31 @@
 # set_language
-Filter the available voices by language and refresh the voice list.
+Limit the list of voices to one language.
 
 `bool tts_voice::set_language(const string&in language);`
 
 ## Arguments:
-* const string&in language: the language code to filter by (e.g., "en-US"), or an empty string to show all voices.
+* const string&in language: the language of the voices to keep, or an empty string to show all voices again.
 
 ## Returns:
-bool: true if at least one voice matches the language filter, false if no voices match.
+bool: true if at least one voice is left in the list, false otherwise.
 
 ## Remarks:
-After calling this method, the voice list will only contain voices that match the specified language. The `voice_count` property and voice indices will reflect the filtered list. Pass an empty string to remove the filter and show all voices again.
+The text must be exactly what `get_voice_language()` returns for the voices, including uppercase and lowercase letters. As this differs between engines, and some voices have no language information at all, take the value from an existing voice instead of writing it into your code.
+
+The indices of the voices change to match the shorter list, and another voice is selected if the current one is not part of it. If no voice matches, the list is empty and nothing can be spoken until you call this method again, so check the return value.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
 	tts_voice v;
-	alert("Total voices", v.voice_count);
-	if (v.set_language("en-US")) {
-		alert("US English voices", v.voice_count);
-		v.speak("I can speak US English.");
-		while (v.speaking) {}
+	if (v.voice_count < 1) return;
+	string language = v.get_voice_language(v.voice);
+	if (language.empty()) {
+		alert("Language", "The current voice does not tell which language it speaks.");
+		return;
 	}
-	v.set_language(""); // Reset filter
-	alert("All voices again", v.voice_count);
+	v.set_language(language);
+	alert("Voices for " + language, join(v.list_voices(), ", "));
+	v.set_language(""); // Show all voices again.
 }
 ```

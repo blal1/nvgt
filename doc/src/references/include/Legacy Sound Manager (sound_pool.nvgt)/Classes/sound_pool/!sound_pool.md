@@ -1,40 +1,44 @@
 # sound_pool
-This class provides a convenient way of managing sounds in an environment, with 1 to 3 dimensions. The sound_pool_item class holds all the information necessary for one single sound in the game world. Note that you should not make instances of the sound_pool_item class directly but always use the methods and properties provided in the sound_pool class.
+Manages the sounds of a game world with 1 to 3 dimensions.
 
 `sound_pool(int default_item_size = 100);`
 
 ## Arguments:
-* int default_item_size = 100: the number of sound items to be initialized by default.
+* int default_item_size = 100: the number of slots, which is the number of sounds that the pool can hold at once.
 
-## Remarks
-The sound_pool automatically handles:
-* Playing and positioning sounds based on listener and sound coordinates
-* Out-of-earshot handling for looping sounds (sounds are released when too far away and reloaded when the listener returns)
-* Pan, volume, and pitch adjustments based on distance and rotation
-* Cleaning up finished non-persistent sounds
+## Remarks:
+The pool takes care of these things:
+* It positions each sound relative to the listener.
+* It closes looping sounds that are further away than `max_distance`, and loads them again when the listener returns.
+* It frees the slots of non-looping sounds that have finished, unless they are persistent.
 
-You must call one of the `update_listener` methods each game tick to keep sounds positioned correctly.
+The number of slots is fixed when the pool is created. When all of them are taken, the play methods return -1. Looping sounds take a slot even while they are out of range, so on a map with many of them pass a larger number.
 
-## Example
-```nvgt
+You must call one of the update_listener methods whenever the player moves or turns. Calling it on every iteration of the game loop is the simplest way, and also makes the pool notice looping sounds that come into range.
+
+The include also contains a `sound_pool_item` class, which the pool uses to store one sound. You should not need to use it directly.
+
+## Example:
+```NVGT
 #include "sound_pool.nvgt"
 
 void main() {
 	show_window("Sound Pool Demo");
 	sound_pool pool;
 	pool.max_distance = 50;
-
-	float player_x = 0;
-	int ambient = pool.play_1d("ambient.ogg", null, player_x, 10, true);
-	int footstep = -1;
-
+	float x = 0;
+	pool.play_1d("ambient.ogg", x, 10, true);
 	while (!key_pressed(KEY_ESCAPE)) {
 		wait(5);
-		if (key_down(KEY_LEFT)) player_x -= 0.1;
-		if (key_down(KEY_RIGHT)) player_x += 0.1;
-		pool.update_listener_1d(player_x);
-		if (key_pressed(KEY_SPACE))
-			footstep = pool.play_1d("step.ogg", null, player_x, player_x, false);
+		if (key_pressed(KEY_LEFT)) {
+			x -= 1;
+			pool.play_stationary("step.ogg", false);
+		}
+		if (key_pressed(KEY_RIGHT)) {
+			x += 1;
+			pool.play_stationary("step.ogg", false);
+		}
+		pool.update_listener_1d(x);
 	}
 	pool.destroy_all();
 }

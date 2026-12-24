@@ -1,6 +1,8 @@
 /**
-	reports if a screen reader is currently available.
+	Whether a screen reader is currently available.
 	const bool SCREEN_READER_AVAILABLE;
+	## Remarks:
+		This is always true on Android and iOS. The value can change while your game runs, if the player starts or closes a screen reader.
 */
 
 // Example:

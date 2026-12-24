@@ -1,10 +1,10 @@
 /**
-	Get a count of all available text to speech voices, including the builtin.
+	Get a count of all available text to speech voices, including the builtin one.
 	int tts_voice::get_voice_count();
 	## Returns:
-		* int: the number of tts voices.
+		int: the number of voices. This is the same as the `voice_count` property.
 	## Remarks:
-		The default voice built into Nvgt is counted here so it's always one more than the available system voices.
+		The fallback voice that is built into NVGT is counted, unless you excluded it when you created the object. If a language filter is set, only voices that match it are counted.
 */
 
 // Example:

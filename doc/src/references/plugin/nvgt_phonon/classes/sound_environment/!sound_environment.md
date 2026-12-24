@@ -22,7 +22,8 @@ Sounds are positioned with the engine's usual 3D functions, and other than atten
 Each attached sound or mixer is given a sound_environment_source, retrievable with `get_source()`, with settings and simulation results for just that sound.
 
 ## Example:
-```
+```NVGT
+#pragma plugin nvgt_phonon
 void main() {
 	physics_world world;
 	// A concrete floor and a brick wall splitting the room in two.

@@ -1,19 +1,21 @@
 /**
-	This method will speak a number and wait until the number is fully read before returning.
+	Speak a number and wait until it is finished.
 	int number_speaker::speak_wait(double the_number);
 	## Arguments:
 		* double the_number: the number to speak.
 	## Returns:
-		int: 0 on success, -1 on failure.
+		int: 0 on success, or -1 if the number is out of range or a file could not be found.
 	## Remarks:
-		The speak_wait method searches for sound files based on the values stored in the prepend and append properties, determining the most appropriate sound files to use by performing multiple searches based on the given number.
-		The speak_wait function pauses execution until the number has been fully spoken before returning. This means that the script execution is halted for the duration of the reading. To avoid this, you can use the speak and speak_next methods instead.
+		The number is converted to words, and the class looks for the longest filename that matches them, with an underscore between words. For 72 it first tries seventy_two.wav, and if that does not exist, seventy.wav and then two.wav. The `prepend` and `append` properties are added to each filename.
+		The range is from -999999999 to 999999999, and digits after the decimal point are not spoken.
+		For negative numbers, the first word is currently "negative", so you need a file named negative.wav. In BGT this file was named minus.wav.
+		Your game does not run while this method waits. If it should, use `speak()` and `speak_next()`.
 */
 
 // Example:
 #include "number_speaker.nvgt"
 void main() {
-	// Speak a number using speak_wait.
-	number_speaker test;
-	test.speak_wait(350);
+	number_speaker number;
+	if (number.speak_wait(350) == -1)
+		alert("Error", "A sound file is missing.");
 }

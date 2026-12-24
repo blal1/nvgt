@@ -1,5 +1,5 @@
 # speak_to_memory
-Render speech to a string containing WAV audio data.
+Get spoken text as a string that contains a wave file, instead of playing it.
 
 `string tts_voice::speak_to_memory(const string&in text);`
 
@@ -7,21 +7,25 @@ Render speech to a string containing WAV audio data.
 * const string&in text: the text to synthesize.
 
 ## Returns:
-string: a string containing WAV audio data, or an empty string if synthesis failed.
+string: the contents of a complete wave file, or an empty string on failure.
 
 ## Remarks:
-This method synthesizes the given text and returns the audio as WAV-formatted data stored in a string. The resulting data can be used with the sound class's `load_pcm` method (after appropriate parsing), saved to a file, sent over a network, or processed in any other way. This is useful for caching frequently used speech or integrating TTS with custom audio pipelines.
+You can save this to disk, send it over a network or load it with the `load_memory()` method of a sound. If you only want to play it as a sound, `speak_to_sound()` is shorter.
+
+Silence at the beginning and end is removed. This fails if the engine cannot provide its audio, which is the case for the speechd engine on Linux.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
 	tts_voice v;
-	string wav_data = v.speak_to_memory("Hello world");
-	if (!wav_data.empty()) {
-		alert("Success", "Generated " + wav_data.length() + " bytes of audio data");
-		// You could save this to a file:
-		// file f("speech.wav", "wb");
-		// f.write(wav_data);
+	string data = v.speak_to_memory("Hello world");
+	if (data.empty()) {
+		alert("Error", "The text could not be synthesized.");
+		return;
 	}
+	sound s;
+	s.load_memory(data);
+	s.pitch = 80;
+	s.play_wait();
 }
 ```

@@ -1,29 +1,35 @@
 # play_extended
-Play a sound and return a slot. This method has many parameters that can be customized.
+Play a sound with control over every setting. The other play methods all call this one.
 
-`int sound_pool::play_extended(int dimension, string filename, pack@ packfile, float listener_x, float listener_y, float listener_z, float sound_x, float sound_y, float sound_z, double rotation, int left_range, int right_range, int backward_range, int forward_range, int lower_range, int upper_range, bool looping, double offset, float start_pan, float start_volume, float start_pitch, bool persistent = false, mixer@ mix = null, string[]@ fx = null, bool start_playing = true, double theta = 0);`
+`int sound_pool::play_extended(int dimension, string filename, pack_interface@ packfile, float listener_x, float listener_y, float listener_z, float sound_x, float sound_y, float sound_z, double rotation, int left_range, int right_range, int backward_range, int forward_range, int lower_range, int upper_range, bool looping, double offset, float start_pan, float start_volume, float start_pitch, bool persistent = false, mixer@ mix = null, string[]@ fx = null, bool start_playing = true, double theta = 0);`
 
 ## Arguments:
-* int dimension: the number of dimension to play on, 1, 2, 3.
-* string filename: the file to play.
-* pack@ packfile: the pack to use.
-* float listener_x, listener_y, listener_z: the listener coordinates in X, Y, Z form.
-* float sound_x, sound_y, sound_z: the coordinates of the sound in X, Y, Z form.
-* double rotation: the listener's rotation.
-* int left_range, right_range, backward_range, forward_range, lower_range, upper_range: the range of the sound.
-* bool looping: should the sound play continuously?
-* double offset: the number of milliseconds for the sound to start playing at.
-* float start_pan: the pan of the sound. -100 is left, 0 is middle, and 100 is right.
-* float start_volume: the volume of the sound. 0 is maximum and -100 is silent.
-* float start_pitch: the pitch of the sound.
-* bool persistent = false: should the sound be cleaned up once the sound is finished playing?
-* mixer@ mix = null: the mixer to attach to this sound.
-* string[]@ fx = null: array of effects to be set.
-* bool start_playing = true: should the sound play the moment this function is executed?
-* double theta = 0: the theta calculated by `calculate_theta` function in rotation.nvgt include.
+* int dimension: the number of dimensions, from 1 to 3, or 0 for a stationary sound.
+* string filename: the sound to play.
+* pack_interface@ packfile: the pack to load the sound from, or null to use the `pack_file` property of the pool.
+* float listener_x, listener_y, listener_z: the position of the listener.
+* float sound_x, sound_y, sound_z: the position of the sound.
+* double rotation: the direction the listener faces, in radians. Use `calculate_theta()` to convert from degrees.
+* int left_range, right_range, backward_range, forward_range, lower_range, upper_range: how many units the sound extends in each direction from its position.
+* bool looping: whether the sound should repeat until it is destroyed.
+* double offset: the position in the sound to start from, in milliseconds.
+* float start_pan: the pan of the sound, from -100 (left) to 100 (right). 0 is the center.
+* float start_volume: the volume of the sound, from -100 (silent) to 0 (original volume).
+* float start_pitch: the pitch of the sound in percent, where 100 is the original pitch.
+* bool persistent = false: whether the slot stays reserved after the sound has finished, until you call `destroy_sound()`.
+* mixer@ mix = null: the mixer to play the sound through. If this is null, the `mixer` property of the pool is used.
+* string[]@ fx = null: ignored, see the remarks.
+* bool start_playing = true: if false, the sound is loaded but paused.
+* double theta = 0: stored with the sound, but currently has no audible effect.
 
 ## Returns:
-int: the index of the sound which can be modified later, or -1 if error. This method may return -2 if the sound is out of earshot.
+int: the slot of the sound, -1 if the sound could not be loaded or no slot is free, or -2 if the sound does not loop and is further away than `max_distance`. -2 is only returned for 2 and 3 dimensions.
 
 ## Remarks:
-If the looping parameter is set to true and the sound object is inactive, the sound is still considered to be active as this just means that we are currently out of earshot. A non-looping sound that has finished playing is considered to be dead, and will be cleaned up if it is not set to be persistent.
+The ranges turn the sound from a point into a box. Inside of the box, the sound is heard at full volume without a direction. Outside of it, the sound comes from the nearest edge. Use them for things that cover several tiles, such as a river or a room full of machines.
+
+If a looping sound goes out of range and comes back, it starts again from offset.
+
+A non-looping sound that is created with start_playing set to false cannot be started with `resume_sound()`, so only use that argument with looping sounds.
+
+The fx argument was a list of effects in the older sound system. It is accepted but has no effect with the current engine.

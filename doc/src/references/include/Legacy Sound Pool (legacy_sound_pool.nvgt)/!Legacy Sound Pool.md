@@ -1,128 +1,40 @@
-# Legacy Sound Pool (legacy_sound_pool.nvgt)
+# Legacy Sound Pool
+This include is the version of the `sound_pool` class for the legacy_sound plugin, which provides the BASS based sound system that NVGT used before version 0.90.0. Use it only to keep an older project running. Everything else should use sound_pool.nvgt.
 
-This include provides the original BGT-style sound pool implementation for NVGT's legacy sound system (prior to version 0.90.0).
+The plugin is required, along with the namespace line that is shown in the example, because the include uses its `pack` class and its version of the `sound` class. Do not include sound_pool.nvgt in the same project, as both define the same class names.
 
-**Important:** This is the legacy version of the sound pool. For new projects or projects using NVGT 0.90.0+, use the modern `sound_pool.nvgt` include instead, which is compatible with NVGT's current audio engine.
+The class has the same methods and properties as the one in sound_pool.nvgt, so see the documentation of that include. This includes the limits of `pause_sound()` and `resume_sound()` for sounds that do not loop. These are the differences:
+* Packs are of type `pack@` instead of `pack_interface@`.
+* `pan_step` and `volume_step` are passed to the `set_position()` method of the legacy sound. At a volume step of 1, a sound loses 0.8 decibels for each unit of distance.
+* The start_volume argument is a percentage from -100 to 0 instead of a number of decibels.
+* The fx arguments of the extended play methods work. They take effects in the format of `set_fx()`.
+* The amp argument of `set_sounds_amp()` is a level where 1 is unchanged and each 0.01 less is one decibel quieter.
+* `set_sound_rotation()` and `set_sounds_rotation()` do have an effect. The rotation of the sound is subtracted from that of the listener. The pivit argument is still ignored.
 
-## Overview
+It also has two methods for sounds whose data arrives in parts, such as voice chat. Pass an empty filename to a play method to get a slot for such a sound.
+* `bool sound_push_memory(int slot, string mem, bool stream_end = false, int pcm_rate = 0, int pcm_chans = 0);`: add data to the sound, see `push_memory()` in the legacy `sound` class.
+* `double sound_last_memory_push_time(int slot);`: how many milliseconds ago data was last added.
 
-The sound pool provides a convenient way to manage multiple sounds in a game environment with 1D, 2D, or 3D positioning. It handles:
-
-- Automatic slot management and cleanup
-- Listener-relative positioning and panning
-- Out-of-earshot optimization (muting distant sounds)
-- Support for looping and one-shot sounds
-- Owner-based sound grouping
-- Pack file support
-
-## Legacy vs. Modern Sound Pool
-
-| Feature | Legacy (`legacy_sound_pool.nvgt`) | Modern (`sound_pool.nvgt`) |
-|---------|-----------------------------------|----------------------------|
-| Audio Engine | Pre-0.90.0 engine | Miniaudio-based engine |
-| Pack Interface | `pack@` | `pack_interface@` |
-| Memory Streaming | `push_memory()` supported | Currently disabled |
-| Effects | `set_fx()` string API | Planned for future |
-| Spatialization | Manual via `set_position()` | Native engine spatialization |
-
-## Classes
-
-### sound_pool_item
-
-Internal class holding data for a single sound slot. Do not instantiate directly.
-
-### sound_pool
-
-The main sound pool class for managing multiple positioned sounds.
-
-## Basic Usage
-
-```nvgt
+## Example
+```NVGT
+#pragma namespace sound new_audio
+#pragma plugin legacy_sound
 #include "legacy_sound_pool.nvgt"
 
-sound_pool pool;
-
 void main() {
-    show_window("Sound Pool Demo");
-    
-    float player_x = 50, player_y = 50;
-    float rotation = 0;
-    
-    // Play a looping ambient sound at position (10, 10)
-    int ambient = pool.play_2d("ambient.wav", player_x, player_y, 10, 10, true);
-    
-    // Play a one-shot sound effect
-    pool.play_2d("footstep.wav", player_x, player_y, player_x + 5, player_y, false);
-    
-    // Main loop
-    while (!key_pressed(KEY_ESCAPE)) {
-        wait(5);
-        
-        // Update player position
-        if (key_down(KEY_UP)) player_y += 0.5;
-        if (key_down(KEY_DOWN)) player_y -= 0.5;
-        if (key_down(KEY_LEFT)) player_x -= 0.5;
-        if (key_down(KEY_RIGHT)) player_x += 0.5;
-        
-        // Update the pool's listener position
-        pool.update_listener_2d(player_x, player_y, rotation);
-    }
-    
-    pool.destroy_all();
+	show_window("Legacy Sound Pool Demo");
+	sound_pool pool;
+	pool.max_distance = 40;
+	int x = 0, y = 0;
+	pool.play_2d("ambient.ogg", x, y, 10, 10, true);
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		if (key_pressed(KEY_UP)) y += 1;
+		if (key_pressed(KEY_DOWN)) y -= 1;
+		if (key_pressed(KEY_LEFT)) x -= 1;
+		if (key_pressed(KEY_RIGHT)) x += 1;
+		pool.update_listener_2d(x, y);
+	}
+	pool.destroy_all();
 }
 ```
-
-## Key Methods
-
-### Playing Sounds
-
-| Method | Description |
-|--------|-------------|
-| `play_stationary()` | Play a non-positioned sound |
-| `play_1d()` | Play with left/right positioning only |
-| `play_2d()` | Play with X/Y positioning |
-| `play_3d()` | Play with full 3D positioning |
-| `play_extended()` | Full control over all parameters |
-
-### Managing Sounds
-
-| Method | Description |
-|--------|-------------|
-| `pause_sound(slot)` | Pause a specific sound |
-| `resume_sound(slot)` | Resume a paused sound |
-| `destroy_sound(slot)` | Stop and remove a sound |
-| `pause_all()` | Pause all sounds |
-| `resume_all()` | Resume all sounds |
-| `destroy_all()` | Stop and remove all sounds |
-
-### Updating Positions
-
-| Method | Description |
-|--------|-------------|
-| `update_listener_1d()` | Update listener X position |
-| `update_listener_2d()` | Update listener X/Y and rotation |
-| `update_listener_3d()` | Update listener X/Y/Z and rotation |
-| `update_sound_1d/2d/3d()` | Update a sound's position |
-
-### Querying
-
-| Method | Description |
-|--------|-------------|
-| `sound_is_active(slot)` | Check if a slot contains an active sound |
-| `sound_is_playing(slot)` | Check if a sound is currently playing |
-| `get_sound_by_owner()` | Find a sound by its owner string |
-
-## Properties
-
-| Property | Type | Description |
-|----------|------|-------------|
-| `max_distance` | int | Maximum audible distance (0 = unlimited) |
-| `pan_step` | float | Panning sensitivity |
-| `volume_step` | float | Volume falloff rate |
-| `behind_pitch_decrease` | float | Pitch reduction for sounds behind listener |
-| `hrtf` | bool | Enable HRTF processing |
-| `y_is_elevation` | bool | Treat Y as vertical axis |
-
-## Original Credits
-
-The sound pool was originally part of BGT (Blastbay Game Toolkit), Copyright (C) 2010-2014 Blastbay Studios, released under a zlib-like license.

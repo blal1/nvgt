@@ -1,23 +1,39 @@
 # set_load_callback
-This system was originally made for Survive the Wild which needs to read sound data from strings not packs most of the time, so this class implements something more complicated than a music.pack variable being set. Someone feel free to add this functionality though or I may do later. Instead, we set a callback which receives a sound object and a filename, and calls the appropriate load method on that sound for your situation. Not needed if your sounds are simply on disk. A short example of a load callback is below.
+Set a function that loads the sound files of the music manager, for example from a pack or from memory.
 
 `void music_manager::set_load_callback(load_music_sound@ cb);`
 
 ## Arguments:
-* load_music_sound@ cb: your load callback. The syntax of it is `sound@ load_music_sound(sound@ sound_to_load, string filename_to_load);`. See remarks for an example.
+* load_music_sound@ cb: the function, or null to go back to the default. Its signature is `sound@ function_name(sound@ s, string filename)`.
 
 ## Remarks:
-This is a basic example of how to write and set up a sound loading callback for use with the music manager.
+By default, files are streamed from the global `sound_default_pack`, or from disk if no such pack is set.
 
-```
-sound@ music_load(sound@ sound_to_load, string filename_to_load) {
-	// Usually a sound object will be provided to this function from the music manager. Encase not,
-	if (@sound_to_load is null) @sound_to_load = sound();
-	if( !sound_to_load.load(filename_to_load, pack_file)) return null; // indicates error.
-	return s; // Return a handle to the loaded sound.
+The function receives a sound object that is already connected to the mixer of the music manager. Load the file into this object and return it, or return null if the file could not be loaded.
+
+## Example:
+```NVGT
+#include "music.nvgt"
+
+pack_file music_pack;
+
+sound@ load_from_pack(sound@ s, string filename) {
+	if (!s.stream(filename, music_pack)) return null;
+	return s;
 }
 
-// ...
-
-your_music_manager.set_load_callback(music_load);
+void main() {
+	if (!music_pack.open("music.dat")) {
+		alert("Error", "Could not open music.dat");
+		return;
+	}
+	show_window("Music from a pack");
+	music_manager music;
+	music.set_load_callback(load_from_pack);
+	music.play("theme.ogg");
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		music.loop();
+	}
+}
 ```

@@ -1,18 +1,21 @@
 # play_1d
-Play a sound in 1 dimension and return a slot.
+Play a sound on a line, where it can only be to the left or right of the listener.
 
-`int sound_pool::play_1d(string filename, pack@ packfile, float listener_x, float sound_x, bool looping, bool persistent = false);`
+1. `int sound_pool::play_1d(string filename, pack_interface@ packfile, float listener_x, float sound_x, bool looping, bool persistent = false);`
+2. `int sound_pool::play_1d(string filename, float listener_x, float sound_x, bool looping, bool persistent = false);`
 
 ## Arguments:
-* string filename: the file to play.
-* pack@ packfile: the pack to use. This can be omitted.
-* float listener_x: the listener coordinates in X form.
-* float sound_x: the coordinates of the sound in X form.
-* bool looping: should the sound play continuously?
-* bool persistent = false: should the sound be cleaned up once the sound is finished playing?
+* string filename: the sound to play.
+* pack_interface@ packfile: the pack to load the sound from. Leave it out or pass null to use the `pack_file` property of the pool.
+* float listener_x: the position of the listener.
+* float sound_x: the position of the sound.
+* bool looping: whether the sound should repeat until it is destroyed.
+* bool persistent = false: whether the slot stays reserved after the sound has finished, until you call `destroy_sound()`.
 
 ## Returns:
-int: the index of the sound which can be modified later, or -1 if error. This method may return -2 if the sound is out of earshot.
+int: the slot of the sound, or -1 if the sound could not be loaded or no slot is free.
 
 ## Remarks:
-If the looping parameter is set to true and the sound object is inactive, the sound is still considered to be active as this just means that we are currently out of earshot. A non-looping sound that has finished playing is considered to be dead, and will be cleaned up if it is not set to be persistent.
+Unlike `play_2d()` and `play_3d()`, this method never returns -2. A sound that does not loop is played even when it is further away than `max_distance`.
+
+A looping sound that is too far away to be heard still gets a slot, and starts when the listener comes into range.

@@ -2,7 +2,7 @@
 	Returns the name of the currently active screen reader as a string.
 	string screen_reader_detect();
 	## Returns:
-		string: the name of the given screen reader, or a blank string if none was found.
+		string: the name of the active screen reader, or a blank string if none was found.
 */
 
 // Example:

@@ -1,4 +1,7 @@
 # append
-This string will be appended to any loaded number file. The default extension is .wav, so you only need to change this if your number files use a different extension.
+Text that is added to the end of every filename. The default is ".wav".
 
 `string number_speaker::append;`
+
+## Remarks:
+Change this if your files have another format, for example to ".ogg".

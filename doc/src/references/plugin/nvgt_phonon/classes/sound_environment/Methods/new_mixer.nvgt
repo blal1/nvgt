@@ -8,6 +8,7 @@
 */
 
 // Example:
+#pragma plugin nvgt_phonon
 void main() {
 	sound_environment env;
 	mixer@ player = env.new_mixer();

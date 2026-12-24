@@ -1,41 +1,30 @@
 # add_channel
-Adds a new music channel with the given MML commands.
+Add a voice to the music.
 
 `void soundtrack::add_channel(string commands);`
 
 ## Arguments:
-* string commands: MML-style command string defining the notes and settings for this channel.
+* string commands: the notes and settings of this voice. See the introduction to this include for the commands.
 
 ## Remarks:
-Each call to `add_channel` creates a new audio channel. All channels are mixed together when you call `write` or `write_sound`.
+Every channel starts at the beginning of the music with the default settings. This includes the tempo, so set the same tempo in each channel.
 
-The channel settings are reset to defaults at the start of each call:
-* Default length: 4 (quarter note)
-* Default octave: 4
-* Instrument: 1
-* Tempo: 120 BPM
-* Quantization: 8
-* Volume: 100
-* Attack: 1
-* Release: 1
-* Transpose: 0
-
-If a syntax error is found in the commands, an error dialog is shown and the script exits.
+If there is a mistake in the commands, a message box shows the channel, the column and the problem, and the program exits. Test all of your music before you release a game, and do not pass text to this method that a player has typed.
 
 ## Example:
-
 ```NVGT
 #include "soundtrack.nvgt"
 
 void main() {
-	show_window("Add Channel Demo");
-	soundtrack s;
-	s.add_channel("t140 o4 l8 CDEFGAB>C");  // Fast scale
-	s.add_channel("@3 o3 l2 CGC");          // Slow bass
-	sound@ snd = s.write_sound();
-	if (@snd != null) {
-		snd.play();
-		while (snd.playing) wait(5);
-	}
+	show_window("Chords");
+	soundtrack music;
+	// C major, F major and C major, with one channel for each note of the chord.
+	music.add_channel("v90l2CCC1");
+	music.add_channel("v90l2EFE1");
+	music.add_channel("v90l2GAG1");
+	sound@ s = music.write_sound();
+	if (@s == null) return;
+	s.play();
+	while (s.playing) wait(5);
 }
 ```

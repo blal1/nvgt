@@ -1,10 +1,12 @@
 # attach
 Attach an existing sound or mixer to this environment.
 
-`bool sound_environment::attach(mixer@ sound_or_mixer);`
+1. `bool sound_environment::attach(mixer@ sound_or_mixer);`
+2. `bool sound_environment::attach(sound@ snd);`
 
 ## Arguments:
-* mixer@ sound_or_mixer: the sound or mixer to attach.
+* mixer@ sound_or_mixer: the mixer to attach (1).
+* sound@ snd: the sound to attach (2).
 
 ## Returns:
 bool: true if the object is now attached to this environment, false otherwise.

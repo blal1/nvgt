@@ -1,6 +1,8 @@
 /**
 	Is the tts_voice currently speaking?
-	bool tts_voice::speaking;
+	const bool tts_voice::speaking;
+	## Remarks:
+		This is always false with the speechd engine on Linux, which cannot report it.
 */
 
 // Example:

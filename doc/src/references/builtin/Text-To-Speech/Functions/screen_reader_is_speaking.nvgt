@@ -4,7 +4,7 @@
 	## Returns:
 		bool: true if the currently active screen reader is speaking, false otherwise.
 	## Remarks:
-		This function isn't foolproof, as some screen readers (e.g. NVDA) don't have a way to query this information.
+		This function isn't foolproof, as some screen readers (e.g. NVDA) don't have a way to query this information. It returns false for those, and always does on Android and iOS. Do not use it to wait until a message has been read.
 */
 
 // Example:

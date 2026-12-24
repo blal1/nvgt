@@ -1,4 +1,7 @@
 # include_and
-This boolean determines whether the word "and" should be included in the appropriate places in the output. If set to true, you must create a file named and.wav, unless the extension (e.g., the append property) is something other than .wav. The default value is false.
+Whether the word "and" is spoken where it belongs in British English, as in "three hundred and fifty". The default is false.
 
 `bool number_speaker::include_and;`
+
+## Remarks:
+If you set this to true, you need a file for the word "and", named and.wav unless you have changed the `prepend` or `append` property.
