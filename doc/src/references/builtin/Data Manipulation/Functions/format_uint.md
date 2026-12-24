@@ -23,7 +23,7 @@ An exception is thrown if width is greater than 2147483647.
 ## Example:
 ```NVGT
 void main() {
-	uint64 largest = UINT64_MAX;
+	uint64 largest = 0xffffffffffffffff;
 	alert("The largest uint64", format_uint(largest)); // 18446744073709551615
 	alert("The same with format_int", format_int(largest)); // -1
 	alert("In hexadecimal", format_uint(48879, "H0", 8)); // 0000BEEF

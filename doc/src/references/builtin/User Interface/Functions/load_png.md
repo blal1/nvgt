@@ -13,3 +13,12 @@ graphic@: the image, or null if the file is missing or isn't a valid PNG image.
 
 ## Remarks:
 With a pack, null is also returned if the pack is null or hasn't been opened. See `load_surface()` to load an image of any supported type.
+
+## Example:
+```NVGT
+void main() {
+	graphic@ image = load_png("logo.png");
+	if (@image == null) alert("Error", "logo.png is missing or isn't a PNG image.");
+	else alert("Size", image.width + " by " + image.height + " pixels");
+}
+```
