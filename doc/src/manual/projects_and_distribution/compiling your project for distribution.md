@@ -41,7 +41,7 @@ The first command makes a release build, the second a debug build, and the third
 
 When it's done, NVGT tells you where it saved the result, normally beside the script and with the same name.
 
-**Warning: don't keep a directory with the name of your script beside it.** If you compile mygame.nvgt and there is a directory called mygame in the same place, NVGT takes it for the result of an earlier compilation and deletes it with everything in it, whatever kind of package you make. Give your sound or source directories other names, or choose another name for the result with `#pragma compiled_basename`.
+If you package the result as a folder instead of an archive (see the bundle options below), that folder has the name of your script: compiling mygame.nvgt makes a directory called mygame. NVGT replaces this directory if it holds an earlier build. If it holds something else, compilation stops with an error and nothing is deleted. In that case rename the directory, or choose another name for the result with `#pragma compiled_basename`.
 
 ## Adding sounds and documents
 NVGT can't know which files your scripts load, so you must list them with `#pragma` lines, usually at the top of the main script:
@@ -55,7 +55,7 @@ NVGT can't know which files your scripts load, so you must list them with `#prag
 * `asset` is for files that the game uses. If the path is a directory, everything in it is included, as with music in this example.
 * `document` is for files that the player should read. The difference matters on macOS, where assets are inside the application but documents are placed beside it in the disk image, where the player finds them. On other systems both are treated the same way.
 
-Relative paths start at the directory of the main script, and the files keep their relative paths in the bundle. To use another path there, write it after a semicolon: `#pragma asset "build/sounds.dat;sounds.dat"`.
+Relative paths start at the directory of the main script, and the files keep their relative paths in the bundle. To use another path there, write it after a semicolon: `#pragma asset "build/sounds.dat;sounds.dat"`. A path that is absolute or that starts with .. can't be kept, so such a file or directory is stored under its own name: `#pragma asset "../shared/music"` becomes music. Compilation fails if an asset doesn't exist, or if the path after the semicolon is outside of the bundle.
 
 **Always put the path in quotes.** Without them, a path that contains a period, slash or hyphen isn't read correctly, and compilation fails with a message such as "File not found: sounds . dat".
 

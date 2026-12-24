@@ -1260,7 +1260,7 @@ These give instructions to NVGT. Put values that contain spaces between quotes. 
 * `#pragma include "folder"`: also search this folder for includes.
 * `#pragma plugin name`: load a plugin, such as `curl` or `sqlite3`.
 * `#pragma embed "sounds.dat"`: put this pack file into the compiled program.
-* `#pragma asset "sounds/*"`: ship these files with the compiled game. To store them under another path, add it after a semicolon: `"sounds;audio"`. A dollar sign at the beginning, as in `"$sounds/*"`, stores the files without compression in the packages that would otherwise compress them, such as an Android APK.
+* `#pragma asset "sounds"`: ship this file or directory with the compiled game. Wildcards are not supported. To store them under another path, add it after a semicolon: `"sounds;audio"`. A dollar sign at the beginning, as in `"$sounds"`, stores the files without compression in the packages that would otherwise compress them, such as an Android APK.
 * `#pragma document "readme.txt"`: like asset, but for files meant for the player to read.
 * `#pragma stub name`: use another stub for compilation.
 * `#pragma compiled_basename "MyGame"`: the name of the compiled program, without an extension.
