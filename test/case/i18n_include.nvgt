@@ -1,0 +1,49 @@
+// Tests the i18n include. AI-generated.
+#include "i18n.nvgt"
+
+void i18n_forms(const string&in code, const string&in expected) {
+	plural_rule@ rule = i18n_find_plural_rule(code);
+	string result;
+	double[] numbers = {0, 1, 2, 3, 5, 11, 12, 21, 22, 100, 101, 102, 111, 1.5};
+	for (uint i = 0; i < numbers.length(); i++) result += (i > 0 ? " " : "") + rule(numbers[i]);
+	assert(result == expected, code + ": " + result);
+}
+void test_i18n_plural_rules() {
+	// Expected values from the plural rules of the Unicode CLDR.
+	i18n_forms("en", "other one other other other other other other other other other other other other");
+	i18n_forms("fr", "one one other other other other other other other other other other other one");
+	i18n_forms("ja", "other other other other other other other other other other other other other other");
+	i18n_forms("ru", "many one few few many many many one few many one few many other");
+	i18n_forms("hr", "other one few few other other other one few other one few other other");
+	i18n_forms("pl", "many one few few many many many many few many many few many other");
+	i18n_forms("cs_CZ", "other one few few other other other other other other other other other many");
+	i18n_forms("ro", "few one few few few few few other other other few few few few");
+	i18n_forms("lt", "other one few few few other other one few other one few other many");
+	i18n_forms("sl", "other one two few other other other other other other one two other few");
+	i18n_forms("ar", "zero one two few few many many many many other other other many other");
+}
+void test_i18n_texts() {
+	translator t;
+	assert(t.load_string("en", """{"hello": "Hello, {name}!", "menu": {"start": "Start", "quit": "Quit"}, "lives": {"=0": "No lives", "one": "{n} life", "other": "{n} lives"}, "braces": "{{x} {unknown} {"}"""));
+	assert(t.load_string("fr", """{"hello": "Bonjour {name} !", "menu": {"start": "Commencer"}, "lives": {"one": "{n} vie", "other": "{n} vies"}}"""));
+	assert(t.load_string("fr-CA", """{"menu": {"start": "Débuter"}}"""));
+	assert(!t.set_language("de") and t.language == "" and t.get("menu.start") == "Start");
+	assert(t.set_language("fr_FR") and t.language == "fr");
+	assert(t.get("hello", {{"name", "{name}"}}) == "Bonjour {name} !");
+	assert(t.get("menu.quit") == "Quit"); // From the fallback language.
+	assert(t.plural("lives", 0) == "0 vie" and t.plural("lives", 1) == "1 vie" and t.plural("lives", 2) == "2 vies" and t.plural("lives", 1.5) == "1.5 vie");
+	assert(t.set_language("FR-ca") and t.get("menu.start") == "Débuter" and t.plural("lives", 3) == "3 vies");
+	assert(t.set_language("en") and t.plural("lives", 0) == "No lives" and t.plural("lives", 1) == "1 life" and t.plural("lives", 4, {{"n", "four"}}) == "four lives");
+	assert(t.get("braces") == "{x} {unknown} {", t.get("braces"));
+	assert(t.get("hello", {{"name", 5}}) == "Hello, 5!" and t.get("hello", {{"name", 2.5}}) == "Hello, 2.5!");
+	assert(t.get("no.such") == "no.such" and !t.exists("no.such") and t.exists("hello") and join(t.get_missing(), ",") == "no.such");
+	assert(join(t.get_languages(), ",") == "en,fr,fr-ca");
+}
+void test_i18n_invalid() {
+	translator t;
+	string[] bad = {"", "x", "[1]", """{"a": [1]}""", """{"a": "x", "b": null}"""};
+	for (uint i = 0; i < bad.length(); i++) assert(!t.load_string("en", bad[i]), bad[i]);
+	assert(!t.load_string("", "{}") and !t.load("en", "no such file.json") and t.get_languages().length() == 0);
+	assert(t.load_string("en", "{}") and !t.set_plural_rule("en", null) and !t.set_plural_rule("fr", plural_rule_other) and t.set_plural_rule("en", plural_rule_other));
+	assert(default_translator.load_string("en", """{"a": "b", "c": {"one": "one", "other": "{n}"}}""") and tr("a") == "b" and trn("c", 1) == "one" and trn("c", 2) == "2");
+}

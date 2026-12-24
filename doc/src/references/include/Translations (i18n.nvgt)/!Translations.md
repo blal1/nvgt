@@ -1,0 +1,65 @@
+# Translations (i18n.nvgt)
+This include lets a game speak several languages. The texts are kept in one JSON file per language, and the script asks for them by a key. Numbers get the right plural form, which many languages have more than two of, and texts that aren't translated yet are taken from a fallback language.
+
+## Example
+```NVGT
+#include "i18n.nvgt"
+
+void main() {
+	// These would usually be files, loaded with default_translator.load("fr", "lang/fr.json").
+	default_translator.load_string("en", """{
+		"welcome": "Welcome, {name}!",
+		"menu": {"start": "Start game", "quit": "Quit"},
+		"coins": {"=0": "You have no coins", "one": "You have {n} coin", "other": "You have {n} coins"}
+	}""");
+	default_translator.load_string("fr", """{
+		"welcome": "Bienvenue, {name} !",
+		"menu": {"start": "Commencer"},
+		"coins": {"one": "Vous avez {n} pièce", "other": "Vous avez {n} pièces"}
+	}""");
+	default_translator.set_language("fr");
+	alert(tr("menu.start"), tr("welcome", {{"name", "Alex"}}));
+	alert(tr("menu.quit"), trn("coins", 3)); // "Quit" isn't translated yet.
+}
+```
+
+## The files
+A file contains a JSON object in UTF-8. Values are texts, or further objects to form groups, whose names are joined by periods: `menu.start` in the example.
+
+`{name}` is replaced with the parameter of that name. Translators can put parameters in any order. A name that isn't among the parameters stays as it is. Write `{{` for a brace that should be kept.
+
+A text with plural forms is a group with the forms `zero`, `one`, `two`, `few`, `many` and `other`, of which each language only needs those it uses. `other` is used in place of a missing form. A form such as `=0` is used for exactly that number.
+
+## Functions
+* `string tr(const string&in key, dictionary@ params = null);` Returns a text from `default_translator`.
+* `string trn(const string&in key, double n, dictionary@ params = null);` Returns the text for a number from `default_translator`.
+
+## translator
+`translator(const string&in fallback = "en");`
+
+### Methods
+* `bool load(const string&in code, const string&in filename);` Adds the texts of a file to a language. Returns false and changes nothing if the file is missing or invalid. Several files can be loaded for one language, and later texts replace earlier ones.
+* `bool load_string(const string&in code, const string&in json);` Does the same with JSON in a string.
+* `bool set_language(const string&in code);` Chooses the language. If `fr-CA` isn't loaded, `fr` is used. Returns false and keeps the previous language if neither is loaded.
+* `string get(const string&in key, dictionary@ params = null);` Returns a text, or the key if there is none.
+* `string plural(const string&in key, double n, dictionary@ params = null);` Returns the form of a text for a number. The number is available as `{n}`, unless you pass a parameter of that name, for example to have it in words.
+* `bool exists(const string&in key) const;` Returns true if there is a text for the key.
+* `string[]@ get_languages() const;` Returns the codes of the loaded languages.
+* `string[]@ get_missing() const;` Returns the keys that were asked for but not found in any language.
+* `bool set_plural_rule(const string&in code, plural_rule@ rule);` Sets the plural rule of a language that is loaded.
+
+### Properties
+* `string language` (read-only): the code of the current language.
+* `string fallback`: the language for texts that the current one doesn't have.
+
+## Plural rules
+`funcdef string plural_rule(double n);`
+
+A plural rule returns the name of the form for a number. Rules for whole numbers and fractions are built in for Arabic, Armenian, Belarusian, Bosnian, Chinese, Croatian, Czech, French, Hindi, Indonesian, Japanese, Korean, Lithuanian, Polish, Portuguese, Romanian, Russian, Serbian, Slovak, Slovenian, Thai, Ukrainian, Vietnamese and a few others. Every other language uses `one` for 1 and `other` for the rest, as in English, German or Spanish. If that is wrong for your language, write a rule and pass it to `set_plural_rule`.
+
+## Remarks
+Language codes are not case sensitive, and `pt_BR` is the same as `pt-BR`.
+
+Languages order words differently, so don't join a sentence from several translated parts. Use one text with parameters.
+
+The texts work with every include, for example `menu.add_item(tr("menu.start"), "start")`. After changing the language, menus and forms that already exist must be created again. The words that form.nvgt itself speaks, such as the types of controls, aren't translated by this include.

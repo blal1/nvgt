@@ -1,0 +1,247 @@
+/* i18n.nvgt - translation catalogs with plural forms, parameters and fallback languages.
+ *
+ * NVGT - NonVisual Gaming Toolkit
+ * Copyright (c) 2022-2026 Sam Tupy
+ * https://nvgt.dev
+ * This software is provided "as-is", without any express or implied warranty. In no event will the authors be held liable for any damages arising from the use of this software.
+ * Permission is granted to anyone to use this software for any purpose, including commercial applications, and to alter it and redistribute it freely, subject to the following restrictions:
+ * 1. The origin of this software must not be misrepresented; you must not claim that you wrote the original software. If you use this software in a product, an acknowledgment in the product documentation would be appreciated but is not required.
+ * 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+ * 3. This notice may not be removed or altered from any source distribution.
+*/
+
+// Easing functions turn the part of the time that has passed, from 0 to 1, into the part of the change that has been made.
+
+// Returns the name of the plural form that a language uses for a number: zero, one, two, few, many or other.
+funcdef string plural_rule(double n);
+string plural_rule_other(double n) { return "other"; }
+string plural_rule_one(double n) { return n == 1 ? "one" : "other"; }
+string plural_rule_below_two(double n) { return n >= 0 and n < 2 ? "one" : "other"; }
+string plural_rule_zero_one(double n) { return n == 0 or n == 1 ? "one" : "other"; }
+string plural_rule_east_slavic(double n) {
+	if (n != floor(n)) return "other";
+	double d = n % 10, h = n % 100;
+	if (d == 1 and h != 11) return "one";
+	return d >= 2 and d <= 4 and (h < 12 or h > 14) ? "few" : "many";
+}
+string plural_rule_south_slavic(double n) {
+	string form = plural_rule_east_slavic(n);
+	return form == "many" ? "other" : form;
+}
+string plural_rule_polish(double n) {
+	if (n != floor(n)) return "other";
+	if (n == 1) return "one";
+	double d = n % 10, h = n % 100;
+	return d >= 2 and d <= 4 and (h < 12 or h > 14) ? "few" : "many";
+}
+string plural_rule_czech(double n) {
+	if (n != floor(n)) return "many";
+	return n == 1 ? "one" : n >= 2 and n <= 4 ? "few" : "other";
+}
+string plural_rule_romanian(double n) {
+	if (n == 1) return "one";
+	double h = n % 100;
+	return n != floor(n) or n == 0 or h >= 1 and h <= 19 ? "few" : "other";
+}
+string plural_rule_lithuanian(double n) {
+	if (n != floor(n)) return "many";
+	double d = n % 10, h = n % 100;
+	if (h >= 11 and h <= 19 or d == 0) return "other";
+	return d == 1 ? "one" : "few";
+}
+string plural_rule_slovenian(double n) {
+	if (n != floor(n)) return "few";
+	double h = n % 100;
+	return h == 1 ? "one" : h == 2 ? "two" : h == 3 or h == 4 ? "few" : "other";
+}
+string plural_rule_arabic(double n) {
+	if (n != floor(n)) return "other";
+	if (n == 0) return "zero";
+	if (n == 1) return "one";
+	if (n == 2) return "two";
+	double h = n % 100;
+	return h >= 3 and h <= 10 ? "few" : h >= 11 ? "many" : "other";
+}
+
+class i18n_language {
+	string code;
+	dictionary texts;
+	plural_rule@ rule;
+	i18n_language(const string&in code) {
+		this.code = code;
+		@rule = i18n_find_plural_rule(code);
+	}
+}
+
+plural_rule@ i18n_find_plural_rule(const string&in code) {
+	string c = " " + i18n_base_language(code) + " ";
+	if (" ja zh ko vi th id ms lo my ".find(c) >= 0) return plural_rule_other;
+	if (" fr hy ".find(c) >= 0) return plural_rule_below_two;
+	if (" pt hi bn fa am gu kn zu ".find(c) >= 0) return plural_rule_zero_one;
+	if (" ru uk be ".find(c) >= 0) return plural_rule_east_slavic;
+	if (" sr hr bs ".find(c) >= 0) return plural_rule_south_slavic;
+	if (" pl ".find(c) >= 0) return plural_rule_polish;
+	if (" cs sk ".find(c) >= 0) return plural_rule_czech;
+	if (" ro mo ".find(c) >= 0) return plural_rule_romanian;
+	if (" lt ".find(c) >= 0) return plural_rule_lithuanian;
+	if (" sl ".find(c) >= 0) return plural_rule_slovenian;
+	if (" ar ".find(c) >= 0) return plural_rule_arabic;
+	return plural_rule_one;
+}
+// Makes codes such as pt_BR and PT-br equal.
+string i18n_normalize_language(const string&in code) { return code.lower().replace("_", "-"); }
+string i18n_base_language(const string&in code) {
+	string c = i18n_normalize_language(code);
+	int dash = c.find("-");
+	return dash < 0 ? c : c.substr(0, dash);
+}
+
+class translator {
+	string fallback; // The language to use for texts that the current one doesn't have.
+	private string current;
+	private dictionary languages;
+	private dictionary missing_keys;
+
+	translator(const string&in fallback = "en") { this.fallback = fallback; }
+
+	string language { get const { return current; } }
+	string[]@ get_languages() const {
+		string[]@ result = languages.get_keys();
+		result.sort_ascending();
+		return result;
+	}
+	// Keys that were asked for but found in no language, to find what still has to be translated.
+	string[]@ get_missing() const {
+		string[]@ result = missing_keys.get_keys();
+		result.sort_ascending();
+		return result;
+	}
+	// Adds a JSON object of texts to a language, replacing those that exist already. Returns false without changing anything if it isn't valid.
+	bool load_string(const string&in code, const string&in json) {
+		if (i18n_normalize_language(code).is_empty()) return false;
+		dictionary texts;
+		try {
+			json_object@ root = parse_json(json);
+			if (@root == null or !read_object(root, "", texts)) return false;
+		} catch { return false; }
+		i18n_language@ l = find_language(i18n_normalize_language(code));
+		if (@l == null) {
+			@l = i18n_language(i18n_normalize_language(code));
+			languages.set(l.code, @l);
+		}
+		string[]@ keys = texts.get_keys();
+		for (uint i = 0; i < keys.length(); i++) {
+			string text;
+			texts.get(keys[i], text);
+			l.texts.set(keys[i], text);
+		}
+		return true;
+	}
+	bool load(const string&in code, const string&in filename) { return file_exists(filename) and load_string(code, file_get_contents(filename)); }
+	// Uses the language without its region if only that is loaded. Returns false if neither is.
+	bool set_language(const string&in code) {
+		string c = i18n_normalize_language(code);
+		if (!languages.exists(c)) c = i18n_base_language(c);
+		if (!languages.exists(c)) return false;
+		current = c;
+		return true;
+	}
+	bool set_plural_rule(const string&in code, plural_rule@ rule) {
+		i18n_language@ l = find_language(i18n_normalize_language(code));
+		if (@l == null or @rule == null) return false;
+		@l.rule = rule;
+		return true;
+	}
+	bool exists(const string&in key) const {
+		string text;
+		return find_text(key, false, 0, text);
+	}
+	// Returns the key itself if there is no such text, so that nothing is ever silent.
+	string get(const string&in key, dictionary@ params = null) {
+		string text;
+		if (!find_text(key, false, 0, text)) return report_missing(key);
+		return fill(text, params);
+	}
+	// Chooses the plural form for n, which is also available in the text as {n}.
+	string plural(const string&in key, double n, dictionary@ params = null) {
+		string text;
+		if (!find_text(key, true, n, text)) return report_missing(key);
+		dictionary all;
+		if (@params != null) all = params;
+		if (!all.exists("n")) all.set("n", n);
+		return fill(text, all);
+	}
+
+	private string report_missing(const string&in key) {
+		missing_keys.set(key, true);
+		return key;
+	}
+	private i18n_language@ find_language(const string&in code) const {
+		i18n_language@ l;
+		languages.get(code, @l);
+		return l;
+	}
+	private bool read_object(json_object@ o, const string&in prefix, dictionary@ texts) const {
+		string[]@ keys = o.get_keys();
+		for (uint i = 0; i < keys.length(); i++) {
+			if (o.is_object(keys[i])) {
+				if (!read_object(o.get_object(keys[i]), prefix + keys[i] + ".", texts)) return false;
+			} else if (o.is_array(keys[i]) or o.is_null(keys[i])) return false;
+			else texts.set(prefix + keys[i], string(o[keys[i]]));
+		}
+		return true;
+	}
+	private bool find_text(const string&in key, bool plural, double n, string&out text) const {
+		string f = i18n_normalize_language(fallback);
+		string[] order = {current, i18n_base_language(current), f, i18n_base_language(f)};
+		for (uint i = 0; i < order.length(); i++) {
+			i18n_language@ l = find_language(order[i]);
+			if (@l == null) continue;
+			if (plural) {
+				// An exact number such as "=0" allows texts like "no lives left".
+				if (n == floor(n) and abs(n) < 1e15 and l.texts.get(key + ".=" + int64(n), text)) return true;
+				if (l.texts.get(key + "." + l.rule(abs(n)), text) or l.texts.get(key + ".other", text)) return true;
+			}
+			if (l.texts.get(key, text)) return true;
+		}
+		return false;
+	}
+	// Replaces {name} in one pass, so that braces in a value, such as the name of a player, are left alone. {{ stands for a single brace.
+	private string fill(const string&in text, dictionary@ params) const {
+		string result;
+		uint position = 0;
+		while (position < text.length()) {
+			int open = text.find("{", position);
+			if (open < 0) break;
+			result += text.substr(position, open - position);
+			position = open + 1;
+			if (position < text.length() and text[position] == "{") {
+				result += "{";
+				position++;
+				continue;
+			}
+			int close = text.find("}", position);
+			string value;
+			if (close >= 0 and @params != null and get_param(params, text.substr(position, close - position), value)) {
+				result += value;
+				position = close + 1;
+			} else result += "{";
+		}
+		return result + text.substr(position);
+	}
+	private bool get_param(dictionary@ params, const string&in name, string&out value) const {
+		if (!params.exists(name)) return false;
+		if (params.get(name, value)) return true;
+		int64 whole;
+		double number;
+		if (!params.get(name, number)) return false;
+		if (number == floor(number) and params.get(name, whole)) value = "" + whole;
+		else value = "" + number;
+		return true;
+	}
+}
+
+translator default_translator;
+// Short forms for the default translator.
+string tr(const string&in key, dictionary@ params = null) { return default_translator.get(key, params); }
+string trn(const string&in key, double n, dictionary@ params = null) { return default_translator.plural(key, n, params); }

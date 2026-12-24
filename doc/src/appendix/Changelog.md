@@ -58,6 +58,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 * The state_machine.nvgt include, for enemies, menus and anything else that is always in one of several states.
 * The tween.nvgt include, which changes numbers and positions over time, with 20 easing functions.
 * The save_game.nvgt include, with save slots that survive a power failure, detect damage and convert the data of older versions.
+* The i18n.nvgt include, which translates games with plural forms, parameters and fallback languages.
 * `dictionary::get` can take a default value.
 * Enums of any size can be stored in a dictionary.
 * force_key_down, force_key_up, reset_forced_key and reset_all_forced_keys, as in BGT.

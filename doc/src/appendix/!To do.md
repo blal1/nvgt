@@ -37,7 +37,7 @@ Either we will see if SDL will improve message boxes soon, or switch to somethin
 ### Game logic includes
 Several building blocks are rewritten in nearly every game and should be provided as includes:
 * behavior_tree.nvgt: AI for non-player characters.
-* i18n.nvgt: translation catalogs with plural forms, parameters and fallback languages, which form.nvgt and menu.nvgt should also be able to use.
+* Translations: i18n.nvgt provides catalogs, but the words that form.nvgt and menu.nvgt speak by themselves, such as the types of controls, still have to be taken from it.
 
 ### Audio additions
 * A compressor/limiter node with sidechain input, which also allows ducking music or ambience while speech is playing.
