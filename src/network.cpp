@@ -228,8 +228,8 @@ std::string network::get_peer_address(asQWORD peer_id) {
 	host_lock lock(mutex);
 	ENetPeer* peer = get_peer(peer_id);
 	if (!peer) return "";
-	std::string tmp(32, '\0');
-	if (enet_address_get_host_ip(&peer->address, &tmp[0], 32) < 0) return "";
+	std::string tmp(64, '\0'); // A written out IPv6 address takes up to 45 characters.
+	if (enet_address_get_host_ip(&peer->address, &tmp[0], tmp.size()) < 0) return "";
 	tmp.resize(strlen(&tmp[0]));
 	return tmp;
 }
@@ -243,7 +243,7 @@ unsigned int network::get_peer_average_round_trip_time(asQWORD peer_id) {
 
 bool network::send(asQWORD peer_id, const std::string& message, unsigned char channel, bool reliable) {
 	host_lock lock(mutex);
-	if (!host || channel > channel_count) return false;
+	if (!host || channel >= host->channelLimit) return false;
 	ENetPeer* peer = get_peer(peer_id);
 	if (peer_id && !peer) return false;
 	ENetPacket* packet = enet_packet_create(message.c_str(), message.size(), (reliable ? ENET_PACKET_FLAG_RELIABLE : 0));
@@ -257,7 +257,7 @@ bool network::send(asQWORD peer_id, const std::string& message, unsigned char ch
 }
 bool network::send_peer(asQWORD peer, const std::string& message, unsigned char channel, bool reliable) {
 	host_lock lock(mutex);
-	if (!host || channel > channel_count) return false;
+	if (!host || channel >= host->channelLimit) return false;
 	ENetPeer* peer_obj = reinterpret_cast<ENetPeer*>(peer);
 	if (peer < asQWORD(host->peers) || peer >= asQWORD(host->peers + host->peerCount) || (peer - asQWORD(host->peers)) % sizeof(ENetPeer) != 0) return false;
 	ENetPacket* packet = enet_packet_create(message.c_str(), message.size(), (reliable ? ENET_PACKET_FLAG_RELIABLE : 0));
