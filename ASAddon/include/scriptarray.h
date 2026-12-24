@@ -22,6 +22,8 @@
 #define AS_USE_ACCESSORS 0
 #endif
 
+#include <atomic>
+
 BEGIN_AS_NAMESPACE
 
 struct SArrayBuffer;
@@ -124,14 +126,16 @@ protected:
 	CScriptArray(const CScriptArray &other);
 	virtual ~CScriptArray();
 
-	bool  Less(const void *a, const void *b, bool asc);
 	void *GetArrayItemPointer(int index);
 	void *GetDataPointer(void *buffer);
 	void  Copy(void *dst, void *src);
 	void  Swap(void *a, void *b);
 	void  Precache();
 	bool  CheckMaxSize(asUINT numElements);
-	void  Resize(int delta, asUINT at);
+	bool  CheckNotLocked() const;
+	bool  Resize(int delta, asUINT at, bool insert = false);
+	void  RemoveElements(asUINT start, asUINT count);
+	void  SortWithFunction(asUINT start, asUINT end, asIScriptFunction *func, bool isCallback, bool asc);
 	void  CreateBuffer(SArrayBuffer **buf, asUINT numElements);
 	void  DeleteBuffer(SArrayBuffer *buf);
 	void  CopyBuffer(SArrayBuffer *dst, SArrayBuffer *src);
@@ -140,7 +144,7 @@ protected:
 	bool  Equals(const void *a, const void *b, asIScriptContext *ctx, SArrayCache *cache) const;
 
 private:
-	struct customLess;
+	mutable std::atomic<int> locks {0}; // Above 0 while the number of elements must not change
 };
 
 void RegisterScriptArray(asIScriptEngine *engine, bool defaultArray);

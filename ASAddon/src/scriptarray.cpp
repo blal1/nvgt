@@ -4,7 +4,10 @@
 #include <assert.h>
 #include <stdio.h> // snprintf
 #include <string>
-#include <algorithm> // std::sort
+#include <atomic>
+#include <memory>
+#include <utility>
+#include <vector>
 
 #include "scriptarray.h"
 
@@ -50,6 +53,55 @@ struct SArrayCache
 // object type user data. The add-ons have reserved the numbers 1000
 // through 1999 for this purpose, so we should be fine.
 const asPWORD ARRAY_CACHE = 1000;
+
+// Keeps the number of elements of an array from changing while script functions that are called for
+// its elements run, since the pointers to these elements would become invalid.
+struct SArrayLock
+{
+	const CScriptArray *arr;
+	std::atomic<int> &count;
+	SArrayLock(const CScriptArray *a, std::atomic<int> &c) : arr(a), count(c) { arr->AddRef(); count++; }
+	~SArrayLock() { count--; arr->Release(); }
+};
+
+// Sorts elements with a function that may be a script, thus which may give contradictory results.
+// std::sort accesses memory out of bounds in that case. Equal elements keep their order.
+template <class T, class Less> static void MergeSort(T *data, size_t count, Less less)
+{
+	const size_t run = 8;
+	for( size_t start = 0; start < count; start += run )
+	{
+		size_t end = count - start < run ? count : start + run;
+		for( size_t i = start + 1; i < end; i++ )
+		{
+			T tmp = data[i];
+			size_t j = i;
+			for( ; j > start && less(tmp, data[j-1]); j-- )
+				data[j] = data[j-1];
+			data[j] = tmp;
+		}
+	}
+	if( count <= run ) return;
+
+	std::unique_ptr<T[]> buf(new T[count]);
+	T *src = data, *dst = buf.get();
+	for( size_t width = run; width < count; width *= 2 )
+	{
+		for( size_t start = 0; start < count; start += width * 2 )
+		{
+			size_t mid = count - start < width ? count : start + width;
+			size_t end = count - mid < width ? count : mid + width;
+			size_t a = start, b = mid, out = start;
+			while( a < mid && b < end )
+				dst[out++] = less(src[b], src[a]) ? src[b++] : src[a++];
+			while( a < mid ) dst[out++] = src[a++];
+			while( b < end ) dst[out++] = src[b++];
+		}
+		std::swap(src, dst);
+	}
+	if( src != data )
+		memcpy(data, src, count * sizeof(T));
+}
 
 static void CleanupTypeInfoArrayCache(asITypeInfo *type)
 {
@@ -398,7 +450,13 @@ CScriptArray &CScriptArray::operator=(const CScriptArray &other)
 		Resize(other.buffer->numElements);
 
 		// Copy the value of each element
-		CopyBuffer(buffer, other.buffer);
+		if( subTypeId & asTYPEID_OBJHANDLE )
+			CopyBuffer(buffer, other.buffer);
+		else
+		{
+			SArrayLock lock(this, locks), otherLock(&other, other.locks);
+			CopyBuffer(buffer, other.buffer);
+		}
 	}
 
 	return *this;
@@ -636,22 +694,8 @@ void CScriptArray::SetValue(asINT64 index, void *value)
 		if( tmp )
 			objType->GetEngine()->ReleaseScriptObject(tmp, objType->GetSubType());
 	}
-	else if( subTypeId == asTYPEID_BOOL ||
-			 subTypeId == asTYPEID_INT8 ||
-			 subTypeId == asTYPEID_UINT8 )
-		*(char*)ptr = *(char*)value;
-	else if( subTypeId == asTYPEID_INT16 ||
-			 subTypeId == asTYPEID_UINT16 )
-		*(short*)ptr = *(short*)value;
-	else if( subTypeId == asTYPEID_INT32 ||
-			 subTypeId == asTYPEID_UINT32 ||
-			 subTypeId == asTYPEID_FLOAT ||
-			 subTypeId > asTYPEID_DOUBLE ) // enums have a type id larger than doubles
-		*(int*)ptr = *(int*)value;
-	else if( subTypeId == asTYPEID_INT64 ||
-			 subTypeId == asTYPEID_UINT64 ||
-			 subTypeId == asTYPEID_DOUBLE )
-		*(double*)ptr = *(double*)value;
+	else
+		memcpy(ptr, value, elementSize); // Enums can have any integer type.
 }
 
 CScriptArray::~CScriptArray()
@@ -676,7 +720,7 @@ bool CScriptArray::IsEmpty() const
 
 void CScriptArray::Reserve(asUINT maxElements)
 {
-	if( maxElements <= buffer->maxElements )
+	if( maxElements <= buffer->maxElements || !CheckNotLocked() )
 		return;
 
 	if( !CheckMaxSize(maxElements) )
@@ -708,6 +752,18 @@ void CScriptArray::Reserve(asUINT maxElements)
 	buffer = newBuffer;
 }
 
+// internal
+bool CScriptArray::CheckNotLocked() const
+{
+	if( locks == 0 )
+		return true;
+
+	asIScriptContext *ctx = asGetActiveContext();
+	if( ctx )
+		ctx->SetException("The array can't be changed while its elements are being compared or copied");
+	return false;
+}
+
 void CScriptArray::Resize(asUINT numElements)
 {
 	if( !CheckMaxSize(numElements) )
@@ -734,86 +790,142 @@ void CScriptArray::RemoveRange(asUINT start, asUINT count)
 	if (count > buffer->numElements - start)
 		count = buffer->numElements - start;
 
-	// Destroy the elements that are being removed
-	Destruct(buffer, start, start + count);
+	if( CheckNotLocked() )
+		RemoveElements(start, count);
+}
+
+// internal
+void CScriptArray::RemoveElements(asUINT start, asUINT count)
+{
+	// The destructor of a removed element may be a script that uses this very array,
+	// so elements are only released once the array is in its final state
+	void *single = 0;
+	std::vector<void*> several;
+	void **removed = &single;
+	if( subTypeId & asTYPEID_MASK_OBJECT )
+	{
+		if( count > 1 )
+		{
+			several.resize(count);
+			removed = several.data();
+		}
+		memcpy(removed, buffer->data + size_t(start)*elementSize, size_t(count)*elementSize);
+	}
 
 	// Compact the elements
 	// As objects in arrays of objects are not stored inline, it is safe to use memmove here
 	// since we're just copying the pointers to objects and not the actual objects.
 	memmove(buffer->data + size_t(start)*elementSize, buffer->data + size_t(start + count)*elementSize, size_t(buffer->numElements - start - count)*elementSize);
 	buffer->numElements -= count;
+
+	if( subTypeId & asTYPEID_MASK_OBJECT )
+	{
+		// Such a script can also release the last reference to the array
+		AddRef();
+		asITypeInfo *subType = objType->GetSubType();
+		for( asUINT n = 0; n < count; n++ )
+		{
+			if( removed[n] )
+				objType->GetEngine()->ReleaseScriptObject(removed[n], subType);
+		}
+		Release();
+	}
 }
 
 // Internal
-void CScriptArray::Resize(int delta, asUINT at)
+// Returns false if an exception was set instead of resizing the array. Set insert if more elements
+// are likely to be added later, in which case memory is reserved for them.
+bool CScriptArray::Resize(int delta, asUINT at, bool insert)
 {
+	if( delta == 0 ) return true;
+	if( !CheckNotLocked() ) return false;
+
 	if( delta < 0 )
 	{
 		if( -delta > (int)buffer->numElements )
 			delta = -(int)buffer->numElements;
 		if( at > buffer->numElements + delta )
 			at = buffer->numElements + delta;
+		RemoveElements(at, -delta);
+		return true;
 	}
-	else if( delta > 0 )
+
+	// Make sure the array size isn't too large for us to handle
+	if( !CheckMaxSize(buffer->numElements + delta) )
+		return false;
+
+	// Create new objects first, as their constructors may be scripts that use this very array
+	std::vector<void*> objects;
+	if( (subTypeId & asTYPEID_MASK_OBJECT) && !(subTypeId & asTYPEID_OBJHANDLE) )
 	{
-		// Make sure the array size isn't too large for us to handle
-		if( delta > 0 && !CheckMaxSize(buffer->numElements + delta) )
-			return;
-
-		if( at > buffer->numElements )
-			at = buffer->numElements;
+		asIScriptEngine *engine = objType->GetEngine();
+		asITypeInfo *subType = objType->GetSubType();
+		objects.reserve(delta);
+		bool ok = true;
+		while( ok && objects.size() < (size_t)delta )
+		{
+			void *obj = engine->CreateScriptObject(subType);
+			if( obj )
+				objects.push_back(obj);
+			else
+				ok = false; // CreateScriptObject has already set the exception
+		}
+		ok = ok && CheckMaxSize(buffer->numElements + delta);
+		if( !ok )
+		{
+			for( size_t n = 0; n < objects.size(); n++ )
+				engine->ReleaseScriptObject(objects[n], subType);
+			return false;
+		}
 	}
 
-	if( delta == 0 ) return;
+	if( at > buffer->numElements )
+		at = buffer->numElements;
 
 	if( buffer->maxElements < buffer->numElements + delta )
 	{
 		// Allocate memory for the buffer
-		SArrayBuffer *newBuffer = reinterpret_cast<SArrayBuffer*>(userAlloc(sizeof(SArrayBuffer)-1 + size_t(elementSize)*(buffer->numElements + delta)));
-		if( newBuffer )
-		{
-			newBuffer->numElements = buffer->numElements + delta;
-			newBuffer->maxElements = newBuffer->numElements;
-		}
-		else
+		asUINT maxElements = buffer->numElements + delta;
+		if( insert && maxElements < 0x7FFFFFFFu / elementSize / 2 )
+			maxElements += buffer->numElements / 2;
+		SArrayBuffer *newBuffer = reinterpret_cast<SArrayBuffer*>(userAlloc(sizeof(SArrayBuffer)-1 + size_t(elementSize)*maxElements));
+		if( !newBuffer )
 		{
 			// Out of memory
 			asIScriptContext *ctx = asGetActiveContext();
 			if( ctx )
 				ctx->SetException("Out of memory");
-			return;
+			for( size_t n = 0; n < objects.size(); n++ )
+				objType->GetEngine()->ReleaseScriptObject(objects[n], objType->GetSubType());
+			return false;
 		}
+		newBuffer->maxElements = maxElements;
 
 		// As objects in arrays of objects are not stored inline, it is safe to use memcpy here
 		// since we're just copying the pointers to objects and not the actual objects.
 		memcpy(newBuffer->data, buffer->data, size_t(at)*elementSize);
-		if( at < buffer->numElements )
-			memcpy(newBuffer->data + size_t(at+delta)*elementSize, buffer->data + size_t(at)*elementSize, size_t(buffer->numElements-at)*elementSize);
-
-		// Initialize the new elements with default values
-		Construct(newBuffer, at, at+delta);
+		memcpy(newBuffer->data + size_t(at+delta)*elementSize, buffer->data + size_t(at)*elementSize, size_t(buffer->numElements-at)*elementSize);
+		newBuffer->numElements = buffer->numElements + delta;
 
 		// Release the old buffer
 		userFree(buffer);
 
 		buffer = newBuffer;
 	}
-	else if( delta < 0 )
-	{
-		Destruct(buffer, at, at-delta);
-		// As objects in arrays of objects are not stored inline, it is safe to use memmove here
-		// since we're just copying the pointers to objects and not the actual objects.
-		memmove(buffer->data + size_t(at)*elementSize, buffer->data + size_t(at-delta)*elementSize, size_t(buffer->numElements - (at-delta))*elementSize);
-		buffer->numElements += delta;
-	}
 	else
 	{
 		// As objects in arrays of objects are not stored inline, it is safe to use memmove here
 		// since we're just copying the pointers to objects and not the actual objects.
 		memmove(buffer->data + size_t(at+delta)*elementSize, buffer->data + size_t(at)*elementSize, size_t(buffer->numElements - at)*elementSize);
-		Construct(buffer, at, at+delta);
 		buffer->numElements += delta;
 	}
+
+	// Initialize the new elements with default values
+	if( objects.empty() )
+		memset(buffer->data + size_t(at)*elementSize, 0, size_t(delta)*elementSize);
+	else
+		memcpy(buffer->data + size_t(at)*elementSize, objects.data(), size_t(delta)*elementSize);
+	return true;
 }
 
 // internal
@@ -872,11 +984,9 @@ void CScriptArray::InsertAt(asUINT index, void *value)
 		return;
 	}
 
-	// Make room for the new element
-	Resize(1, index);
-
-	// Set the value of the new element
-	SetValue(index, value);
+	// Make room for the new element, and set its value
+	if( Resize(1, index, true) )
+		SetValue(index, value);
 }
 
 void CScriptArray::InsertAt(asUINT index, const CScriptArray &arr)
@@ -900,10 +1010,11 @@ void CScriptArray::InsertAt(asUINT index, const CScriptArray &arr)
 	}
 
 	asUINT elements = arr.GetSize();
-	Resize(elements, index);
+	if (!Resize(elements, index, true))
+		return;
 	if (&arr != this)
 	{
-		for (asUINT n = 0; n < arr.GetSize(); n++)
+		for (asUINT n = 0; n < elements && n < arr.GetSize(); n++)
 		{
 			// This const cast is allowed, since we know the
 			// value will only be used to make a copy of it
@@ -1085,42 +1196,6 @@ void CScriptArray::Destruct(SArrayBuffer *buf, asUINT start, asUINT end)
 }
 
 
-// internal
-bool CScriptArray::Less(const void *a, const void *b, bool asc)
-{
-	if( !asc )
-	{
-		// Swap items
-		const void *TEMP = a;
-		a = b;
-		b = TEMP;
-	}
-
-	if( !(subTypeId & ~asTYPEID_MASK_SEQNBR) )
-	{
-		// Simple compare of values
-		switch( subTypeId )
-		{
-			#define COMPARE(T) *((const T*)a) < *((const T*)b)
-			case asTYPEID_BOOL:   return COMPARE(bool);
-			case asTYPEID_INT8:   return COMPARE(asINT8);
-			case asTYPEID_INT16:  return COMPARE(asINT16);
-			case asTYPEID_INT32:  return COMPARE(asINT32);
-			case asTYPEID_INT64:  return COMPARE(asINT64);
-			case asTYPEID_UINT8:  return COMPARE(asBYTE);
-			case asTYPEID_UINT16: return COMPARE(asWORD);
-			case asTYPEID_UINT32: return COMPARE(asDWORD);
-			case asTYPEID_UINT64: return COMPARE(asQWORD);
-			case asTYPEID_FLOAT:  return COMPARE(float);
-			case asTYPEID_DOUBLE: return COMPARE(double);
-			default: return COMPARE(signed int); // All enums fall in this case. TODO: update this when enums can have different sizes and types
-			#undef COMPARE
-		}
-	}
-
-	return false;
-}
-
 void CScriptArray::Reverse()
 {
 	asUINT size = GetSize();
@@ -1146,6 +1221,7 @@ bool CScriptArray::operator==(const CScriptArray &other) const
 	if( GetSize() != other.GetSize() )
 		return false;
 
+	SArrayLock lock(this, locks), otherLock(&other, other.locks);
 	asIScriptContext *cmpContext = 0;
 	bool isNested = false;
 
@@ -1215,7 +1291,7 @@ bool CScriptArray::Equals(const void *a, const void *b, asIScriptContext *ctx, S
 			case asTYPEID_UINT64: return COMPARE(asQWORD);
 			case asTYPEID_FLOAT:  return COMPARE(float);
 			case asTYPEID_DOUBLE: return COMPARE(double);
-			default: return COMPARE(signed int); // All enums fall here. TODO: update this when enums can have different sizes and types
+			default: return memcmp(a, b, elementSize) == 0; // All enums fall here, which can have any integer type
 			#undef COMPARE
 		}
 	}
@@ -1381,6 +1457,7 @@ int CScriptArray::Find(asUINT startAt, const void *value) const
 	}
 
 	// Find the matching element
+	SArrayLock lock(this, locks);
 	int ret = -1;
 	asUINT size = GetSize();
 
@@ -1483,48 +1560,104 @@ void CScriptArray::SortDesc(asUINT startAt, asUINT count)
 	Sort(startAt, count, false);
 }
 
-struct CScriptArray::customLess
+template <class T> static void SortNumbers(void *data, size_t count, bool asc)
 {
-	bool               asc;
-	asIScriptContext* cmpContext;
-	asIScriptFunction* cmpFunc;
-	bool*              aborted;
-	bool operator()(void* a, void* b) const
+	if( asc )
+		MergeSort((T*)data, count, [](T a, T b) { return a < b; });
+	else
+		MergeSort((T*)data, count, [](T a, T b) { return b < a; });
+}
+
+// internal
+// Sort with a script function, which is the opCmp method of the elements or the callback of the user
+void CScriptArray::SortWithFunction(asUINT start, asUINT end, asIScriptFunction *func, bool isCallback, bool asc)
+{
+	asIScriptEngine *engine = objType->GetEngine();
+	asITypeInfo *subType = objType->GetSubType();
+	bool isHandle = (subTypeId & asTYPEID_OBJHANDLE) != 0;
+	bool isObject = !isHandle && (subTypeId & asTYPEID_MASK_OBJECT);
+	size_t count = end - start;
+	bool aborted = false;
+
+	// The elements stay in the array until the order is known, while the function works with
+	// a copy. As it may replace handles, the copy needs its own references.
+	SArrayLock lock(this, locks);
+	std::vector<asBYTE> elements(count * elementSize);
+	memcpy(elements.data(), GetArrayItemPointer(start), elements.size());
+	void **objects = (void**)elements.data();
+	if( isHandle )
 	{
-		if (!asc)
-		{
-			// Swap items
-			void* TEMP = a;
-			a = b;
-			b = TEMP;
-		}
-
-		int r = 0;
-
-		// Allow sort to work even if the array contains null handles
-		if (a == 0) return true;
-		if (b == 0) return false;
-
-		// Execute object opCmp
-		if (cmpFunc && !*aborted)
-		{
-			// TODO: Add proper error handling
-			r = cmpContext->Prepare(cmpFunc); assert(r >= 0);
-			r = cmpContext->SetObject(a); assert(r >= 0);
-			r = cmpContext->SetArgObject(0, b); assert(r >= 0);
-			r = cmpContext->Execute();
-
-			if (r == asEXECUTION_FINISHED)
-			{
-				return (int)cmpContext->GetReturnDWord() < 0;
-			}
-			if (r == asEXECUTION_ABORTED)
-				*aborted = true;
-		}
-
-		return false;
+		for( size_t n = 0; n < count; n++ )
+			if( objects[n] )
+				engine->AddRefScriptObject(objects[n], subType);
 	}
-};
+	std::vector<asUINT> order(count);
+	for( asUINT n = 0; n < count; n++ )
+		order[n] = n;
+
+	// Try to reuse the active context
+	bool isNested = false;
+	asIScriptContext *cmpContext = asGetActiveContext();
+	if( cmpContext )
+	{
+		if( cmpContext->GetEngine() == engine && cmpContext->PushState() >= 0 )
+			isNested = true;
+		else
+			cmpContext = 0;
+	}
+	if( cmpContext == 0 )
+		cmpContext = engine->RequestContext();
+
+	MergeSort(order.data(), count, [&](asUINT a, asUINT b)
+	{
+		if( aborted )
+			return false;
+		if( !asc )
+			std::swap(a, b);
+		if( isCallback )
+		{
+			cmpContext->Prepare(func);
+			cmpContext->SetArgAddress(0, isObject ? objects[a] : &elements[size_t(a) * elementSize]);
+			cmpContext->SetArgAddress(1, isObject ? objects[b] : &elements[size_t(b) * elementSize]);
+		}
+		else
+		{
+			// Allow sort to work even if the array contains null handles
+			if( objects[a] == 0 || objects[b] == 0 )
+				return objects[a] == 0 && objects[b] != 0;
+			cmpContext->Prepare(func);
+			cmpContext->SetObject(objects[a]);
+			cmpContext->SetArgObject(0, objects[b]);
+		}
+
+		// An exception means that a doesn't belong before b
+		int r = cmpContext->Execute();
+		if( r == asEXECUTION_ABORTED )
+			aborted = true;
+		if( r != asEXECUTION_FINISHED )
+			return false;
+		return isCallback ? cmpContext->GetReturnByte() != 0 : (int)cmpContext->GetReturnDWord() < 0;
+	});
+
+	if( isNested )
+	{
+		cmpContext->PopState();
+		if( aborted )
+			cmpContext->Abort();
+	}
+	else
+		engine->ReturnContext(cmpContext);
+
+	// Store the elements in their new order, and give up what the array held before
+	std::vector<void*> replaced;
+	if( isHandle )
+		replaced.assign((void**)GetArrayItemPointer(start), (void**)GetArrayItemPointer(start) + count);
+	for( asUINT n = 0; n < count; n++ )
+		memcpy(GetArrayItemPointer(start + n), &elements[size_t(order[n]) * elementSize], elementSize);
+	for( size_t n = 0; n < replaced.size(); n++ )
+		if( replaced[n] )
+			engine->ReleaseScriptObject(replaced[n], subType);
+}
 
 // internal
 void CScriptArray::Sort(asUINT startAt, asUINT count, bool asc)
@@ -1569,9 +1702,6 @@ void CScriptArray::Sort(asUINT startAt, asUINT count, bool asc)
 		return;
 	}
 
-	int start = startAt;
-	int end = startAt + count;
-
 	// Check if we could access invalid item while sorting
 	if( startAt >= buffer->numElements || count > buffer->numElements - startAt )
 	{
@@ -1588,59 +1718,29 @@ void CScriptArray::Sort(asUINT startAt, asUINT count, bool asc)
 
 	if( subTypeId & ~asTYPEID_MASK_SEQNBR )
 	{
-		asIScriptContext *cmpContext = 0;
-		bool isNested = false;
-
-		// Try to reuse the active context
-		cmpContext = asGetActiveContext();
-		if( cmpContext )
-		{
-			if( cmpContext->GetEngine() == objType->GetEngine() && cmpContext->PushState() >= 0 )
-				isNested = true;
-			else
-				cmpContext = 0;
-		}
-		if( cmpContext == 0 )
-			cmpContext = objType->GetEngine()->RequestContext();
-
-		// Do the sorting
-		bool aborted = false;
-		CScriptArray::customLess customLess = { asc, cmpContext, cache ? cache->cmpFunc : 0, &aborted };
-		std::sort((void**)GetArrayItemPointer(start), (void**)GetArrayItemPointer(end), customLess);
-
-		// Clean up
-		if( cmpContext )
-		{
-			if( isNested )
-			{
-				cmpContext->PopState();
-				if( aborted )
-					cmpContext->Abort();
-			}
-			else
-				objType->GetEngine()->ReturnContext(cmpContext);
-		}
+		SortWithFunction(startAt, startAt + count, cache->cmpFunc, false, asc);
+		return;
 	}
-	else
+
+	if( !CheckNotLocked() )
+		return;
+	int typeId = subTypeId;
+	if( typeId > asTYPEID_DOUBLE )
+		typeId = objType->GetEngine()->GetTypeInfoById(typeId)->GetUnderlyingTypeId();
+	void *data = GetArrayItemPointer(startAt);
+	switch( typeId )
 	{
-		// TODO: Use std::sort for primitive types too
-
-		// Insertion sort
-		asBYTE tmp[16];
-		for( int i = start + 1; i < end; i++ )
-		{
-			Copy(tmp, GetArrayItemPointer(i));
-
-			int j = i - 1;
-
-			while( j >= start && Less(GetDataPointer(tmp), At(j), asc) )
-			{
-				Copy(GetArrayItemPointer(j + 1), GetArrayItemPointer(j));
-				j--;
-			}
-
-			Copy(GetArrayItemPointer(j + 1), tmp);
-		}
+		case asTYPEID_BOOL:   SortNumbers<bool>(data, count, asc); break;
+		case asTYPEID_INT8:   SortNumbers<asINT8>(data, count, asc); break;
+		case asTYPEID_INT16:  SortNumbers<asINT16>(data, count, asc); break;
+		case asTYPEID_INT32:  SortNumbers<asINT32>(data, count, asc); break;
+		case asTYPEID_INT64:  SortNumbers<asINT64>(data, count, asc); break;
+		case asTYPEID_UINT8:  SortNumbers<asBYTE>(data, count, asc); break;
+		case asTYPEID_UINT16: SortNumbers<asWORD>(data, count, asc); break;
+		case asTYPEID_UINT32: SortNumbers<asDWORD>(data, count, asc); break;
+		case asTYPEID_UINT64: SortNumbers<asQWORD>(data, count, asc); break;
+		case asTYPEID_FLOAT:  SortNumbers<float>(data, count, asc); break;
+		case asTYPEID_DOUBLE: SortNumbers<double>(data, count, asc); break;
 	}
 }
 
@@ -1668,61 +1768,7 @@ void CScriptArray::Sort(asIScriptFunction *func, asUINT startAt, asUINT count)
 		return;
 	}
 
-	asIScriptContext *cmpContext = 0;
-	bool isNested = false;
-
-	// Try to reuse the active context
-	cmpContext = asGetActiveContext();
-	if (cmpContext)
-	{
-		if (cmpContext->GetEngine() == objType->GetEngine() && cmpContext->PushState() >= 0)
-			isNested = true;
-		else
-			cmpContext = 0;
-	}
-	if (cmpContext == 0)
-		cmpContext = objType->GetEngine()->RequestContext();
-
-	// TODO: Security issue: If the array is accessed from the callback while the sort is going on the result may be unpredictable
-	//       For example, the callback resizes the array in the middle of the sort
-	//       Possible solution: set a lock flag on the array, and prohibit modifications while the lock flag is set
-
-	// Bubble sort
-	// TODO: optimize: Use an efficient sort algorithm
-	bool aborted = false;
-	for (asUINT i = start; i+1 < end && !aborted; i++)
-	{
-		asUINT best = i;
-		for (asUINT j = i + 1; j < end; j++)
-		{
-			cmpContext->Prepare(func);
-			cmpContext->SetArgAddress(0, At(j));
-			cmpContext->SetArgAddress(1, At(best));
-			int r = cmpContext->Execute();
-			aborted = r == asEXECUTION_ABORTED;
-			if (r != asEXECUTION_FINISHED)
-				break;
-			if (*(bool*)(cmpContext->GetAddressOfReturnValue()))
-				best = j;
-		}
-
-		// With Swap we guarantee that the array always sees all references
-		// if the GC calls the EnumReferences in the middle of the sorting
-		if( best != i )
-			Swap(GetArrayItemPointer(i), GetArrayItemPointer(best));
-	}
-
-	if (cmpContext)
-	{
-		if (isNested)
-		{
-			cmpContext->PopState();
-			if (aborted)
-				cmpContext->Abort();
-		}
-		else
-			objType->GetEngine()->ReturnContext(cmpContext);
-	}
+	SortWithFunction(start, end, func, true, true);
 }
 
 // internal
@@ -1739,17 +1785,18 @@ void CScriptArray::CopyBuffer(SArrayBuffer *dst, SArrayBuffer *src)
 			void **max = (void**)(dst->data + count * sizeof(void*));
 			void **d   = (void**)dst->data;
 			void **s   = (void**)src->data;
+			std::vector<void*> replaced(d, max);
 
 			for( ; d < max; d++, s++ )
 			{
-				void *tmp = *d;
 				*d = *s;
 				if( *d )
 					engine->AddRefScriptObject(*d, objType->GetSubType());
-				// Release the old ref after incrementing the new to avoid problem incase it is the same ref
-				if( tmp )
-					engine->ReleaseScriptObject(tmp, objType->GetSubType());
 			}
+			// Release the old refs last, since the destructor of an object may be a script that changes the arrays
+			for( size_t n = 0; n < replaced.size(); n++ )
+				if( replaced[n] )
+					engine->ReleaseScriptObject(replaced[n], objType->GetSubType());
 		}
 	}
 	else

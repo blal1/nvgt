@@ -1,0 +1,165 @@
+// AI generated tests for the literals, primitive types, conversions, enums and operators of the scripting language.
+string language_overload(int v) { return "int"; }
+string language_overload(uint v) { return "uint"; }
+string language_overload(int64 v) { return "int64"; }
+string language_overload(uint64 v) { return "uint64"; }
+string language_overload(float v) { return "float"; }
+string language_overload(double v) { return "double"; }
+void test_language_number_literals() {
+	assert(0b101 == 5 and 0B11 == 3 and 0o17 == 15 and 0d19 == 19 and 0xfF == 255);
+	assert(1'000'000 == 1000000 and 0xff'ff == 65535);
+	assert(1.5e3 == 1500 and 1e3 == 1000 and .5 == 0.5 and 2.5e-1 == 0.25);
+	assert(language_overload(1) == "int" and language_overload(2147483648) == "int64" and language_overload(9223372036854775808) == "uint64");
+	assert(language_overload(0xff) == "uint" and language_overload(0xffffffffff) == "uint64"); // Other bases are unsigned.
+	assert(language_overload(1.0) == "double" and language_overload(1.0f) == "float");
+	assert(-9223372036854775807 - 1 == int64(0x8000000000000000));
+}
+void test_language_string_literals() {
+	assert("a" 'b' """c""" == "abc");
+	assert("\"" == '"' and '\'' == "'" and "\\".length() == 1);
+	assert("\x41\t\n\r" == ascii_to_character(65) + ascii_to_character(9) + ascii_to_character(10) + ascii_to_character(13));
+	assert("\0".length() == 1 and "\u00e9".length() == 2 and "\U0001f600".length() == 4);
+	string text = """
+first \n "quoted"
+	second
+	""";
+	assert(text.replace("\r", "") == "first \\n \"quoted\"\n\tsecond\n", text); // The first line and the spaces of the last one don't count, but the line break before it does.
+	assert("""one line""" == "one line");
+}
+void test_language_integer_arithmetic() {
+	assert(7 / 2 == 3 and -7 / 2 == -3 and -7 % 2 == -1 and 7.0 / 2 == 3.5 and 7.5 % 2 == 1.5);
+	int a = 2147483647;
+	a++;
+	assert(a == -2147483648);
+	uint8 b = 255;
+	b++;
+	assert(b == 0);
+	int8 c = 127;
+	c += 1;
+	assert(c == -128);
+	uint d = 0;
+	d--;
+	assert(d == 4294967295);
+	assert(uint8(300) == 44 and int8(200) == -56 and int(-3.7) == -3 and int(3.7) == 3);
+	assert(2 ** 10 == 1024 and -2 ** 2 == 4 and 2 ** 3 ** 2 == 64);
+}
+void test_language_arithmetic_exceptions() {
+	int zero = 0, minus = -1, low = -2147483647 - 1, ten = 10;
+	int64 low64 = -9223372036854775807 - 1;
+	double dzero = 0;
+	string log;
+	try { int r = ten / zero; } catch { log += get_exception_info() + "\n"; }
+	try { int r = ten % zero; } catch { log += get_exception_info() + "\n"; }
+	try { double r = 1.0 / dzero; } catch { log += get_exception_info() + "\n"; }
+	try { int r = low / minus; } catch { log += get_exception_info() + "\n"; }
+	try { int64 r = low64 % minus; } catch { log += get_exception_info() + "\n"; }
+	try { int r = ten ** ten; } catch { log += get_exception_info() + "\n"; }
+	assert(log == "Divide by zero\nDivide by zero\nDivide by zero\nOverflow in integer division\nOverflow in integer division\nOverflow in exponent operation\n", log);
+}
+void test_language_bitwise() {
+	int n = -8;
+	assert(n >> 1 == 2147483644 and n >>> 1 == -4 and n << 1 == -16);
+	assert((6 & 3) == 2 and (6 | 3) == 7 and (6 ^ 3) == 5 and int(~5) == -6);
+	assert((6 & 3 == 2) == true); // Unlike in C++, bitwise operators come before comparisons.
+	int64 one = 1;
+	assert(one << 40 == 1099511627776);
+}
+int language_side_effects = 0;
+bool language_side_effect(bool result) { language_side_effects++; return result; }
+void test_language_logic() {
+	assert((true ^^ false) and !(true xor true) and not false and (true && !false) and (false || true));
+	language_side_effects = 0;
+	assert(!(false and language_side_effect(true)) and (true or language_side_effect(true)));
+	assert(language_side_effects == 0);
+	int n = 7;
+	assert((n > 5 ? n > 6 ? "a" : "b" : "c") == "a");
+	int m = 1;
+	(n > 5 ? n : m) = 9; // The result of a condition can be assigned to if both sides are variables.
+	assert(n == 9 and m == 1);
+	m = n = 3;
+	assert(m == 3 and n == 3);
+}
+class language_conditional { bool value; bool opConv() const { return value; } }
+void test_language_object_as_condition() {
+	language_conditional c;
+	assert(!c);
+	c.value = true;
+	if (c) language_side_effects = 0;
+	else assert(false);
+}
+enum language_color { LC_RED, LC_GREEN = 5, LC_BLUE, LC_DARK = LC_GREEN * 2, LC_NONE = -1 }
+enum language_other_color { LC_WHITE, LC_BLUE }
+enum language_small : uint8 { LS_A = 1, LS_B = 200, LS_C = 3 }
+enum language_signed : int16 { LG_A = 300, LG_B = -2 }
+enum language_big : int64 { LB_A = 5000000000, LB_B = 5000000001, LB_C = -5 }
+typedef uint8 language_byte;
+void test_language_enums() {
+	assert(int(LC_RED) == 0 and int(language_color::LC_BLUE) == 6 and int(LC_DARK) == 10 and int(LC_NONE) == -1 and int(language_other_color::LC_BLUE) == 1);
+	language_color c; // Enums start out as 0 like in an array.
+	c = language_color(5);
+	assert(c == LC_GREEN);
+	c++;
+	assert(c == language_color::LC_BLUE);
+	string result;
+	switch (c) {
+		case LC_GREEN: result += "green"; break;
+		case language_color::LC_BLUE: result += "blue"; // Falls through.
+		case LC_DARK: result += "dark"; break;
+		default: result += "other";
+	}
+	assert(result == "bluedark");
+	language_big b64 = LB_A; // The compiler can't convert the constant itself.
+	assert(int(LS_B) == 200 and int64(b64) == 5000000000 and int(LG_B) == -2);
+	assert(string(LC_GREEN) == "5", string(LC_GREEN));
+	language_byte b = 255;
+	b++;
+	assert(b == 0);
+}
+void test_language_enum_containers() { // Elements were once always handled as 32 bit integers, which corrupted memory for smaller types and lost data for larger ones.
+	language_small[] small = {LS_A, LS_B, LS_C};
+	assert(small.find(LS_B) == 1 and small.find(LS_C) == 2);
+	small.sort_ascending();
+	assert(small[0] == LS_A and small[1] == LS_C and small[2] == LS_B);
+	small.insert_at(1, LS_B);
+	assert(small[0] == LS_A and small[1] == LS_B and small[2] == LS_C and small[3] == LS_B);
+	language_small[] copy = small;
+	assert(copy == small);
+	language_small[] filled(3, LS_B);
+	assert(filled[0] == LS_B and filled[1] == LS_B and filled[2] == LS_B);
+	language_signed[] negative = {LG_A, LG_B};
+	negative.sort_ascending();
+	assert(negative[0] == LG_B and negative.find(LG_A) == 1);
+	language_big[] big = {LB_B, LB_A, LB_C};
+	big.insert_last(LB_B);
+	big.sort_descending();
+	assert(int64(big[0]) == 5000000001 and int64(big[1]) == 5000000001 and int64(big[2]) == 5000000000 and int64(big[3]) == -5);
+	assert(big.find(LB_A) == 2);
+	grid<language_small> g(2, 2);
+	g[0, 0] = LS_B;
+	g[1, 0] = LS_C;
+	g.resize(3, 3);
+	assert(g[0, 0] == LS_B and g[1, 0] == LS_C and int(g[2, 0]) == 0);
+	grid<language_big> h(2, 2, LB_A);
+	assert(int64(h[0, 0]) == 5000000000 and int64(h[1, 1]) == 5000000000);
+	any a;
+	a.store(LS_B);
+	language_small s = LS_A;
+	assert(a.retrieve(s) and s == LS_B);
+}
+void test_language_conversions() {
+	string s = 5;
+	s += 2.5;
+	s += true;
+	assert(s == "52.5true", s);
+	double d = 3;
+	float f = 2.5f;
+	int i = d * f; // 7.5 loses its fraction.
+	assert(i == 7);
+	int64 big = 5000000000;
+	assert(int(big) == 705032704);
+	const string constant = "x";
+	auto same = constant; // Also const.
+	auto copy = constant + "";
+	copy += "y";
+	assert(copy == "xy" and constant == "x" and same == "x");
+}
