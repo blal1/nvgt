@@ -1,0 +1,306 @@
+/* adaptive_music.nvgt - music made of sections and layers that follow the game, with every change on a beat or bar.
+ *
+ * NVGT - NonVisual Gaming Toolkit
+ * Copyright (c) 2022-2026 Sam Tupy
+ * https://nvgt.dev
+ * This software is provided "as-is", without any express or implied warranty. In no event will the authors be held liable for any damages arising from the use of this software.
+ * Permission is granted to anyone to use this software for any purpose, including commercial applications, and to alter it and redistribute it freely, subject to the following restrictions:
+ * 1. The origin of this software must not be misrepresented; you must not claim that you wrote the original software. If you use this software in a product, an acknowledgment in the product documentation would be appreciated but is not required.
+ * 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+ * 3. This notice may not be removed or altered from any source distribution.
+*/
+
+enum music_timing {
+	MUSIC_NOW,
+	MUSIC_NEXT_BEAT,
+	MUSIC_NEXT_BAR,
+	MUSIC_SECTION_END // When the section would repeat.
+}
+const uint64 ADAPTIVE_MUSIC_NEVER = 0xffffffffffffffff; // For the clock of the engine.
+funcdef void music_beat_callback(adaptive_music@ music, uint bar, uint beat);
+
+// One of the recordings of a section, which all play at the same time.
+class music_layer {
+	string name;
+	sound@ source;
+	mixer@ output; // Effects can be added to it. Its fade belongs to adaptive_music.
+	float volume; // In the units of the engine, like the volume of a sound.
+	float intensity; // The layer is heard when the intensity of the music is at least this.
+	bool enabled = true;
+	float heard = 0; // The volume that has last been set.
+}
+
+class music_section {
+	string name;
+	double bpm;
+	uint beats_per_bar;
+	uint bars = 0; // 0 means that the length of the first layer decides.
+	bool looping = true;
+	string next; // What follows if the section doesn't loop, or nothing.
+	music_layer@[] layers;
+	private audio_engine@ engine;
+	private mixer@ output;
+	music_section(const string&in name, double bpm, uint beats_per_bar, audio_engine@ engine, mixer@ output) {
+		this.name = name;
+		this.bpm = bpm;
+		this.beats_per_bar = beats_per_bar;
+		@this.engine = engine;
+		@this.output = output;
+	}
+	music_layer@ add_layer(const string&in name, sound@ source, float intensity = 0, float volume = FLOAT_MAX) {
+		if (source is null or !source.active or source.engine !is engine or get_layer(name) !is null) return null;
+		music_layer l;
+		l.name = name;
+		@l.source = source;
+		l.intensity = intensity;
+		l.volume = volume == FLOAT_MAX ? (engine.flags & AUDIO_ENGINE_PERCENTAGE_ATTRIBUTES != 0 ? 0.0f : 1.0f) : volume;
+		@l.output = engine.mixer();
+		if (!l.output.set_mixer(output) or !source.set_mixer(l.output)) return null;
+		layers.insert_last(l);
+		return l;
+	}
+	music_layer@ add_layer(const string&in name, const string&in filename, float intensity = 0, float volume = FLOAT_MAX) {
+		sound@ s = engine.sound();
+		return s.load(filename) ? add_layer(name, s, intensity, volume) : null;
+	}
+	music_layer@ get_layer(const string&in name) {
+		for (uint i = 0; i < layers.length(); i++) if (layers[i].name == name) return layers[i];
+		return null;
+	}
+	bool get_ready() const property { // Layers that are still being loaded would start late and stay out of time.
+		for (uint i = 0; i < layers.length(); i++) if (!layers[i].source.load_complete) return false;
+		return true;
+	}
+	double get_frames_per_beat() const property { return engine.sample_rate * 60.0 / bpm; }
+	double get_length_in_beats() const property {
+		if (bars > 0) return bars * beats_per_bar;
+		if (layers.empty()) return beats_per_bar;
+		double beats = round(layers[0].source.length_in_ms * bpm / 60000, 0);
+		return beats < 1 ? 1.0 : beats;
+	}
+}
+
+class adaptive_music {
+	mixer@ output; // Everything plays through this, so it sets the volume of the music and can have effects.
+	music_timing layer_timing = MUSIC_NEXT_BAR; // When layers come in and leave.
+	uint layer_fade = 500; // In milliseconds.
+	float intensity = 0;
+	music_beat_callback@ on_beat = null;
+	private audio_engine@ engine;
+	private music_section@[] sections;
+	// Times are frames on the clock of the engine. Starts and stops are given to the engine shortly before they are due, which makes them exact, while until then they can still be changed.
+	private music_section@ playing_section = null, upcoming = null, ending = null;
+	private int64 origin = 0, upcoming_start = 0, ending_from = 0, ending_until = 0; // When playing_section started, when upcoming will, and when ending begins to fade and is over.
+	private bool committed = false; // Whether the engine knows about the start of upcoming, which is null if the music will stop.
+	private bool natural_end = false; // Whether ending plays to its own end rather than being faded.
+	private bool requested = false;
+	private music_section@ request = null;
+	private music_timing request_timing = MUSIC_NEXT_BAR;
+	private uint request_fade = 0;
+	private int64 request_time = -1, layer_time = -1; // -1 if not known yet.
+	private int64 last_beat = -1;
+	private bool is_paused = false;
+	private int64 paused_at = 0;
+	adaptive_music(audio_engine@ engine = sound_default_engine) {
+		@this.engine = engine;
+		@output = engine.mixer();
+	}
+	~adaptive_music() {
+		silence(playing_section);
+		silence(upcoming);
+		silence(ending);
+	}
+	music_section@ add_section(const string&in name, double bpm, uint beats_per_bar = 4) {
+		if (name.empty() or !(bpm > 0) or beats_per_bar < 1 or get_section(name) !is null) return null;
+		music_section s(name, bpm, beats_per_bar, engine, output);
+		sections.insert_last(s);
+		return s;
+	}
+	music_section@ get_section(const string&in name) {
+		for (uint i = 0; i < sections.length(); i++) if (sections[i].name == name) return sections[i];
+		return null;
+	}
+	// The section that is heard, or an empty string.
+	string get_current() const property { return playing_section is null ? "" : playing_section.name; }
+	bool get_playing() const property { return !is_paused and (playing_section !is null or committed or ending !is null); }
+	bool get_paused() const property { return is_paused; }
+	// The number of beats since the section started, which continues to grow when it repeats.
+	double get_beat() const property { return playing_section is null or clock < origin ? 0.0 : (clock - origin) / playing_section.frames_per_beat; }
+	// Change to another section, or start the music with it. The old section fades out from the moment the new one starts.
+	bool play(const string&in section, music_timing timing = MUSIC_NEXT_BAR, uint fade = 100) {
+		music_section@ s = get_section(section);
+		if (s is null or s.layers.empty()) return false;
+		if (!committed and s is playing_section or committed and s is upcoming) {
+			requested = false; // It is there already, so only forget about leaving it.
+			return true;
+		}
+		set_request(s, timing, fade);
+		return true;
+	}
+	void stop(music_timing timing = MUSIC_NOW, uint fade = 500) {
+		if (playing_section is null and !committed) requested = false;
+		else set_request(null, timing, fade);
+	}
+	// Start any loaded sound of the same engine in time with the music.
+	bool play_sound(sound@ s, music_timing timing = MUSIC_NEXT_BEAT) {
+		if (s is null or !s.active or s.engine !is engine or is_paused) return false;
+		s.stop();
+		return s.set_state_time(AUDIO_NODE_STATE_STARTED, boundary(timing)) and s.play();
+	}
+	bool pause() {
+		if (is_paused or !playing) return false;
+		paused_at = clock + margin;
+		is_paused = true;
+		return output.set_state_time(AUDIO_NODE_STATE_STOPPED, paused_at);
+	}
+	bool resume() {
+		if (!is_paused) return false;
+		int64 now = engine.time_in_frames;
+		int64 start = (now > paused_at ? now : paused_at) + margin, delay = start - paused_at;
+		is_paused = false;
+		// Everything the engine has been told moves by the length of the pause.
+		if (ending !is null) {
+			ending_until += delay;
+			if (ending_from > paused_at) {
+				ending_from += delay;
+				if (!natural_end) schedule_end(ending);
+			} else if (!natural_end) for (uint i = 0; i < ending.layers.length(); i++) ending.layers[i].source.set_state_time(AUDIO_NODE_STATE_STOPPED, ending_until);
+		}
+		origin += delay;
+		if (committed) {
+			upcoming_start += delay;
+			if (upcoming !is null) for (uint i = 0; i < upcoming.layers.length(); i++) upcoming.layers[i].source.set_state_time(AUDIO_NODE_STATE_STARTED, upcoming_start);
+		}
+		if (request_time >= 0) request_time += delay;
+		if (layer_time >= 0) layer_time += delay;
+		output.set_state_time(AUDIO_NODE_STATE_STOPPED, ADAPTIVE_MUSIC_NEVER);
+		return output.set_state_time(AUDIO_NODE_STATE_STARTED, start);
+	}
+	// Call this in the main loop, at least 10 times a second.
+	void update() {
+		if (is_paused) return;
+		int64 now = clock;
+		if (committed and now >= upcoming_start) {
+			@playing_section = upcoming;
+			@upcoming = null;
+			committed = false;
+			origin = upcoming_start;
+			last_beat = layer_time = -1;
+		}
+		if (ending !is null and now >= ending_until) {
+			silence(ending);
+			@ending = null;
+		}
+		if (!committed) update_transition(now);
+		update_layers(now);
+		if (playing_section is null or now < origin) return;
+		int64 b = int64(beat);
+		music_section@ s = playing_section;
+		while (last_beat < b and s is playing_section) {
+			last_beat++;
+			uint in_section = last_beat % int64(s.length_in_beats);
+			if (on_beat !is null) on_beat(this, in_section / s.beats_per_bar + 1, in_section % s.beats_per_bar + 1);
+		}
+	}
+	private int64 get_clock() const property { return is_paused ? paused_at : int64(engine.time_in_frames); }
+	private int64 get_margin() const property { return engine.sample_rate / 20; } // Nothing is scheduled closer than this, as the audio of the next moment has already been made.
+	private int64 to_frames(uint ms) const { return int64(ms) * engine.sample_rate / 1000; }
+	private void set_request(music_section@ s, music_timing timing, uint fade) {
+		requested = true;
+		@request = s;
+		request_timing = timing;
+		request_fade = fade;
+		request_time = -1;
+	}
+	private int64 boundary(music_timing timing) const {
+		int64 earliest = clock + margin;
+		if (playing_section is null) return committed and upcoming_start > earliest ? upcoming_start : earliest;
+		double unit = timing == MUSIC_NEXT_BEAT ? 1.0 : timing == MUSIC_NEXT_BAR ? double(playing_section.beats_per_bar) : playing_section.length_in_beats;
+		int64 result = earliest;
+		if (timing != MUSIC_NOW) {
+			double count = ceil((earliest - origin) / playing_section.frames_per_beat / unit - 0.000001);
+			result = origin + int64(round((count < 1 ? 1.0 : count) * unit * playing_section.frames_per_beat, 0));
+		}
+		if (!playing_section.looping) {
+			int64 end = origin + int64(round(playing_section.length_in_beats * playing_section.frames_per_beat, 0));
+			if (result > end) result = end > earliest ? end : earliest;
+		}
+		return committed and upcoming !is null and result > upcoming_start ? (upcoming_start > earliest ? upcoming_start : earliest) : result; // The start of a section is always a bar.
+	}
+	private void update_transition(int64 now) {
+		bool automatic = !requested and playing_section !is null and !playing_section.looping;
+		if (!requested and !automatic) return;
+		music_section@ target = automatic ? get_section(playing_section.next) : request;
+		if (target !is null and target.layers.empty()) @target = null;
+		if (target !is null and (target is ending or !target.ready)) {
+			request_time = -1;
+			return; // Try again at the next opportunity after the section is loaded, or has finished to fade out.
+		}
+		int64 time = automatic ? boundary(MUSIC_SECTION_END) : request_time;
+		if (!automatic and time < now + margin) time = request_time = boundary(request_timing);
+		if (time - now > margin * 4) return;
+		if (ending !is null) { // Only two sections can be heard at once, so this one has to go now.
+			if (ending_until > time) return;
+			silence(ending);
+		}
+		@ending = playing_section;
+		ending_from = time;
+		if (ending !is null) {
+			natural_end = automatic;
+			if (automatic) {
+				int64 end = origin + to_frames(ending.layers[0].source.length_in_ms) + margin;
+				ending_until = end > time ? end : time;
+			} else {
+				ending_until = time + to_frames(request_fade) + 1; // The first frame of a sound that starts is silent, as the engine interpolates between frames, so one more of the old section fills the gap.
+				schedule_end(ending);
+			}
+		}
+		if (target is ending) @target = null; // A section that follows itself should loop instead.
+		requested = false;
+		committed = true;
+		upcoming_start = time;
+		@upcoming = target;
+		if (target is null) return;
+		for (uint i = 0; i < target.layers.length(); i++) {
+			music_layer@ l = target.layers[i];
+			l.source.stop();
+			l.source.set_timed_fade_in_frames(1, 1, 0, ADAPTIVE_MUSIC_NEVER);
+			l.heard = wanted_volume(l);
+			l.output.set_fade_in_frames(l.heard, l.heard, 0);
+			l.source.set_state_time(AUDIO_NODE_STATE_STOPPED, ADAPTIVE_MUSIC_NEVER);
+			l.source.set_state_time(AUDIO_NODE_STATE_STARTED, time);
+			if (target.looping) l.source.play_looped();
+			else l.source.play();
+		}
+	}
+	private void schedule_end(music_section@ s) {
+		for (uint i = 0; i < s.layers.length(); i++) s.layers[i].source.set_stop_time_with_fade_in_frames(ending_until, ending_until - ending_from);
+	}
+	private void silence(music_section@ s) {
+		if (s is null) return;
+		for (uint i = 0; i < s.layers.length(); i++) s.layers[i].source.stop();
+	}
+	private float wanted_volume(music_layer@ l) const {
+		if (l.enabled and intensity >= l.intensity) return l.volume;
+		return engine.flags & AUDIO_ENGINE_PERCENTAGE_ATTRIBUTES != 0 ? -100.0f : 0.0f;
+	}
+	private void update_layers(int64 now) {
+		if (playing_section is null) return;
+		bool changed = false;
+		for (uint i = 0; i < playing_section.layers.length() and !changed; i++) changed = wanted_volume(playing_section.layers[i]) != playing_section.layers[i].heard;
+		if (!changed) {
+			layer_time = -1;
+			return;
+		}
+		if (layer_time < 0) layer_time = layer_timing == MUSIC_NOW ? now : boundary(layer_timing);
+		if (now < layer_time) return;
+		layer_time = -1;
+		for (uint i = 0; i < playing_section.layers.length(); i++) {
+			music_layer@ l = playing_section.layers[i];
+			float v = wanted_volume(l);
+			if (v == l.heard) continue;
+			l.output.set_fade_in_frames(FLOAT_MAX, v, to_frames(layer_fade));
+			l.heard = v;
+		}
+	}
+}

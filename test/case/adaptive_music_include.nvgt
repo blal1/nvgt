@@ -1,0 +1,139 @@
+// Tests for adaptive_music.nvgt using a device-less engine so nothing is played. Every layer is a constant level, which makes it visible in the output what is playing. AI-generated.
+#include "../../release/include/adaptive_music.nvgt"
+const uint adaptive_music_bar = 88200; // At 120 beats per minute.
+sound@ adaptive_music_level(audio_engine@ e, float level, uint frames) {
+	float[] pcm(frames);
+	for (uint i = 0; i < frames; i++) pcm[i] = level;
+	sound@ s = e.sound();
+	assert(s.load_pcm(pcm, 44100, 1), "loading a layer");
+	while (!s.load_complete) wait(1);
+	return s;
+}
+// Plays in steps of 10 ms and returns one channel.
+float[]@ adaptive_music_run(audio_engine@ e, adaptive_music@ m, uint frames) {
+	float[] all;
+	all.reserve(frames);
+	for (uint done = 0; done < frames; done += 441) {
+		m.update();
+		float[]@ part = e.read(441);
+		for (uint i = 0; i < part.length(); i += 2) all.insert_last(part[i]);
+	}
+	return all;
+}
+int adaptive_music_find(float[]@ pcm, float level, uint from = 0) {
+	for (uint i = from; i < pcm.length(); i++) if (abs(pcm[i] - level) < 0.0005) return i;
+	return -1;
+}
+adaptive_music@ adaptive_music_create(audio_engine@ e) {
+	adaptive_music m(e);
+	music_section@ calm = m.add_section("calm", 120), fight = m.add_section("fight", 120);
+	calm.add_layer("base", adaptive_music_level(e, 0.1, adaptive_music_bar * 2));
+	calm.add_layer("drums", adaptive_music_level(e, 0.2, adaptive_music_bar * 2), 0.5);
+	fight.add_layer("base", adaptive_music_level(e, 0.4, adaptive_music_bar));
+	return m;
+}
+void test_adaptive_music_transitions() {
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE | AUDIO_ENGINE_DURATIONS_IN_FRAMES, 44100, 2);
+	adaptive_music@ m = adaptive_music_create(e);
+	assert(!m.playing and m.current == "" and !m.play("nothing") and m.add_section("calm", 120) is null and m.add_section("bad", 0) is null);
+	assert(m.play("calm"));
+	float[]@ pcm = adaptive_music_run(e, m, 44100);
+	int start = adaptive_music_find(pcm, 0.1);
+	assert(start >= 2205 and start < 3500 and m.current == "calm" and m.playing, "started after " + start + " frames in " + m.current);
+	assert(m.play("fight", MUSIC_NEXT_BAR, 0));
+	@pcm = adaptive_music_run(e, m, 88200);
+	int at = adaptive_music_find(pcm, 0.4) + 44100;
+	assert(at == start + int(adaptive_music_bar), "the fight should start one bar after " + start + ", not at " + at);
+	assert(abs(pcm[at - 44100 - 1] - 0.1) < 0.0005, "without a gap, but there is " + pcm[at - 44100 - 1]);
+	assert(m.current == "fight");
+	// On the next beat, with the fight fading out for half a second meanwhile.
+	uint base = 132300;
+	assert(m.play("calm", MUSIC_NEXT_BEAT, 500));
+	@pcm = adaptive_music_run(e, m, 88200);
+	int expected = at;
+	while (expected < int(base) + 2205 + 512) expected += 22050; // A closer beat is too late, and the engine is up to a block ahead of what has been read.
+	uint t = expected - base;
+	for (uint i = 0; i < t; i++) assert(abs(pcm[i] - 0.4) < 0.0005, "before the beat there is " + pcm[i]);
+	assert(pcm[t] > 0.399 and pcm[t + 1] > 0.399 and abs(pcm[t + 3] - 0.5) < 0.0005, "at the beat there are " + pcm[t] + ", " + pcm[t + 1] + " and " + pcm[t + 3]); // Every mixer delays what it plays by a frame.
+	assert(abs(pcm[t + 11025] - 0.3) < 0.01, "in the middle of the fade there is " + pcm[t + 11025]);
+	assert(abs(pcm[t + 22060] - 0.1) < 0.0005, "after the fade there is " + pcm[t + 22060]);
+	// Changing one's mind.
+	assert(m.play("fight", MUSIC_SECTION_END) and m.play("calm"));
+	@pcm = adaptive_music_run(e, m, adaptive_music_bar * 3);
+	assert(adaptive_music_find(pcm, 0.4) == -1 and m.current == "calm");
+	m.stop(MUSIC_NOW, 100);
+	@pcm = adaptive_music_run(e, m, 22050);
+	assert(!m.playing and m.current == "" and pcm[pcm.length() - 1] == 0);
+}
+uint[] adaptive_music_beats;
+void adaptive_music_on_beat(adaptive_music@ m, uint bar, uint beat) { adaptive_music_beats.insert_last(bar * 10 + beat); }
+void test_adaptive_music_layers_and_beats() {
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE | AUDIO_ENGINE_DURATIONS_IN_FRAMES, 44100, 2);
+	adaptive_music@ m = adaptive_music_create(e);
+	adaptive_music_beats.resize(0);
+	@m.on_beat = adaptive_music_on_beat;
+	m.play("calm");
+	float[]@ pcm = adaptive_music_run(e, m, 44100);
+	int start = adaptive_music_find(pcm, 0.1);
+	m.intensity = 0.7;
+	m.layer_fade = 100;
+	@pcm = adaptive_music_run(e, m, 88200);
+	int still = 0;
+	while (abs(pcm[still] - 0.1) < 0.0005) still++;
+	still += 44100 - start;
+	assert(still >= int(adaptive_music_bar) and still < int(adaptive_music_bar) + 900, "the drums should come in after a bar, not after " + still);
+	assert(adaptive_music_find(pcm, 0.3) - (still + start - 44100) < 4500, "the fade takes 100 ms");
+	m.get_section("calm").get_layer("base").enabled = false;
+	m.layer_timing = MUSIC_NOW;
+	@pcm = adaptive_music_run(e, m, 8820);
+	assert(abs(pcm[pcm.length() - 1] - 0.2) < 0.0005, "only the drums should remain, but there is " + pcm[pcm.length() - 1]);
+	@pcm = adaptive_music_run(e, m, 88200);
+	uint[] expected = {11, 12, 13, 14, 21, 22, 23, 24, 11, 12, 13};
+	assert(adaptive_music_beats.length() == expected.length(), adaptive_music_beats.length() + " beats");
+	for (uint i = 0; i < expected.length(); i++) assert(adaptive_music_beats[i] == expected[i], "beat " + i + " is " + adaptive_music_beats[i]);
+	for (uint i = 0; i < pcm.length(); i++) assert(abs(pcm[i] - 0.2) < 0.0005, "the loop has a gap at " + i);
+}
+void test_adaptive_music_intro_pause_and_stinger() {
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE | AUDIO_ENGINE_DURATIONS_IN_FRAMES, 44100, 2);
+	adaptive_music@ m = adaptive_music_create(e);
+	music_section@ intro = m.add_section("intro", 120);
+	intro.add_layer("all", adaptive_music_level(e, 0.05, adaptive_music_bar + 4410)); // The last 100 ms are heard on top of what follows.
+	intro.bars = 1;
+	intro.looping = false;
+	intro.next = "calm";
+	m.play("intro");
+	float[]@ pcm = adaptive_music_run(e, m, 110250);
+	int start = adaptive_music_find(pcm, 0.05), calm = start + adaptive_music_bar;
+	assert(abs(pcm[calm - 1] - 0.05) < 0.0005 and abs(pcm[calm] - 0.15) < 0.0005 and abs(pcm[calm + 4400] - 0.15) < 0.0005 and abs(pcm[calm + 4420] - 0.1) < 0.0005, "around the end of the introduction: " + pcm[calm - 1] + ", " + pcm[calm] + ", " + pcm[calm + 4400] + ", " + pcm[calm + 4420]);
+	assert(m.current == "calm");
+	// The next bar moves by exactly as long as the music was silent.
+	m.play("fight", MUSIC_NEXT_BAR, 0);
+	assert(m.pause() and m.paused and !m.playing and !m.pause());
+	@pcm = adaptive_music_run(e, m, 100107);
+	assert(m.resume() and !m.resume());
+	float[]@ rest = adaptive_music_run(e, m, 88200);
+	for (uint i = 0; i < rest.length(); i++) pcm.insert_last(rest[i]);
+	int silent = 0, fight = adaptive_music_find(pcm, 0.4);
+	for (uint i = 0; i < pcm.length(); i++) if (pcm[i] == 0) silent++;
+	int music_before = 110250 - calm + fight - silent;
+	assert(silent > 95000 and music_before == int(adaptive_music_bar), "the bar had " + music_before + " frames, " + silent + " were silent");
+	// A single sound on the beat.
+	sound@ hit = adaptive_music_level(e, 0.01, 1000);
+	assert(m.play_sound(hit, MUSIC_NEXT_BEAT) and !m.play_sound(null));
+	uint base = pcm.length() - fight;
+	@pcm = adaptive_music_run(e, m, 44100);
+	int at = adaptive_music_find(pcm, 0.41);
+	assert(at > 0 and (at + base + 3) % 22050 <= 3, "the hit came " + (at + base) % 22050 + " frames after the beat"); // It passes through fewer mixers than the music, each of which takes a frame.
+}
+void test_adaptive_music_default_units() {
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE | AUDIO_ENGINE_PERCENTAGE_ATTRIBUTES, 44100, 2); // The volumes of the default engine.
+	adaptive_music@ m = adaptive_music_create(e);
+	m.play("calm");
+	adaptive_music_run(e, m, 22050);
+	float[]@ pcm = adaptive_music_run(e, m, 441);
+	assert(abs(pcm[0] - 0.1) < 0.0005, "the drums should be silent, but the level is " + pcm[0]);
+	m.intensity = 1;
+	adaptive_music_run(e, m, 110250);
+	@pcm = adaptive_music_run(e, m, 441);
+	assert(abs(pcm[0] - 0.3) < 0.0005, "both should be heard, but the level is " + pcm[0]);
+}

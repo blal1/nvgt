@@ -36,7 +36,6 @@ Several building blocks are rewritten in nearly every game and should be provide
 * Translations: i18n.nvgt provides catalogs, but the words that form.nvgt and menu.nvgt speak by themselves, such as the types of controls, still have to be taken from it.
 
 ### Audio additions
-* Adaptive music: layers and transitions synchronized to beats or bars.
 
 ### Networking additions
 * TLS for `http_server` and `server_socket`. Today a reverse proxy has to provide it.
