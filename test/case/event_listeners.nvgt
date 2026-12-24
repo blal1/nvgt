@@ -1,0 +1,96 @@
+// Tests what happens when the list of listeners of an event changes while that event is firing. Fires on_mouse_wheel by hand, so no window is needed.
+string event_listeners_log;
+void event_listeners_a(float x, float y) { event_listeners_log += "a"; }
+void event_listeners_b(float x, float y) { event_listeners_log += "b"; }
+void event_listeners_once(float x, float y) {
+	event_listeners_log += "1";
+	on_mouse_wheel -= event_listeners_once;
+}
+void event_listeners_readd(float x, float y) {
+	event_listeners_log += "r";
+	on_mouse_wheel -= event_listeners_readd;
+	on_mouse_wheel += event_listeners_readd;
+}
+void event_listeners_remove_a(float x, float y) {
+	event_listeners_log += "x";
+	on_mouse_wheel -= event_listeners_a;
+}
+void event_listeners_add_a(float x, float y) {
+	event_listeners_log += "+";
+	on_mouse_wheel += event_listeners_a;
+}
+void event_listeners_insert_a(float x, float y) {
+	event_listeners_log += "i";
+	on_mouse_wheel.insert(event_listeners_a, 0);
+}
+void event_listeners_clear(float x, float y) {
+	event_listeners_log += "c";
+	on_mouse_wheel.clear();
+}
+void event_listeners_nested(float x, float y) {
+	event_listeners_log += "(";
+	if (x < 1) on_mouse_wheel(x + 1, y);
+	event_listeners_log += ")";
+}
+class event_listeners_object : engine_mouse_wheel_event_listener {
+	void on_mouse_wheel(float x, float y) {
+		event_listeners_log += "o";
+		@event_listeners_owner = null; // The event only holds a weak reference, so this was the last one.
+	}
+}
+event_listeners_object@ event_listeners_owner;
+// Fires the event twice, returning which listeners were called each time.
+string event_listeners_fire_twice() {
+	event_listeners_log = "";
+	on_mouse_wheel(0, 0);
+	event_listeners_log += " ";
+	on_mouse_wheel(0, 0);
+	on_mouse_wheel.clear();
+	return event_listeners_log;
+}
+
+void test_event_listeners() {
+	on_mouse_wheel.clear();
+	string results;
+	// A listener that removes itself must not cause the next one to be skipped.
+	on_mouse_wheel += event_listeners_once;
+	on_mouse_wheel += event_listeners_a;
+	on_mouse_wheel += event_listeners_b;
+	results += event_listeners_fire_twice() + "\n";
+	// Nor may removing one that was already called.
+	on_mouse_wheel += event_listeners_a;
+	on_mouse_wheel += event_listeners_remove_a;
+	on_mouse_wheel += event_listeners_b;
+	results += event_listeners_fire_twice() + "\n";
+	// A listener that is removed before its turn isn't called.
+	on_mouse_wheel += event_listeners_remove_a;
+	on_mouse_wheel += event_listeners_a;
+	on_mouse_wheel += event_listeners_b;
+	results += event_listeners_fire_twice() + "\n";
+	on_mouse_wheel += event_listeners_clear;
+	on_mouse_wheel += event_listeners_a;
+	results += event_listeners_fire_twice() + "\n";
+	// Listeners that are added wait for the next event, and never cause another to be called twice.
+	on_mouse_wheel += event_listeners_add_a;
+	on_mouse_wheel += event_listeners_b;
+	results += event_listeners_fire_twice() + "\n";
+	on_mouse_wheel += event_listeners_insert_a;
+	on_mouse_wheel += event_listeners_b;
+	results += event_listeners_fire_twice() + "\n";
+	on_mouse_wheel += event_listeners_readd;
+	on_mouse_wheel += event_listeners_b;
+	results += event_listeners_fire_twice() + "\n";
+	// The same event can fire again from within a listener.
+	on_mouse_wheel += event_listeners_nested;
+	on_mouse_wheel += event_listeners_once;
+	on_mouse_wheel += event_listeners_b;
+	results += event_listeners_fire_twice() + "\n";
+	// An object can go away while its own method is being called.
+	@event_listeners_owner = event_listeners_object();
+	on_mouse_wheel += event_listeners_owner;
+	on_mouse_wheel += event_listeners_b;
+	results += event_listeners_fire_twice();
+	assert(on_mouse_wheel.count == 0);
+	string expected = "1ab ab\naxb xb\nxb xb\nc \n+b +ba\nib aib\nrb br\n(()1b)b (()b)b\nob b";
+	assert(results == expected, "expected:\n" + expected + "\nbut got:\n" + results);
+}
