@@ -1,9 +1,9 @@
 /**
 	Appends an element to an array.
-	1. void array::insert_last(const T&in element);
-	2. void array::push_back(const T&in element);
+	1. void array::insert_last(const T&in value);
+	2. void array::push_back(const T&in value);
 	## Arguments:
-		* const T&in element: the element to be inserted.
+		* const T&in value: the element to be inserted.
 	## Remarks:
 		This method will add the specified element to the end of the array.
 */

@@ -1,25 +1,19 @@
 # opImplConv
-Convert the var to a specific type.
+Convert a var to a specific type.
 
-```
-int var::opImplConv() const;
-uint var::opImplConv() const;
-int64 var::opImplConv() const;
-uint64 var::opImplConv() const;
-int16 var::opImplConv() const;
-uint16 var::opImplConv() const;
-float var::opImplConv() const;
-double var::opImplConv() const;
-bool var::opImplConv() const;
-string var::opImplConv() const;
-json_object@ var::opImplCast() const;
-json_array@ var::opImplCast() const;
-```
+1. `T var::opImplConv() const;`
+2. `json_object@ var::opImplCast() const;`
+3. `json_array@ var::opImplCast() const;`
+
+## Returns:
+1. T: the value, converted to the requested type. T is one of int, uint, int16, uint16, int64, uint64, float, double, bool or string.
+2. json_object@: a handle to the JSON object in the var, or null if it contains something else.
+3. json_array@: a handle to the JSON array in the var, or null if it contains something else.
 
 ## Remarks:
-These operators allow converting a var's value to a specific type using type casting syntax. The var's value is converted to the requested type.
+The first version is used by a conversion such as `int(v)`, and also when you assign a var to a variable or pass it to a function that expects one of these types. An exception is thrown if the value can't be converted.
 
-For json_object and json_array, the operator returns a handle that may be null if the var does not contain that type.
+The other two are used by a cast such as `cast<json_object>(v)`.
 
 ## Example:
 ```NVGT

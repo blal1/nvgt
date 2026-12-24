@@ -1,7 +1,7 @@
 /**
 	Determine whether or not the array is empty.
-	1. bool array::empty();
-	2. bool array::is_empty();
+	1. bool array::empty() const;
+	2. bool array::is_empty() const;
 	## Returns:
 		bool: true if the array is empty, false if not.
 	## Remarks:

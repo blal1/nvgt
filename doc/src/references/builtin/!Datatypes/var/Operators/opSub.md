@@ -1,17 +1,17 @@
 # opSub, opMul, opDiv and opMod
 Subtract, multiply or divide a var, or get the remainder of a division, with the operators -, *, / and %.
 
-1. `T var::opSub(T value) const;`
-2. `T var::opMul(T value) const;`
-3. `T var::opDiv(T value) const;`
-4. `T var::opMod(T value) const;`
-5. `T var::opSubAssign(T value);`
-6. `T var::opMulAssign(T value);`
-7. `T var::opDivAssign(T value);`
-8. `T var::opModAssign(T value);`
+1. `T var::opSub(const T&in value) const;`
+2. `T var::opMul(const T&in value) const;`
+3. `T var::opDiv(const T&in value) const;`
+4. `T var::opMod(const T&in value) const;`
+5. `T var::opSubAssign(const T&in value);`
+6. `T var::opMulAssign(const T&in value);`
+7. `T var::opDivAssign(const T&in value);`
+8. `T var::opModAssign(const T&in value);`
 
 ## Arguments:
-* T value: the right operand. T is one of int, uint, int16, uint16, int64, uint64, float or double. The remainder, opMod and opModAssign, is only available for the integer types.
+* const T&in value: the right operand. T is one of int, uint, int16, uint16, int64, uint64, float or double. The remainder, opMod and opModAssign, is only available for the integer types.
 
 ## Returns:
 T: the result, in the type of the right operand.

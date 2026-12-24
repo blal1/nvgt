@@ -3,19 +3,11 @@ A dynamically typed variable that can hold a number, a boolean, a string, or JSO
 
 The var type is a flexible container that can store integers, floats, doubles, booleans, strings, and even json_object or json_array handles. It automatically converts between types when needed and supports arithmetic and comparison operations.
 
-## Constructors:
-* `var()`: Create an empty var.
-* `var(int value)`: Create a var containing an integer.
-* `var(uint value)`: Create a var containing an unsigned integer.
-* `var(int16 value)` and `var(uint16 value)`: Create a var containing a 16-bit integer.
-* `var(int64 value)`: Create a var containing a 64-bit integer.
-* `var(uint64 value)`: Create a var containing an unsigned 64-bit integer.
-* `var(float value)`: Create a var containing a float.
-* `var(double value)`: Create a var containing a double.
-* `var(bool value)`: Create a var containing a boolean.
-* `var(const string&in value)`: Create a var containing a string.
-* `var(const json_object&in value)`: Create a var containing a JSON object.
-* `var(const json_array&in value)`: Create a var containing a JSON array.
+1. `var();`
+2. `var(const T&in value);`
+
+## Arguments:
+* const T&in value (2): the value to store. T is one of int, uint, int16, uint16, int64, uint64, float, double, bool, string, json_object or json_array.
 
 ## Remarks:
 The var type is primarily used for working with JSON data where the type of a value may not be known at compile time. It wraps the Poco::Dynamic::Var class.
@@ -36,11 +28,13 @@ bool missing = data["score"] == 0; // false, because there is no score.
 bool empty = data["score"].empty; // true
 ```
 
-Arithmetic operations convert the var to the type of the right operand first, and return the result in that type:
+Arithmetic operations convert the var to the type of the right operand first, and return the result in that type. Write a number with a fraction, such as 2.0, if the var may contain one, since otherwise its fraction is cut off:
 ```
 var v = 10;
 int result = v + 5; // 15
 double result2 = v + 1.5; // 11.5
+var half = 0.5;
+int lost = half + 1; // 1, since 0.5 became 0.
 var s = "5";
 int sum = s + 1; // 6, since the string is converted to an int.
 string text = s + "1"; // 51

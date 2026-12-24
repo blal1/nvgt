@@ -1,7 +1,7 @@
 /**
 	Returns the length of a string in bytes.
-	1. uint string::length();
-	2. uint string::size();
+	1. uint string::length() const;
+	2. uint string::size() const;
 	## Returns:
 		uint: the length of the string.
 	## Remarks:

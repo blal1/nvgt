@@ -1,8 +1,8 @@
 /**
 	Resize a string to a particular size (in bytes).
-	void string::resize(uint new_size);
+	void string::resize(uint length);
 	## Arguments:
-		* uint new_size: the new size of the string (in bytes).
+		* uint length: the new size of the string (in bytes).
 	## Remarks:
 		If the string gets longer, zero bytes are added at the end. If it gets shorter, the end is cut off, which can split a character that consists of several bytes.
 */

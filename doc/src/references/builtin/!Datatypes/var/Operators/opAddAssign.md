@@ -1,24 +1,16 @@
 # opAddAssign
-Add a value to the var and store the result.
+Add a value to a var and store the result in it, using the += operator.
 
-```
-int var::opAddAssign(int value);
-uint var::opAddAssign(uint value);
-int16 var::opAddAssign(int16 value);
-uint16 var::opAddAssign(uint16 value);
-int64 var::opAddAssign(int64 value);
-uint64 var::opAddAssign(uint64 value);
-float var::opAddAssign(float value);
-double var::opAddAssign(double value);
-bool var::opAddAssign(bool value);
-string var::opAddAssign(const string&in value);
-```
+`T var::opAddAssign(const T&in value);`
+
+## Arguments:
+* const T&in value: the value to add. T is one of int, uint, int16, uint16, int64, uint64, float, double, bool or string.
 
 ## Returns:
-The new value of the var after addition.
+T: the new value of the var.
 
 ## Remarks:
-This operator adds the value to the var and updates the var with the result. The var's value is converted to the type of the operand for the operation.
+The var's value is converted to the type of the operand for the operation, and keeps this type afterwards. See opAdd for details.
 
 ## Example:
 ```NVGT
