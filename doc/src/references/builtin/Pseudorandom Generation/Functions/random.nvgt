@@ -8,7 +8,7 @@
 		int: a random number in the given range, both ends included, or min if max is less than min.
 	## Remarks:
 		The numbers come from the default random number generator, which NVGT seeds differently each time a program starts. See `random_get_state()`, `get_default_random()` and `set_default_random()` to control it.
-		BGT's random function was limited to numbers between -999999999 and 999999999. This one accepts any 32 bit integers, but it derives its result from a random fraction with 23 bits of precision, so if the range contains more than 8388608 numbers, some of the numbers in it can never be returned. Use `random64()` for ranges that large.
+		BGT's random function was limited to numbers between -999999999 and 999999999. This one accepts any 32 bit integers, and every number in the range can be returned. For larger numbers use `random64()`.
 		To pick a random element of an array, use the array's `random()` method.
 		To learn more about how a computer generates such numbers, see [pseudorandom number generator](https://en.wikipedia.org/wiki/Pseudorandom_number_generator) on Wikipedia.
 */
