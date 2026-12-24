@@ -177,7 +177,7 @@ void main() {
 		world.move_kinematic(lift, vector(0, 0, height), IDENTITY_QUATERNION, STEP);
 		world.update(STEP);
 	}
-	alert("After 3 seconds", "The lift is at " + round(world.get_position(lift).z, 1) + ", the crate at " + round(world.get_position(crate).z, 1)); // 3 and 3.4
+	alert("After 3 seconds", "The lift is at " + round(world.get_position(lift).z, 1) + ", the crate at " + round(world.get_position(crate).z, 1)); // 3 and 3.3
 }
 ```
 
