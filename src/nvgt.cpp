@@ -363,9 +363,13 @@ protected:
 		std::string path_tmp;
 		g_command_line_args->InsertAt(0, (void*)&path_tmp);
 		int retcode = Application::EXIT_OK;
-		if (LoadCompiledExecutable(g_ScriptEngine) < 0 || (retcode = ExecuteScript(g_ScriptEngine, commandName().c_str())) < 0) {
+		if (LoadCompiledExecutable(g_ScriptEngine) < 0) {
 			ShowAngelscriptMessages();
 			return Application::EXIT_DATAERR;
+		}
+		if ((retcode = ExecuteScript(g_ScriptEngine, commandName().c_str())) < 0) {
+			ShowAngelscriptMessages();
+			return Application::EXIT_SOFTWARE;
 		}
 		#if defined(__APPLE__) && defined(NVGT_MOBILE)
 		_exit(retcode); // It's not recommended to call exit() on IOS but it does function, we'll let it work here but will recommend against it in docs.

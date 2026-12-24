@@ -12,7 +12,7 @@ The function doesn't start right away. It joins the other coroutines, and runs f
 
 Coroutines that have not finished when main returns continue to run until they have. Calling `exit()` ends the program and every coroutine at once, whether it is called in a coroutine or in the main function.
 
-An exception that isn't caught ends the whole program, as it does in the main function: the error is shown, `on_exit()` is called if it exists, and the exit code is 70, or 65 in a compiled program. If the game should go on when a coroutine fails, put its code in a try block.
+An exception that isn't caught ends the whole program, as it does in the main function: the error is shown, `on_exit()` is called if it exists, and the exit code is 70. If the game should go on when a coroutine fails, put its code in a try block.
 
 In a script that uses `app_iterate()` instead of `main()`, coroutines get a turn before each frame without a call to `yield()`.
 

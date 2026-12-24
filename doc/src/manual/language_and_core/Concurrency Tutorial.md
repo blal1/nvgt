@@ -224,7 +224,7 @@ Some things to know:
 
 * The dictionary is shared, not copied. Don't touch it from the time you call `start` until `join` has returned.
 * A thread can't be stopped from outside. If its function contains a loop, give the loop a way to find out that it must end, such as an `atomic_bool`, which is described below. Do this and call `join` before your program exits.
-* If the function throws an exception that it doesn't catch, the thread ends and nothing is reported. Put the code of the function in a `try` block if you want to know about errors.
+* If the function throws an exception that it doesn't catch, the error is reported and the whole program ends, just as if it had happened in your main function. Put the code of the function in a `try` block if the program should go on after an error.
 * In a thread, `thread_sleep` waits for a number of milliseconds. Another thread can end this wait early with the `wake_up` method.
 
 If you have many short tasks, use a `thread_pool`. It keeps a number of threads ready and reuses them, which is quicker than creating a thread for each task. There is an example in the reference.
