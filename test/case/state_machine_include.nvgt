@@ -1,0 +1,89 @@
+// Tests the state_machine include. AI-generated.
+#include "state_machine.nvgt"
+
+string state_machine_log;
+bool state_machine_go = false;
+void sm_enter(state_machine@ m) { state_machine_log += "+" + m.current + "<" + m.previous + " "; }
+void sm_update(state_machine@ m) { state_machine_log += "=" + m.current + " "; }
+void sm_exit(state_machine@ m) { state_machine_log += "-" + m.current + ">" + m.next + " "; }
+bool sm_condition(state_machine@ m) { return state_machine_go; }
+void sm_to_b(state_machine@ m) { m.change("b"); state_machine_log += "asked:" + m.current + " "; }
+void sm_to_a(state_machine@ m) { m.change("a"); }
+void sm_throw(state_machine@ m) { m.change("b"); throw("oh no"); }
+void sm_update_self(state_machine@ m) { m.update(); }
+void sm_expect(const string&in expected) {
+	assert(state_machine_log == expected, state_machine_log);
+	state_machine_log = "";
+}
+
+void test_state_machine_basics() {
+	state_machine_log = "";
+	state_machine m;
+	assert(m.add_state("a", sm_update, sm_enter, sm_exit) and m.add_state("b", sm_update, sm_enter, sm_exit) and m.add_state("empty"));
+	assert(!m.add_state("a") and !m.add_state("") and m.exists("a") and !m.exists("c"));
+	assert(!m.update() and m.current == "" and m.elapsed == 0 and !m.change("c"));
+	assert(m.change("a") and m.update());
+	sm_expect("+a< =a ");
+	assert(m.change("b") and m.current == "b" and m.previous == "a" and m.next == "");
+	sm_expect("-a>b +b<a ");
+	m.change("b"); // Starts the state again.
+	sm_expect("-b>b +b<b ");
+	m.change("empty");
+	assert(m.update());
+	m.stop();
+	assert(m.current == "" and m.previous == "empty" and !m.update());
+	sm_expect("-b>empty ");
+}
+void test_state_machine_transitions() {
+	state_machine_log = "";
+	state_machine_go = false;
+	state_machine m;
+	m.add_state("a", sm_update, sm_enter, sm_exit);
+	m.add_state("b", sm_update, sm_enter, sm_exit);
+	assert(!m.add_transition("a", "c", sm_condition) and !m.add_transition("c", "a", sm_condition) and !m.add_transition("a", "b", null));
+	assert(m.add_transition("", "b", sm_condition));
+	m.change("a");
+	m.update();
+	sm_expect("+a< =a ");
+	state_machine_go = true;
+	m.update();
+	m.update(); // A transition from any state doesn't enter its destination again and again.
+	sm_expect("-a>b +b<a =b =b ");
+}
+void test_state_machine_nested_changes() {
+	state_machine_log = "";
+	state_machine m;
+	m.add_state("a", sm_to_b, sm_enter, sm_exit);
+	m.add_state("b", null, sm_enter, sm_exit);
+	m.add_state("start", null, sm_to_b, sm_exit);
+	m.add_state("redirect", null, null, sm_to_b);
+	m.change("a");
+	m.update();
+	sm_expect("+a< asked:a -a>b +b<a ");
+	m.change("start");
+	sm_expect("-b>start asked:start -start>b +b<start ");
+	m.change("redirect");
+	m.change("a");
+	assert(m.current == "b");
+	sm_expect("-b>redirect asked:redirect +b<redirect ");
+}
+void test_state_machine_errors() {
+	state_machine m;
+	m.add_state("a", null, sm_to_b);
+	m.add_state("b", null, sm_to_a);
+	m.add_state("bad", sm_throw);
+	m.add_state("self", sm_update_self);
+	m.add_state("ok");
+	bool thrown = false;
+	try { m.change("a"); } catch { thrown = true; }
+	assert(thrown);
+	m.change("bad");
+	thrown = false;
+	try { m.update(); } catch { thrown = get_exception_info().find("oh no") >= 0; }
+	assert(thrown and m.current == "bad"); // The change that was requested before the exception is dropped.
+	assert(m.change("ok") and m.current == "ok" and m.update());
+	m.change("self");
+	thrown = false;
+	try { m.update(); } catch { thrown = true; }
+	assert(thrown and m.change("ok") and m.update());
+}

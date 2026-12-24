@@ -1,0 +1,149 @@
+/* state_machine.nvgt - named states with enter, update and exit callbacks, and the transitions between them.
+ *
+ * NVGT - NonVisual Gaming Toolkit
+ * Copyright (c) 2022-2026 Sam Tupy
+ * https://nvgt.dev
+ * This software is provided "as-is", without any express or implied warranty. In no event will the authors be held liable for any damages arising from the use of this software.
+ * Permission is granted to anyone to use this software for any purpose, including commercial applications, and to alter it and redistribute it freely, subject to the following restrictions:
+ * 1. The origin of this software must not be misrepresented; you must not claim that you wrote the original software. If you use this software in a product, an acknowledgment in the product documentation would be appreciated but is not required.
+ * 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+ * 3. This notice may not be removed or altered from any source distribution.
+*/
+
+funcdef void state_callback(state_machine@ machine);
+funcdef bool state_condition(state_machine@ machine);
+
+// The most state changes that one call to change, stop or update can lead to, so that callbacks which keep requesting changes are reported instead of freezing the game.
+int state_machine_max_changes = 100;
+
+class state_machine {
+	dictionary user; // Never touched by the state machine, free for any data that the callbacks need.
+	private dictionary states;
+	private state_machine_transition@[] transitions;
+	private string current_name, previous_name;
+	private timer state_timer;
+	private state_machine_status status;
+
+	string current { get const { return current_name; } }
+	string previous { get const { return previous_name; } }
+	string next { get const { return status.next_name; } }
+	uint64 elapsed { get const { return current_name.is_empty() ? 0 : state_timer.elapsed; } }
+
+	bool add_state(const string&in name, state_callback@ update = null, state_callback@ enter = null, state_callback@ exit = null) {
+		if (name.is_empty() or states.exists(name)) return false;
+		states.set(name, @state_machine_state(update, enter, exit));
+		return true;
+	}
+	bool exists(const string&in name) const { return states.exists(name); }
+	// An empty string as the origin stands for every state except the destination.
+	bool add_transition(const string&in from, const string&in to, state_condition@ condition) {
+		if (@condition == null or !states.exists(to) or (!from.is_empty() and !states.exists(from))) return false;
+		transitions.insert_last(state_machine_transition(from, to, condition));
+		return true;
+	}
+	// Called by a callback of this machine, this takes effect once that callback has returned.
+	bool change(const string&in name) {
+		if (!states.exists(name)) return false;
+		request(name);
+		return true;
+	}
+	void stop() { request(""); }
+	// Follows the first transition whose condition is met, then updates the current state. Returns false if there is none.
+	bool update() {
+		if (status.updating or status.changing) throw("a state machine can't be updated by its own callbacks");
+		if (current_name.is_empty()) return false;
+		state_machine_guard guard(status, true);
+		for (uint i = 0; i < transitions.length(); i++) {
+			state_machine_transition@ t = transitions[i];
+			if (t.from.is_empty() ? t.to == current_name : t.from != current_name) continue;
+			bool met = t.condition(this);
+			if (!status.pending and met) {
+				status.pending = true;
+				status.pending_name = t.to;
+			}
+			if (status.pending) break;
+		}
+		apply_pending();
+		state_machine_state@ s = get_state(current_name);
+		if (@s != null and @s.update != null) s.update(this);
+		apply_pending();
+		return !current_name.is_empty();
+	}
+
+	private state_machine_state@ get_state(const string&in name) {
+		state_machine_state@ s;
+		if (!name.is_empty()) states.get(name, @s);
+		return s;
+	}
+	private void request(const string&in name) {
+		status.pending = true;
+		status.pending_name = name;
+		if (!status.updating and !status.changing) apply_pending();
+	}
+	private void apply_pending() {
+		if (!status.pending) return;
+		state_machine_guard guard(status, false);
+		for (int count = 0; status.pending; count++) {
+			if (count >= state_machine_max_changes) throw("the callbacks of a state machine keep changing its state, last from %0 to %1".format(current_name, status.pending_name));
+			status.pending = false;
+			status.next_name = status.pending_name;
+			state_machine_state@ s = get_state(current_name);
+			if (@s != null and @s.exit != null) s.exit(this);
+			if (status.pending) { // The exit callback chose another destination.
+				status.pending = false;
+				status.next_name = status.pending_name;
+			}
+			previous_name = current_name;
+			current_name = status.next_name;
+			status.next_name = "";
+			state_timer.restart();
+			@s = get_state(current_name);
+			if (@s != null and @s.enter != null) s.enter(this);
+		}
+	}
+}
+
+class state_machine_state {
+	state_callback@ update, enter, exit;
+	state_machine_state(state_callback@ update, state_callback@ enter, state_callback@ exit) {
+		@this.update = update;
+		@this.enter = enter;
+		@this.exit = exit;
+	}
+}
+
+class state_machine_transition {
+	string from, to;
+	state_condition@ condition;
+	state_machine_transition(const string&in from, const string&in to, state_condition@ condition) {
+		this.from = from;
+		this.to = to;
+		@this.condition = condition;
+	}
+}
+
+// What a machine is doing. This and the class below are final and hold no handle that could form a cycle, so that they are destroyed at once instead of by the garbage collector.
+final class state_machine_status {
+	bool changing = false, updating = false, pending = false;
+	string pending_name, next_name;
+}
+
+// Marks a machine as busy for as long as this object exists, which also ends when a callback throws an exception.
+final class state_machine_guard {
+	private state_machine_status@ status;
+	private bool update;
+	state_machine_guard(state_machine_status@ status, bool update) {
+		@this.status = status;
+		this.update = update;
+		if (update) status.updating = true;
+		else status.changing = true;
+	}
+	~state_machine_guard() {
+		if (@status == null) return;
+		if (update) status.updating = false;
+		else status.changing = false;
+		if (status.updating or status.changing) return;
+		status.pending = false; // Only still set if a callback threw an exception.
+		status.next_name = "";
+	}
+}
