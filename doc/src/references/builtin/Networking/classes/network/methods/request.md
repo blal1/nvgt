@@ -11,3 +11,5 @@ network_event@: a handle to a `network_event` object containing info about the l
 
 ## Remarks:
 The timeout parameter is in milliseconds, and it determines how long Enet will wait for new packets before returning control back to the calling application. However, if it receives a packet within the timeout period, it will return and you'll be handed the packet straight away.
+
+If your script uses threads, other threads can keep calling methods of the same network object, such as send(), while one waits here. If another thread destroys the network object meanwhile, the wait ends with an event of type event_none.

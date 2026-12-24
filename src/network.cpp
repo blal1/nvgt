@@ -11,6 +11,7 @@
 */
 
 #include <chrono>
+#include <enet6/time.h>
 #include <obfuscate.h>
 #include "nvgt_angelscript.h" // get_array_type
 #include "network.h"
@@ -196,27 +197,31 @@ network_event* network::make_event(network_pending_event& p) {
 	return e;
 }
 const network_event* network::request(uint32_t timeout) {
+	const enet_uint32 max_slice = 5; // The host can't be used by two threads at once, so wait for events in short slices, between which other threads can send.
 	host_lock lock(mutex);
-	last_service = network_now_ms();
-	if (!host) {
-		g_enet_none_event.addRef();
-		return &g_enet_none_event;
-	}
-	network_pending_event p;
-	if (!held_events.empty()) {
-		// What came while the script was held up, before anything newer.
-		p = held_events.front();
-		held_events.pop_front();
-	} else {
-		ENetEvent event;
-		int r = enet_host_service(host, &event, timeout);
-		if (r < 1) {
-			g_enet_none_event.addRef();
-			return &g_enet_none_event;
+	const enet_uint32 deadline = enet_time_get() + timeout;
+	while (host) { // Another thread may destroy it while we give way.
+		last_service = network_now_ms();
+		network_pending_event p;
+		if (!held_events.empty()) {
+			// What came while the script was held up, before anything newer.
+			p = held_events.front();
+			held_events.pop_front();
+			return make_event(p);
 		}
-		p = take_event(event);
+		enet_uint32 now = enet_time_get();
+		enet_uint32 remaining = ENET_TIME_LESS(now, deadline) ? deadline - now : 0;
+		ENetEvent event;
+		int r = enet_host_service(host, &event, remaining < max_slice ? remaining : max_slice);
+		if (r > 0) {
+			p = take_event(event);
+			return make_event(p);
+		}
+		if (r < 0 || ENET_TIME_GREATER_EQUAL(enet_time_get(), deadline)) break;
+		mutex.give_way();
 	}
-	return make_event(p);
+	g_enet_none_event.addRef();
+	return &g_enet_none_event;
 }
 
 std::string network::get_peer_address(asQWORD peer_id) {
