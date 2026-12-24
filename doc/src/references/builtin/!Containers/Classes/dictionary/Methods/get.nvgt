@@ -3,14 +3,17 @@
 	1. bool dictionary::get(const string&in key, ?&out value) const;
 	2. bool dictionary::get(const string&in key, int64&out value) const;
 	3. bool dictionary::get(const string&in key, double&out value) const;
+	4. bool dictionary::get(const string&in key, ?&out value, const ?&in default_value) const;
 	## Arguments:
 		* const string&in key: the key to look for.
 		* value: the variable that receives the value. For a handle, put an @ before it.
+		* const ?&in default_value (4): what the variable is set to if the key doesn't exist or its value doesn't fit. It must fit the type of the variable, or an exception is thrown.
 	## Returns:
 		bool: true if the key exists and its value fits the type of the variable, false otherwise.
 	## Remarks:
 		Numbers and booleans are converted into each other, so a stored int can be read into a double. Other types must match: a number can't be read into a string, nor a string into a number.
-		Don't rely on the content of the variable after the method has returned false. If you want a default value, assign it in that case.
+		If you don't pass a default value, the variable is changed even if the method returns false: a number becomes 0, a string empty and a handle null. In BGT it kept its value. To get this behavior, pass the variable a second time, as in `settings.get("speed", speed, speed)`.
+		Passing a default value doesn't add the key to the dictionary, and the method still returns false when the default was used.
 */
 
 // Example:
@@ -23,6 +26,6 @@ void main() {
 	string name;
 	if (settings.get("name", name)) alert("Name", name);
 	int speed;
-	if (!settings.get("speed", speed)) speed = 5; // Not stored, so use a default value.
+	settings.get("speed", speed, 5); // Not stored, so the default value of 5 is used.
 	alert("Speed", speed);
 }

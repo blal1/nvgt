@@ -129,6 +129,8 @@ public:
 
 	// Gets the stored value. Returns false if the value isn't compatible with the informed typeId
 	bool Get(const dictKey_t &key, void *value, int typeId) const;
+	// As above, but sets value to the given default if it could not be retrieved, still returning false
+	bool Get(const dictKey_t &key, void *value, int typeId, void *defaultValue, int defaultTypeId) const;
 	bool Get(const dictKey_t &key, asINT64 &value) const;
 	bool Get(const dictKey_t &key, double &value) const;
 

@@ -1,0 +1,79 @@
+// AI generated tests for the get method of the dictionary when a key is missing or its value doesn't fit.
+class dictionary_get_object { int id = 0; }
+enum dictionary_get_enum { DICTIONARY_GET_A = 3, DICTIONARY_GET_B }
+void test_dictionary_get_default() {
+	dictionary d;
+	d.set("int", 5);
+	d.set("double", 2.75);
+	d.set("text", "stored");
+	d.set("bool", true);
+	// Existing values win over the default, and numbers are converted to the type of the variable.
+	int i = 1;
+	assert(d.get("int", i, 9) && i == 5);
+	assert(d.get("double", i, 9) && i == 2);
+	float f;
+	assert(d.get("double", f, 9) && f == 2.75f);
+	assert(d.get("int", f, 9) && f == 5);
+	uint8 u8;
+	assert(d.get("int", u8, 9) && u8 == 5);
+	double real;
+	assert(d.get("int", real, 9) && real == 5);
+	int64 big;
+	assert(d.get("int", big, 9) && big == 5);
+	string s;
+	assert(d.get("text", s, "none") && s == "stored");
+	bool b;
+	assert(d.get("bool", b, false) && b);
+	// Missing keys.
+	assert(!d.get("missing", i, -9) && i == -9);
+	assert(!d.get("missing", i, 3.5) && i == 3);
+	assert(!d.get("missing", f, 9) && f == 9);
+	assert(!d.get("missing", f, 0.5f) && f == 0.5f);
+	assert(!d.get("missing", real, 0.25) && real == 0.25);
+	assert(!d.get("missing", u8, 200) && u8 == 200);
+	assert(!d.get("missing", big, int64(1) << 40) && big == int64(1) << 40);
+	assert(!d.get("missing", s, "none") && s == "none");
+	assert(!d.get("missing", b, true) && b);
+	dictionary_get_enum e;
+	assert(!d.get("missing", e, DICTIONARY_GET_B) && e == DICTIONARY_GET_B);
+	assert(!d.exists("missing"), "get must not add the key");
+	// The variable itself can be the default, so that it keeps its value.
+	i = 42;
+	s = "mine";
+	assert(!d.get("missing", i, i) && i == 42);
+	assert(!d.get("missing", s, s) && s == "mine");
+	assert(d.get("int", i, i) && i == 5);
+	// A value that doesn't fit is replaced as well.
+	assert(!d.get("text", i, 7) && i == 7);
+	assert(!d.get("int", s, "not a string") && s == "not a string");
+	// Objects and handles.
+	dictionary_get_object original;
+	original.id = 12;
+	dictionary_get_object copy;
+	assert(!d.get("missing", copy, original) && copy.id == 12 && @copy != @original);
+	dictionary_get_object@ h;
+	assert(!d.get("missing", @h, @original) && @h == @original);
+	assert(!d.get("missing", @h, null) && @h == null);
+	d.set("object", @original);
+	assert(d.get("object", @h, null) && @h == @original);
+}
+void test_dictionary_get_bad_default() {
+	dictionary d;
+	int i;
+	bool thrown = false;
+	try {
+		d.get("missing", i, "text");
+	} catch {
+		thrown = get_exception_info() == "The default value doesn't fit the type of the variable";
+	}
+	assert(thrown);
+}
+void test_dictionary_get_without_default() { // Documented behavior: the variable is reset if nothing could be read.
+	dictionary d;
+	int i = 42;
+	double real = 4.5;
+	string s = "mine";
+	assert(!d.get("missing", i) && i == 0);
+	assert(!d.get("missing", real) && real == 0);
+	assert(!d.get("missing", s) && s.empty());
+}
