@@ -14,8 +14,19 @@
 * .nvgt files contain embedded markdown within comments. Most markdown syntax is the same, except that NVGT's docgen script replaces single line breaks with double lines so that each line is a markdown paragraph. Start a docgen comment with /**, and start a docgen comment with the above mentioned linefeed behavior disabled with /**\.
 * Another embedded markdown comment within .nvgt files is the "// example:" comment, which will be replaced with "## example" in markdown.
 * When parsing a .nvgt file, a "# topicname" markdown directive is added to the top of the output to avoid this redundant step in example functions.
-* The docgen program creates a .chm file which requires parsing this markdown into html, and there may be reasons for removing embedded markdown indentation anyway. This resulted in an indentation rule where tabs are stripped from the document when passed to the python markdown package, spaces are not and can be used for things like nested lists.
+* The docgen program creates a .chm file which requires parsing this markdown into html, and there may be reasons for removing embedded markdown indentation anyway. In the comments of .nvgt files, all of the indentation at the beginning of each line is therefore removed, tabs and spaces alike, so nested lists and indented code aren't possible there. Use a .md file for a topic that needs them, since its indentation is passed on unchanged.
 * If the very first topic in any category begins with a heading with the same name as the containing category, the heading name is stripped from the markdown and html output of the documentation, and the heading indentation of that topic is set to that of the parent category. This allows one to easily create intro sections for categories without creating duplicate headings with the same name. The heading is stripped after the single html/chm version of that topic is printed, as such a heading should remain in the chm documentation.
+* In the .chm version, a paragraph that contains nothing but code between backticks, such as the declaration of a function, is displayed as a code block.
+
+## Running the generator
+The script needs Python and the mistune package. In the doc directory, type:
+
+```
+pip install -r requirements.txt
+python docgen.py
+```
+
+It creates the directories md, html and chm and the file nvgt.txt there, replacing those of an earlier run. If the Microsoft HTML help compiler is installed on Windows, it also creates nvgt.chm.
 
 ## Installing the Microsoft HTML help compiler
 Because of its simple format and easy distribution, we still prefer to generate the NVGT documentation as a .chm file (compressed HTML help). Unfortunately, the link to the html help workshop installer has been broken by Microsoft for a couple of years now. Fortunately, the installer for this program was archived from Microsoft's official website by the wayback machine. Until we get a better link, you should be able to [download it here](http://web.archive.org/web/20200312222543/http://download.microsoft.com/download/0/A/9/0A939EF6-E31C-430F-A3DF-DFAE7960D564/htmlhelp.exe), though it should be noted that only those wishing to rebuild nvgt's documentation from source will need this program.
