@@ -1,6 +1,7 @@
-// AI generated tests for the music and sound_pool includes. The default engine is replaced with one without a device while they run, so that nothing is played.
+// AI generated tests for the music, sound_pool and soundtrack includes. The default engine is replaced with one without a device while they run, so that nothing is played.
 #include "music.nvgt"
 #include "sound_pool.nvgt"
+#include "soundtrack.nvgt"
 
 bool sound_includes_written = false;
 // The files are only written once and then left in the tmp folder, because music that isn't garbage collected yet keeps them open.
@@ -426,4 +427,25 @@ void test_sound_pool_amp() { // The amplitude was once taken for a number of dec
 		pool.destroy_all();
 	}
 	@sound_default_engine = d.engine;
+}
+// Compares one channel with the same notes spread over several channels, separated by spaces.
+void soundtrack_compare(string channel, string separate, double length) {
+	soundtrack a, b;
+	a.add_channel(channel);
+	string[]@ channels = separate.split(" ");
+	for (uint i = 0; i < channels.length(); i++) b.add_channel(channels[i]);
+	assert(a.synth.length_ms == length, channel + " should last " + length + ", got " + a.synth.length_ms);
+	int16[]@ first = a.synth.write_samples(), second = b.synth.write_samples();
+	assert(first.length() > 0 and first.length() == second.length(), channel + " has " + first.length() + " samples instead of " + second.length());
+	for (uint i = 0; i < first.length(); i++) {
+		if (abs(int(first[i]) - second[i]) > 2) throw(channel + " differs from " + separate + " at sample " + i + ", " + first[i] + " instead of " + second[i]);
+	}
+}
+void test_soundtrack_chords() { // The notes of a chord were once played one after another. The examples are those of BGT's documentation.
+	soundtrack_compare("v80C&E&G", "v80C v80E v80G", 500);
+	soundtrack_compare("v80q4C&E&GF", "v80q4CF v80q4E v80q4G", 1000);
+	soundtrack_compare("v80[C&E]2F", "v80CCF v80EE", 1500);
+	soundtrack_compare("v80C1&E8F8", "v80C1 v80E8F8", 2000); // The next note follows the last one of the chord.
+	soundtrack_compare("v80l1C&E&G&>l8CDEFGAG4", "v80l1C v80l1E v80l1G v80>l8CDEFGAG4", 2000);
+	soundtrack_compare("v80CDE", "v80CDE", 1500);
 }
