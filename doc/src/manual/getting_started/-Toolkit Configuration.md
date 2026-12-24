@@ -120,6 +120,7 @@ This section contains options that are directly related to the compiling/bundlin
 * android_jaava_home string defaults to %JAVA_HOME%: path to the root of a java installation
 * android_manifest string defaults to prepackaged: path to a custom AndroidManifest.xml file that should be packaged with an APK file instead of the builtin template
 * android_path string defaults to %PATH%: where to look for android development tools
+* android_permissions = string default "": Space-, comma-, or semicolon-separated names of extra permissions to declare in the APK's manifest, for example android.permission.RECORD_AUDIO for games that use the microphone
 * android_signature_cert = string: path to a .keystore file used to sign an Android apk bundle
 * android_signature_password = string: password used to access the given signing keystore (see remarks at the bottom of this article)
 * linux_bundle = integer default 2: 0 no bundle, 1 folder, 2 .zip, 3 both folder and .zip

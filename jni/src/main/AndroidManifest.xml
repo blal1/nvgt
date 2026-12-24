@@ -9,8 +9,7 @@
     <uses-feature android:name="android.hardware.gamepad" android:required="false" />
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
     <uses-feature android:name="android.hardware.type.pc" android:required="false" />
-    <!-- if you want to record audio, uncomment this. -->
-    <!-- <uses-feature android:name="android.hardware.microphone" android:required="false" /> -->
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <!-- if you want to record video, uncomment this. -->
     <!--
     <uses-permission android:name="android.permission.CAMERA" />
@@ -24,8 +23,7 @@
     <!-- <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" /> -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
-    <!-- if you want to record audio, uncomment this. -->
-    <!-- <uses-permission android:name="android.permission.RECORD_AUDIO" /> -->
+    <!-- RECORD_AUDIO is not declared here because every compiled game would then declare it. The runner's manifest declares it, and games opt in with the build.android_permissions configuration option. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
     <!-- Declare our intent to use android TTS functionality for Android 11 and above -->
