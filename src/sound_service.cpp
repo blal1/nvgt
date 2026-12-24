@@ -137,13 +137,12 @@ class sound_service_impl : public sound_service {
 	filter_array filters;
 	filter_registration default_filter; // Always access with atomic operations!
 	sound_service_vfs vfs;
-	typedef std::unordered_map<std::string, vfs_args> temp_args_t;
+	typedef std::unordered_multimap<std::string, vfs_args> temp_args_t; // Several threads may open the same thing at once, and each removes its own entry when done.
 	temp_args_t temp_args;
 	std::mutex temp_args_mtx;
-	bool set_temp_args(const std::string &triplet, const vfs_args &args) {
+	void set_temp_args(const std::string &triplet, const vfs_args &args) {
 		std::unique_lock<std::mutex> lock(temp_args_mtx);
-
-		return temp_args.try_emplace(triplet, args).second;
+		temp_args.emplace(triplet, args);
 	}
 	bool get_temp_args(const std::string &triplet, vfs_args &dest) {
 		std::unique_lock<std::mutex> lock(temp_args_mtx);

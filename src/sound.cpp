@@ -59,6 +59,7 @@ mixer* g_audio_mixer = nullptr;
 static std::atomic_flag g_soundsystem_initialized;
 std::atomic<ma_result> g_soundsystem_last_error = MA_SUCCESS;
 static unordered_map<ma_data_source*, audio_data_source*> g_data_sources_map; // Only allow one audio_data_source wrapper per ma_data_source, should never be populated enough to be a performance hit.
+static mutex g_data_sources_map_mutex; // Scripts may use sounds and decoders on several threads.
 static std::unique_ptr<sound_service> g_sound_service;
 // These slots are what you use to refer to protocols (which are data sources like archives) and filters (which are transformations like encryption) after they've been plugged into the sound service.
 static size_t g_encryption_filter_slot = 0;
@@ -292,7 +293,7 @@ class audio_engine_impl final : public audio_node_impl, public virtual audio_eng
 	static void data_callback(ma_device *pDevice, void *pOutput, const void *pInput, ma_uint32 frameCount) {
 		audio_engine_impl* engine = reinterpret_cast<audio_engine_impl*>(pDevice->pUserData);
 		engine->duplicate();
-		ma_uint64 frames_read;
+		ma_uint64 frames_read = 0;
 		engine->read(pOutput, frameCount, &frames_read);
 		if (engine->script_data_callback) {
 			asIScriptContext* ctx = g_ScriptEngine->RequestContext();
@@ -336,8 +337,7 @@ public:
 
 			cfg.dataCallback = data_callback;
 			cfg.pUserData = this;
-			g_soundsystem_last_error = ma_device_init(&g_sound_context, &cfg, &*device);
-			if (g_soundsystem_last_error != MA_SUCCESS) {
+			if ((g_soundsystem_last_error = ma_device_init(&g_sound_context, &cfg, &*device)) != MA_SUCCESS) {
 				engine.reset();
 				device.reset();
 				throw runtime_error(Poco::format("failed to initialize sound engine device %d", int(g_soundsystem_last_error)));
@@ -463,7 +463,7 @@ public:
 			result->Release();
 			return nullptr;
 		}
-		unsigned long long frames_read;
+		unsigned long long frames_read = 0;
 		if (!read(result->GetBuffer(), frame_count, &frames_read)) {
 			result->Resize(0);
 			return result;
@@ -576,13 +576,16 @@ protected:
 			return false;
 		}
 		if (format == ma_format_f32) node = (ma_node_base*)&*src;
+		unique_lock<mutex> lock(g_data_sources_map_mutex);
 		g_data_sources_map[new_src] = this;
 		return true;
 	}
 	void reset() {
 		if (src) {
-			auto it = g_data_sources_map.find(src->pDataSource);
-			if (it != g_data_sources_map.end()) g_data_sources_map.erase(it);
+			{
+				unique_lock<mutex> lock(g_data_sources_map_mutex);
+				g_data_sources_map.erase(src->pDataSource);
+			}
 			if (node) ma_data_source_node_uninit(&*src, nullptr);
 			node = nullptr;
 			src.reset();
@@ -703,11 +706,13 @@ public:
 audio_data_source* audio_data_source_get(ma_data_source* ptr, audio_engine* engine) {
 	if (!ptr) return nullptr;
 	if (!engine) engine = g_audio_engine;
+	unique_lock<mutex> lock(g_data_sources_map_mutex);
 	auto it = g_data_sources_map.find(ptr);
 	if (it != g_data_sources_map.end()) {
 		it->second->duplicate();
 		return it->second;
 	}
+	lock.unlock(); // The new object adds itself.
 	return new audio_data_source_impl(engine, ptr);
 }
 class audio_ring_buffer_impl : public audio_data_source_impl, public virtual audio_ring_buffer {
@@ -864,10 +869,11 @@ public:
 		if (decoder && !close()) return false;
 		ma_decoder_config cfg = decoder_config_init(sample_rate, channels);
 		std::string triplet = g_sound_service->prepare_triplet(filename, pack_file && pack_file->get_is_active()? g_pack_protocol_slot : 0, pack_file && pack_file->get_is_active()? std::shared_ptr < const pack_interface > (pack_file->make_immutable()) : nullptr, 0, nullptr);
-		if ((g_soundsystem_last_error = ma_decoder_init_vfs(g_sound_service->get_vfs(), triplet.c_str(), &cfg, &*decoder)) != MA_SUCCESS) decoder.reset();
+		bool success = (g_soundsystem_last_error = ma_decoder_init_vfs(g_sound_service->get_vfs(), triplet.c_str(), &cfg, &*decoder)) == MA_SUCCESS;
+		if (!success) decoder.reset();
 		else set_ma_data_source((ma_data_source*)&*decoder);
 		g_sound_service->cleanup_triplet(triplet);
-		return g_soundsystem_last_error == MA_SUCCESS;
+		return success;
 	}
 	virtual bool open_stream(datastream* ds, unsigned int sample_rate = 0, unsigned int channels = 0) override {
 		if (!ds || !ds->get_istr() || decoder && !close()) {
@@ -881,11 +887,11 @@ public:
 			decoder.reset();
 			cursor.reset();
 			ds->release();
-		} else {
-			datastream_ref = ds;
-			set_ma_data_source((ma_data_source*)&*decoder);
+			return false;
 		}
-		return g_soundsystem_last_error == MA_SUCCESS;
+		datastream_ref = ds;
+		set_ma_data_source((ma_data_source*)&*decoder);
+		return true;
 	}
 	virtual bool close() override {
 		reset();
@@ -1043,10 +1049,11 @@ protected:
 		else throw runtime_error("pcm format not given");
 		encoder = make_unique<ma_encoder>();
 		ma_encoder_config cfg = ma_encoder_config_init(ma_encoding_format_wav, target_format, channels, sample_rate);
-		if (ds && ds->can_write()) g_soundsystem_last_error = ma_encoder_init(wav_write_proc, wav_seek_proc, ds->get_ostr(), &cfg, &*encoder);
-		else if (!filename.empty()) g_soundsystem_last_error = ma_encoder_init_file(filename.c_str(), &cfg, &*encoder);
+		ma_result result;
+		if (ds && ds->can_write()) result = ma_encoder_init(wav_write_proc, wav_seek_proc, ds->get_ostr(), &cfg, &*encoder);
+		else if (!filename.empty()) result = ma_encoder_init_file(filename.c_str(), &cfg, &*encoder);
 		else throw runtime_error("no encoding output source provided");
-		if (g_soundsystem_last_error != MA_SUCCESS) {
+		if ((g_soundsystem_last_error = result) != MA_SUCCESS) {
 			encoder.reset();
 			return false;
 		}
@@ -1643,7 +1650,7 @@ public:
 		if (triplet.empty()) return false;
 		ma_sound_config cfg = ma_sound_config_init();
 		ma_resource_manager_pipeline_notifications notifications = ma_resource_manager_pipeline_notifications_init();
-		notifications.done.pFence = &fence;
+		if (!(ma_flags & MA_SOUND_FLAG_STREAM)) notifications.done.pFence = &fence; // Miniaudio acquires this for streams but never releases it, so that closing a sound loaded asynchronously later on would wait forever.
 		notifications.done.pNotification = &notification_callbacks;
 		cfg.flags = ma_flags;
 		cfg.pFilePath = triplet.c_str();
@@ -1653,9 +1660,11 @@ public:
 		IMHO this is a poor choice of error code; MA_BUSY would be better as it conveys the temporary nature of the situation.
 		I'll raise an issue with MA to see if he'd be okay with this change. For now we'll just wait a few milliseconds for the backlog to clear and fail permanently if we see multiple MA_OUT_OF_MEMORY conditions back  to back. This should give the job queue time
 		*/
+		ma_result result; // Any other thread may change g_soundsystem_last_error at any time, the audio thread does so with every block.
 		for (int i = 0; i < 10; i++) {
-			g_soundsystem_last_error = ma_sound_init_ex(engine->get_ma_engine(), &cfg, &*new_snd);
-			if (g_soundsystem_last_error == MA_OUT_OF_MEMORY) {
+			load_completed.clear(); // A failed attempt sets it.
+			result = ma_sound_init_ex(engine->get_ma_engine(), &cfg, &*new_snd);
+			if (result == MA_OUT_OF_MEMORY) {
 				// See above; this is probably job queue backlog rather than an actual out of memory. Take a break and try again.
 				wait(5);
 				continue;
@@ -1663,15 +1672,16 @@ public:
 			break; // Don't retry any other failure case.
 		}
 		// For the time being, give it one more try without any flags if we got -10 (MA_INVALID_FILE) because MA's support for loading mp3 is limited.
-		if (g_soundsystem_last_error == MA_INVALID_FILE && !(ma_flags & MA_SOUND_FLAG_STREAM)) {
+		if (result == MA_INVALID_FILE && !(ma_flags & MA_SOUND_FLAG_STREAM)) {
 			cfg.flags = 0;
-			g_soundsystem_last_error = ma_sound_init_ex(engine->get_ma_engine(), &cfg, &*new_snd);
+			result = ma_sound_init_ex(engine->get_ma_engine(), &cfg, &*new_snd);
 		}
 
-		if (g_soundsystem_last_error == MA_SUCCESS) postload(new_snd, filename, (cfg.flags & MA_SOUND_FLAG_ASYNC));
+		g_soundsystem_last_error = result;
+		if (result == MA_SUCCESS) postload(new_snd, filename, (cfg.flags & MA_SOUND_FLAG_ASYNC));
 		// Sound service has to store data pertaining to our triplet, and this is the earliest point at which it's safe to clean that up.
 		g_sound_service->cleanup_triplet(triplet);
-		return g_soundsystem_last_error == MA_SUCCESS;
+		return result == MA_SUCCESS;
 	}
 	bool load(const string &filename, const pack_interface* pack_file) override {
 		return load_special(filename, pack_file && pack_file->get_is_active()? g_pack_protocol_slot : sound_service::fs_protocol_slot, pack_file && pack_file->get_is_active()? std::shared_ptr < const pack_interface > (pack_file->make_immutable()) : nullptr, 0, nullptr, MA_SOUND_FLAG_DECODE | MA_SOUND_FLAG_ASYNC);
@@ -1868,10 +1878,8 @@ public:
 	}
 	bool pause() override {
 		if (snd && !pcm_stream) {
-			g_soundsystem_last_error = ma_sound_stop(&*snd);
-			if (g_soundsystem_last_error == MA_SUCCESS)
-				paused = true;
-			return g_soundsystem_last_error == MA_SUCCESS;
+			if ((g_soundsystem_last_error = ma_sound_stop(&*snd)) != MA_SUCCESS) return false;
+			return paused = true;
 		}
 		return false;
 	}
@@ -1880,17 +1888,15 @@ public:
 	}
 	bool pause_fade_in_frames(unsigned long long frames) override {
 		if (snd) {
-			g_soundsystem_last_error = ma_sound_stop_with_fade_in_pcm_frames(&*snd, frames);
-			if (g_soundsystem_last_error == MA_SUCCESS) paused = fade_paused = true;
-			return g_soundsystem_last_error == MA_SUCCESS;
+			if ((g_soundsystem_last_error = ma_sound_stop_with_fade_in_pcm_frames(&*snd, frames)) != MA_SUCCESS) return false;
+			return paused = fade_paused = true;
 		}
 		return false;
 	}
 	bool pause_fade_in_milliseconds(unsigned long long frames) override {
 		if (snd) {
-			g_soundsystem_last_error = ma_sound_stop_with_fade_in_milliseconds(&*snd, frames);
-			if (g_soundsystem_last_error == MA_SUCCESS) paused = fade_paused = true;
-			return g_soundsystem_last_error == MA_SUCCESS;
+			if ((g_soundsystem_last_error = ma_sound_stop_with_fade_in_milliseconds(&*snd, frames)) != MA_SUCCESS) return false;
+			return paused = fade_paused = true;
 		}
 		return false;
 	}
@@ -1939,16 +1945,14 @@ public:
 	unsigned long long get_position_in_frames() override {
 		if (snd) {
 			ma_uint64 pos = 0;
-			g_soundsystem_last_error = ma_sound_get_cursor_in_pcm_frames(&*snd, &pos);
-			return g_soundsystem_last_error == MA_SUCCESS ? pos : 0;
+			return (g_soundsystem_last_error = ma_sound_get_cursor_in_pcm_frames(&*snd, &pos)) == MA_SUCCESS ? pos : 0;
 		}
 		return 0;
 	}
 	unsigned long long get_position_in_milliseconds() override {
 		if (snd) {
 			float pos = 0.0f;
-			g_soundsystem_last_error = ma_sound_get_cursor_in_seconds(&*snd, &pos);
-			return g_soundsystem_last_error == MA_SUCCESS ? pos * 1000.0f : 0;
+			return (g_soundsystem_last_error = ma_sound_get_cursor_in_seconds(&*snd, &pos)) == MA_SUCCESS ? pos * 1000.0f : 0;
 		}
 		return 0;
 	}
@@ -1963,23 +1967,20 @@ public:
 	unsigned long long get_length_in_frames() override {
 		if (snd) {
 			ma_uint64 len;
-			g_soundsystem_last_error = ma_sound_get_length_in_pcm_frames(&*snd, &len);
-			return g_soundsystem_last_error == MA_SUCCESS ? len : 0;
+			return (g_soundsystem_last_error = ma_sound_get_length_in_pcm_frames(&*snd, &len)) == MA_SUCCESS ? len : 0;
 		}
 		return 0;
 	}
 	unsigned long long get_length_in_milliseconds() override {
 		if (snd) {
 			float len;
-			g_soundsystem_last_error = ma_sound_get_length_in_seconds(&*snd, &len);
-			return g_soundsystem_last_error == MA_SUCCESS ? len * 1000.0f : 0;
+			return (g_soundsystem_last_error = ma_sound_get_length_in_seconds(&*snd, &len)) == MA_SUCCESS ? len * 1000.0f : 0;
 		}
 		return 0;
 	}
 	bool get_data_format(ma_format *format, unsigned int *channels, unsigned int *sample_rate) override {
 		if (snd) {
-			g_soundsystem_last_error = ma_sound_get_data_format(&*snd, format, channels, sample_rate, nullptr, 0);
-			return g_soundsystem_last_error == MA_SUCCESS;
+			return (g_soundsystem_last_error = ma_sound_get_data_format(&*snd, format, channels, sample_rate, nullptr, 0)) == MA_SUCCESS;
 		}
 		return false;
 	}
@@ -2177,16 +2178,13 @@ bool sound::pcm_to_wav(const void *buffer, unsigned int size, ma_format format, 
 	Poco::MemoryOutputStream stream((char *)output, size + 44);
 	ma_encoder_config cfg = ma_encoder_config_init(ma_encoding_format_wav, format, channels, samplerate);
 	ma_encoder encoder;
-	g_soundsystem_last_error = ma_encoder_init(wav_write_proc, wav_seek_proc, &stream, &cfg, &encoder);
-	if (g_soundsystem_last_error != MA_SUCCESS)
+	if ((g_soundsystem_last_error = ma_encoder_init(wav_write_proc, wav_seek_proc, &stream, &cfg, &encoder)) != MA_SUCCESS)
 		return false;
 	// Should be okay to push the content in one go:
 	ma_uint64 frames_written;
-	g_soundsystem_last_error = ma_encoder_write_pcm_frames(&encoder, buffer, size / frame_size, &frames_written);
+	bool success = (g_soundsystem_last_error = ma_encoder_write_pcm_frames(&encoder, buffer, size / frame_size, &frames_written)) == MA_SUCCESS;
 	ma_encoder_uninit(&encoder);
-	if (g_soundsystem_last_error != MA_SUCCESS)
-		return false;
-	return true;
+	return success;
 }
 
 template < class T, auto Function, typename ReturnType, typename... Args >
