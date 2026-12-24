@@ -35,6 +35,7 @@
  * following map variable makes this possible.
  */
 static std::unordered_map<unsigned int, std::string> g_KeyNames;
+static bool g_LegacyInputMode = true; // If true, pressed/released states last until queried. If false, they last for exactly one frame.
 static unsigned char g_KeysPressed[SDL_SCANCODE_COUNT];
 static unsigned char g_KeysRepeating[SDL_SCANCODE_COUNT];
 static unsigned char g_KeysForced[SDL_SCANCODE_COUNT];
@@ -112,7 +113,7 @@ bool InputEvent(SDL_Event* evt) {
 			on_key_repeat(evt->key.scancode);
 		}
 	} else if (evt->type == SDL_EVENT_KEY_UP) {
-		g_KeysPressed[evt->key.scancode] = 0;
+		if (g_LegacyInputMode) g_KeysPressed[evt->key.scancode] = 0;
 		g_KeysRepeating[evt->key.scancode] = 0;
 		g_KeysReleased[evt->key.scancode] = 1;
 		g_KeyboardStateChange = true;
@@ -135,7 +136,7 @@ bool InputEvent(SDL_Event* evt) {
 		on_mouse_button_down(evt->button.button, evt->button.clicks);
 	} else if (evt->type == SDL_EVENT_MOUSE_BUTTON_UP) {
 		if (evt->button.button < 32) {
-			g_MouseButtonsPressed[evt->button.button] = 0;
+			if (g_LegacyInputMode) g_MouseButtonsPressed[evt->button.button] = 0;
 			g_MouseButtonsReleased[evt->button.button] = 1;
 		}
 		on_mouse_button_up(evt->button.button, evt->button.clicks);
@@ -157,6 +158,19 @@ bool InputEvent(SDL_Event* evt) {
 		on_touch_finger_move(evt->tfinger.touchID, {evt->tfinger.fingerID, evt->tfinger.x, evt->tfinger.y, evt->tfinger.pressure}, evt->tfinger.dx, evt->tfinger.dy);
 	} else return false;
 	return true;
+}
+
+void InputClearFrame() {
+	if (g_LegacyInputMode) return;
+	memset(g_KeysPressed, 0, sizeof(g_KeysPressed));
+	memset(g_KeysRepeating, 0, sizeof(g_KeysRepeating));
+	// A key that is marked as released while still physically held was forced up by insure_key_up or simulate_key_up, and must stay that way until it is pressed again.
+	for (int i = 0; i < SDL_SCANCODE_COUNT; i++) {
+		if (!g_KeysDown || !g_KeysDown[i]) g_KeysReleased[i] = 0;
+	}
+	memset(g_MouseButtonsPressed, 0, sizeof(g_MouseButtonsPressed));
+	memset(g_MouseButtonsReleased, 0, sizeof(g_MouseButtonsReleased));
+	g_KeyboardStateChange = true; // total_keys_down counts released keys, so its cache is now stale.
 }
 
 void lost_window_focus() {
@@ -192,15 +206,14 @@ bool KeyPressed(int key) {
 	if (key < 0 || key >= SDL_SCANCODE_COUNT)
 		return false;
 	bool r = g_KeysPressed[key] == 1;
-	g_KeysPressed[key] = 0;
+	if (g_LegacyInputMode) g_KeysPressed[key] = 0;
 	return r;
 }
 bool KeyRepeating(int key) {
 	if (key < 0 || key >= SDL_SCANCODE_COUNT)
 		return false;
 	bool r = g_KeysPressed[key] == 1 || g_KeysRepeating[key] == 1;
-	g_KeysPressed[key] = 0;
-	g_KeysRepeating[key] = 0;
+	if (g_LegacyInputMode) g_KeysPressed[key] = g_KeysRepeating[key] = 0;
 	return r;
 }
 bool key_down(int key) {
@@ -214,7 +227,7 @@ bool KeyReleased(int key) {
 	bool r = g_KeysReleased[key] == 1;
 	if (r && g_KeysDown[key] == 1)
 		return false;
-	g_KeysReleased[key] = 0;
+	if (g_LegacyInputMode) g_KeysReleased[key] = 0;
 	return r;
 }
 bool key_up(int key) {
@@ -344,7 +357,7 @@ bool MousePressed(unsigned char button) {
 	if (button > 31)
 		return false;
 	bool r = g_MouseButtonsPressed[button] == 1;
-	g_MouseButtonsPressed[button] = 0;
+	if (g_LegacyInputMode) g_MouseButtonsPressed[button] = 0;
 	return r;
 }
 bool mouse_down(unsigned char button) {
@@ -358,7 +371,7 @@ bool MouseReleased(unsigned char button) {
 	if (button > 31)
 		return false;
 	bool r = g_MouseButtonsReleased[button] == 1;
-	g_MouseButtonsReleased[button] = 0;
+	if (g_LegacyInputMode) g_MouseButtonsReleased[button] = 0;
 	return r;
 }
 bool mouse_up(unsigned char button) {
@@ -967,6 +980,7 @@ void RegisterInput(asIScriptEngine* engine) {
 	engine->RegisterGlobalFunction(_O("int get_key_code(const string&in name)"), asFUNCTION(GetKeyCode), asCALL_CDECL);
 	engine->RegisterGlobalFunction(_O("string get_key_name(int key)"), asFUNCTION(GetKeyName), asCALL_CDECL);
 	engine->RegisterGlobalFunction(_O("bool set_key_name(int key, const string&in name)"), asFUNCTION(SetKeyName), asCALL_CDECL);
+	engine->RegisterGlobalProperty(_O("bool legacy_input_mode"), &g_LegacyInputMode);
 	engine->RegisterGlobalFunction(_O("bool key_pressed(int key)"), asFUNCTION(KeyPressed), asCALL_CDECL);
 	engine->RegisterGlobalFunction(_O("bool key_repeating(int key)"), asFUNCTION(KeyRepeating), asCALL_CDECL);
 	engine->RegisterGlobalFunction(_O("bool key_down(int key)"), asFUNCTION(key_down), asCALL_CDECL);

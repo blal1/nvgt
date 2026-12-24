@@ -1,0 +1,24 @@
+/**
+	Determines how long the pressed, released and repeating states of keys and mouse buttons last.
+	bool legacy_input_mode = true;
+	## Remarks:
+		This property affects key_pressed, key_released, key_repeating, keys_pressed, keys_released, mouse_pressed, mouse_released, mouse_buttons_pressed and mouse_buttons_released.
+		When it is true (the default, and how BGT behaves), such a state lasts until something queries it. Only the first call to `key_pressed(KEY_SPACE)` returns true for each press of space, no matter how many times wait is called before you check.
+		When it is false, such a state lasts for exactly one frame. You can query it as many times as you like and get the same answer, until the next call to wait or refresh_window forgets it and collects new events. In callback mode, a frame is one call to `app_iterate` along with the events that came before it, unless you call wait or refresh_window yourself.
+		This means that when it is false, input is strongly attached to the wait function. Keep the following in mind:
+		* You must check for input after every call to wait. If you or any include that you use calls wait twice in a row, for example to show a message or to speak with a blocking voice, anything pressed during the first call is lost to code that only checks after the second one.
+		* A press is no longer used up by the first code that sees it. If a menu closes because enter was pressed and a form opens before the next call to wait, that form sees the same press of enter.
+		Because of this, only turn legacy input off if you know that your code and the includes you use can handle it. It is best to set this property once when your program starts.
+		If a key is pressed and released before a single call to wait can report it, as screen readers and virtual keyboards often do, the release is reported by the following call to wait in both modes.
+*/
+
+// Example:
+void main() {
+	legacy_input_mode = false;
+	show_window("Example");
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		if (key_pressed(KEY_SPACE)) screen_reader_output("You pressed space.", true);
+		if (key_pressed(KEY_SPACE)) screen_reader_output("This is only spoken when legacy input mode is off.", false);
+	}
+}

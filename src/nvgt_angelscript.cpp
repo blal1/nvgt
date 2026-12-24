@@ -995,6 +995,7 @@ SDL_AppResult SDLCALL nvgt_sdl_app_iterate(void* appstate) {
 	if (g_ctxMgr) g_ctxMgr->ExecuteScripts();
 	SDL_AppResult res = invoke_callback_result(state, state->ep.iter_func);
 	nvgt_callback_frame_present();
+	InputClearFrame(); // SDL delivers the next frame's events before the next iteration.
 	return res;
 }
 
