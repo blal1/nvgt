@@ -13,6 +13,7 @@ The properties are:
 * int64 active_time: the number of milliseconds since the finger was put down. Read only.
 * uint64 creation_time: the value of `ticks()` at that moment.
 * int64 id: a number that identifies the finger while it's down.
+* bool is_released: has the finger been lifted?
 * bool has_swiped: has this finger performed a swipe?
 * int[] swipe_sequence: the directions of the swipe so far (see `swipe_touch_directions`).
 * bool is_long_press_triggered: has a long press been reported?

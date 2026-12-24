@@ -244,6 +244,7 @@ class touch_interface {
 		if (this.max_fingers_in_sequence > 1) allowed_dist = 1000.0f;
 
 		if (now - this.last_tap_time > this.parent.multi_tap_timeout || dist_sq > allowed_dist) {
+			this._flush_taps(); // This one starts a new sequence.
 			this.tap_count = 0;
 		}
 		
@@ -282,15 +283,20 @@ class touch_interface {
 		if (this.current_fingers_in_bounds > 0) this.current_fingers_in_bounds--;
 		if (this.current_fingers_in_bounds == 0) this.max_fingers_in_sequence = 0;
 	}
+	// Reports the taps that were waiting for more to follow, if any.
+	void _flush_taps() {
+		if (@this.last_tap_func == null) return;
+		// Reset first, in case the callback calls the manager.
+		tap_func@ func = this.last_tap_func;
+		touch_screen_finger@ finger = this.last_tapped_finger;
+		uint count = this.tap_count;
+		@this.last_tap_func = null;
+		@this.last_tapped_finger = null;
+		this.tap_count = 0;
+		func(finger, count, this.current_tap_finger_count);
+	}
 	void _monitor() {
-		if (@this.last_tap_func != null) {
-			if (ticks() - this.last_tap_time >= this.parent.tap_max_delay) {
-				this.last_tap_func(this.last_tapped_finger, this.tap_count, this.current_tap_finger_count);
-				@this.last_tap_func = null;
-				@this.last_tapped_finger = null;
-				this.tap_count = 0; 
-			}
-		}
+		if (ticks() - this.last_tap_time >= this.parent.tap_max_delay) this._flush_taps();
 	}
 }
 
@@ -408,7 +414,10 @@ class touch_keyboard_interface : touch_interface {
 	void on_tap(touch_screen_finger@ finger, uint tap_count, uint finger_count) {
 		int[] keycodes;
 		string keyname = get_tap_key_name(tap_count, finger_count);
-		if (this.simulate_mapped_key(keyname, keycodes)) finger.last_keys_pressed = keycodes;
+		if (!this.simulate_mapped_key(keyname, keycodes)) return;
+		finger.last_keys_pressed = keycodes;
+		// If we had to wait to see whether more taps follow, the finger was lifted long ago and nothing else would release the keys.
+		if (finger.is_released) this.on_released_finger(finger);
 	}
 	
 	void on_released_finger(touch_screen_finger@ finger) {
@@ -419,6 +428,7 @@ class touch_keyboard_interface : touch_interface {
 				int idx = active_pressed_keys.find(target);
 				if (idx > -1) active_pressed_keys.remove_at(idx);
 			}
+			finger.last_keys_pressed.resize(0);
 		}
 	}
 	
@@ -438,7 +448,7 @@ class touch_gesture_manager {
 	uint multi_tap_timeout = 600; 
 	uint long_press_time = 600; 
 	
-	float swipe_min_dist = 0.1f;
+	float swipe_min_dist = 0; // For the first segment of a swipe, 0 to use swipe_segment_threshold.
 	float hold_jitter_threshold = 0.05f;
 	float swipe_segment_threshold = 0.1f;
 	float flick_velocity_threshold = 1.5f;
@@ -484,6 +494,7 @@ class touch_gesture_manager {
 	void clear_touch_interfaces() { this.interfaces.resize(0); }
 
 	void dispatch_release(touch_screen_finger@ finger) {
+		finger.is_released = true;
 		uint len = this.interfaces.length();
 		for (int i = len - 1; i >= 0; i--) {
 			touch_interface@ iface = this.interfaces[i];
@@ -559,11 +570,8 @@ class touch_gesture_manager {
 				bool in_bounds = !iface.coordinated || iface.in_bounds(finger.start_pos.x, finger.start_pos.y);
 				
 				if (in_bounds) {
-					bool event_handled = false;
-					
 					if (finger.swipe_sequence.length() > 1) { 
 						iface.on_compound_swipe(finger, finger.swipe_sequence);
-						event_handled = true;
 					}
 					else if (!finger.has_swiped && !finger.is_long_press_triggered) {
 						if (finger.swipe_sequence.length() <= 1) {
@@ -571,12 +579,11 @@ class touch_gesture_manager {
 								iface._process_tap(finger);
 							}
 						}
-						event_handled = true; 
 					}
 					
 					iface._track_finger_up(); 
 					
-					if (event_handled && !iface.allow_passthrough) break;
+					if (!iface.allow_passthrough) break;
 				}
 			}
 			
@@ -614,7 +621,8 @@ class touch_gesture_manager {
 				finger.is_moving_too_much_for_hold = true;
 
 			float dist_sq_chunk = (finger.last_swipe_pos - finger.current_pos).length_square();
-			if (dist_sq_chunk > (this.swipe_segment_threshold * this.swipe_segment_threshold)) { 
+			float min_dist = finger.has_swiped || this.swipe_min_dist <= 0 ? this.swipe_segment_threshold : this.swipe_min_dist;
+			if (dist_sq_chunk > min_dist * min_dist) {
 				vector diff = finger.current_pos - finger.last_swipe_pos;
 				int swipe_dir = detect_swipe_direction(diff);
 				
@@ -640,6 +648,7 @@ class touch_gesture_manager {
 								bool in_bounds = !iface.coordinated || iface.in_bounds(finger.start_pos.x, finger.start_pos.y);
 								
 								if (in_bounds) {
+									iface._flush_taps();
 									if (velocity > this.flick_velocity_threshold)
 										iface.on_flick(finger, swipe_dir, velocity);
 									else
@@ -708,6 +717,7 @@ class touch_screen_finger {
 	
 	bool is_moving_too_much_for_hold = false;
 	bool is_long_press_triggered = false;
+	bool is_released = false;
 	
 	uint64 creation_time;
 
