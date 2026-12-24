@@ -93,7 +93,7 @@ extern std::atomic<std::size_t> g_netstream_buffered;
 // Separates the detection/rewind window (up to detect_window bytes, supporting format probing and forward seeks) from a background read-ahead ring buffer so transient network stalls do not starve playback.
 class prebuffer_istreambuf : public Poco::BasicBufferedStreamBuf<char, std::char_traits<char>> {
 	static const std::size_t WINDOW_CAP = 256 * 1024;
-	static const std::size_t READ_CHUNK = 4096; // also bounds how long destruction can wait on a blocked read
+	static constexpr std::size_t READ_CHUNK = 4096; // also bounds how long destruction can wait on a blocked read
 	std::istream* source;
 	// Detection window: holds every byte served from offset 0 until detect_window is exceeded.
 	std::vector<char> window;

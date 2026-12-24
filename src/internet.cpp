@@ -797,7 +797,7 @@ public:
 				ScopedLock lock(*this);
 				_response_body.clear();
 				_bytes_downloaded = 0;
-				if (dynamic_cast<SSLContextException*>(&e) || dynamic_cast<CertificateException*>(&e) || (dynamic_cast<SSLException*>(&e) && toLower(e.displayText()).find("certificate") != string::npos)) break; // A rejected certificate or broken TLS setup would only fail the same way again. Poco reports a certificate rejected during the handshake as SSLConnectionUnexpectedlyClosedException, the same as a dropped connection that is worth retrying, so only the message, such as "certificate verify failed", tells them apart.
+				if (dynamic_cast<SSLContextException*>(&e) || dynamic_cast<InvalidCertificateException*>(&e) || dynamic_cast<CertificateValidationException*>(&e) || (dynamic_cast<SSLException*>(&e) && toLower(e.displayText()).find("certificate") != string::npos)) break; // A rejected certificate or broken TLS setup would only fail the same way again. Poco reports a certificate rejected during the handshake as SSLConnectionUnexpectedlyClosedException, the same as a dropped connection that is worth retrying, so only the message, such as "certificate verify failed", tells them apart.
 			}
 		}
 		if (!keep_session) close_session();
