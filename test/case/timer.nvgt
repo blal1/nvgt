@@ -29,3 +29,16 @@ void test_timer_functionality() {
 	assert(t2.has_elapsed(5));
 	assert(!t2.has_elapsed(1000)); // Shouldn't have elapsed 1 second
 }
+
+void test_timer_follows_speedhack_protection() {
+	bool original = speedhack_protection;
+	speedhack_protection = false;
+	timer normal;
+	speedhack_protection = true;
+	timer secure;
+	speedhack_protection = original;
+	assert(!normal.secure);
+	assert(secure.secure);
+	assert(normal.elapsed >= 0 and normal.elapsed < 1000);
+	assert(secure.elapsed >= 0 and secure.elapsed < 1000);
+}
