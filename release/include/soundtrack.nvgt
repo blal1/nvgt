@@ -177,10 +177,13 @@ synth.waveform_type = instrument;
 synth.volume = volume - 100;
 synth.set_edge_fades(attack*10, release*10);
 synth.note_transpose = transpose;
-bool tied = cursor < channel_input.length() && channel_input[cursor] == "&";
-synth.note_ms(to_generate, tied? ms : ms*quantization/8.0);
+synth.note_ms(to_generate, ms*quantization/8.0);
+if(cursor < channel_input.length() && channel_input[cursor] == "&") {
+cursor++; // The next note belongs to the same chord, so it starts at the same time as this one.
+}
+else {
 synth.rest_ms(ms);
-if(tied) cursor++;
+}
 return cursor;
 }
 

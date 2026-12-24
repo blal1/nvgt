@@ -3,12 +3,12 @@ This include is the version of the `sound_pool` class for the legacy_sound plugi
 
 The plugin is required, along with the namespace line that is shown in the example, because the include uses its `pack` class and its version of the `sound` class. Do not include sound_pool.nvgt in the same project, as both define the same class names.
 
-The class has the same methods and properties as the one in sound_pool.nvgt, so see the documentation of that include. This includes the limit of `pause_sound()` for sounds that do not loop. These are the differences:
+The class has the same methods and properties as the one in sound_pool.nvgt, so see the documentation of that include. These are the differences:
 * Packs are of type `pack@` instead of `pack_interface@`.
 * `pan_step` and `volume_step` are passed to the `set_position()` method of the legacy sound. At a volume step of 1, a sound loses 0.8 decibels for each unit of distance.
 * The start_volume argument is a percentage from -100 to 0 instead of a number of decibels.
 * The fx arguments of the extended play methods work. They take effects in the format of `set_fx()`.
-* The amp argument of `set_sounds_amp()` is a level where 1 is unchanged and each 0.01 less is one decibel quieter.
+* The amp argument of `set_sounds_amp()` is not a linear amplitude. 1 is unchanged and each 0.01 less is one decibel quieter, so 0.5 is already almost silent.
 * `set_sound_rotation()` and `set_sounds_rotation()` do have an effect. The rotation of the sound is subtracted from that of the listener. The pivit argument is still ignored.
 
 It also has two methods for sounds whose data arrives in parts, such as voice chat. Pass an empty filename to a play method to get a slot for such a sound.

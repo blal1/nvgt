@@ -38,6 +38,7 @@ class sound_pool_item {
 	bool occlude;
 	double start_offset;
 	bool persistent;
+	float amp = 1.0;
 	timer last_memory_push;
 	string extra_data;
 
@@ -75,6 +76,7 @@ class sound_pool_item {
 		occlude = true;
 		start_offset = 0.0;
 		persistent = false;
+		amp = 1.0;
 		last_memory_push.restart();
 		extra_data = "";
 	}
@@ -99,6 +101,7 @@ class sound_pool_item {
 					update_listener_position(listener_x, listener_y, listener_z, rotation);
 					handle.set_pan(start_pan);
 					handle.set_volume(start_volume);
+					apply_amp();
 					if (paused == false)
 						handle.play_looped();
 				}
@@ -106,6 +109,16 @@ class sound_pool_item {
 			}
 		}
 		update_listener_position(listener_x, listener_y, listener_z, rotation);
+	}
+
+	// The fade volume is used for this because it is multiplied with the start volume and the positioning of the sound rather than replacing them.
+	void apply_amp() {
+		if (@handle == null or handle.active == false)
+			return;
+		float volume = amp > 0 ? amp : 0.0;
+		if (handle.engine.flags & AUDIO_ENGINE_PERCENTAGE_ATTRIBUTES != 0)
+			volume = amp > 0 ? 20 * log10(amp) : -100.0;
+		handle.set_fade(volume, volume, 0);
 	}
 
 	/*
@@ -295,6 +308,7 @@ class sound_pool {
 					items[slot].reset();
 					return -2;
 				} else {
+					items[slot].paused = !start_playing;
 					if (dimension > 0)
 						last_listener_x = listener_x;
 					if (dimension > 1) {
@@ -618,7 +632,8 @@ class sound_pool {
 		for (uint slot = 0; slot <= highest_slot; slot++) {
 			if (items[slot].owner.substr(0, owner.length()) != owner or items[slot].priority != priority)
 				continue;
-			items[slot].handle.set_fade(-1, amp, 0);
+			items[slot].amp = amp;
+			items[slot].apply_amp();
 		}
 		return true;
 	}
@@ -692,9 +707,9 @@ class sound_pool {
 
 	// Internal properties.
 
-	int last_listener_x;
-	int last_listener_y;
-	int last_listener_z;
+	float last_listener_x;
+	float last_listener_y;
+	float last_listener_z;
 	double last_listener_rotation;
 	sound_pool_item[] items;
 	uint highest_slot;
@@ -712,7 +727,7 @@ class sound_pool {
 			@current = @items[i];
 			if (current.looping == false and @current.handle == null)
 				continue;
-			if (current.looping == false and current.handle.playing == false)
+			if (current.looping == false and current.persistent == false and current.paused == false and current.handle.playing == false)
 				continue;
 			highest_slot = i;
 		}
@@ -787,7 +802,7 @@ class sound_pool {
 				slot = i;
 				break;
 			}
-			if (current.handle.playing == false) {
+			if (current.handle.playing == false and current.paused == false) {
 				slot = i;
 				break;
 			}
