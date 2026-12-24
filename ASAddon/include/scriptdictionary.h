@@ -88,6 +88,7 @@ public:
 
 	// Free the stored value
 	void FreeValue();
+	void Swap(CScriptDictValue &other);
 
 	// GC callback
 	void ReleaseReferences(asIScriptEngine* engine);

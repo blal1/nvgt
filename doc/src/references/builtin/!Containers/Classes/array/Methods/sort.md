@@ -15,11 +15,11 @@ The callback must have this signature, where T is the type of the items:
 
 It returns true if a belongs before b, and false otherwise, also if both are equal. Usually it is written directly in the call as an anonymous function. Then the types of the parameters can be left out. If you write a normal function instead, its parameters must be declared exactly as shown.
 
-Items that are equal don't necessarily keep their order.
+Items that are equal keep their order.
 
-If startAt is not a valid index, an index out of bounds exception is thrown, unless count is less than 2. Don't change the array inside of the callback.
+If startAt is not a valid index, an index out of bounds exception is thrown, unless count is less than 2. Adding or removing items inside of the callback throws an exception, as does doing so in the opCmp or opEquals method of an item while the array is sorted or searched.
 
-This method calls your function very often, since every item is compared with all following ones. For large arrays, sort_ascending is much better suited, with an opCmp method in case of a class.
+For classes that always sort in the same way, an opCmp method together with sort_ascending is more convenient.
 
 ## Example:
 ```NVGT

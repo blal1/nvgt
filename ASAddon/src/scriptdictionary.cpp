@@ -267,6 +267,12 @@ void CScriptDictionary::ReleaseAllReferences(asIScriptEngine * /*engine*/)
 
 CScriptDictionary &CScriptDictionary::operator =(const CScriptDictionary &other)
 {
+	if( &other == this )
+		return *this;
+
+	// The other dictionary could be held only by one of the values that are about to be cleared
+	other.AddRef();
+
 	// Clear everything we had before
 	DeleteAll();
 
@@ -282,6 +288,7 @@ CScriptDictionary &CScriptDictionary::operator =(const CScriptDictionary &other)
 			Set(it->first, (void*)const_cast<asINT64*>(&it->second.m_valueInt), it->second.m_typeId);
 	}
 
+	other.Release();
 	return *this;
 }
 
@@ -318,6 +325,11 @@ const CScriptDictValue *CScriptDictionary::operator[](const dictKey_t &key) cons
 
 void CScriptDictionary::Set(const dictKey_t &key, void *value, int typeId)
 {
+	// Copying the value or releasing the old one can run scripts that change this dictionary, so neither
+	// happens while an element of it is in use. The old value is released along with the temporary one.
+	CScriptDictValue val(engine);
+	val.Set(value, typeId);
+
 	dictMap_t::iterator it;
 	it = dict.find(key);
 	if (it == dict.end())
@@ -326,7 +338,7 @@ void CScriptDictionary::Set(const dictKey_t &key, void *value, int typeId)
 		iterGuard++;
 	}
 
-	it->second.Set(value, typeId);
+	it->second.Swap(val);
 }
 
 // This overloaded method is implemented so that all integer and
@@ -413,7 +425,9 @@ bool CScriptDictionary::Delete(const dictKey_t &key)
 	it = dict.find(key);
 	if( it != dict.end() )
 	{
-		it->second.FreeValue();
+		// Releasing the value can run scripts that change this dictionary, so take it out first
+		CScriptDictValue val(engine);
+		val.Swap(it->second);
 		dict.erase(it);
 		iterGuard++;
 		return true;
@@ -424,12 +438,14 @@ bool CScriptDictionary::Delete(const dictKey_t &key)
 
 void CScriptDictionary::DeleteAll()
 {
-	dictMap_t::iterator it;
-	for( it = dict.begin(); it != dict.end(); it++ )
-		it->second.FreeValue();
-
-	dict.clear();
+	// Releasing the values can run scripts that change this dictionary, so take them out first
+	dictMap_t old;
+	old.swap(dict);
 	iterGuard++;
+
+	dictMap_t::iterator it;
+	for( it = old.begin(); it != old.end(); it++ )
+		it->second.FreeValue();
 }
 
 CScriptArray* CScriptDictionary::GetKeys() const
@@ -648,15 +664,30 @@ void CScriptDictValue::FreeValue()
 	// If it is a handle or a ref counted object, call release
 	if( m_typeId & asTYPEID_MASK_OBJECT )
 	{
-		// Let the engine release the object
-		m_engine->ReleaseScriptObject(m_valueObj, m_engine->GetTypeInfoById(m_typeId));
+		// Forget the object first, as its destructor could run a script that uses this value
+		asIScriptEngine *engine = m_engine;
+		void *obj = m_valueObj;
+		int typeId = m_typeId;
 		m_valueObj = 0;
 		m_typeId = 0;
+
+		// Let the engine release the object
+		engine->ReleaseScriptObject(obj, engine->GetTypeInfoById(typeId));
 	}
 
 	// For primitives, there's nothing to do
 }
 
+
+void CScriptDictValue::Swap(CScriptDictValue &other)
+{
+	asINT64 value = m_valueInt;
+	int typeId = m_typeId;
+	m_valueInt = other.m_valueInt;
+	m_typeId = other.m_typeId;
+	other.m_valueInt = value;
+	other.m_typeId = typeId;
+}
 
 void CScriptDictValue::ReleaseReferences(asIScriptEngine*)
 {
@@ -678,21 +709,23 @@ void CScriptDictValue::EnumReferences(asIScriptEngine *inEngine)
 
 void CScriptDictValue::Set(void *value, int typeId)
 {
-	FreeValue();
-
-	m_typeId = typeId;
+	// The new value is read before the old one is freed, as it could be the old one or part of it
+	void *obj = 0;
+	asINT64 primitive = 0;
 	if( typeId & asTYPEID_OBJHANDLE )
 	{
 		// We're receiving a reference to the handle, so we need to dereference it
-		m_valueObj = *(void**)value;
-		m_engine->AddRefScriptObject(m_valueObj, m_engine->GetTypeInfoById(typeId));
+		obj = *(void**)value;
+		m_engine->AddRefScriptObject(obj, m_engine->GetTypeInfoById(typeId));
 	}
 	else if( typeId & asTYPEID_MASK_OBJECT )
 	{
 		// Create a copy of the object
-		m_valueObj = m_engine->CreateScriptObjectCopy(value, m_engine->GetTypeInfoById(typeId));
-		if( m_valueObj == 0 )
+		if( value )
+			obj = m_engine->CreateScriptObjectCopy(value, m_engine->GetTypeInfoById(typeId));
+		if( obj == 0 )
 		{
+			typeId = 0;
 			asIScriptContext *ctx = asGetActiveContext();
 			if( ctx )
 				ctx->SetException("Cannot create copy of object");
@@ -703,8 +736,17 @@ void CScriptDictValue::Set(void *value, int typeId)
 		// Copy the primitive value
 		// We receive a pointer to the value.
 		int size = m_engine->GetSizeOfPrimitiveType(typeId);
-		memcpy(&m_valueInt, value, size);
+		memcpy(&primitive, value, size);
 	}
+
+	CScriptDictValue old(m_engine);
+	Swap(old);
+
+	m_typeId = typeId;
+	if( typeId & asTYPEID_MASK_OBJECT )
+		m_valueObj = obj;
+	else
+		m_valueInt = primitive;
 }
 
 void CScriptDictValue::Set(CScriptDictValue &value)

@@ -457,13 +457,20 @@ void CScriptGrid::Resize(asUINT width, asUINT height)
 		asUINT h = height > buffer->height ? buffer->height : height;
 		for( asUINT y = 0; y < h; y++ )
 			for( asUINT x = 0; x < w; x++ )
-				SetValue(tmpBuffer, x, y, At(buffer, x, y));
-
-		// Replace the internal buffer
-		DeleteBuffer(buffer);
+			{
+				// Objects aren't stored inline, so moving a pointer is enough. This way no script runs before the new buffer is in place
+				asBYTE tmp[16], *dst = tmpBuffer->data + size_t(elementSize)*(x + y*tmpBuffer->width), *src = buffer->data + size_t(elementSize)*(x + y*buffer->width);
+				memcpy(tmp, dst, elementSize);
+				memcpy(dst, src, elementSize);
+				memcpy(src, tmp, elementSize);
+			}
 	}
 
+	// Replace the internal buffer
+	SGridBuffer *old = buffer;
 	buffer = tmpBuffer;
+	if( old )
+		DeleteBuffer(old);
 }
 
 CScriptGrid::CScriptGrid(asUINT width, asUINT height, void *defVal, asITypeInfo *ti)

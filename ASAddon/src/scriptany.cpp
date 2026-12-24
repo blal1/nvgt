@@ -200,33 +200,15 @@ void RegisterScriptAny_Generic(asIScriptEngine *engine)
 
 CScriptAny &CScriptAny::operator=(const CScriptAny &other)
 {
-	// Hold on to the object type reference so it isn't destroyed too early
-	if( (other.value.typeId & asTYPEID_MASK_OBJECT) )
-	{
-		asITypeInfo *ti = engine->GetTypeInfoById(other.value.typeId);
-		if( ti )
-			ti->AddRef();
-	}
+	if( &other == this )
+		return *this;
 
-	FreeObject();
-
-	value.typeId = other.value.typeId;
-	if( value.typeId & asTYPEID_OBJHANDLE )
-	{
-		// For handles, copy the pointer and increment the reference count
-		value.valueObj = other.value.valueObj;
-		engine->AddRefScriptObject(value.valueObj, engine->GetTypeInfoById(value.typeId));
-	}
-	else if( value.typeId & asTYPEID_MASK_OBJECT )
-	{
-		// Create a copy of the object
-		value.valueObj = engine->CreateScriptObjectCopy(other.value.valueObj, engine->GetTypeInfoById(value.typeId));
-	}
+	if( other.value.typeId & asTYPEID_OBJHANDLE )
+		Store(const_cast<void**>(&other.value.valueObj), other.value.typeId);
+	else if( other.value.typeId & asTYPEID_MASK_OBJECT )
+		Store(other.value.valueObj, other.value.typeId);
 	else
-	{
-		// Primitives can be copied directly
-		value.valueInt = other.value.valueInt;
-	}
+		Store(const_cast<asINT64*>(&other.value.valueInt), other.value.typeId);
 
 	return *this;
 }
@@ -286,29 +268,53 @@ void CScriptAny::Store(void *ref, int refTypeId)
 			ti->AddRef();
 	}
 
-	FreeObject();
-
-	value.typeId = refTypeId;
-	if( value.typeId & asTYPEID_OBJHANDLE )
+	// The new value is read before the old one is freed, as it could be the old one or part of it
+	void *obj = 0;
+	asINT64 primitive = 0;
+	if( refTypeId & asTYPEID_OBJHANDLE )
 	{
 		// We're receiving a reference to the handle, so we need to dereference it
-		value.valueObj = *(void**)ref;
-		engine->AddRefScriptObject(value.valueObj, engine->GetTypeInfoById(value.typeId));
+		obj = *(void**)ref;
+		engine->AddRefScriptObject(obj, engine->GetTypeInfoById(refTypeId));
 	}
-	else if( value.typeId & asTYPEID_MASK_OBJECT )
+	else if( refTypeId & asTYPEID_MASK_OBJECT )
 	{
 		// Create a copy of the object
-		value.valueObj = engine->CreateScriptObjectCopy(ref, engine->GetTypeInfoById(value.typeId));
+		asITypeInfo *ti = engine->GetTypeInfoById(refTypeId);
+		if( ref )
+			obj = engine->CreateScriptObjectCopy(ref, ti);
+		if( obj == 0 )
+		{
+			if( ti )
+				ti->Release();
+			refTypeId = 0;
+			asIScriptContext *ctx = asGetActiveContext();
+			if( ctx )
+				ctx->SetException("Cannot create copy of object");
+		}
 	}
 	else
 	{
-		// Primitives can be copied directly
-		value.valueInt = 0;
-
 		// Copy the primitive value
 		// We receive a pointer to the value.
-		int size = engine->GetSizeOfPrimitiveType(value.typeId);
-		memcpy(&value.valueInt, ref, size);
+		int size = engine->GetSizeOfPrimitiveType(refTypeId);
+		memcpy(&primitive, ref, size);
+	}
+
+	valueStruct old = value;
+	value.typeId = refTypeId;
+	if( refTypeId & asTYPEID_MASK_OBJECT )
+		value.valueObj = obj;
+	else
+		value.valueInt = primitive;
+
+	// Releasing the old object can run scripts that use this any, so that is done last
+	if( old.typeId & asTYPEID_MASK_OBJECT )
+	{
+		asITypeInfo *ti = engine->GetTypeInfoById(old.typeId);
+		engine->ReleaseScriptObject(old.valueObj, ti);
+		if( ti )
+			ti->Release();
 	}
 }
 
@@ -410,16 +416,18 @@ void CScriptAny::FreeObject()
 	// If it is a handle or a ref counted object, call release
 	if( value.typeId & asTYPEID_MASK_OBJECT )
 	{
-		// Let the engine release the object
+		// Forget the object first, as its destructor could run a script that uses this any
 		asITypeInfo *ti = engine->GetTypeInfoById(value.typeId);
-		engine->ReleaseScriptObject(value.valueObj, ti);
+		void *obj = value.valueObj;
+		value.valueObj = 0;
+		value.typeId = 0;
+
+		// Let the engine release the object
+		engine->ReleaseScriptObject(obj, ti);
 
 		// Release the object type info
 		if( ti )
 			ti->Release();
-
-		value.valueObj = 0;
-		value.typeId = 0;
 	}
 
 	// For primitives, there's nothing to do

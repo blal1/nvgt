@@ -22,6 +22,8 @@
 #define AS_USE_ACCESSORS 0
 #endif
 
+#include <atomic>
+
 BEGIN_AS_NAMESPACE
 
 struct SArrayBuffer;
@@ -112,6 +114,7 @@ public:
 protected:
 	mutable int     refCount;
 	mutable bool    gcFlag;
+	mutable std::atomic<int> modifyLocks; // Above 0 while the size must not change
 	asITypeInfo    *objType;
 	SArrayBuffer   *buffer;
 	int             elementSize;
@@ -125,13 +128,15 @@ protected:
 	virtual ~CScriptArray();
 
 	bool  Less(const void *a, const void *b, bool asc);
-	void *GetArrayItemPointer(int index);
+	asBYTE *GetArrayItemPointer(asUINT index);
 	void *GetDataPointer(void *buffer);
 	void  Copy(void *dst, void *src);
 	void  Swap(void *a, void *b);
 	void  Precache();
 	bool  CheckMaxSize(asUINT numElements);
+	bool  CheckModifiable() const;
 	void  Resize(int delta, asUINT at);
+	void  Remove(asUINT start, asUINT count);
 	void  CreateBuffer(SArrayBuffer **buf, asUINT numElements);
 	void  DeleteBuffer(SArrayBuffer *buf);
 	void  CopyBuffer(SArrayBuffer *dst, SArrayBuffer *src);
@@ -141,6 +146,8 @@ protected:
 
 private:
 	struct customLess;
+	struct SModifyLock;
+	void MergeSort(asUINT start, asUINT count, customLess &less);
 };
 
 void RegisterScriptArray(asIScriptEngine *engine, bool defaultArray);
