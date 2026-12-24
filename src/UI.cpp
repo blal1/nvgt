@@ -296,6 +296,7 @@ game_window::game_window(SDL_Window* window) : _window(window), _owns_window(fal
 }
 game_window::~game_window() {
 	_font = nullptr;
+	if (_renderer) _renderer->destroy(); // A script could still hold a handle to it.
 	_renderer = nullptr;
 	if (_owns_window && _window) SDL_DestroyWindow(_window);
 }
@@ -341,7 +342,7 @@ void game_window::draw_circle(float cx, float cy, int radius, unsigned int r, un
 	if (!_renderer) return;
 	_renderer->set_draw_color(r, g, b, 255);
 	SDL_Renderer* rend = _renderer->get_renderer();
-	if (!rend) return;
+	if (!rend || radius > 65535) return; // SDL can't create a window that comes close to this size, and each step is queued in memory.
 	int offsetx = 0, offsety = radius, d = radius - 1, status = 0;
 	bool drew = false;
 	while (offsety >= offsetx) {
@@ -637,13 +638,18 @@ system_tray_menu_item::system_tray_menu_item(SDL_TrayEntry* entry, system_tray_m
 system_tray_menu_item::~system_tray_menu_item() {
 	if (_callback) { _callback->Release(); _callback = nullptr; }
 }
+void system_tray_menu_item::invalidate() {
+	_entry = nullptr;
+	if (_submenu) _submenu->invalidate();
+	_submenu = nullptr;
+}
 void system_tray_menu_item::set_callback(asIScriptFunction* func) {
+	if (func) func->AddRef();
 	if (_callback) _callback->Release();
 	_callback = func;
-	if (_callback) {
-		_callback->AddRef();
-		SDL_SetTrayEntryCallback(_entry, tray_entry_sdl_callback, this);
-	} else SDL_SetTrayEntryCallback(_entry, nullptr, nullptr);
+	if (!_entry) return;
+	if (_callback) SDL_SetTrayEntryCallback(_entry, tray_entry_sdl_callback, this);
+	else SDL_SetTrayEntryCallback(_entry, nullptr, nullptr);
 }
 void system_tray_menu_item::invoke_callback() {
 	if (!_callback || !_entry) return;
@@ -673,7 +679,7 @@ system_tray_menu* system_tray_menu_item::get_submenu() {
 // system_tray_menu implementation
 system_tray_menu::system_tray_menu(SDL_TrayMenu* menu) : _menu(menu), _refcount(1) {}
 system_tray_menu_item* system_tray_menu::make_entry(int pos, const char* label, SDL_TrayEntryFlags flags, system_tray_menu_item_type type) {
-	SDL_TrayEntry* entry = SDL_InsertTrayEntryAt(_menu, pos, label, flags);
+	SDL_TrayEntry* entry = _menu ? SDL_InsertTrayEntryAt(_menu, pos, label, flags) : nullptr;
 	if (!entry) return nullptr;
 	system_tray_menu_item* item = new system_tray_menu_item(entry, type);
 	_items.emplace_back(item);
@@ -703,16 +709,21 @@ system_tray_menu_item* system_tray_menu::find_item(SDL_TrayEntry* entry) {
 	return nullptr;
 }
 void system_tray_menu::remove_entry(system_tray_menu_item* item) {
-	if (!item) return;
+	if (!_menu || !item || !item->is_valid()) return;
 	SDL_RemoveTrayEntry(item->get_sdl_entry());
 	item->invalidate();
 	for (auto it = _items.begin(); it != _items.end(); ++it) {
 		if (it->get() == item) { _items.erase(it); break; }
 	}
 }
+void system_tray_menu::invalidate() {
+	_menu = nullptr;
+	for (auto& item : _items) item->invalidate();
+	_items.clear();
+}
 int system_tray_menu::get_entry_count() const {
 	int count = 0;
-	SDL_GetTrayEntries(_menu, &count);
+	if (_menu) SDL_GetTrayEntries(_menu, &count);
 	return count;
 }
 CScriptArray* system_tray_menu::get_entries() {
@@ -733,9 +744,10 @@ system_tray::system_tray(const std::string& tooltip, graphic* icon) : _tray(null
 	if (g_tray_count++ == 0) g_tray_thread_id = thread_current_thread_id();
 }
 system_tray::~system_tray() {
-	_menu = nullptr;
 	if (!_tray) return;
 	SDL_DestroyTray(_tray);
+	if (_menu) _menu->invalidate(); // A script could still hold handles to the menu and its items.
+	_menu = nullptr;
 	_tray = nullptr;
 	g_tray_count--;
 }

@@ -1,0 +1,257 @@
+// Tests that containers survive scripts which change them while they are being used, or which store a container or part of it in itself.
+class robustness_item {
+	int value;
+	robustness_item() {}
+	robustness_item(int value) { this.value = value; }
+	int opCmp(const robustness_item&in other) const {
+		if (value == robustness_trigger) robustness_items.resize(0);
+		return value - other.value;
+	}
+}
+class robustness_owner {
+	array<robustness_owner@>@ list;
+	dictionary@ dict;
+	~robustness_owner() {
+		robustness_destroyed++;
+		if (@list != null) {
+			if (robustness_destroyed == 3) list.resize(0);
+			else if (robustness_destroyed == 5) list.resize(2);
+		}
+		if (@dict != null) {
+			dict.set("new" + robustness_destroyed, robustness_destroyed);
+			dict.delete("k5");
+			if (robustness_destroyed == 3) dict.clear();
+		}
+	}
+}
+class robustness_uncopiable {
+	robustness_uncopiable() {}
+	robustness_uncopiable(const robustness_uncopiable&in other) { throw("copy"); }
+	robustness_uncopiable& opAssign(const robustness_uncopiable&in other) { throw("copy"); return this; }
+}
+class robustness_nested { dictionary@ content; any@ value; }
+array<robustness_item> robustness_items;
+array<int> robustness_numbers;
+int robustness_trigger = -1, robustness_destroyed;
+
+bool robustness_shrinking_less(const int&in a, const int&in b) {
+	robustness_numbers.resize(0);
+	return a < b;
+}
+bool robustness_throwing_less(const int&in a, const int&in b) {
+	if (a == 7 or b == 7) throw("compared");
+	return a < b;
+}
+bool robustness_random_less(const int&in a, const int&in b) { return random(0, 1) == 1; }
+bool robustness_tens_less(const int&in a, const int&in b) { return a / 10 < b / 10; }
+
+void test_robustness_array() {
+	for (int i = 0; i < 100; i++) {
+		robustness_items.insert_last(robustness_item((i * 37) % 100));
+		robustness_numbers.insert_last((i * 37) % 100);
+	}
+	// Changing the size of an array while it is sorted is refused.
+	string error;
+	try { robustness_numbers.sort(robustness_shrinking_less); } catch { error = get_exception_info(); }
+	assert(robustness_numbers.length() == 100, "array was resized during sort()");
+	robustness_trigger = 50;
+	try { robustness_items.sort_ascending(); } catch { }
+	robustness_trigger = -1;
+	assert(robustness_items.length() == 100, "array was resized during sort_ascending()");
+	robustness_items.sort_ascending(); // And works again afterwards.
+	robustness_numbers.sort(function(a, b) { return a < b; });
+	for (int i = 0; i < 100; i++) assert(robustness_items[i].value == i and robustness_numbers[i] == i, "sort lost its order at " + i);
+	robustness_items.sort_descending();
+	assert(robustness_items[0].value == 99 and robustness_items[99].value == 0);
+	// No element gets lost whatever the comparison function does.
+	robustness_numbers.sort(robustness_random_less);
+	try { robustness_numbers.sort(robustness_throwing_less); } catch { }
+	int sum = 0;
+	for (uint i = 0; i < robustness_numbers.length(); i++) sum += robustness_numbers[i];
+	assert(robustness_numbers.length() == 100 and sum == 4950);
+	// Elements that compare equal stay in order, and only the given range is sorted.
+	int[] part = {99, 25, 21, 13, 18, 1, 0};
+	part.sort(robustness_tens_less, 1, 4);
+	int[] expected = {99, 13, 18, 25, 21, 1, 0};
+	assert(part == expected);
+
+	// Destructors of the elements can change the array.
+	array<robustness_owner@> owners;
+	for (int i = 0; i < 100; i++) {
+		owners.insert_last(robustness_owner());
+		@owners[i].list = owners;
+	}
+	owners.remove_at(1);
+	assert(owners.length() == 99);
+	owners.remove_range(1, 50);
+	for (uint i = 0; i < owners.length(); i++) assert(owners[i] is null or owners[i].list is owners);
+	owners.resize(0);
+	garbage_collect(); // The owners and their container refer to each other.
+	robustness_destroyed = 0;
+
+	array<int[]@> lists = {null, int[](2), null};
+	assert(lists.find(int[](2)) == 1 and lists.find(1, null) == 2);
+	@lists[0] = int[](1);
+	@lists[2] = int[](1);
+	assert(lists.find(null) == -1);
+
+	int[] numbers = {5, 6, 7};
+	for (int i = 0; i < 100; i++) numbers.insert_last(numbers[0]);
+	numbers.insert_at(1, numbers);
+	assert(numbers.length() == 206 and numbers[205] == 5 and numbers[1] == 5 and numbers[3] == 7);
+	numbers = numbers;
+	assert(numbers.length() == 206);
+	bool thrown = false;
+	try { numbers.insert_at(500, 1); } catch { thrown = true; }
+	assert(thrown);
+}
+void test_robustness_dictionary() {
+	dictionary d;
+	for (int i = 0; i < 100; i++) {
+		robustness_owner o;
+		@o.dict = d;
+		d.set("k" + i, @o);
+	}
+	d.delete("k1");
+	d.set("k2", 1);
+	d.clear();
+	garbage_collect(); // The owners and their container refer to each other.
+	robustness_destroyed = 0;
+	d = d;
+	d.clear();
+
+	d.set("a", 5);
+	d.set("copy", d); // Storing the dictionary in itself copies it, then the copy is replaced with one that has the copy.
+	d.set("copy", d);
+	d = cast<dictionary@>(d["copy"]);
+	assert(int(d["a"]) == 5 and d.exists("copy"));
+	robustness_nested n;
+	@n.content = dictionary();
+	n.content.set("b", 6);
+	d.set("nested", @n);
+	d["nested"] = cast<robustness_nested@>(d["nested"]).content;
+	assert(int(cast<dictionary@>(d["nested"])["b"]) == 6);
+	d.delete_all();
+
+	bool thrown = false;
+	try { d.set("x", robustness_uncopiable()); } catch { thrown = true; }
+	dictionary e = d;
+	assert(thrown);
+}
+bool robustness_iterator_fails(dictionary@ d, dictionaryIter@ i) {
+	int thrown = 0;
+	try { dictionaryValue v = d.opForValue0(i); } catch { thrown++; }
+	try { string key = d.opForValue1(i); } catch { thrown++; }
+	return thrown == 2 and d.opForEnd(i);
+}
+void test_robustness_dictionary_iterator() {
+	dictionary d = {{"a", 1}, {"b", 2}}, other = {{"a", 1}, {"b", 2}};
+	dictionaryIter@ i = d.opForBegin();
+	assert(!d.opForEnd(i) and int(d.opForValue0(i)) > 0 and d.opForValue1(i) != "");
+	assert(robustness_iterator_fails(other, i), "iterator of another dictionary");
+	assert(robustness_iterator_fails(d, null), "null iterator");
+	for (int n = 0; n < 5; n++) @i = d.opForNext(i);
+	assert(robustness_iterator_fails(d, i), "iterator at the end");
+	@i = d.opForBegin();
+	d.set("c", 3);
+	assert(robustness_iterator_fails(d, i), "iterator after a change");
+	d.opForNext(i);
+	{
+		dictionary temporary = {{"a", 1}};
+		@i = temporary.opForBegin();
+	}
+	assert(robustness_iterator_fails(d, i), "iterator of a destroyed dictionary");
+	@i = dictionary().opForBegin();
+	assert(robustness_iterator_fails(dictionary(), i), "iterator of an empty dictionary");
+	int count = 0;
+	foreach (auto value, string key : d) count++;
+	assert(count == 3);
+	count = 0;
+	foreach (auto value, string key : d) { // Changing the keys ends the loop quietly.
+		d.delete(key);
+		count++;
+	}
+	assert(count == 1 and d.get_size() == 2);
+}
+void test_robustness_any() {
+	any a;
+	a.store(5);
+	a = a;
+	int number;
+	assert(a.retrieve(number) and number == 5);
+	string text = "a string that is too long to be stored inline", result;
+	a.store(text);
+	a = a;
+	assert(a.retrieve(result) and result == text);
+	robustness_nested@ n = robustness_nested();
+	@n.value = any(text);
+	any outer(@n);
+	robustness_nested@ keep = n;
+	@n = null;
+	outer = keep.value;
+	assert(outer.retrieve(result) and result == text);
+	bool thrown = false;
+	try { a.store(robustness_uncopiable()); } catch { thrown = true; }
+	any b = a;
+	assert(thrown);
+}
+void test_robustness_ref() {
+	string text = "a string that is too long to be stored inline";
+	bool thrown = false;
+	try {
+		ref@ r = ref(text);
+		@r = null;
+	} catch { thrown = true; }
+	assert(thrown, "a ref accepted a string");
+	robustness_item item(3);
+	ref@ r = item;
+	@r = r;
+	assert(cast<robustness_item>(r).value == 3);
+}
+void test_robustness_grid() {
+	grid<string> g(2, 2);
+	g[1, 1] = "kept";
+	g.resize(3, 3);
+	assert(g[1, 1] == "kept" and g[2, 2] == "");
+	g.resize(2, 2);
+	assert(g[1, 1] == "kept");
+	bool thrown = false;
+	try { g.resize(0xffffffff, 0xffffffff); } catch { thrown = true; }
+	assert(thrown and g.width() == 2);
+}
+timer_queue@ robustness_queue;
+int robustness_timers;
+uint robustness_timer_drop(string id, string data) { // Destroys the queue which is calling this.
+	robustness_timers++;
+	robustness_queue.flush();
+	@robustness_queue = null;
+	return 0;
+}
+uint robustness_timer_replace(string id, string data) {
+	robustness_timers++;
+	robustness_queue.delete(id);
+	robustness_queue.set(id, robustness_timer_replace, "", 1);
+	robustness_queue.reset();
+	return 5;
+}
+uint robustness_timer_nest(string id, string data) {
+	if (++robustness_timers > 50) robustness_queue.reset();
+	robustness_queue.loop();
+	return 1;
+}
+void test_robustness_timer_queue() {
+	timer_callback@[] callbacks = {robustness_timer_drop, robustness_timer_replace, robustness_timer_nest};
+	for (uint c = 0; c < callbacks.length(); c++) {
+		robustness_timers = 0;
+		@robustness_queue = timer_queue();
+		for (int i = 0; i < 20; i++) robustness_queue.set("timer" + i, callbacks[c], "", 1, true);
+		for (int i = 0; i < 100 and robustness_timers == 0; i++) {
+			wait(5);
+			timer_queue@ queue = robustness_queue;
+			if (c == 0) @queue = null;
+			robustness_queue.loop();
+		}
+		assert(robustness_timers > 0);
+	}
+	@robustness_queue = null;
+}

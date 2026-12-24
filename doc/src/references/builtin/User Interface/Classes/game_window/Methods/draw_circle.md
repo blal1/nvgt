@@ -6,7 +6,7 @@ Draw a circle.
 ## Arguments:
 * float cx: the horizontal position of the center.
 * float cy: the vertical position of the center.
-* int radius: the radius.
+* int radius: the radius, up to 65535. Nothing is drawn if it is larger.
 * uint r: the red component of the color, from 0 to 255.
 * uint g: the green component of the color, from 0 to 255.
 * uint b: the blue component of the color, from 0 to 255.

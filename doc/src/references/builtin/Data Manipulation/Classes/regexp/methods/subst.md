@@ -18,6 +18,8 @@ This method modifies the input string in place. By default, only the first match
 
 The replacement string can reference captured groups using $1, $2, etc. Use $0 for the entire match.
 
+If a pattern such as `x*` matches an empty string, the replacement is inserted at that position and the search goes on after the next character. The end of the text doesn't count as such a position.
+
 ## Example:
 ```NVGT
 void main() {

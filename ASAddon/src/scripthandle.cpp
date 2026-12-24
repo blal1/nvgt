@@ -52,13 +52,16 @@ void CScriptHandle::ReleaseHandle()
 {
 	if( m_ref && m_type )
 	{
-		asIScriptEngine *engine = m_type->GetEngine();
-		engine->ReleaseScriptObject(m_ref, m_type);
-
-		engine->Release();
-
+		// Forget the object first, as its destructor could run a script that uses this handle
+		void        *ref  = m_ref;
+		asITypeInfo *type = m_type;
 		m_ref  = 0;
 		m_type = 0;
+
+		asIScriptEngine *engine = type->GetEngine();
+		engine->ReleaseScriptObject(ref, type);
+
+		engine->Release();
 	}
 }
 
@@ -86,7 +89,10 @@ void CScriptHandle::Set(void *ref, asITypeInfo *type)
 {
 	if( m_ref == ref ) return;
 
-	ReleaseHandle();
+	// The old object is released last, as it may be what keeps the new one alive
+	CScriptHandle old;
+	old.m_ref  = m_ref;
+	old.m_type = m_type;
 
 	m_ref  = ref;
 	m_type = type;
@@ -135,12 +141,25 @@ CScriptHandle &CScriptHandle::Assign(void *ref, int typeId)
 	asIScriptEngine  *engine = ctx->GetEngine();
 	asITypeInfo      *type   = engine->GetTypeInfoById(typeId);
 
+	// Numbers and enums can't be referred to, and the address received for them doesn't outlive the call
+	if( type == 0 || (type->GetFlags() & asOBJ_ENUM) )
+	{
+		Set(0, 0);
+		return *this;
+	}
+
 	// If the argument is another CScriptHandle, we should copy the content instead
-	if( type && strcmp(type->GetName(), "ref") == 0 )
+	if( strcmp(type->GetName(), "ref") == 0 )
 	{
 		CScriptHandle *r = (CScriptHandle*)ref;
 		ref  = r->m_ref;
 		type = r->m_type;
+	}
+	else if( type->GetFlags() & asOBJ_VALUE )
+	{
+		// Value types such as strings aren't reference counted, so holding one would free memory that belongs to someone else
+		ctx->SetException("A ref can only hold handles to reference types");
+		return *this;
 	}
 
 	Set(ref, type);

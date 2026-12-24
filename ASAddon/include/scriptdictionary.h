@@ -88,6 +88,7 @@ public:
 
 	// Free the stored value
 	void FreeValue();
+	void Swap(CScriptDictValue &other);
 
 	// GC callback
 	void ReleaseReferences(asIScriptEngine* engine);
@@ -211,17 +212,18 @@ public:
 
 		CIterator iter;
 		mutable int refCount;
-		asUINT iterGuard;
+		asQWORD iterGuard;
 
 		CScriptDictIter(const CScriptDictionary* dict);
 		~CScriptDictIter();
 	};
 
 	CScriptDictIter* opForBegin() const;
-	bool opForEnd(const CScriptDictIter &iter) const;
-	CScriptDictIter* opForNext(CScriptDictIter& iter) const;
-	const CScriptDictValue& opForValue0(const CScriptDictIter& iter) const;
-	const dictKey_t& opForValue1(const CScriptDictIter& iter) const;
+	bool opForEnd(const CScriptDictIter *iter) const;
+	CScriptDictIter* opForNext(CScriptDictIter* iter) const;
+	const CScriptDictValue& opForValue0(const CScriptDictIter* iter) const;
+	bool IsIterValid(const CScriptDictIter* iter) const;
+	const dictKey_t& opForValue1(const CScriptDictIter* iter) const;
 
 	// Garbage collections behaviours
 	int GetRefCount();
@@ -248,7 +250,7 @@ protected:
 	mutable int      refCount;
 	mutable bool     gcFlag;
 	dictMap_t        dict;
-	asUINT           iterGuard;
+	asQWORD           iterGuard;
 };
 
 // This function will determine the configuration of the engine

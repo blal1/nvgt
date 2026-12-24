@@ -3,8 +3,8 @@ Store a value in a var, using the = operator.
 
 1. `var& var::opAssign(const T&in value);`
 2. `var& var::opAssign(const var&in other);`
-3. `var& var::opAssign(const json_object&in value) const;`
-4. `var& var::opAssign(const json_array&in value) const;`
+3. `var& var::opAssign(const json_object&in value);`
+4. `var& var::opAssign(const json_array&in value);`
 
 ## Arguments:
 * const T&in value (1): the value to store. T is one of int, uint, int16, uint16, int64, uint64, float, double, bool or string.

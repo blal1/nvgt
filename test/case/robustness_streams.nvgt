@@ -1,0 +1,46 @@
+// Tests streams that are connected to each other in ways that used to crash.
+void test_robustness_streams() {
+	// A stream can be closed before the ones that use it, which then must not touch freed memory.
+	datastream source("616263");
+	hex_decoder decoder(source);
+	assert(decoder.read(1) == "a");
+	assert(source.close() and !source.active);
+	assert(decoder.read(2) == "bc");
+	assert(decoder.close());
+	datastream target;
+	hex_encoder encoder(target);
+	encoder.write("abc");
+	target.close();
+	encoder.write("def");
+	assert(encoder.close());
+	string path = "tmp/robustness_stream.txt";
+	file f(path, "wb");
+	deflating_writer d(f, COMPRESSION_METHOD_ZLIB, 9);
+	f.close();
+	d.write("text");
+	d.close(); // Only now does the file get closed.
+	assert(string_inflate(file_get_contents(path)) == "text");
+	assert(file_delete(path));
+
+	// Writing to a duplicating stream that leads back to itself would never end.
+	datastream first, second;
+	duplicating_writer writer(first);
+	writer.add(second);
+	bool thrown = false;
+	try { writer.add(writer); } catch { thrown = true; }
+	assert(thrown, "duplicating_writer was added to itself");
+	hex_encoder indirect(writer);
+	thrown = false;
+	try { writer.add(indirect); } catch { thrown = true; }
+	assert(thrown, "duplicating_writer was added to itself through another stream");
+	assert(!writer.open(indirect) and writer.active);
+	writer.write("ab");
+	second.close();
+	writer.write("cd");
+	assert(first.str() == "abcd");
+
+	// An unknown encoding changes nothing.
+	thrown = false;
+	try { first.open("new", "no such encoding"); } catch { thrown = true; }
+	assert(thrown and first.str() == "abcd");
+}

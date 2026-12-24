@@ -4,7 +4,7 @@ This test directory contains the following folders:
 * case: generic test cases which all throw an exception on failure, executed by our test runner application
 * data: static data used by any tests that require it
 * interact: standalone test cases that require input from the user for useful results
-* quick: standalone test cases with little convension, intended as a precursor to more official test cases for a new feature
+* quick: standalone test cases with little convension, intended as a precursor to more official test cases for a new feature. The exception is fuzz_api.py, which calls large parts of the scripting API with extreme values to find crashes and memory leaks. Run it without arguments to list what it can test.
 * tmp: scratch directory ignored by version control which test cases can read and write to so that filesystem operations can be tested
 * tests.nvgt: runner application that executes everything in the case directory, `nvgt tests.nvgt` for all cases or `nvgt tests.nvgt -- -h` for help.
 

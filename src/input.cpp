@@ -495,6 +495,7 @@ CScriptArray* GetMice() {
 	return GetDevices(SDL_GetMice);
 }
 std::string GetMouseName(unsigned int id) {
+	if (!SDL_WasInit(SDL_INIT_VIDEO)) return "";
 	const char* result = SDL_GetMouseNameForID((SDL_MouseID)id);
 	if (!result)
 		return "";
@@ -945,12 +946,14 @@ CScriptArray* get_touch_devices() {
 	return array;
 }
 std::string get_touch_device_name(uint64_t device_id) {
+	if (!SDL_WasInit(SDL_INIT_VIDEO)) return ""; // SDL looks devices up without checking that its list of them exists.
 	const char* result = SDL_GetTouchDeviceName((SDL_TouchID)device_id);
 	if (!result)
 		return "";
 	return result;
 }
 int get_touch_device_type(uint64_t device_id) {
+	if (!SDL_WasInit(SDL_INIT_VIDEO)) return SDL_TOUCH_DEVICE_INVALID;
 	return SDL_GetTouchDeviceType((SDL_TouchID)device_id);
 }
 CScriptArray* query_touch_device(uint64_t device_id) {
@@ -962,7 +965,7 @@ CScriptArray* query_touch_device(uint64_t device_id) {
 		return nullptr;
 	if (!device_id && g_TouchLastDevice)
 		device_id = g_TouchLastDevice;
-	if (!device_id)
+	if (!device_id || !SDL_WasInit(SDL_INIT_VIDEO))
 		return array;
 	int finger_count;
 	SDL_Finger** fingers = SDL_GetTouchFingers(device_id, &finger_count);

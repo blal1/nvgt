@@ -15,6 +15,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <sstream>
 #include <thread>
@@ -139,12 +140,22 @@ public:
 void flush_open_files(); // Writes the buffers of all files opened by the script, for when their objects won't be destroyed.
 class datastream;
 typedef void (datastream_close_callback)(datastream*);
+// The c++ streams of an opened datastream. Others that are connected to them share this, as they still use the streams if the datastream is closed first.
+struct datastream_handles {
+	std::istream* istr;
+	std::ostream* ostr;
+	bool owned = false; // Set when the datastream closes, those that never do (such as stdin and stdout) don't own their streams.
+	std::vector<std::shared_ptr<datastream_handles>> sources; // What these streams read from or write to.
+	~datastream_handles();
+	bool uses(const datastream_handles* other) const;
+};
 class datastream : public Poco::RefCountedObject {
 	// We access these first 2 properties so much that we will give them short names.
 	Poco::BinaryReader* r;
 	Poco::BinaryWriter* w;
 	std::istream* _istr;
 	std::ostream* _ostr;
+	std::shared_ptr<datastream_handles> handles;
 	datastream* ds; // If this object was created from another angelscript object, holds a reference to it so we can keep all parent streams alive until the close or destruction of this object.
 	datastream_close_callback* close_cb; // Some advanced streams may allocate some extra user data that needs to be destroyed when a stream is closed, this is such a stream's opertunity to destroy that data.
 public:
@@ -172,6 +183,7 @@ public:
 		return open(dynamic_cast<std::istream*>(stream), dynamic_cast<std::ostream*>(stream), encoding, byteorder, obj);
 	}
 	bool close(bool close_all = false);
+	bool connect_output(datastream* other); // Declares that writing to this stream also writes to the other. Returns false if that would never end.
 	std::ios* stream();
 	void clear_before_seek();
 	bool seek(unsigned long long offset);

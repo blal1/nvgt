@@ -21,6 +21,7 @@
 #include <aswrappedcall.h>
 #include <scriptarray.h>
 // Poco includes:
+#include <algorithm>
 #include <Poco/Ascii.h>
 #include <Poco/Base32Decoder.h>
 #include <Poco/Base32Encoder.h>
@@ -448,13 +449,39 @@ bool poco_json_object::is_null(const std::string& key) const {
 bool poco_json_object::is_object(const std::string& key) const {
 	return ptr->isObject(key);
 }
+// An object that contains itself would be written until the stack is full, and so would one that is nested without end.
+static void check_json_nesting(const Dynamic::Var& value, std::vector<const void*>& parents) {
+	const JSON::Object* object = nullptr;
+	const JSON::Array* array = nullptr;
+	if (value.type() == typeid(JSON::Object::Ptr)) object = value.extract<JSON::Object::Ptr>().get();
+	else if (value.type() == typeid(JSON::Object)) object = &value.extract<JSON::Object>();
+	else if (value.type() == typeid(JSON::Array::Ptr)) array = value.extract<JSON::Array::Ptr>().get();
+	else if (value.type() == typeid(JSON::Array)) array = &value.extract<JSON::Array>();
+	const void* current = object ? (const void*)object : array;
+	if (!current) return;
+	if (std::find(parents.begin(), parents.end(), current) != parents.end()) throw InvalidArgumentException("the json data contains itself");
+	if (parents.size() >= 500) throw InvalidArgumentException("the json data is nested too deeply");
+	parents.push_back(current);
+	if (object) for (const auto& i : *object) check_json_nesting(i.second, parents);
+	else for (const auto& i : *array) check_json_nesting(i, parents);
+	parents.pop_back();
+}
+// Indentation grows with the depth and is written one space at a time, so an absurd one would fill the memory.
+static void check_json_stringify(const Dynamic::Var& value, unsigned int indent, int& step) {
+	if (step < -1) step = -1;
+	if (indent > 1000 || step > 1000) throw InvalidArgumentException("indentation is too large");
+	std::vector<const void*> parents;
+	check_json_nesting(value, parents);
+}
 std::string poco_json_object::stringify(unsigned int indent, int step) const {
 	std::ostringstream ostr;
+	check_json_stringify(shared, indent, step);
 	ptr->stringify(ostr, indent, step);
 	return ostr.str();
 }
 void poco_json_object::stringify(datastream* ds, unsigned int indent, int step) const {
 	if (!ds || !ds->get_ostr()) throw InvalidArgumentException("stream not opened for writing");
+	check_json_stringify(shared, indent, step);
 	ptr->stringify(*ds->get_ostr(), indent, step);
 }
 CScriptArray* poco_json_object::get_keys() const {
@@ -488,7 +515,8 @@ poco_shared<Dynamic::Var>* poco_json_array::query(const std::string& path) const
 }
 poco_json_array& poco_json_array::extend(poco_json_array* array) {
 	if (!array) return *this;
-	for (const auto i : *array->ptr) ptr->add(i);
+	const size_t count = array->ptr->size(); // Doesn't change even if an array extends itself.
+	for (size_t i = 0; i < count; i++) ptr->add(array->ptr->get(i));
 	return *this;
 }
 poco_json_array* poco_json_array::get_array(unsigned int index) const {
@@ -523,11 +551,13 @@ bool poco_json_array::is_object(unsigned int index) const {
 }
 std::string poco_json_array::stringify(unsigned int indent, int step) const {
 	std::ostringstream ostr;
+	check_json_stringify(shared, indent, step);
 	ptr->stringify(ostr, indent, step);
 	return ostr.str();
 }
 void poco_json_array::stringify(datastream* ds, unsigned int indent, int step) const {
 	if (!ds || !ds->get_ostr()) throw InvalidArgumentException("stream not opened for writing");
+	check_json_stringify(shared, indent, step);
 	ptr->stringify(*ds->get_ostr(), indent, step);
 }
 
@@ -545,9 +575,32 @@ std::string poco_regular_expression_extract(RegularExpression* exp, const std::s
 std::string poco_regular_expression_extract(RegularExpression* exp, const std::string& subject, std::string::size_type offset) {
 	return poco_regular_expression_extract(exp, subject, offset, 0);
 }
+// The same as RegularExpression::subst, which never ends if a pattern such as "x*" matches an empty string.
+static int regular_expression_subst(const RegularExpression& exp, std::string& subject, std::string::size_type offset, const std::string& replacement, int options) {
+	int count = 0;
+	RegularExpression::MatchVec matches;
+	while (offset < subject.size() && exp.match(subject, offset, matches, options) > 0) {
+		if (matches[0].offset == subject.size()) break; // The end of the text has never been replaced.
+		std::string text;
+		for (size_t i = 0; i < replacement.size(); i++) {
+			if (replacement[i] != '$' || options & RegularExpression::RE_NO_VARS || i + 1 == replacement.size()) text += replacement[i];
+			else if (replacement[++i] >= '0' && replacement[i] <= '9') {
+				size_t group = replacement[i] - '0';
+				if (group < matches.size() && matches[group].offset != std::string::npos) text.append(subject, matches[group].offset, matches[group].length);
+			} else text.append(replacement, i - 1, 2);
+		}
+		const bool empty = matches[0].length == 0;
+		offset = matches[0].offset + text.size();
+		subject.replace(matches[0].offset, matches[0].length, text);
+		count++;
+		if (!(options & RegularExpression::RE_GLOBAL)) break;
+		if (empty) do offset++; while (offset < subject.size() && (subject[offset] & 0xc0) == 0x80); // Go on after the next UTF-8 character.
+	}
+	return count;
+}
 int poco_regular_expression_subst(RegularExpression* exp, std::string& subject, std::string::size_type offset, const std::string& replacement, int options) {
 	try {
-		return exp->subst(subject, offset, replacement, options);
+		return regular_expression_subst(*exp, subject, offset, replacement, options);
 	} catch (RegularExpressionException& e) {
 		return -1;
 	}
@@ -591,7 +644,7 @@ std::string poco_regular_expression_replace(const std::string& subject, const st
 	try {
 		std::string ret = subject;
 		RegularExpression re(pattern, RegularExpression::RE_UTF8 | options);
-		re.subst(ret, replacement, RegularExpression::RE_GLOBAL);
+		regular_expression_subst(re, ret, 0, replacement, RegularExpression::RE_GLOBAL);
 		return ret;
 	} catch (RegularExpressionException) {
 		return "";
@@ -733,10 +786,10 @@ void RegisterPocostuff(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("var", "bool get_is_boolean() const property", asMETHOD(Dynamic::Var, isBoolean), asCALL_THISCALL, 0, asOFFSET(poco_shared<Dynamic::Var>, ptr), true);
 	engine->RegisterObjectMethod("var", "bool get_is_string() const property", asMETHOD(Dynamic::Var, isString), asCALL_THISCALL, 0, asOFFSET(poco_shared<Dynamic::Var>, ptr), true);
 	engine->RegisterObjectBehaviour("var", asBEHAVE_FACTORY, "var @v(const json_object&in value)", asFUNCTION(poco_var_factory_value_shared<JSON::Object>), asCALL_CDECL);
-	engine->RegisterObjectMethod("var", "var& opAssign(const json_object&in value) const", asFUNCTION(poco_var_assign_shared<JSON::Object>), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("var", "var& opAssign(const json_object&in value)", asFUNCTION(poco_var_assign_shared<JSON::Object>), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("var", "json_object@ opImplCast() const", asFUNCTION(poco_var_extract_shared<JSON::Object>), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectBehaviour("var", asBEHAVE_FACTORY, "var @v(const json_array&in value)", asFUNCTION(poco_var_factory_value_shared<JSON::Array>), asCALL_CDECL);
-	engine->RegisterObjectMethod("var", "var& opAssign(const json_array&in value) const", asFUNCTION(poco_var_assign_shared<JSON::Array>), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("var", "var& opAssign(const json_array&in value)", asFUNCTION(poco_var_assign_shared<JSON::Array>), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("var", "json_array@ opImplCast() const", asFUNCTION(poco_var_extract_shared<JSON::Array>), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectBehaviour("json_object", asBEHAVE_FACTORY, "json_object @o()", asFUNCTION(poco_json_object_factory), asCALL_CDECL);
 	engine->RegisterObjectBehaviour("json_object", asBEHAVE_FACTORY, "json_object @o(json_object@+ other)", asFUNCTION(poco_json_object_copy_factory), asCALL_CDECL);
