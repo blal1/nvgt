@@ -33,7 +33,9 @@ include(NvgtPlugin)
 
 if(MSVC AND NVGT_TARGET STREQUAL "windows" AND NOT NVGT_WINDOWS_ARCH STREQUAL "arm64")
 	include(CheckCXXSourceCompiles)
+	# The header makes the compiler link the standard library, without which the function would never be found.
 	check_cxx_source_compiles("
+		#include <vector>
 		extern \"C\" const void* __stdcall __std_min_element_4i(const void*, const void*) noexcept;
 		int main() { int x[2] = {1, 2}; return __std_min_element_4i(x, x + 2) == x ? 0 : 1; }
 	" NVGT_HAS_MSVC_STL_MIN_ELEMENT_4I)
