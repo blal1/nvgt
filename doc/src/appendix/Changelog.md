@@ -12,6 +12,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
     * The stack of a script is limited to 256 MB by default, which the scripting.max_stack_size setting changes.
     * Discarding or replacing a script_module that is running throws an exception. A ref can only hold handles to reference types.
     * Functions declared in scripts can no longer have variadic parameters (`void f(int ...)`), which crashed the compiler.
+    * An object can no longer be used in the expression that initializes it (`int[] a = a;`), which crashed.
     * An enum value that exists in several enums is now an error where nothing tells which one is meant, and so is a division of constants whose result is too large for the type.
     * Changing the size of an array or sorting it from within its own comparison function or a copy constructor throws an exception instead of corrupting memory.
     * Sorting an array keeps the order of equal elements, and places null handles first.

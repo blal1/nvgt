@@ -15,6 +15,7 @@ vcpkg_from_github(
         report-constant-division-overflow.patch
         grow-call-stack-by-half.patch
         save-lowest-int64-constant.patch
+        reject-object-in-own-initializer.patch
         skip-destructor-of-incomplete-objects.patch
 )
 

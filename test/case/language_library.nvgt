@@ -67,3 +67,9 @@ void test_language_saved_integers() { // The lowest int64 was saved as 0 in comp
 	m.discard();
 	assert(result);
 }
+void test_language_own_initializer() { // An object could be used in the expression that initializes it, before it existed, which crashed.
+	string message = "'s' is not initialized";
+	string[] codes = {"int[] s = s;", "int[] s = {1, s.length()};", "int[] s(s.length());", "string s = \"a\" + s;", "vector s = s * 2;", "dictionary s = {{\"a\", s}};", "int[] s; { int[] s = s; }"};
+	for (uint i = 0; i < codes.length(); i++) language_refused("void f() { " + codes[i] + " }", message);
+	language_accepted("class c { c@ next; c() {} c(c@ n) { @next = n; } } void f() { int[] s = {1}; int[] t = s, u = t; { string s = \"a\", t = s; } c@ d = c(null); c e(d), g(e); s = s; for (int[] i = s; i.length() < 2; i = i) i.insert_last(1); }");
+}

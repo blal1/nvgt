@@ -1,0 +1,50 @@
+diff --git a/sdk/angelscript/source/as_compiler.cpp b/sdk/angelscript/source/as_compiler.cpp
+--- a/sdk/angelscript/source/as_compiler.cpp
++++ b/sdk/angelscript/source/as_compiler.cpp
+@@ -88,6 +88,7 @@
+ 	nextLabel                  = 0;
+ 	numLambdas                 = 0;
+ 	variables                  = 0;
++	objectBeingInitialized     = 0;
+ 	builder                    = 0;
+ 	engine                     = _engine;
+ 	script                     = 0;
+@@ -3266,7 +3267,11 @@
+ 		{
+ 			// Compile the initialization expression
+ 			asQWORD constantValue = 0;
+-			if( CompileInitialization(node, bc, type, varNode, offset, &constantValue, asVGM_VARIABLE, preCompiled ? &compiledCtx : 0) )
++			if( type.IsObject() && !type.IsObjectHandle() )
++				objectBeingInitialized = variables->GetVariable(name.AddressOf());
++			bool isConstant = CompileInitialization(node, bc, type, varNode, offset, &constantValue, asVGM_VARIABLE, preCompiled ? &compiledCtx : 0);
++			objectBeingInitialized = 0;
++			if( isConstant )
+ 			{
+ 				// Check if the variable should be marked as pure constant
+ 				if( type.IsPrimitive() && type.IsReadOnly() )
+@@ -11177,6 +11182,14 @@
+ 	if (!isCompilingDefaultArg && scope == "" && !objType )
+ 	{
+ 		SYMBOLTYPE r = SymbolLookupLocalVar(name, outResult);
++		if (r == SL_LOCALVAR && objectBeingInitialized && variables->GetVariable(name.AddressOf()) == objectBeingInitialized)
++		{
++			// The object doesn't exist before the expression that initializes it has been evaluated
++			asCString msg;
++			msg.Format(TXT_s_NOT_INITIALIZED, name.AddressOf());
++			Error(msg, errNode);
++			return SL_ERROR;
++		}
+ 		if (r != 0)
+ 			return r;
+ 	}
+diff --git a/sdk/angelscript/source/as_compiler.h b/sdk/angelscript/source/as_compiler.h
+--- a/sdk/angelscript/source/as_compiler.h
++++ b/sdk/angelscript/source/as_compiler.h
+@@ -436,6 +436,7 @@
+ 	int numLambdas;
+ 
+ 	asCVariableScope  *variables;
++	sVariable         *objectBeingInitialized; // While its initialization is compiled in CompileDeclaration
+ 	asCBuilder        *builder;
+ 	asCScriptEngine   *engine;
+ 	asCScriptCode     *script;
