@@ -4,7 +4,7 @@ Set the User-Agent header for HTTP requests.
 `void http::set_user_agent(const string&in agent = "") property;`
 
 ## Arguments:
-* const string&in agent: the User-Agent string to use, or empty string to reset to default.
+* const string&in agent = "": the User-Agent string to use, or empty string to reset to default.
 
 ## Remarks:
 This property sets the User-Agent header that will be sent with all subsequent HTTP requests. If set to an empty string (the default), the User-Agent will be reset to "nvgt" followed by the NVGT version number.
