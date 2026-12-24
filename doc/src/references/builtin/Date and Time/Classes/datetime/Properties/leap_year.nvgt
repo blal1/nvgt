@@ -1,0 +1,14 @@
+/**
+	Whether the year of the datetime is a leap year, which has 366 days.
+	const bool leap_year;
+	## Remarks:
+		To check a year without creating a datetime, use the `datetime_is_leap_year()` function.
+*/
+
+// Example:
+void main() {
+	datetime d(2024, 5, 8);
+	alert("Is 2024 a leap year?", d.leap_year ? "yes" : "no"); // yes
+	datetime today;
+	alert("Days this year", today.leap_year ? 366 : 365);
+}

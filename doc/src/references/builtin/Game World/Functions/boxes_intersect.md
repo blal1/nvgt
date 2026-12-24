@@ -8,27 +8,28 @@ Find out whether two rectangles on the x y plane, each of which may be rotated, 
 * float maxx1: the highest x of the first rectangle.
 * float miny1: the lowest y of the first rectangle.
 * float maxy1: the highest y of the first rectangle.
-* float r1: the rotation of the first rectangle in radians.
+* float r1: the rotation of the first rectangle around its center, in radians.
 * float minx2: the lowest x of the second rectangle.
 * float maxx2: the highest x of the second rectangle.
 * float miny2: the lowest y of the second rectangle.
 * float maxy2: the highest y of the second rectangle.
-* float r2: the rotation of the second rectangle in radians.
+* float r2: the rotation of the second rectangle around its center, in radians.
 
 ## Returns:
 bool: true if the rectangles overlap, false otherwise.
 
 ## Remarks:
-In current versions the result is not reliable. The size of each rectangle is derived from its position, so rectangles that are far apart can be reported as overlapping. For rectangles that aren't rotated, compare the edges instead, as in the example. For boxes in three dimensions there is aabb::overlaps().
+Rectangles whose edges only touch count as overlapping. The bounds are exact positions, not tiles as in a coordinate_map: to compare areas of whole tiles, add 1 to each highest value.
+
+For boxes in three dimensions there is aabb::overlaps().
 
 ## Example:
 ```NVGT
-bool rectangles_overlap(float minx1, float maxx1, float miny1, float maxy1, float minx2, float maxx2, float miny2, float maxy2) {
-	return minx1 <= maxx2 and maxx1 >= minx2 and miny1 <= maxy2 and maxy1 >= miny2;
-}
-
 void main() {
-	alert("Near", rectangles_overlap(0, 5, 0, 5, 3, 8, 3, 8)); // true
-	alert("Far", rectangles_overlap(0, 5, 0, 5, 20, 22, 0, 5)); // false
+	alert("Near", boxes_intersect(0, 5, 0, 5, 0, 3, 8, 3, 8, 0)); // true
+	alert("Far", boxes_intersect(0, 5, 0, 5, 0, 20, 22, 0, 5, 0)); // false
+	// A narrow bar from west to east doesn't reach a box further north, but does once it is turned by 90 degrees.
+	alert("Bar", boxes_intersect(0, 10, 4, 6, 0, 4, 6, 7, 17, 0)); // false
+	alert("Turned bar", boxes_intersect(0, 10, 4, 6, 3.14159 / 2, 4, 6, 7, 17, 0)); // true
 }
 ```

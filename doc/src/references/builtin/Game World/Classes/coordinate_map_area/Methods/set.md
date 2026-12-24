@@ -10,7 +10,7 @@ Change the bounds and rotation of the area, moving it within the map.
 * float maxy: the highest y tile.
 * float minz: the lowest z tile.
 * float maxz: the highest z tile.
-* float theta: the rotation around the area's center in radians, 0 or more. See coordinate_map::add_area().
+* float theta: the rotation around the area's center in radians. See coordinate_map::add_area().
 
 ## Remarks:
 This is how doors that open and platforms that move are made.

@@ -1030,7 +1030,7 @@ So that you can try everything here without looking for sounds, we will create t
 // Creates a sound from notes, separated by spaces, each lasting the given milliseconds.
 sound@ make_tune(string notes, int note_length, int waveform = 3) {
 	tone_synth synth;
-	synth.waveform_type = waveform; // 1 is triangle, 2 square, 3 sine, 4 sawtooth.
+	synth.waveform_type = waveform; // 1 is sawtooth, 2 square, 3 sine, 4 triangle.
 	synth.volume = -10;
 	string[]@ list = notes.split(" ");
 	foreach (string note : list) {

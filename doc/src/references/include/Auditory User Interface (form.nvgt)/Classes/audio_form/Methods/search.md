@@ -15,6 +15,6 @@ bool: true if the cursor was moved to a match, false otherwise.
 ## Remarks:
 The search continues from the other end when it reaches the beginning or end of the text or list. The current position isn't considered a match, so false is also returned if the only match is where the cursor already is.
 
-In a list, any item containing the text matches, wherever it is in the item. The cursor must be on an item when this is called. If `get_list_position` returns -1, set a position first, otherwise your program hangs if nothing is found.
+In a list, any item containing the text matches, wherever it is in the item.
 
 This is also what the search dialog, opened by the user with control+f, does.

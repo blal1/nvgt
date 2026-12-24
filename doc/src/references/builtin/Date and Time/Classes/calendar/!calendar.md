@@ -60,6 +60,7 @@ These are all read only. To change a calendar, use `set()`, `reset()`, the add m
 * int second: the second, from 0 to 59.
 * int millisecond: the millisecond, from 0 to 999.
 * int microsecond: the microsecond within the millisecond, from 0 to 999.
+* bool leap_year: true if the year is a leap year, which has 366 days. To check a year without creating a calendar, use `datetime_is_leap_year()`.
 * bool valid: true if the calendar holds a valid date and time. Because invalid dates throw an exception when you try to set them, this is only false in unusual cases. It exists for compatibility with BGT.
 * int tzd: the difference between this calendar's local time and UTC in seconds, daylight saving time included. It is positive east of Greenwich, for example 3600 for one hour ahead.
 * datetime@ UTC: a new datetime object with the same point in time in UTC.

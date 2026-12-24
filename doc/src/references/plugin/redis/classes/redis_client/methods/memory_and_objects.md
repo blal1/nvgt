@@ -13,7 +13,7 @@ Find out how the server stores keys and how much memory they take.
 
 ## Returns:
 * object: a dictionary with a single entry, whose name is the subcommand. It is a string for `encoding` and an int64 for the others. The dictionary is empty if the command failed or the subcommand isn't one of these four.
-* memory_usage: the number of bytes that the key and its value take. If the key doesn't exist the number is meaningless, and `last_error` isn't empty.
+* memory_usage: the number of bytes that the key and its value take. If the key doesn't exist the number is 0, and `last_error` isn't empty.
 * memory_doctor: advice from the server on its use of memory, as text.
 * memory_stats: figures on the memory of the server, int64 or string. Entries that contain further entries are left out.
 

@@ -11,6 +11,6 @@ Turns overwrite mode on or off for an input box.
 bool: true on success, false on failure.
 
 ## Remarks:
-This mode isn't fit for use in this version of the include. The cursor stays where it is after each character, so the next one replaces it again, and nothing can be typed in an empty input box or at the end of the text. Leave it off, which is the default.
+This is off by default. In overwrite mode, each typed character replaces the one at the cursor, and the cursor moves on to the next. The text can't become longer this way: nothing happens if the user types at the end of the text or in an empty input box.
 
 To let the user replace a suggested text by typing, use `select_text`.

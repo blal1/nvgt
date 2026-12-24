@@ -8,7 +8,7 @@ Send a message to a peer given by the address of its internal ENet structure rat
 ## Arguments:
 * uint64 peer_pointer: the memory address of the peer's ENet structure. This isn't a peer ID.
 * const string&in message: the message to send.
-* uint8 channel: the channel to send on.
+* uint8 channel: the channel to send on, from 0 to one less than the number of channels given to the setup method.
 * bool reliable = true (1): whether the message is sent again if it gets lost.
 
 ## Returns:

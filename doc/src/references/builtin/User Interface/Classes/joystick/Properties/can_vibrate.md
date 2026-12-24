@@ -1,7 +1,7 @@
 # can_vibrate
-Indicates whether the controller might support vibration.
+Indicates whether the controller has vibration motors.
 
 `bool can_vibrate { get; }`
 
 ## Remarks:
-At the moment, this property is true whenever a gamepad is open, even if it has no vibration motors. To find out whether vibration really works, check the return value of the `vibrate` method.
+This is about the two main motors, which the `vibrate` method uses. It is false while no gamepad is open. Use it for example to leave out a vibration setting that would do nothing.

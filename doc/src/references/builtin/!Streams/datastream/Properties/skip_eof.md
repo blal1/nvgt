@@ -8,7 +8,7 @@ Normally, once a read went past the end, all the following ones fail until you s
 
 This is meant for streams that can grow after you reached their end, such as the output of a process, or a datastream that another part of your game writes to. The stdout and stderr streams of the process class have it set to true.
 
-The functions that read an amount or a value honor it. The read_line, read_until and read_7bit_encoded functions don't.
+All reading functions honor it except read_7bit_encoded.
 
 ## Example
 ```NVGT

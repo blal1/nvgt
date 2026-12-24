@@ -189,7 +189,7 @@ void main() {
 }
 ```
 
-The quotes in the pragma line are required. Without them, the name is cut at the period, and the pack is not found.
+The quotes in the pragma line are only required if the name contains spaces, but it's a good habit to always write them.
 
 When you run the script from source, nothing is embedded yet. NVGT knows this, and opens the pack on the disk instead, so the same code works in both cases. The pack must therefore exist before you run or compile the game.
 

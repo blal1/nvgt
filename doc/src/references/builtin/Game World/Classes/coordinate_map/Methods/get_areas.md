@@ -8,7 +8,7 @@ Get every area at a position, or within a box.
 * float x (1): the x coordinate of the position.
 * float y (1): the y coordinate of the position.
 * float z (1): the z coordinate of the position.
-* float d = 0.0: how far around the position or box to search on each axis. Use 0 or at least 1, because values in between can miss areas.
+* float d = 0.0: how far around the position or box to search on each axis.
 * coordinate_map_filter_callback@ filter_callback = null: a function with the signature `bool filter(coordinate_map_area@ area)` called for each area found, returning true to include it or false to skip it, or null to include every area.
 * int64 required_flags = 0: only include areas whose flags have all of these bits set.
 * int64 excluded_flags = 0: skip areas whose flags have any of these bits set.
@@ -26,8 +26,6 @@ array<coordinate_map_area@>@: the areas found, sorted by priority with the lowes
 Searching with a distance is useful for finding what is near the player, such as walls to warn them about or objects they could pick up.
 
 The two versions select areas differently. The first returns areas that contain the position or come within d of it. The second only returns areas lying entirely within the box expanded by d, so a floor that is larger than the box is not found. It ignores the rotation of the areas. This makes it suitable for counting the objects in a room, but not for asking what overlaps a rectangle.
-
-With a distance below 1, the first version skips an area if it comes across it after one with a higher priority. Areas are normally looked at in the order in which they were added, so this happens if a floor is added after the rug on top of it. Add areas from the lowest priority to the highest to avoid it. Searches with a distance of 1 or more are not affected.
 
 ## Example:
 ```NVGT

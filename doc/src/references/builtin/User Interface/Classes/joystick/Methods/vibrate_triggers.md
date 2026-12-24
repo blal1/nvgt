@@ -14,14 +14,14 @@ bool: true if trigger vibration was started successfully, false if the controlle
 ## Remarks:
 Some controllers, particularly Xbox One and newer Xbox controllers, have motors in the triggers themselves, in addition to the ones used by the `vibrate` method. They are suited to effects the player should feel in a finger, such as the recoil of a gun or the tension of a bowstring.
 
-Use the return value of this method to find out whether the controller supports this. The `can_vibrate_triggers` property can't be used for this at the moment, because it is always false.
+To find out in advance whether the controller supports this, check the `can_vibrate_triggers` property.
 
 ## Example:
 ```NVGT
 void main() {
 	show_window("Trigger vibration test");
 	joystick pad;
-	if (!pad.active || !pad.vibrate_triggers(20000, 20000, 200)) {
+	if (!pad.can_vibrate_triggers || !pad.vibrate_triggers(20000, 20000, 200)) {
 		alert("Info", "No gamepad with trigger vibration is connected.");
 		return;
 	}

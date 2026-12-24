@@ -9,12 +9,12 @@ Set the value of a hash field.
 * const string&in value: the value to set.
 
 ## Returns:
-bool: true if the command was sent, false if there is no connection.
+bool: true if the field was set, whether it is new or existed already, false if there is no connection or the server refused the command. In that case `last_error` holds the reason.
 
 ## Remarks:
 If the hash does not exist, a new hash is created. If the field already exists, its value is overwritten.
 
-The result is currently true even if the server refuses the command, for example because the key holds something other than a hash. Check whether `last_error` is empty to be sure.
+The server refuses the command if the key holds something other than a hash, for example.
 
 ## Example:
 ```NVGT
@@ -25,7 +25,7 @@ void main() {
 		println("Could not connect: " + r.last_error);
 		return;
 	}
-	r.hset("user:1", "name", "Alice");
+	if (!r.hset("user:1", "name", "Alice")) println("Could not store the name: " + r.last_error);
 	r.hset("user:1", "email", "alice@example.com");
 	r.hset("user:1", "score", "100");
 	r.disconnect();

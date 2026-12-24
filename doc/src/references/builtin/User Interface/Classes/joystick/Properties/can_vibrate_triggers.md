@@ -1,7 +1,7 @@
 # can_vibrate_triggers
-Intended to indicate whether the controller has vibration motors in its triggers.
+Indicates whether the controller has vibration motors in its triggers.
 
 `bool can_vibrate_triggers { get; }`
 
 ## Remarks:
-At the moment, this property is always false, even for controllers that support it. Call the `vibrate_triggers` method and check its return value instead.
+These motors are used by the `vibrate_triggers` method. The property is false while no gamepad is open.

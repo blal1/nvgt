@@ -14,4 +14,4 @@ Write a tone whose frequency slides to another one, with times in beats.
 bool: true on success, false if a length is not usable or either frequency is outside 20 to 20000 Hz.
 
 ## Remarks:
-Note that the amount is in hertz here, while `note_bend()` takes semitones. A tone of 440 Hz with a bend of -200 ends at 240 Hz. Give a bend length above 0, as a bend with no length produces invalid audio. Like `freq()`, this doesn't move the cursor.
+Note that the amount is in hertz here, while `note_bend()` takes semitones. A tone of 440 Hz with a bend of -200 ends at 240 Hz. With a bend length of 0, the tone jumps to the new frequency at `bend_start`. Like `freq()`, this doesn't move the cursor.

@@ -10,7 +10,7 @@ This is an enumeration of possible flags to be passed to `message_box()`, `alert
 ## Remarks:
 Combine flags with the | operator. The first three usually decide which icon is shown and which sound the system plays, depending on the platform. Only use one of them at a time.
 
-`input_box()` and `info_box()` also have an argument for flags, but it is ignored at the moment.
+`input_box()` and `info_box()` also have an argument for flags, but these dialogs have no options, so it is ignored.
 
 ## Example:
 ```NVGT

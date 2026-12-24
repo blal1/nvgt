@@ -1,15 +1,6 @@
 # Telnet Client (telnet.nvgt)
 A parser for the telnet protocol (RFC 854), which is used by text based servers such as MUDs. It separates the commands of the protocol from the text, and builds the commands to send. It doesn't connect to anything by itself.
 
-## Important: this include doesn't compile at present
-The current version of telnet.nvgt contains errors, so any script that includes it fails to compile. The pages of this section describe what it is meant to do. Until it is repaired, use code such as the example below, which handles the parts of telnet that most text games need and doesn't use the include.
-
-The errors are the word `publicc` in front of the methods from send_nop() to send_ga(), an enum declared inside of a class, `public` and `private` in places where they aren't accepted, a `shared` class that uses types that aren't shared, and `length` used without parentheses. Once those are fixed, these problems remain:
-* The option of a negotiation is read from the wrong variable, and reading it fails if it hasn't arrived yet.
-* A subnegotiation that arrives in several parts loses all but the last of them.
-* After an escaped 255 within a subnegotiation, the next byte is misread if it is 240.
-* The bytes passed to send_subnegotiation_data() aren't escaped.
-
 ## Location
 The file is `extra/includes/telnet.nvgt` in the NVGT repository. It isn't one of the standard includes in `release/include`, so copy it to the folder of your project to use it.
 
@@ -31,6 +22,7 @@ These rules keep both ends from answering each other forever:
 Telnet isn't encrypted. Anybody on the way can read the text, including a password that is typed in.
 
 ## Example
+This client handles the parts of telnet that most text games need by itself, to show how the protocol works. See TelnetHandler for an example that uses the include.
 ```NVGT
 // A small telnet client that refuses every option. It doesn't use the include.
 const uint8 IAC = 255, DONT = 254, DO = 253, WONT = 252, WILL = 251, SB = 250, SE = 240;

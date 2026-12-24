@@ -14,7 +14,7 @@ bool: true if the color was set successfully, false if the controller doesn't su
 ## Remarks:
 Some controllers, particularly PlayStation 4 (DualShock 4) and PlayStation 5 (DualSense) controllers, have a light that can show different colors.
 
-Use the return value of this method to find out whether the controller supports this. The `has_led` property can't be used for this at the moment, because it is always false.
+To find out in advance whether the controller has such a light, check the `has_led` property.
 
 Never use the light as the only way to tell the player something, because many players can't see it.
 
@@ -23,7 +23,7 @@ Never use the light as the only way to tell the player something, because many p
 void main() {
 	show_window("Light test");
 	joystick pad;
-	if (!pad.active || !pad.set_led(255, 0, 0)) {
+	if (!pad.has_led || !pad.set_led(255, 0, 0)) {
 		alert("Info", "No gamepad with a light that can be controlled is connected.");
 		return;
 	}

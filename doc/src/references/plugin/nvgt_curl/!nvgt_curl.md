@@ -6,9 +6,11 @@ To activate it, add the following line to your script:
 `#pragma plugin nvgt_curl`
 
 ## Security
-Unlike the http class that is built into NVGT, this plugin doesn't check the certificate of the web servers it connects to, and the ssl_verify_certificates property has no effect on it. An https connection is encrypted, but nothing proves that the other end is really the server that was asked for, so somebody in between can read and change everything. The same goes for ftps. Only the mail methods check the certificate.
+Encrypted connections, that is https, ftps and mail, are only made if the server has a valid certificate for its name. Otherwise the request fails, which for https means a `status_code` of 0. This can be turned off for a single request with its `ssl_verify_certificates` property. The global property of the same name, which the built-in classes use, has no effect on this plugin.
 
-Because of this, don't use the plugin for passwords, tokens or personal data, nor to download programs or updates. Use the http class for those. The built-in http, ftp_client and smtp_client classes cover most of what this plugin does and need no plugin, so new scripts should prefer them.
+With an http or ftp URL nothing is encrypted, so somebody on the way can read and change everything. Don't send passwords, tokens or personal data that way.
+
+The built-in http, ftp_client and smtp_client classes cover most of what this plugin does and need no plugin, so new scripts should prefer them.
 
 ## Features
 * **HTTP/HTTPS requests:** GET and POST

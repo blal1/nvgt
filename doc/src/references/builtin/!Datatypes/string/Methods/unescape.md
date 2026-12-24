@@ -1,5 +1,5 @@
 # unescape
-Meant to convert escape sequences in a string back to their original characters. It currently doesn't do so, see the remarks.
+Convert the escape sequences in a string back to the characters they stand for.
 
 `string string::unescape() const;`
 
@@ -7,24 +7,26 @@ Meant to convert escape sequences in a string back to their original characters.
 string: a new string.
 
 ## Remarks:
-This method should be the inverse of `escape()`, turning for example a backslash followed by the letter n into a line break. In the current version of NVGT, it contains a bug and escapes the string once more instead, so the result has even more backslashes than before.
+This method is the inverse of `escape()`, so a string that was escaped with either form of that method comes back as it was.
 
-Until this is fixed, replace the sequences that you need yourself. The example does this for line breaks, tabs, and backslashes. It first puts a character that doesn't occur in the text in the place of each double backslash, so that the text `\\n` isn't mistaken for a line break.
+It converts these sequences, each of which begins with a backslash:
+* `\\`, `\"`, `\'` and `\/`: the second character itself.
+* `\n`, `\r`, `\t`, `\b`, `\f`, `\v` and `\a`: the line feed, carriage return, tab, backspace, form feed, vertical tab and bell characters.
+* `\u` followed by up to 4 hexadecimal digits, or `\U` followed by up to 8: the Unicode character with that number. Two `\u` sequences that make up one character, as JSON writes emojis, are joined.
+
+A backslash followed by anything else is left in the string, so text that contains stray backslashes doesn't cause an error.
+
+This is useful when a string comes from a file or from user input, because the compiler only converts the escape sequences that are written in your script.
 
 ## Example:
 ```NVGT
-string restore(const string&in text) {
-	string result = text.replace("\\\\", "\x01");
-	result.replace_this("\\n", "\n");
-	result.replace_this("\\t", "\t");
-	result.replace_this("\x01", "\\");
-	return result;
-}
-
 void main() {
 	string original = "First line\nSecond line, C:\\new";
 	string escaped = original.escape();
 	alert("Escaped", escaped);
-	alert("Is it restored?", restore(escaped) == original); // true
+	alert("Is it restored?", escaped.unescape() == original); // true
+	// Turn what the user types into the character it stands for.
+	string separator = input_box("Separator", "What separates the items? You can type \\t for a tab.");
+	alert("Your items", join({"sword", "shield"}, separator.unescape()));
 }
 ```

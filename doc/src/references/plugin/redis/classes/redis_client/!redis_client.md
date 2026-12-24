@@ -9,7 +9,7 @@ Call `connect()` before anything else. Every method blocks the script until the 
 ### Finding out whether a command failed
 The methods don't throw exceptions. The `last_error` property is an empty string after a command that succeeded, and otherwise holds the reason. Look at it whenever the return value isn't clear by itself:
 * An empty string can mean that the key doesn't exist, that its value is empty, or that the command failed.
-* Methods that return an int64, such as `incr()`, return 0 if there is no connection. If the server refuses the command, for example because the key holds a list rather than a number, the returned number is meaningless and may be anything. Check `last_error` before using it.
+* Methods that return an int64, such as `incr()`, return 0 if there is no connection or if the server refuses the command, for example because the key holds a list rather than a number. The exceptions are ttl(), which returns -2, and zrank(), zrevrank() and bitpos(), which return -1. As these can be real results too, check `last_error` to find out whether the command failed.
 
 If the connection has been lost, `is_connected` may still be true until the next command fails. Call `connect()` again to restore it.
 

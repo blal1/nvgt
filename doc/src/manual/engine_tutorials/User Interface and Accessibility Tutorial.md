@@ -205,7 +205,7 @@ void main() {
 }
 ```
 
-Speech.nvgt also contains `tts_config(tts)`, which opens a finished dialog for the voice and rate. Its volume slider isn't usable at the moment, as it goes from 0 to 100 while voices expect -100 to 0. The complete example at the end of this tutorial shows how to make a dialog of your own.
+Speech.nvgt also contains `tts_config(tts)`, which opens a finished dialog for the voice, its rate and its volume. The volume slider goes from 0 to 100, where 100 is the loudest and stands for a `volume` of 0. The complete example at the end of this tutorial shows how to make a dialog of your own.
 
 ### Saving TTS Settings
 

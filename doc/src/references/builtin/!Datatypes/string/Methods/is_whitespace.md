@@ -1,5 +1,5 @@
 # is_whitespace
-Check if the string contains only space characters.
+Check if the string contains only whitespace, such as spaces, tabs and line breaks.
 
 `bool string::is_whitespace(const string&in encoding = "") const;`
 
@@ -7,12 +7,12 @@ Check if the string contains only space characters.
 * const string&in encoding = "": the name of the encoding of the string, such as "windows-1252". An empty string means UTF-8.
 
 ## Returns:
-bool: true if every character in the string is a space, false otherwise. Returns false for empty strings.
+bool: true if every character in the string is whitespace, false otherwise. Returns false for empty strings.
 
 ## Remarks:
-Normal spaces and the other space characters of Unicode are accepted, for example the non-breaking space. Despite the name of the method, tabs and line breaks are not, so a string containing one of them returns false.
+Spaces, tabs, line breaks, vertical tabs and form feeds are accepted, as are the other space characters of Unicode, for example the non-breaking space.
 
-To find out whether a string contains nothing but spaces, tabs and line breaks, or nothing at all, remove them and look at what is left: `text.trim_whitespace().is_empty()`.
+To find out whether the user has typed anything meaningful, also check for an empty string: `text.empty() or text.is_whitespace()`.
 
 ## Example:
 ```NVGT
@@ -22,7 +22,7 @@ void main() {
 	string tabs = " \t\n";
 	alert("Spaces only", spaces.is_whitespace()); // true
 	alert("Mixed", mixed.is_whitespace()); // false
-	alert("With a tab", tabs.is_whitespace()); // false
-	alert("Is it blank?", tabs.trim_whitespace().is_empty()); // true
+	alert("Tabs and line breaks", tabs.is_whitespace()); // true
+	alert("Empty", "".is_whitespace()); // false
 }
 ```

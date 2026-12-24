@@ -14,4 +14,4 @@ Write a note whose pitch slides to another one, with times in milliseconds.
 bool: true on success, false if the note is not valid, a length is not usable or the bend would end outside 20 to 20000 Hz.
 
 ## Remarks:
-This is the same as `note_bend()`, but takes its times in milliseconds. Give a bend length above 0, as a bend with no length produces invalid audio.
+This is the same as `note_bend()`, but takes its times in milliseconds.

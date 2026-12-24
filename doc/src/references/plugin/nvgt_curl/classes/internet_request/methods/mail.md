@@ -13,7 +13,7 @@ Sends an email via SMTP.
 True if the request was successfully started, false otherwise.
 
 ## Remarks:
-The payload should be a properly formatted email message including headers. The connection is always encrypted, and unlike with web requests, the certificate of the server is checked. If the server doesn't support encryption, the request fails. You'll need to set authentication credentials using `set_authentication()` before calling this method.
+The payload should be a properly formatted email message including headers. The connection is always encrypted, and the certificate of the server is checked unless `ssl_verify_certificates` is false. If the server doesn't support encryption, the request fails. You'll need to set authentication credentials using `set_authentication()` before calling this method.
 
 Lines must end with `\r\n`. Only a single recipient is supported. If part of the message comes from a user, remove line breaks from it before putting it into a header, as otherwise the user can add headers of their own.
 

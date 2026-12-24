@@ -7,10 +7,10 @@ Move the cursor to a position in beats.
 * double position: the position to move to, in beats from the start.
 
 ## Returns:
-bool: true if the cursor was moved, false otherwise.
+bool: true if the cursor was moved, false if the position is negative or not before the end of what has been written, in which case the cursor stays where it was.
 
 ## Remarks:
-What you write next starts at the new position and is mixed with anything already there. Because of a fault in the current version, almost every position other than 0 is refused and false is returned, leaving the cursor where it was. To reach any other point, call `seek(0)` and then `rest()` for the distance from the start.
+What you write next starts at the new position and is mixed with anything already there. The position must be before the end of the tune, see `length`. To move past the end, use `rest()`, which makes the tune longer.
 
 ## Example:
 ```NVGT
@@ -25,7 +25,7 @@ void main() {
 	synth.seek(0); // Back to the start to add a bass line.
 	synth.waveform_type = 4;
 	synth.note("C3", 2);
-	synth.rest(2);
+	synth.seek(2); // The third beat.
 	synth.note("G2", 2);
 	sound@ s = synth.write_wave_sound();
 	if (s !is null) s.play_wait();

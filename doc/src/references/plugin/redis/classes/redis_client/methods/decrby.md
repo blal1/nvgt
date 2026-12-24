@@ -11,7 +11,7 @@ Decrement the integer value of a key by a specified amount.
 int64: the new value after decrementing.
 
 ## Remarks:
-If the key does not exist, it is set to 0 before performing the operation. If the value isn't an integer, the returned number is meaningless and `last_error` holds the reason.
+If the key does not exist, it is set to 0 before performing the operation. If the value isn't an integer, the result is 0 and `last_error` holds the reason.
 
 ## Example:
 ```NVGT

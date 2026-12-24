@@ -7,7 +7,10 @@ Get the remaining time to live of a key with a timeout.
 * const string&in key: the key to check.
 
 ## Returns:
-int64: the TTL in seconds, -1 if the key exists but has no associated expire, -2 if the key does not exist.
+int64: the TTL in seconds, -1 if the key exists but has no associated expire, -2 if the key does not exist or the command failed.
+
+## Remarks:
+To tell a key that doesn't exist from a failure, such as a lost connection, check whether `last_error` is empty.
 
 ## Example:
 ```NVGT

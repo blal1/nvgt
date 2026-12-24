@@ -14,7 +14,7 @@ uint64 add_numbers(uint64 last) {
 	return total;
 }
 void main() {
-	async<uint64> result(add_numbers, uint64(1000000));
+	async<uint64> result(add_numbers, 1000000);
 	result.wait(); // There is no window in this example, so it does no harm that events can't be received here.
 	alert("test", "The sum of the numbers from 1 to 1000000 is " + result.value);
 }

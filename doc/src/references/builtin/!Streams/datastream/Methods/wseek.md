@@ -9,7 +9,7 @@ Move only the write position of a stream.
 * uint64 offset: the position to move to, in bytes from the beginning of the stream.
 
 ## Arguments (2):
-* uint64 offset = 0: a number of bytes to add to the position of the end. Leave it at 0.
+* uint64 offset = 0: a number of bytes to add to the position of the end. A negative number goes back from there.
 
 ## Arguments (3):
 * int64 offset: the number of bytes to move by. A negative number goes back.

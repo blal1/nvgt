@@ -10,7 +10,7 @@ Use it to receive the output while the program is running. If you only want all 
 
 Call the read method of this stream regularly, without arguments. It doesn't wait: it returns what the program has written since the last time, which can be an empty string, or a part of a line. So add each piece to a string, and take complete lines out of it, as the example does. When the program has ended, read one last time, because it may have written something just before.
 
-Don't use read_line or the other methods that expect a certain quantity of data. If the program has not written enough yet, they fail, and the ones that follow can fail too even when new text has arrived.
+Methods that expect a certain quantity of data, such as read_line, don't wait either. They return what is there, so if the program has not finished a line yet, read_line returns the beginning of it as if it were a whole line, or an empty string. You can call them again later and receive new text once it has arrived.
 
 ## Example:
 ```NVGT

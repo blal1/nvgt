@@ -5,7 +5,7 @@
 		* uint64 size: the size to convert.
 		* uint8 round_place = 2: the most decimal places to show.
 	## Returns:
-		string: the size in the largest unit that fits, followed by that unit without a space, such as 1.5KB. A size of 0 gives "1B".
+		string: the size in the largest unit that fits, followed by that unit without a space, such as 1.5KB. A size of 0 gives "0B".
 */
 
 // Example:

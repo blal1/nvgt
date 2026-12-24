@@ -86,7 +86,7 @@ In a game, you would check `complete` once on each turn of the main loop rather 
 There are a few rules:
 
 * User interface functions such as `alert`, `question`, `input_box` and `show_window` must only be called on the main thread. Never pass them to `async` or call them from a function that you run with it. On some platforms, macOS in particular, doing so crashes the program. Wait for the result, then show it from your main loop. The same applies to the threads described later.
-* The types of the arguments must match the parameters of the function exactly, because the usual conversions don't happen. The reference of the `async` class has the details.
+* Numbers are converted to the type of the parameter as usual, but any other argument must have exactly the type that the function expects. This is only checked when the program runs, and a mistake throws an exception. The reference of the `async` class has the details.
 * A failure is not reported by itself, so check `failed`. If you read `value` after a failure, the exception is thrown again in your code.
 * If your function uses global variables, what the threads section says about shared data applies to it too. The safest function takes everything it needs as arguments and only gives something back by returning it.
 

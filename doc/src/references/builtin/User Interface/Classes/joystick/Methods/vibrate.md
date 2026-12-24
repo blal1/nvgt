@@ -18,6 +18,8 @@ This method returns at once, while the controller continues to vibrate. Each cal
 
 Vibration needs your game to call `wait()` regularly, or it might not stop at the right time.
 
+The `can_vibrate` property tells in advance whether the controller has these motors.
+
 ## Example:
 ```NVGT
 void main() {

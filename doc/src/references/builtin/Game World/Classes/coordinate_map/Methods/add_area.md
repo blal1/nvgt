@@ -10,7 +10,7 @@ Add an area to the map.
 * float maxy: the highest y tile of the area.
 * float minz: the lowest z tile of the area.
 * float maxz: the highest z tile of the area.
-* float rotation: how far the area is rotated around its center on the x y plane, in radians, clockwise as seen from above if y grows to the north, or 0 for none. Negative values are ignored, so use a full turn, 2 * pi, minus the angle to rotate the other way.
+* float rotation: how far the area is rotated around its center on the x y plane, in radians, clockwise as seen from above if y grows to the north, or 0 for none. Negative values rotate it the other way.
 * any@ primary_data: any value or handle to store with the area, such as the object it represents, or null.
 * const string&in data1: a string to store with the area, such as the name of its surface or sound.
 * const string&in data2: another string to store with the area.

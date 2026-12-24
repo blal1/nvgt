@@ -14,7 +14,7 @@ Write a tone whose frequency slides to another one, with times in milliseconds.
 bool: true on success, false if a length is not usable or either frequency is outside 20 to 20000 Hz.
 
 ## Remarks:
-This is the same as `freq_bend()`, but takes its times in milliseconds. Give a bend length above 0, as a bend with no length produces invalid audio.
+This is the same as `freq_bend()`, but takes its times in milliseconds.
 
 ## Example:
 ```NVGT

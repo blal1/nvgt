@@ -92,7 +92,7 @@ void main() {
 
 You can compile map source code to bytecode, which skips the compilation when the map is loaded and hides the source from players.
 
-**Warning:** only load bytecode that you have made yourself. Bytecode is not checked before it runs, so damaged or malicious data can crash the game or worse. Even passing the source code of a map with `allow_compilation` set to false crashes the program instead of returning an error. If players exchange maps, send the source code, or verify that the bytecode is authentic before you load it. Bytecode may also stop working with another version of NVGT, or after you have changed the functions in the `map_functions` namespace, so keep the source.
+**Warning:** only load bytecode that you have made yourself. Bytecode is not checked before it runs, so damaged or malicious data can crash the game or worse. Setting `allow_compilation` to false doesn't make this safe: it only refuses source code. If players exchange maps, send the source code, or verify that the bytecode is authentic before you load it. Bytecode may also stop working with another version of NVGT, or after you have changed the functions in the `map_functions` namespace, so keep the source.
 
 Here is how it is done:
 

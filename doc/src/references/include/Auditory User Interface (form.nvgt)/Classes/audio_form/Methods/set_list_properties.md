@@ -12,4 +12,4 @@ Sets whether several items of a list can be checked, and whether the first and l
 bool: true on success, false on failure.
 
 ## Remarks:
-In this version of the include the changes are applied to the control that was created last on the form, whichever index you pass. This method therefore only works if you call it before creating another control after the list. It's simpler to pass both settings to `create_list`.
+Both settings are always replaced. They can also be passed to `create_list`.

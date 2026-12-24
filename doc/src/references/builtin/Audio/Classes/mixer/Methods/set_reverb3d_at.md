@@ -10,4 +10,4 @@ Send the mixer to a reverb3d, choosing which point of its spatialization the sen
 ## Remarks:
 Setting the `reverb3d` property does the same with reverb3d_postpan, which suits most uses.
 
-If the mixer is already sent to this same reverb, the call does nothing and the placement stays as it was. To change it, set the `reverb3d` property to null first and then call this again.
+If the mixer is already sent to this same reverb, the call only changes the placement.

@@ -14,7 +14,7 @@ Use this method to switch to a specific controller when multiple are connected. 
 
 When a joystick object is created, it automatically opens the preferred controller if it is connected. Call this method to switch to a different one, or to open a controller that was connected later.
 
-The controller that was open before is always closed, even if this method fails. After a failure, the `active` property is false. You can pass -1 on purpose to close the controller.
+The controller that was open before is always closed, even if this method fails. After a failure, the `active` property is false. You can pass -1 on purpose to close the controller. Buttons that were pressed on the previous controller are not carried over to the new one.
 
 ## Example:
 ```NVGT

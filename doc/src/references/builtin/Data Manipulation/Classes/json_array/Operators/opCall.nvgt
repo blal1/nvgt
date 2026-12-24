@@ -6,8 +6,8 @@
 	## Returns:
 		var@: the value, or an empty var if it couldn't be found. The handle itself is never null.
 	## Remarks:
-		The path starts with an index in brackets, followed by names separated by dots. An index can follow each name. For example, `[1].players[0].name` is the name of the first player of the second object in the array.
-		There must be at least one name in the path. A path made only of indexes, such as `[0]` or `[0][2]`, always gives an empty var. Use the index operator and get_array for that.
+		The path starts with an index in brackets, which can be followed by names separated by dots. An index can follow each name. For example, `[1].players[0].name` is the name of the first player of the second object in the array.
+		For arrays inside of the array, write several indexes one after another. For example, `[0][2]` is the third value of the first array.
 		The json_object class has the same operator, whose path starts with a name.
 */
 

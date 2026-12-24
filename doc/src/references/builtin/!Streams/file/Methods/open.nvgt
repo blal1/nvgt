@@ -14,7 +14,8 @@
 		* "w": write. The file is created if it doesn't exist. If it does, everything it contained is erased immediately.
 		* "a": append. The file is created if it doesn't exist. Whatever you write is added at its end.
 		* "r+": read and write. The file must exist, and its contents are kept. The position starts at the end of the file, so call `seek(0)` before you read or if you want to replace the beginning. Call seek each time you switch between reading and writing.
-		In other languages "w+" and "a+" also allow reading. Here they don't: they do the same thing as "w" and "a".
+		* "w+": the same as "w", but the file can also be read. Call `seek(0)` to read back what you wrote.
+		* "a+": the same as "a", but the file can also be read. The position starts at the end, so call `seek(0)` before you read. Whatever you write is still added at the end, wherever the position is.
 		A letter b, as in "rb", is accepted and changes nothing. It comes from BGT, where it was needed to stop line endings from being converted. Files are never converted here.
 		Opening fails if the path is wrong, if the folder doesn't exist, or if the system doesn't let you use the file. For example, a game installed in Program Files usually can't write in its own folder. Save the files of the player in `DIRECTORY_PREFERENCES()` instead. To create a missing folder, call directory_create first.
 		Write paths with the slash (/), which works on every platform. The backslash only works on Windows.

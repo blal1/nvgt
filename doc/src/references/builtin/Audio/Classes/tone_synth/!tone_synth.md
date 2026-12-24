@@ -12,7 +12,7 @@ Lengths are given in beats, or in milliseconds with the versions of the methods 
 ### The cursor
 Everything is written at a cursor, which starts at 0. Writing a note does not move the cursor. Only `rest()` does, so a tune is written by following each note with a rest as long as the note. A second note written without a rest in between starts at the same time as the first, which is how chords are made.
 
-After going back to the start with `seek(0)` you can write over what is already there. The new notes are mixed with the old ones, so a melody can be written first and its bass line afterwards.
+After going back with `seek()` or `rewind()` you can write over what is already there. The new notes are mixed with the old ones, so a melody can be written first and its bass line afterwards.
 
 ### Notes
 A note is a letter from A to G in uppercase, then `#` for a sharp or `b` for a flat if needed, then the number of the octave from 0 to 9. Middle C is `C4`, and the A above it, at 440 Hz, is `A4`. Notes from `E0` to `G9` can be played. Lowercase letters are not recognized as errors, but give the wrong pitch.

@@ -10,7 +10,7 @@ Increment the integer value of a key by one.
 int64: the new value after incrementing.
 
 ## Remarks:
-If the key does not exist, it is set to 0 before performing the operation. If the value isn't an integer the command fails. The returned number is then meaningless, and `last_error` holds the reason.
+If the key does not exist, it is set to 0 before performing the operation. If the value isn't an integer the command fails. The result is then 0, and `last_error` holds the reason.
 
 The server does this in one step. If several programs increase the same counter at once none of the changes gets lost, as could happen with get() followed by set(). This also makes it a simple way of handing out unique numbers.
 

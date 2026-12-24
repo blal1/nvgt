@@ -19,8 +19,6 @@ coordinate_map_area@: the area, or null if there is none at the position.
 ## Remarks:
 This is the usual way to find out what the player is standing on or in.
 
-Finding what lies under an area by passing a priority relies on the areas having been added from the lowest priority to the highest, as explained on the page of get_areas().
-
 ## Example:
 ```NVGT
 bool only_solid(coordinate_map_area@ area) {

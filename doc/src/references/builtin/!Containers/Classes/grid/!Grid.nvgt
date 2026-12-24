@@ -10,13 +10,13 @@
 		* const T&in value (3): the value that every cell receives.
 	## Remarks:
 		Cells are accessed with two indexes, the x and the y position, both beginning at 0: `my_grid[1, 2]` is the cell in the second column of the third row.
-		If the cells are numbers or booleans, the second constructor leaves them uninitialized, so they contain random values. Use the third one to be sure what they contain.
+		If the cells are numbers or booleans, the second constructor sets them to 0 or false. Use the third one to start with another value.
 		You can also create a grid from lists, one for each row: `grid<int> g = {{1, 2, 3}, {4, 5, 6}};` is 3 wide and 2 high, and `g[2, 0]` is 3.
 */
 
 // Example:
 void main() {
-	grid<bool> mines(9, 9, false); // No mines yet.
+	grid<bool> mines(9, 9); // No mines yet, every cell is false.
 	mines[4, 4] = true; // One in the center.
 	alert("Is there a mine in the center?", mines[4, 4]);
 	alert("And in the corner?", mines[0, 0]);

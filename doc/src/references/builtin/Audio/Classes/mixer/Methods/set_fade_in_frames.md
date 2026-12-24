@@ -4,7 +4,7 @@ Fade the volume of the mixer from one level to another over a number of PCM fram
 `void mixer::set_fade_in_frames(float start_volume, float end_volume, uint64 length_frames);`
 
 ## Arguments:
-* float start_volume: the volume to start the fade from, or FLOAT_MAX for the current volume of the fade. In an engine you create without AUDIO_ENGINE_PERCENTAGE_ATTRIBUTES, pass -1 instead.
+* float start_volume: the volume to start the fade from, or FLOAT_MAX for the current volume of the fade.
 * float end_volume: the volume to end at.
 * uint64 length_frames: how long the fade takes in PCM frames.
 

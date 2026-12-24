@@ -253,8 +253,6 @@ void sound_purge() {
 
 These functions are so short that you may wonder what they are good for. They keep the decision to use a sound pool in one place. They also give you a place to add things, such as a setting for the volume of all effects.
 
-A limitation to know about: at present, the sound pool continues only looping sounds after a pause. An effect that is playing when the player pauses is not resumed. With sounds as short as footsteps, nobody will notice.
-
 ### Exercise
 
 Items could make sounds: a humming amulet, or water dripping by the door. Add a function `sound_play_2d` that plays a looping sound at a position, and a function `sound_move_listener`. Windows Attack shows how both are done. Which existing function has to call the second one?

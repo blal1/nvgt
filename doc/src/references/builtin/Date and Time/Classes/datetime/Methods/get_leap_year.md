@@ -7,12 +7,12 @@ Check whether the year of the datetime is a leap year.
 bool: true if the year has 366 days.
 
 ## Remarks:
-Unlike most other information about a datetime, this must be called as a method. To check a year without creating a datetime, use `datetime_is_leap_year()`.
+This is the method behind the `leap_year` property, which is the simpler way to write it. To check a year without creating a datetime, use `datetime_is_leap_year()`.
 
 ## Example:
 ```NVGT
 void main() {
 	datetime d(2024, 5, 8);
-	alert("Is 2024 a leap year?", d.get_leap_year() ? "yes" : "no"); // yes
+	alert("Is 2024 a leap year?", d.leap_year ? "yes" : "no"); // yes
 }
 ```

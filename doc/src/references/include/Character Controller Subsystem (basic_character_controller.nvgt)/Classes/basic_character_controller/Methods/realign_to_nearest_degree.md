@@ -12,5 +12,5 @@ void realign_to_nearest_degree(const float step=2.8125) final;
 
 ## Remarks
 
-In current versions the snapping has no effect: the angle is only rounded to a multiple of a tiny fraction of `step`, so with a `step` of 45 a yaw of 47 stays 47. Use `snap_to_degree()` with a list of angles and assign the result to `target_yaw` instead.
+The target yaw becomes the nearest multiple of `step`. With a `step` of 45, for example, a character facing 47 degrees turns to 45.
 

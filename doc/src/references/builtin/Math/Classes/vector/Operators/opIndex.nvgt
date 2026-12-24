@@ -6,7 +6,7 @@
 		* uint index: 0 for x, 1 for y and 2 for z.
 		* float value (2): the value to set.
 	## Remarks:
-		The index is not checked. Using anything higher than 2 reads or overwrites memory that doesn't belong to the vector instead of throwing an exception.
+		An exception is thrown if the index is higher than 2.
 */
 
 // Example:

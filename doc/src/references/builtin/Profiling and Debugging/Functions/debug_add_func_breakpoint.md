@@ -4,12 +4,12 @@ Adds a breakpoint that is hit when a function is called, for the NVGT script deb
 `void debug_add_func_breakpoint(const string& in function_name);`
 
 ## Arguments:
-* const string& in function_name: the name of the function to stop in, without its parameters.
+* const string& in function_name: the name of the function to stop in, without its parameters, such as "take_damage" or "player::take_damage".
 
 ## Remarks:
 When the script runs in the NVGT debugger, it pauses when a function with this name is entered, and you can inspect its parameters. If the debugger isn't running, such as in a compiled game, this function does nothing.
 
-Only the name is compared. For a method, give the name of the method without its class, such as "take_damage" and not "player::take_damage". If several classes or overloads have a function with that name, the breakpoint is set in the first one that is called.
+To stop only in the method of a certain class, or in a function of a certain namespace, write its name before the function with two colons in between, such as "player::take_damage". Without it, the breakpoint is set in the first function of that name that is called, whichever class it belongs to. The same is true if several overloads have the same name, as the parameters aren't compared.
 
 ## Example:
 ```NVGT
@@ -20,7 +20,7 @@ class player {
 }
 
 void main() {
-	debug_add_func_breakpoint("take_damage");
+	debug_add_func_breakpoint("player::take_damage");
 	player p;
 	p.take_damage(30); // The debugger stops as this method begins.
 	alert("Health", p.health);

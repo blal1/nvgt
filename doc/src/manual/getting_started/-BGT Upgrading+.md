@@ -209,7 +209,7 @@ If you make several calls for different screen readers one after the other, as m
 * string_compress, string_decompress: compat, now `string_deflate` and `string_inflate`.
 * string_distance: the same, with optional costs.
 * string_split: compat, now the method `split`.
-* string_to_number: compat, now `parse_int` or `parse_float`. A number with a plus sign in front gives 0.
+* string_to_number: compat, now `parse_int` or `parse_float`. Unlike the other two, `parse_float` gives 0 for a number with a plus sign in front.
 
 The following are provided by compat, and became methods of the string:
 
@@ -322,7 +322,7 @@ void main() {
 
 ## Compiling
 
-NVGT compiles for other systems than Windows, and by default produces a zip file with everything the game needs, rather than one executable. List the files to include with `#pragma asset`, for example `#pragma asset "sounds.dat"` (the quotes are needed). If you only want the executable, set the option `build.windows_bundle` to 0 as explained in Toolkit Configuration. In that case you must supply the libraries from the lib folder that your game uses.
+NVGT compiles for other systems than Windows, and by default produces a zip file with everything the game needs, rather than one executable. List the files to include with `#pragma asset`, for example `#pragma asset "sounds.dat"`. If you only want the executable, set the option `build.windows_bundle` to 0 as explained in Toolkit Configuration. In that case you must supply the libraries from the lib folder that your game uses.
 
 Several packs can be embedded in one executable. Open one by its name with an asterisk in front, for example `*sounds.dat`. A single asterisk, as used in BGT, is only reliable if exactly one pack is embedded; with several, any of them may be opened. An empty name never opens an embedded pack.
 

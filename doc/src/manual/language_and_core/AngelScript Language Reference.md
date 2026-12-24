@@ -1254,7 +1254,7 @@ As the last line shows, wildcards are allowed. Each file is included only once, 
 
 ### #pragma Directives
 
-These give instructions to NVGT. Put values that contain anything other than letters, digits and underscores between quotes.
+These give instructions to NVGT. Put values that contain spaces between quotes. Other values work without them, but quotes never do any harm.
 
 * `#pragma console`: the program uses the console, so that `print` and `println` have somewhere to write.
 * `#pragma include "folder"`: also search this folder for includes.
@@ -1265,7 +1265,7 @@ These give instructions to NVGT. Put values that contain anything other than let
 * `#pragma stub name`: use another stub for compilation.
 * `#pragma compiled_basename "MyGame"`: the name of the compiled program, without an extension.
 * `#pragma bytecode_compression 9`: how strongly to compress the compiled script, from 0 to 9.
-* `#pragma config "key=value"`: set an option of the toolkit configuration for this script. The options that begin with `scripting.` are read before the script is, and must be in a configuration file instead.
+* `#pragma config "key=value"`: set an option of the toolkit configuration for this script.
 * `#pragma no_auto_chdir`: don't switch to the folder of the script when it starts.
 
 The options themselves are described on the page Toolkit Configuration.

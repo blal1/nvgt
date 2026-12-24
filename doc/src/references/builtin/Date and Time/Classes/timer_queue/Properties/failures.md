@@ -1,26 +1,19 @@
 # failures
-A log of timers that could not be started.
+A log of the errors that happened in the callbacks of timers.
 
 `const string timer_queue::failures;`
 
 ## Remarks:
-Text is added to this string if the engine is unable to prepare the callback of a timer for execution, which practically never happens. The timer in question is removed.
+When a callback throws an exception that it doesn't catch, no error is shown to the user. The callback ends, the timer is removed from the queue, and a line is added to this string with the ID of the timer, the text of the exception, and the function and line where it happened. Text is also added if a callback could not be started at all, which practically never happens.
 
-An exception that is thrown within a callback is not recorded here. It ends the callback silently and the timer is removed from the queue. If one of your timers disappears without a reason, put the contents of its callback into a try/catch block, as in the example.
-
-The example copies the ID into a variable before the try block for a reason. In current versions of NVGT, the program crashes if a catch block uses a string or another object that the function received by value, and that is how a timer callback receives its arguments.
+The string is empty as long as nothing has gone wrong. Nothing is ever removed from it, so remember its length if you want to know whether something new has been added. Showing or logging it while you develop your game makes mistakes in callbacks much easier to find.
 
 ## Example:
 ```NVGT
 timer_queue timers;
 uint on_timer(string id, string data) {
-	string name = id; // See the remarks.
-	try {
-		string[] items;
-		items[3] = "This index doesn't exist.";
-	} catch {
-		alert("Error in timer " + name, get_exception_info());
-	}
+	string[] items;
+	items[3] = "This index doesn't exist.";
 	return 0;
 }
 void main() {

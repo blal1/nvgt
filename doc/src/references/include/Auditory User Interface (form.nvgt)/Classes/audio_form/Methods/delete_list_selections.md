@@ -14,4 +14,4 @@ bool: true if the control is a list, false otherwise.
 ## Remarks:
 Despite its name, this method doesn't uncheck items, it removes them from the list. The items are those that `get_list_selections` returns: the checked items, or the focused one if nothing is checked or the list isn't a multiselect one.
 
-If this might delete every item, leave `reset_cursor` set to true. Otherwise the cursor is left at position 0 of an empty list, and an exception is thrown if `speak_deletion_status` is also true.
+If every item is deleted, the cursor is taken off the list even if `reset_cursor` is false.

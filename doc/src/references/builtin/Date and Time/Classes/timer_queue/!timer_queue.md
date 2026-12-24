@@ -21,7 +21,7 @@ It receives the ID of the timer and the string that was given to `set()`. Its re
 * 0: a repeating timer fires again after its usual timeout, and any other timer is removed.
 * Greater than 0: the timer fires again after this many milliseconds, whether it repeats or not.
 
-If a callback throws an exception, no error is shown to the user and the timer is removed. Use a try/catch block within the callback if you need to know about such errors, as the `failures` property doesn't contain them.
+If a callback throws an exception, no error is shown to the user and the timer is removed. The error is added to the text of the `failures` property, so look at it if a timer disappears without a reason.
 
 A callback may set, change or delete any timer in the queue, including the one that called it.
 

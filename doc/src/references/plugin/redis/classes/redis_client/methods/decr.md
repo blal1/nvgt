@@ -10,7 +10,7 @@ Decrement the integer value of a key by one.
 int64: the new value after decrementing.
 
 ## Remarks:
-If the key does not exist, it is set to 0 before performing the operation. If the value isn't an integer the command fails. The returned number is then meaningless, and `last_error` holds the reason.
+If the key does not exist, it is set to 0 before performing the operation. If the value isn't an integer the command fails. The result is then 0, and `last_error` holds the reason.
 
 ## Example:
 ```NVGT

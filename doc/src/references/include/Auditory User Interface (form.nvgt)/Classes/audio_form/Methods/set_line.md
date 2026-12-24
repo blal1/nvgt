@@ -13,4 +13,4 @@ Moves the cursor of an input box to a line and column.
 bool: true if the cursor was moved, false if there was an error or the line doesn't exist.
 
 ## Remarks:
-Any selection is removed. A column beyond the end of the line is reduced to the end, except on the last line, where the cursor would be placed outside of the text. Make sure that you don't pass a column that is too high there.
+Any selection is removed. A column beyond the end of the line is reduced to the end.

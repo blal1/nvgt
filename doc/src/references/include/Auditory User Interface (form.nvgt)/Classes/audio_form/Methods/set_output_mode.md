@@ -5,7 +5,7 @@ A BGT method that chose between a screen reader and SAPI. It has no useful effec
 
 ## Arguments:
 * int speech_output: a number from 0 to 4, which is ignored.
-* bool progress_bars_beep = false: leave this set to false.
+* bool progress_bars_beep = false: has no audible effect.
 
 ## Returns:
 bool: true if `speech_output` is between 0 and 4, false otherwise.
@@ -13,7 +13,7 @@ bool: true if `speech_output` is between 0 and 4, false otherwise.
 ## Remarks:
 Remove calls to this method when you port a BGT game. Forms speak with the `speak` function of speech.nvgt, which uses a screen reader if there is one and the global `tts` voice otherwise. To always use the voice, set the global variable `use_sr` to false.
 
-Passing true for `progress_bars_beep` was meant to make progress bars beep instead of speaking. In this version of the include an exception is thrown the next time that a progress bar must announce its value.
+In BGT, passing true for `progress_bars_beep` made progress bars beep. In NVGT they speak the percentage either way.
 
 ## Example
 ```NVGT

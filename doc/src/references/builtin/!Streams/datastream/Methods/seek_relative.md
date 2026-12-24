@@ -12,7 +12,7 @@ bool: true if the stream could be moved, false otherwise.
 ## Remarks:
 In a stream that can both be read and written, each of the two positions is moved by this amount from where it was.
 
-This is handy to skip data that you don't need when you read a binary file. As with seek, a move that fails, for example before the beginning, leaves the fail property true.
+This is handy to skip data that you don't need when you read a binary file. As with seek, a move that fails, for example before the beginning, sets the fail property to true until you seek again.
 
 ## Example:
 ```NVGT

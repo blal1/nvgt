@@ -5,7 +5,7 @@
 		* uint index: the index of the value to remove, which must exist.
 	## Remarks:
 		The values after it move back by one position.
-		Never pass an index that is equal to or greater than the size of the array. The result is unpredictable: at best an exception is thrown.
+		An exception is thrown if the index is equal to or greater than the size of the array.
 */
 
 // Example:

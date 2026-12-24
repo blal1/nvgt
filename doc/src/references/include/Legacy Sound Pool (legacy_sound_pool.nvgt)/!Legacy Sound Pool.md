@@ -3,7 +3,7 @@ This include is the version of the `sound_pool` class for the legacy_sound plugi
 
 The plugin is required, along with the namespace line that is shown in the example, because the include uses its `pack` class and its version of the `sound` class. Do not include sound_pool.nvgt in the same project, as both define the same class names.
 
-The class has the same methods and properties as the one in sound_pool.nvgt, so see the documentation of that include. This includes the limits of `pause_sound()` and `resume_sound()` for sounds that do not loop. These are the differences:
+The class has the same methods and properties as the one in sound_pool.nvgt, so see the documentation of that include. This includes the limit of `pause_sound()` for sounds that do not loop. These are the differences:
 * Packs are of type `pack@` instead of `pack_interface@`.
 * `pan_step` and `volume_step` are passed to the `set_position()` method of the legacy sound. At a volume step of 1, a sound loses 0.8 decibels for each unit of distance.
 * The start_volume argument is a percentage from -100 to 0 instead of a number of decibels.

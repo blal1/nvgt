@@ -1,14 +1,14 @@
 # TelnetHandler
-Parses incoming telnet data and builds outgoing commands. The include that contains this class doesn't compile at present, see the main page of this section.
+Parses incoming telnet data and builds outgoing commands.
 
-`TelnetHandler(const command_callback@ command_cb, const negotiation_callback@ negotiation_cb, const subnegotiation_callback@ subnegotiation_cb, const data_callback@ data_cb, const send_callback@ send_cb);`
+`TelnetHandler(command_callback@ command_cb, negotiation_callback@ negotiation_cb, subnegotiation_callback@ subnegotiation_cb, data_callback@ data_cb, send_callback@ send_cb);`
 
 ## Arguments:
-* const command_callback@ command_cb: called for each telnet command that is received.
-* const negotiation_callback@ negotiation_cb: called for each WILL, WONT, DO or DONT that is received.
-* const subnegotiation_callback@ subnegotiation_cb: called for each complete subnegotiation that is received.
-* const data_callback@ data_cb: called with the ordinary text that is received.
-* const send_callback@ send_cb: called with bytes that must be sent to the other end.
+* command_callback@ command_cb: called for each telnet command that is received.
+* negotiation_callback@ negotiation_cb: called for each WILL, WONT, DO or DONT that is received.
+* subnegotiation_callback@ subnegotiation_cb: called for each complete subnegotiation that is received.
+* data_callback@ data_cb: called with the ordinary text that is received.
+* send_callback@ send_cb: called with bytes that must be sent to the other end.
 
 ## Remarks:
 Every callback is required. An assertion fails if one of them is null.
@@ -32,7 +32,6 @@ These methods take no arguments and send a single command:
 There is no method for sending text. Send it over the socket directly, with each byte of 255 doubled.
 
 ## Example:
-This shows how the class is meant to be used once the include has been repaired.
 ```NVGT
 #include "telnet.nvgt"
 stream_socket sock;

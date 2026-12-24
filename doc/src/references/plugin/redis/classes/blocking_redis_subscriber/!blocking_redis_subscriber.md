@@ -14,7 +14,7 @@ Typical usage:
 
 Messages are kept until get_messages() collects them, so call it regularly for each channel. Otherwise they take up more and more memory.
 
-Use a new object for each subscription. Subscribing again with the same object after its connection failed may end at once.
+If the connection fails, `last_error` holds the reason. To try again with the same object, call stop() and then subscribe().
 
 ## Example:
 ```NVGT

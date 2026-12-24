@@ -4,7 +4,7 @@
 	## Remarks:
 		For files and plain datastreams, this is the number of bytes between the read position and the end.
 		Decoders, decompressors and similar streams don't know how much data will come out, so it can be 0 for them even though there is more to read. Don't use it as the condition of a loop with these, read until a read returns nothing instead.
-		If the stream is closed or can't be read, the value is 18446744073709551615, the biggest value of a uint64, and not 0. Check the active property first if this can happen.
+		If the stream is closed or can't be read, the value is 0.
 */
 
 // Example:

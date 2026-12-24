@@ -7,7 +7,7 @@ Move the cursor backward by a number of milliseconds.
 * int amount: the number of milliseconds to move back by.
 
 ## Returns:
-bool: true if the cursor was moved, false otherwise.
+bool: true if the cursor was moved, false if the amount is negative or goes back further than the start, in which case the cursor stays where it was.
 
 ## Remarks:
-Because of a fault in the current version, this almost always fails and returns false, leaving the cursor where it was. Call `seek(0)` and then `rest_ms()` for the distance from the start instead.
+This is the same as `rewind()`, but takes the amount in milliseconds.

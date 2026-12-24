@@ -9,7 +9,7 @@ Removes all the items from the menu, and optionally restores the default setting
 ## Remarks:
 This makes it possible to use one object for all the menus of a game: set the sounds once, then call `reset()` and add new items for each menu. In that case, also set the new `intro_text`, and set `automatic_intro` to true because it became false when the previous menu was introduced.
 
-`first_letter_navigation` must be set again after a reset. The callbacks and `user_data` are kept even if `reset_settings` is true.
+If `first_letter_navigation` is false, it stays that way unless `reset_settings` is true. If you set it to true to turn digits off, set it again after a reset. The callbacks and `user_data` are kept even if `reset_settings` is true.
 
 ## Example
 ```NVGT

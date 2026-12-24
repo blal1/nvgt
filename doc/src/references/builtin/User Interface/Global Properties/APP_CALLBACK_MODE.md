@@ -15,11 +15,11 @@ NVGT uses callback mode if a script defines `app_iterate()` and no `main()`. If 
 * `void app_quit(app_result result)` is optional. It is called once at the end, and is the place to save settings. The parameter can be left out.
 
 ### Things to know
-* Input functions such as `key_pressed()` work as usual, and events are processed without calling `wait()`. If you do call it, do so at the beginning of `app_iterate`, before checking input.
-* By default, `app_iterate` is called as often as possible, which uses a lot of processor time. Limit this with `sdl_set_hint("SDL_MAIN_CALLBACK_RATE", "200");`, where the second argument is the number of calls per second. Some platforms ignore this setting.
+* Input functions such as `key_pressed()` work as usual, and events are processed without calling `wait()`. If you do call it, do so at the end of `app_iterate`, after checking input. Input that arrives during the call is kept for the next frame.
+* By default, `app_iterate` is called as often as possible, which uses a lot of processor time. Limit this with `sdl_set_hint("SDL_MAIN_CALLBACK_RATE", "200");`, where the second argument is the number of calls per second. Some platforms ignore this setting. On iOS, the default is at most 60 calls per second.
 * If there is no `app_event` function, closing the window ends the program. If you define this function, it receives the event with the number 256 (SDL_EVENT_QUIT) instead, and must return APP_SUCCESS if the program should end.
 * Variables that must be remembered between frames have to be global variables or properties of an object, because `app_iterate` returns after each frame.
-* The `create_coroutine()` and `yield()` functions do nothing when called from these functions.
+* Coroutines created with `create_coroutine()` get a turn before each call to `app_iterate`, so there is no need to call `yield()` in these functions. The page of the app_result enumeration has the details.
 
 ## Example:
 ```NVGT

@@ -12,7 +12,7 @@ Pause the music and continue it later.
 bool: true on success. `pause()` returns false if no music is playing, and `resume()` returns false if there is no track or it is already playing.
 
 ## Remarks:
-Pausing currently fades the music to silence but does not stop its position from advancing. After resuming, you hear the music where it would have been without the pause. To continue from the same place, keep the position yourself with a sound object instead of a music manager.
+The music stops once it has faded out, so `resume()` continues from the place where it became silent. This happens in `loop()`, so keep calling it while the music is paused.
 
 If a stinger has finished, `resume()` plays it again.
 

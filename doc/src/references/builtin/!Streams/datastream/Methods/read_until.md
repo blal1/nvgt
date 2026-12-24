@@ -15,8 +15,6 @@ When require_full is false, only the first character of text is used and the res
 
 The text that was looked for is part of the returned string, unless the end of the stream was reached first. Remove it if you don't need it, as in the example.
 
-When require_full is true, use a text whose first character isn't repeated just before it in the data. For example, looking for a carriage return and a line feed in data that contains two carriage returns followed by a line feed misses that place and continues to the next one. If the stream ends in the middle of the text you look for, an extra byte of value 255 is added to the result.
-
 ## Example:
 ```NVGT
 void main() {

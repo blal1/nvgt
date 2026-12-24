@@ -10,7 +10,7 @@ A dialog that asks the user for several pieces of information.
 ## Remarks:
 Add fields with the `add_*` methods, then call `run`, or `monitor` in a loop of your own.
 
-The title is only spoken. It doesn't change the title of the game window, and doesn't create one, so call `show_window` first. The title is currently spoken twice, once when the object is created and once when the form opens, so create the object right before you run it.
+The title is only spoken. It doesn't change the title of the game window, and doesn't create one, so call `show_window` first. It is spoken when the form opens, not when the object is created.
 
 The same object can be run again. Each time, the fields start with their default values.
 

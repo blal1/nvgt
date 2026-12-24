@@ -13,19 +13,21 @@ These methods read a file from a pack one part after another, without keeping tr
 * uint offset_in_file: the position to begin at, in bytes (1).
 * uint index: the number of the stream, as returned by `stream_open()`.
 * uint read_byte_count: the number of bytes to read (2).
-* uint offset: the new position, or the number of bytes to move forward (5).
-* int origin: 0 to move to a position counted from the beginning, or 1 to move forward from the current position (5). Moving relative to the end does not work.
+* uint offset: the new position, or the number of bytes to move (5). See the remarks for how to move backward.
+* int origin: 0 to move to a position counted from the beginning, 1 to move relative to the current position, or 2 to move relative to the end (5).
 
 ## Returns:
 * stream_open: the number of the new stream, or 0xffffffff on failure.
-* stream_read: the data. The string always has the length you asked for. If less data is left, the rest is filled with null characters.
+* stream_read: the data, which is shorter than you asked for if less is left, or an empty string at the end or if there is no such stream.
 * stream_pos: the current position, or 0xffffffff if there is no such stream.
 * stream_size: the size of the file, or 0 if there is no such stream.
 * stream_seek: 1 on success, 0 on failure.
 * stream_close: true if the stream was closed, false otherwise.
 
 ## Remarks:
-Because of the padding, never ask `stream_read()` for more than `stream_size()` minus `stream_pos()` bytes. Close each stream when you are done with it.
+To move backward, pass a negative offset converted to uint, such as `uint(-10)`. With origin 2 the offset must be negative, because a stream can't be moved to the end of the file or beyond.
+
+Close each stream when you are done with it.
 
 ## Example:
 ```NVGT
@@ -38,10 +40,7 @@ void main() {
 	uint stream = p.stream_open("story.txt", 0);
 	if (stream == 0xffffffff) return;
 	string text;
-	while (p.stream_pos(stream) < p.stream_size(stream)) {
-		uint left = p.stream_size(stream) - p.stream_pos(stream);
-		text += p.stream_read(stream, left < 4096 ? left : 4096);
-	}
+	while (p.stream_pos(stream) < p.stream_size(stream)) text += p.stream_read(stream, 4096);
 	p.stream_close(stream);
 	alert("Story", text);
 }

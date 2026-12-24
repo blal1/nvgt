@@ -6,4 +6,4 @@ The key to encrypt the file with. By default this is empty, and the file is not 
 ## Remarks:
 Set this before you call `setup()`, because an existing file is decrypted there. The method `set_encryption(key)` does the same as assigning to this property.
 
-If you give a game that already has unencrypted settings a key, the old file can't be read any more. Use another `filename` in this case.
+If you give a game that already has unencrypted settings a key, the old file can't be read any more and `setup()` returns false. Use another `filename` in this case.

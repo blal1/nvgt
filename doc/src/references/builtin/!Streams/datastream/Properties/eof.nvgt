@@ -3,7 +3,7 @@
 	const bool eof;
 	## Remarks:
 		Reading the last byte is not enough to make this true: something has to be missing. If a stream contains 5 bytes and you read 5, eof is still false, and it only becomes true with the next read. For this reason, check whether the read itself returned something, or the fail property, rather than eof alone.
-		After eof becomes true, nothing more can be read until you seek back, unless the skip_eof property is true.
+		After eof becomes true, nothing more can be read until you seek, unless the skip_eof property is true.
 */
 
 // Example:

@@ -8,7 +8,7 @@ Add an effect to a sound, change it or remove it. Mixers have the same method.
 * int index = -1: where to insert the effect in the list of effects, or which effect to remove. -1 means the end of the list when adding, and all effects when removing.
 
 ## Returns:
-bool: do not rely on this value. It is currently false when the first effect is added successfully, and true for many errors.
+bool: true on success, false otherwise.
 
 ## Remarks:
 You can begin the string with a name of your choice that starts with a dollar sign, such as "$muffle:lowpass:800:0:0.7". Setting another effect of the same type with the same name changes the existing one instead of adding a second, and passing only the name removes it.

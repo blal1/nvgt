@@ -1,5 +1,5 @@
 # get_slider_text_value
-Intended to return the text associated with a value of a slider.
+Returns the text associated with a value of a slider.
 
 `string audio_form::get_slider_text_value(int control_index, double value);`
 
@@ -8,10 +8,7 @@ Intended to return the text associated with a value of a slider.
 * double value: the value whose text to look up.
 
 ## Returns:
-string: currently always an empty string for a valid slider (see remarks), or `"-1"` if the control isn't a slider.
-
-## Remarks:
-In this version of the include the method doesn't return the texts set with `set_slider_text_value`. The slider itself speaks them correctly. If you need the text in your code, keep the names in an array of your own, indexed by the value of the slider.
+string: the text set with `set_slider_text_value`, an empty string if the value has none, or `"-1"` if the control isn't a slider.
 
 ## Example
 ```NVGT
@@ -30,6 +27,6 @@ void main() {
 		wait(5);
 		f.monitor();
 	}
-	alert("Quality", names[int(f.get_slider(quality))]);
+	alert("Quality", f.get_slider_text_value(quality, f.get_slider(quality)));
 }
 ```

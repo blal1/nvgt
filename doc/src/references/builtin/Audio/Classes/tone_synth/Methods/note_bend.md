@@ -14,4 +14,4 @@ Write a note whose pitch slides to another one, with times in beats.
 bool: true on success, false if the note is not valid, a length is not usable or the bend would end outside 20 to 20000 Hz.
 
 ## Remarks:
-The note plays at its own pitch until `bend_start`, slides over `bend_length`, and stays at the new pitch for the rest of its length. Give a bend length above 0, as a bend with no length produces invalid audio. Like `note()`, this doesn't move the cursor.
+The note plays at its own pitch until `bend_start`, slides over `bend_length`, and stays at the new pitch for the rest of its length. With a bend length of 0, it jumps to the new pitch at once. Like `note()`, this doesn't move the cursor.

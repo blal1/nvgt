@@ -8,7 +8,7 @@
 	## Remarks:
 		If the stream can both be read and written, both positions are moved. Use rseek or wseek to move only one of them.
 		Files, plain datastreams and files opened from a pack support this. Most streams that are connected to another one, such as encoders and compressors, don't. If you need to go back in decoded data, read all of it into a plain datastream first.
-		Seeking back after the end was reached is allowed, and makes the eof and fail properties false again. On the other hand, a seek that fails, for example because the position is past the end of a plain datastream, leaves fail set to true, and the stream then has to be opened again. Compare the position with the size first if it comes from data you don't control.
+		Seeking after the end was reached is allowed, and makes the eof and fail properties false again. A seek that fails, for example because the position is past the end of a plain datastream, sets fail to true, and nothing can be read until you seek to a position that exists.
 */
 
 // Example:
