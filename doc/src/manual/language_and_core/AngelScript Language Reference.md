@@ -150,7 +150,7 @@ Integers are whole numbers. Types that begin with u are unsigned: they can't be 
 
 `int` is the right choice unless you have a reason to use another type.
 
-When a result doesn't fit, it wraps around to the other end of the range without any error: a `uint8` of 255 plus 1 becomes 0, and a `uint` of 0 minus 1 becomes 4,294,967,295. Take care with expressions such as `list.length() - 1`, since lengths are unsigned. There are two exceptions to this rule: a power that doesn't fit throws the exception "Overflow in exponent operation", and dividing the lowest `int` or `int64` by -1 throws "Overflow in integer division".
+When a result doesn't fit, it wraps around to the other end of the range without any error: a `uint8` of 255 plus 1 becomes 0, and a `uint` of 0 minus 1 becomes 4,294,967,295. Take care with expressions such as `list.length() - 1`, since lengths are unsigned. There are two exceptions to this rule: a power that doesn't fit throws the exception "Overflow in exponent operation", and dividing the lowest `int` or `int64` by -1, also with `%`, throws "Overflow in integer division". If the compiler can already see this in a calculation with constants, it reports it as an error.
 
 Avoid comparing a signed number that may be negative with an unsigned one, because one of them must be converted first. `-1 < list.length()` is false: the -1 becomes 4,294,967,295. Write `int(list.length())` in such a case.
 
@@ -330,7 +330,6 @@ Things to know:
 * An enum variable without a starting value contains whatever was in memory. In arrays and grids, the elements start as 0, even if no member has that value.
 * `direction(99)` is allowed. Nothing checks that a member with this number exists, so give your `switch` a `default` case.
 * `|` and the other operators give a number. To store the result, convert it back: `flags = option(flags | 4);`.
-* The member of an enum with an `int64` or `uint64` type that is larger than 32 bits can't be converted to a number directly in this version. Store it in a variable of the enum type first, and convert the variable: `int64(variable)`.
 * Added to a string, an enum gives its number.
 
 ## Arrays
@@ -684,7 +683,7 @@ Functions can't be declared inside other functions, except for the anonymous one
 
 `return` ends the function at once. In a void function it is written without a value.
 
-A function can call itself. NVGT sets no limit to the depth by default, so a function that never stops calling itself uses more and more memory and time, and the program seems to hang. Even a function that does stop becomes slow when it goes deeper than about 10,000 calls: use a loop and an array instead. While you search for such an error, set the option `scripting.max_call_stack_size` in a configuration file: beyond that depth you then get the exception "Stack overflow".
+A function can call itself. If too many calls are nested, which usually means that a function never stops calling itself, you get the exception "Stack overflow". The option `scripting.max_call_stack_size` in a configuration file sets the limit. A low one finds such an error faster.
 
 ### Default Arguments
 
@@ -888,7 +887,7 @@ A class is declared outside of functions and needs no semicolon after its closin
 * Starting values written next to the properties are applied in the order in which the properties are declared, before the constructor body runs. If the body calls `super`, they are applied directly after that call instead.
 * A constructor can't call another constructor of the same class. The line `enemy("Bat", 20, 5);` in a constructor compiles, but creates a second enemy that disappears at once. Move shared code to a method.
 * A constructor with one parameter also allows an automatic conversion from that type. Put `explicit` after the parameter list to prevent it.
-* The destructor, `~` and the class name, runs when the object is destroyed. It is rarely needed, since members are released by themselves. If an exception leaves it, the rest of the destructor is skipped, and nobody is told. If a constructor throws an exception, the object isn't created, but its destructor still runs, so it can't rely on everything being set up.
+* The destructor, `~` and the class name, runs when the object is destroyed. It is rarely needed, since members are released by themselves. If an exception leaves it, the rest of the destructor is skipped, and nobody is told. If a constructor throws an exception, the object isn't created, but its destructor still runs, so it can't rely on everything being set up. The destructor is only skipped if the exception occurred before all properties that are objects existed, for example in the starting value of one of them.
 
 To create an object, write `enemy bat("Bat", 20, 5);` for a variable, or `enemy("Bat", 20, 5)` as part of an expression. The form `enemy bat = enemy("Bat", 20, 5);` first creates a default object, so it needs the constructor without parameters.
 
@@ -1452,7 +1451,7 @@ Text in brackets before a declaration, for example `[editable]`, is metadata. In
 If you know other languages, you may look for one of these:
 
 * Templates of your own. Only NVGT's classes, such as `array`, `grid` and `async`, take a type in angle brackets. A mixin, an interface or `any` often helps.
-* Functions with a variable number of arguments. Pass an array: `f({1, 2, 3})`. Don't write `...` in a parameter list: the compiler doesn't support it in scripts, and can crash instead of reporting an error.
+* Functions with a variable number of arguments. Pass an array: `f({1, 2, 3})`. Only functions of NVGT itself, such as `println`, can have `...` in their parameter list.
 * Anonymous functions that capture local variables. Use a method of an object.
 * Multiple inheritance. Use interfaces and mixins.
 * Static members, nested classes and functions inside of functions. Use namespaces.
@@ -1487,6 +1486,6 @@ Functions that run alternately, called coroutines, are described in the Concurre
 * Property accessors need the word `property`: `int get_health() const property`.
 * `foreach`, `auto`, `**`, `try` and `catch`, namespaces, mixins, anonymous functions, named arguments, `using namespace`, and negative array indexes are new.
 * `#if`, `#if_not`, `#define` and `#endif` are new, and so are most pragmas.
-* BGT stopped a script after 10,000 nested function calls. NVGT has no such limit by default.
+* BGT stopped a script after 10,000 nested function calls. NVGT allows more, see the option `scripting.max_call_stack_size`.
 * Array types are written `int[]` as before, and array methods still have names such as `insert_last` and `remove_at`.
 * The functions and classes of BGT that NVGT has renamed or replaced are covered on the page about upgrading from BGT, in the Getting Started section.

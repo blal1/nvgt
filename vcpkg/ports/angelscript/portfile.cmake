@@ -13,6 +13,7 @@ vcpkg_from_github(
         fix-enum-constants.patch
         report-constant-division-overflow.patch
         grow-call-stack-by-half.patch
+        save-lowest-int64-constant.patch
         skip-destructor-of-incomplete-objects.patch
 )
 

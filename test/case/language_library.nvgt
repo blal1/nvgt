@@ -51,3 +51,19 @@ void test_language_call_stack_limit() {
 	string output = language_run_program({"#pragma console\n#pragma config \"scripting.max_call_stack_size=5000\"\n" + code});
 	assert(output == "Stack overflow true true", output);
 }
+void test_language_saved_integers() { // The lowest int64 was saved as 0 in compiled programs.
+	string code = "bool run() { int64 low = -9223372036854775807 - 1; uint64 bit = 0x8000000000000000; int64[] values = {-9223372036854775807, 9223372036854775807, -1, 0, 63, -64, 8192, 1048576, 134217728, -17179869184, 2199023255552, -281474976710656};\n" +
+		"int64 sum = 0; for (uint i = 0; i < values.length(); i++) sum += values[i];\n" +
+		"int low32 = -2147483647 - 1; return low < -9223372036854775807 and bit >> 63 == 1 and low32 < -2147483647 and sum == -279292998049794; }";
+	script_module@ m = script_get_module("language_library_test", 2);
+	m.add_section("test", code);
+	assert(m.build() >= 0);
+	string bytecode = m.get_bytecode(true);
+	m.discard();
+	@m = script_get_module("language_library_test", 2);
+	bool stripped;
+	assert(m.set_bytecode(bytecode, stripped) >= 0);
+	bool result = bool(m.get_function_by_name("run").call({})["0"]);
+	m.discard();
+	assert(result);
+}
