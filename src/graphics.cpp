@@ -261,13 +261,13 @@ std::string font_tag_to_string(unsigned int tag) {
 
 // graphics_renderer
 
-graphics_renderer::graphics_renderer() : _renderer(nullptr), _refcount(1), _dirty(false), _presented_once(false) {
+graphics_renderer::graphics_renderer() : _renderer(nullptr), _refcount(1), _dirty(false), _presented_once(false), _blank(false) {
 	// Default renderer attaches to whichever window SDL currently considers the focused one, if any.
 	SDL_Window* win = SDL_GetKeyboardFocus();
 	if (win) _renderer = SDL_CreateRenderer(win, nullptr);
 }
 
-graphics_renderer::graphics_renderer(game_window* window) : _renderer(nullptr), _refcount(1), _dirty(false), _presented_once(false) {
+graphics_renderer::graphics_renderer(game_window* window) : _renderer(nullptr), _refcount(1), _dirty(false), _presented_once(false), _blank(false) {
 	if (window) _renderer = SDL_CreateRenderer(window->get_sdl_window(), nullptr);
 }
 
