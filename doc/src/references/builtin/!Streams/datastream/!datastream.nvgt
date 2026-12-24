@@ -1,11 +1,11 @@
 /**
 	The base class of all streams. Used directly, it reads and writes a string kept in memory.
-	1. datastream();
-	2. datastream(const string&in initial_data, const string&in encoding = "", int byteorder = STREAM_BYTE_ORDER_NATIVE);
-	## Arguments (2):
-		* const string&in initial_data: the initial contents of the stream.
-		* const string&in encoding = "": the text encoding that write_string() and read_string() convert to and from (see remarks).
-		* int byteorder = STREAM_BYTE_ORDER_NATIVE: the order of the bytes of numbers, a value of the datastream_byte_order enumeration (see remarks).
+	1. datastream(const string&in initial_data = "");
+	2. datastream(const string&in initial_data, const string&in encoding, int byteorder = STREAM_BYTE_ORDER_NATIVE);
+	## Arguments:
+		* const string&in initial_data = "": the initial contents of the stream. It has no default value in the second form.
+		* const string&in encoding (2): the text encoding that write_string() and read_string() convert to and from (see remarks).
+		* int byteorder = STREAM_BYTE_ORDER_NATIVE (2): the order of the bytes of numbers, a value of the datastream_byte_order enumeration (see remarks).
 	## Remarks:
 		Every other stream, such as file, hex_decoder or deflating_writer, has all the functions, properties and operators documented in this section, except `str()` which only makes sense for a stream kept in memory. They are only documented here. Every stream can also be passed to a function that expects a `datastream@`, which then works with whatever stream it receives.
 		The functions fall into these groups:

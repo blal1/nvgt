@@ -4,7 +4,7 @@ Get the time until the next timer fires.
 `uint64 timer_queue::ticks_to_next_event(uint64 max = 100) const;`
 
 ## Arguments:
-* uint64 max: the maximum value to return if no timer is due soon.
+* uint64 max = 100: the maximum value to return if no timer is due soon.
 
 ## Returns:
 uint64: the number of milliseconds until the next timer fires, or max if no timer will fire within that time.

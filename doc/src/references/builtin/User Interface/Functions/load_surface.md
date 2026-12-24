@@ -1,8 +1,8 @@
 # load_surface
 Load an image file of any supported type into a graphic.
 
-1. `graphic@ load_surface(const string&in file)`
-2. `graphic@ load_surface(const string&in file, const pack_interface@ pack_file)`
+1. `graphic@ load_surface(const string&in file);`
+2. `graphic@ load_surface(const string&in file, const pack_interface@ pack_file);`
 
 ## Arguments:
 * const string&in file: the path of the file to load, or its name in the pack.

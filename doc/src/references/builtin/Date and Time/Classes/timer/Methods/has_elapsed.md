@@ -1,7 +1,7 @@
 # has_elapsed
 Check whether at least a given amount of time has passed on the timer.
 
-`bool timer::has_elapsed(int64 time_units);`
+`bool timer::has_elapsed(int64 time_units) const;`
 
 ## Arguments:
 * int64 time_units: the amount of time to check for, in units of the timer's accuracy.

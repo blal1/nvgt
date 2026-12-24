@@ -1,11 +1,11 @@
 /**
-	Returns x raised to the power of y.
-	double pow(double x, double y);
+	Returns a raised to the power of b.
+	double pow(double a, double b);
 	## Arguments:
-		* double x: The base.
-		* double y: The exponent.
+		* double a: The base.
+		* double b: The exponent.
 	## Returns:
-		double: x raised to the power of y. If the result is too large to be represented, it is infinity. If x is negative and y isn't a whole number, it is NaN.
+		double: a raised to the power of b. If the result is too large to be represented, it is infinity. If a is negative and b isn't a whole number, it is NaN.
 	## Remarks:
 		The `**` operator of the scripting language does the same thing.
 		A fractional exponent gives a root, for example an exponent of 0.5 is the square root. A negative exponent divides 1 by the power, so `pow(2, -1)` is 0.5.

@@ -1,8 +1,8 @@
 /**
 	Query whether or not a directory exists.
-	bool directory_exists(const string&in directory);
+	bool directory_exists(const string&in path);
 	## Arguments:
-		* const string&in directory: the directory whose existence will be checked (can be a relative or absolute path).
+		* const string&in path: the directory whose existence will be checked (can be a relative or absolute path).
 	## Returns:
 		bool: true if the directory exists, false otherwise.
 */
