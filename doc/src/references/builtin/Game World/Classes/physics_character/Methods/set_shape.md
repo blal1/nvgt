@@ -8,4 +8,4 @@ Change the character's shape, for example to crouch.
 * float max_penetration_depth = FLOAT_MAX: the most the new shape may overlap the world for the change to be allowed. By default there is no limit.
 
 ## Returns:
-bool: true if the shape was changed, false if the new shape would overlap the world too much, such as when trying to stand up under a low ceiling.
+bool: true if the shape was changed, false if the new shape would overlap the world too much, such as when trying to stand up under a low ceiling, or if it is null or must be static, such as a plane.
