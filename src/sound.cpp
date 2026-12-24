@@ -1598,6 +1598,7 @@ class sound_impl final : public mixer_impl, public virtual sound {
 	unique_ptr<ma_pcm_rb> pcm_stream;
 	bool paused;
 	bool fade_paused; // pause_fade leaves a stop time and a faded out volume behind, which must be undone before the sound can be heard again.
+	bool fade_silenced; // Whether that volume is still in place, false if another fade was set in the meantime.
 	bool should_autoclose; // If this is true, the release method defers sound destruction until playback has complete.
 	mutable audio_data_source* datasource; // Avoid the need to keep looking up the pointer to the c++ ma_data_source wrapper associated with this sound.
 	inline void postload(unique_ptr<ma_sound>& new_snd, const string& filename, bool async_load = false) {
@@ -1618,7 +1619,7 @@ public:
 		async_notification_callbacks *anc = (async_notification_callbacks *)pNotification;
 		anc->pAtomicFlag->test_and_set();
 	}
-	sound_impl(audio_engine *e) : paused(false), fade_paused(false), should_autoclose(false), datasource(nullptr), pcm_stream(nullptr), mixer_impl(dynamic_cast <audio_engine_impl*> (e), false), pcm_buffer() {
+	sound_impl(audio_engine *e) : paused(false), fade_paused(false), fade_silenced(false), should_autoclose(false), datasource(nullptr), pcm_stream(nullptr), mixer_impl(dynamic_cast <audio_engine_impl*> (e), false), pcm_buffer() {
 		init_sound();
 		snd = nullptr;
 		ma_fence_init(&fence);
@@ -1830,7 +1831,7 @@ public:
 		pcm_buffer.resize(0);
 		loaded_filename.clear();
 		load_completed.clear();
-		paused = fade_paused = should_autoclose = false;
+		paused = fade_paused = fade_silenced = should_autoclose = false;
 		return true;
 	}
 	void set_autoclose(bool enabled) override { should_autoclose = enabled; }
@@ -1849,8 +1850,16 @@ public:
 	void undo_fade_pause() {
 		if (!fade_paused || !snd) return;
 		ma_sound_set_stop_time_in_pcm_frames(&*snd, ~ma_uint64(0));
-		ma_sound_set_fade_in_pcm_frames(&*snd, 1, 1, 0);
-		fade_paused = false;
+		if (fade_silenced) ma_sound_set_fade_in_pcm_frames(&*snd, 1, 1, 0);
+		fade_paused = fade_silenced = false;
+	}
+	void set_fade_in_frames(float start_volume, float end_volume, ma_uint64 frames) override {
+		fade_silenced = false;
+		mixer_impl::set_fade_in_frames(start_volume, end_volume, frames);
+	}
+	void set_fade_in_milliseconds(float start_volume, float end_volume, ma_uint64 milliseconds) override {
+		fade_silenced = false;
+		mixer_impl::set_fade_in_milliseconds(start_volume, end_volume, milliseconds);
 	}
 	bool play(bool reset_loop_state = true) override {
 		paused = false;
@@ -1889,14 +1898,14 @@ public:
 	bool pause_fade_in_frames(unsigned long long frames) override {
 		if (snd) {
 			if ((g_soundsystem_last_error = ma_sound_stop_with_fade_in_pcm_frames(&*snd, frames)) != MA_SUCCESS) return false;
-			return paused = fade_paused = true;
+			return paused = fade_paused = fade_silenced = true;
 		}
 		return false;
 	}
 	bool pause_fade_in_milliseconds(unsigned long long frames) override {
 		if (snd) {
 			if ((g_soundsystem_last_error = ma_sound_stop_with_fade_in_milliseconds(&*snd, frames)) != MA_SUCCESS) return false;
-			return paused = fade_paused = true;
+			return paused = fade_paused = fade_silenced = true;
 		}
 		return false;
 	}
@@ -1904,10 +1913,12 @@ public:
 		return (get_engine()->get_flags() & audio_engine::DURATIONS_IN_FRAMES) ? set_timed_fade_in_frames(start_volume, end_volume, length, absolute_time) : set_timed_fade_in_milliseconds(start_volume, end_volume, length, absolute_time);
 	}
 	void set_timed_fade_in_frames(float start_volume, float end_volume, unsigned long long frames, unsigned long long absolute_time_in_frames) override {
+		fade_silenced = false;
 		if (snd)
 			ma_sound_set_fade_start_in_pcm_frames(&*snd, start_volume == FLT_MAX ? -1 : start_volume, end_volume, frames, absolute_time_in_frames);
 	}
 	void set_timed_fade_in_milliseconds(float start_volume, float end_volume, unsigned long long frames, unsigned long long absolute_time_in_frames) override {
+		fade_silenced = false;
 		if (snd)
 			ma_sound_set_fade_start_in_milliseconds(&*snd, start_volume == FLT_MAX ? -1 : start_volume, end_volume, frames, absolute_time_in_frames);
 	}
