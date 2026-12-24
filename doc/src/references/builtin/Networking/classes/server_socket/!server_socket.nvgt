@@ -1,0 +1,31 @@
+/**
+	A TCP socket that waits for others to connect to it.
+	1. server_socket();
+	2. server_socket(const socket&in sock);
+	3. server_socket(const server_socket&in sock);
+	4. server_socket(const socket_address&in address, int backlog = 64);
+	## Arguments:
+		* const socket&in sock (2, 3): a socket to share the underlying socket of, which must be a server socket.
+		* const socket_address&in address (4): the local address and port to listen on straight away.
+		* int backlog = 64 (4): how many connections can wait until they are accepted.
+	## Remarks:
+		The address decides who can connect. `socket_address("127.0.0.1", 5000)` only accepts programs on the same computer, while `socket_address("0.0.0.0", 5000)` accepts anyone who can reach the computer, in which case the firewall may ask the user for permission. With the port 0 the system chooses a free one, which address.port then contains.
+		An exception is thrown if the address can't be used, for example because another program already listens on that port.
+		A server_socket only accepts connections. Each one is a stream_socket of its own, which continues to work when the server_socket is closed. A server_socket has every method and property of socket as well as the ones listed here, though those about sending and receiving are of no use.
+		For multiplayer games, the network class is usually a better fit.
+*/
+
+// Example:
+void main() {
+	// A server that sends back whatever it receives, and a client that tries it.
+	server_socket server(socket_address("127.0.0.1", 0));
+	stream_socket client(server.address);
+	client.send_bytes("Hello");
+	stream_socket@ connection = server.accept(2 * SECONDS); // In a game loop, call accept() without a timeout.
+	if (@connection == null) {
+		alert("Server", "Nobody connected.");
+		return;
+	}
+	connection.send_bytes("You said " + connection.receive_bytes(1024));
+	alert("Client", client.receive_bytes(1024));
+}

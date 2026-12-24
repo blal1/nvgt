@@ -65,6 +65,8 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 * Enums of any size can be stored in a dictionary.
 * force_key_down, force_key_up, reset_forced_key and reset_all_forced_keys, as in BGT.
 * ed25519_sign and ed25519_verify, to prove that updates and other data come from you, and password_hash, password_verify and password_derive_key, which use Argon2id.
+* server_socket, which accepts TCP connections, and datagram_socket, which sends and receives UDP datagrams.
+* `stream_socket::receive_bytes(length)` works without giving the flags.
 * string_encrypt_authenticated and string_decrypt_authenticated, which detect data that was changed.
 * predelay, repeat_f and repeat_intro in music.nvgt.
 * exponent, number_to_hex_string, list_sound_devices and bgt_weekday in bgt_compat.nvgt.

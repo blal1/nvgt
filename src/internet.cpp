@@ -30,6 +30,7 @@
 #include <Poco/UUIDGenerator.h>
 #include <Poco/Net/InvalidCertificateHandler.h>
 #include <Poco/Net/Context.h>
+#include <Poco/Net/DatagramSocket.h>
 #include <Poco/Net/DNS.h>
 #include <Poco/Net/FTPClientSession.h>
 #include <Poco/Net/HTTPClientSession.h>
@@ -42,6 +43,7 @@
 #include <Poco/Net/HTTPSStreamFactory.h>
 #include <Poco/Net/HTTPStreamFactory.h>
 #include <Poco/Net/MessageHeader.h>
+#include <Poco/Net/ServerSocket.h>
 #include <Poco/Net/SSLException.h>
 #include <Poco/Net/SSLManager.h>
 #include <Poco/Net/WebSocket.h>
@@ -185,6 +187,58 @@ template <class T> string socket_receive_bytes_buf(T& sock, int flags, const Tim
 	Buffer<char> buf(0);
 	sock.receiveBytes(buf, flags, timeout);
 	return string(buf.begin(), buf.end());
+}
+template <class T> string socket_receive_available(T& sock) { return socket_receive_bytes_buf<T>(sock, 0, Timespan(100000)); }
+bool server_socket_bind(ServerSocket& sock, const SocketAddress& address, bool reuse_address, bool ipv6_only) {
+	if (address.family() == AddressFamily::IPv6) sock.bind6(address, reuse_address, ipv6_only);
+	else sock.bind(address, reuse_address);
+	return true;
+}
+ServerSocket* server_socket_listening_factory(const SocketAddress& address, int backlog) {
+	ServerSocket sock;
+	#ifdef _WIN32
+		const bool reuse_address = false; // Windows can always restart a server, there this option would let another program take over the port.
+	#else
+		const bool reuse_address = true; // Otherwise a server can't be restarted for a minute or more after it had connections.
+	#endif
+	server_socket_bind(sock, address, reuse_address, false);
+	sock.listen(backlog);
+	return angelscript_refcounted_factory<ServerSocket, const ServerSocket&>(sock);
+}
+StreamSocket* server_socket_accept(ServerSocket& sock, const Timespan& timeout) {
+	if (!sock.poll(timeout, Socket::SELECT_READ)) return nullptr;
+	return angelscript_refcounted_factory<StreamSocket, const StreamSocket&>(sock.acceptConnection());
+}
+DatagramSocket* datagram_socket_bound_factory(const SocketAddress& address, bool reuse_address, bool ipv6_only) {
+	DatagramSocket sock(address.family());
+	if (address.family() == AddressFamily::IPv6) sock.bind6(address, reuse_address, false, ipv6_only);
+	else sock.bind(address, reuse_address);
+	return angelscript_refcounted_factory<DatagramSocket, const DatagramSocket&>(sock);
+}
+bool datagram_socket_bind(DatagramSocket& sock, const SocketAddress& address, bool reuse_address, bool ipv6_only) {
+	if (address.family() == AddressFamily::IPv6) sock.bind6(address, reuse_address, false, ipv6_only);
+	else sock.bind(address, reuse_address);
+	return true;
+}
+int datagram_socket_send_to(DatagramSocket& sock, const string& data, const SocketAddress& address, int flags) { return sock.sendTo(data.data(), data.size(), address, flags); }
+bool datagram_socket_receive_from(DatagramSocket& sock, string& data, SocketAddress& address, const Timespan& timeout) {
+	data.clear();
+	Timestamp start;
+	Timespan remaining = timeout;
+	while (sock.poll(remaining, Socket::SELECT_READ)) {
+		char buffer[65536]; // No datagram is larger.
+		try {
+			int size = sock.receiveFrom(buffer, sizeof(buffer), address);
+			if (size < 0) return false; // The socket doesn't block, and something else has read the datagram.
+			data.assign(buffer, size);
+			return true;
+		} catch (ConnectionResetException&) {
+			// Windows reports here that an earlier datagram reached a computer where nobody listens. This says nothing about the other peers.
+		}
+		remaining = timeout - Timespan(start.elapsed());
+		if (remaining < 0) remaining = 0;
+	}
+	return false;
 }
 int websocket_send_frame(WebSocket& sock, const string& data, int flags) { return sock.sendFrame(data.data(), data.size(), flags); }
 string websocket_receive_frame(WebSocket& sock, int& flags) {
@@ -464,7 +518,7 @@ template <class T> void RegisterSocket(asIScriptEngine* engine, const std::strin
 	engine->RegisterObjectMethod(type.c_str(), "bool get_is_datagram() const property", asMETHOD(T, isDatagram), asCALL_THISCALL);
 	engine->RegisterObjectMethod(type.c_str(), "bool get_is_raw() const property", asMETHOD(T, isRaw), asCALL_THISCALL);
 	engine->RegisterObjectMethod(type.c_str(), "void close()", asMETHOD(T, close), asCALL_THISCALL);
-	engine->RegisterObjectMethod(type.c_str(), "bool poll(const timespan& timeout, int mode) const", asMETHOD(T, poll), asCALL_THISCALL);
+	engine->RegisterObjectMethod(type.c_str(), "bool poll(const timespan&in timeout, int mode) const", asMETHOD(T, poll), asCALL_THISCALL);
 	engine->RegisterObjectMethod(type.c_str(), "int get_available() const property", asMETHOD(T, available), asCALL_THISCALL);
 	engine->RegisterObjectMethod(type.c_str(), "int get_error() const property", asMETHOD(T, getError), asCALL_THISCALL);
 	engine->RegisterObjectMethod(type.c_str(), "void set_send_buffer_size(int size) property", asMETHOD(T, setSendBufferSize), asCALL_THISCALL);
@@ -519,7 +573,9 @@ template <class T> void RegisterStreamSocket(asIScriptEngine* engine, const std:
 	engine->RegisterObjectMethod(type.c_str(), "int shutdown()", asMETHODPR(T, shutdown, (), int), asCALL_THISCALL);
 	engine->RegisterObjectMethod(type.c_str(), "int send_bytes(const string&in data, int flags = 0)", asFUNCTION(socket_send_bytes<T>), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod(type.c_str(), "string receive_bytes(int length, int flags = 0)", asFUNCTION(socket_receive_bytes<T>), asCALL_CDECL_OBJFIRST);
-	engine->RegisterObjectMethod(type.c_str(), "string receive_bytes(int flags = 0, const timespan&in timeout = 100000)", asFUNCTION(socket_receive_bytes_buf<T>), asCALL_CDECL_OBJFIRST);
+	// Two registrations rather than default arguments, with which receive_bytes(100) would be ambiguous.
+	engine->RegisterObjectMethod(type.c_str(), "string receive_bytes()", asFUNCTION(socket_receive_available<T>), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod(type.c_str(), "string receive_bytes(int flags, const timespan&in timeout)", asFUNCTION(socket_receive_bytes_buf<T>), asCALL_CDECL_OBJFIRST);
 }
 void RegisterWebSocket(asIScriptEngine* engine) {
 	engine->RegisterEnum("web_socket_mode");
@@ -571,6 +627,25 @@ void RegisterWebSocket(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("web_socket", "web_socket_mode get_mode() const property", asMETHOD(WebSocket, mode), asCALL_THISCALL);
 	engine->RegisterObjectMethod("web_socket", "void set_max_payload_size(int size) property", asMETHOD(WebSocket, setMaxPayloadSize), asCALL_THISCALL);
 	engine->RegisterObjectMethod("web_socket", "int get_max_payload_size() const property", asMETHOD(WebSocket, getMaxPayloadSize), asCALL_THISCALL);
+}
+void RegisterServerSocket(asIScriptEngine* engine) {
+	RegisterSocket<ServerSocket>(engine, "server_socket");
+	engine->RegisterObjectBehaviour("server_socket", asBEHAVE_FACTORY, "server_socket@ f(const socket_address&in address, int backlog = 64)", asFUNCTION(server_socket_listening_factory), asCALL_CDECL);
+	engine->RegisterObjectMethod("server_socket", "bool bind(const socket_address&in address, bool reuse_address = false, bool IPv6_only = false)", asFUNCTION(server_socket_bind), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("server_socket", "void listen(int backlog = 64)", asMETHOD(ServerSocket, listen), asCALL_THISCALL);
+	engine->RegisterObjectMethod("server_socket", "stream_socket@ accept(const timespan&in timeout = 0)", asFUNCTION(server_socket_accept), asCALL_CDECL_OBJFIRST);
+}
+void RegisterDatagramSocket(asIScriptEngine* engine) {
+	RegisterSocket<DatagramSocket>(engine, "datagram_socket");
+	engine->RegisterObjectBehaviour("datagram_socket", asBEHAVE_FACTORY, "datagram_socket@ f(const spec::ip_address_family family)", asFUNCTION((angelscript_refcounted_factory<DatagramSocket, SocketAddress::Family>)), asCALL_CDECL);
+	engine->RegisterObjectBehaviour("datagram_socket", asBEHAVE_FACTORY, "datagram_socket@ f(const socket_address&in address, bool reuse_address = false, bool IPv6_only = false)", asFUNCTION(datagram_socket_bound_factory), asCALL_CDECL);
+	engine->RegisterObjectMethod("datagram_socket", "bool bind(const socket_address&in address, bool reuse_address = false, bool IPv6_only = false)", asFUNCTION(datagram_socket_bind), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("datagram_socket", "void connect(const socket_address&in address)", asMETHOD(DatagramSocket, connect), asCALL_THISCALL);
+	engine->RegisterObjectMethod("datagram_socket", "int send_bytes(const string&in data, int flags = 0)", asFUNCTION(socket_send_bytes<DatagramSocket>), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("datagram_socket", "int send_to(const string&in data, const socket_address&in address, int flags = 0)", asFUNCTION(datagram_socket_send_to), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("datagram_socket", "bool receive_from(string&out data, socket_address&out address, const timespan&in timeout = 0)", asFUNCTION(datagram_socket_receive_from), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("datagram_socket", "void set_broadcast(bool flag) property", asMETHOD(DatagramSocket, setBroadcast), asCALL_THISCALL);
+	engine->RegisterObjectMethod("datagram_socket", "bool get_broadcast() const property", asMETHOD(DatagramSocket, getBroadcast), asCALL_THISCALL);
 }
 void RegisterDNS(asIScriptEngine* engine) {
 	engine->RegisterObjectType("dns_host_entry", sizeof(HostEntry), asOBJ_VALUE | asGetTypeTraits<HostEntry>());
@@ -998,6 +1073,8 @@ void RegisterInternet(asIScriptEngine* engine) {
 	RegisterFTPClientSession<FTPClientSession>(engine, "ftp_client");
 	RegisterSocket<Socket>(engine, "socket");
 	RegisterStreamSocket<StreamSocket>(engine, "stream_socket");
+	RegisterServerSocket(engine);
+	RegisterDatagramSocket(engine);
 	RegisterWebSocket(engine);
 	RegisterDNS(engine);
 	RegisterHTTP(engine);

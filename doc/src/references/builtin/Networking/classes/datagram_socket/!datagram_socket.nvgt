@@ -1,0 +1,29 @@
+/**
+	A UDP socket, which sends and receives single messages called datagrams without a connection.
+	1. datagram_socket();
+	2. datagram_socket(const socket&in sock);
+	3. datagram_socket(const datagram_socket&in sock);
+	4. datagram_socket(const spec::ip_address_family family);
+	5. datagram_socket(const socket_address&in address, bool reuse_address = false, bool IPv6_only = false);
+	## Arguments:
+		* const socket&in sock (2, 3): a socket to share the underlying socket of, which must be a datagram socket.
+		* const spec::ip_address_family family (4): the address family of a socket that isn't bound to an address yet.
+		* const socket_address&in address (5): the local address and port to receive on. With the port 0 the system chooses a free one, which address.port then contains.
+		* bool reuse_address = false (5): whether several sockets can use the same address, such as programs on one computer that all listen for the same broadcast.
+		* bool IPv6_only = false (5): for an IPv6 address, whether to refuse IPv4 datagrams.
+	## Remarks:
+		A datagram arrives whole or not at all. It can also arrive twice, or after one that was sent later, and nothing tells the sender whether it arrived. Anyone can send datagrams to the socket and even pretend to be somebody else, so check everything that is received.
+		Keep datagrams below about 1200 bytes. Larger ones are divided on their way, and all of it is lost if one part is. The limit is 65507 bytes.
+		This is meant for protocols of other programs and for finding games on the local network. For the multiplayer part of a game use the network class, which also works over UDP but adds connections, reliability and order.
+		A datagram_socket has every method and property of socket as well as the ones listed here.
+*/
+
+// Example:
+void main() {
+	datagram_socket server(socket_address("127.0.0.1", 0)), client(socket_address("127.0.0.1", 0));
+	client.send_to("Is there a game?", server.address);
+	string data;
+	socket_address sender;
+	if (server.receive_from(data, sender, 2 * SECONDS)) server.send_to("Yes, come in!", sender); // In a game loop, leave out the timeout.
+	if (client.receive_from(data, sender, 2 * SECONDS)) alert("Answer from " + string(sender), data);
+}

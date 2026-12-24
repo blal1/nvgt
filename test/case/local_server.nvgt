@@ -1,4 +1,4 @@
-// AI generated helper for tests that need a TCP server, which NVGT's sockets can't be: listens on a free port of 127.0.0.1 using the system's socket functions and serves one connection at a time. This file has no tests of its own.
+// AI generated helper for tests that need a TCP server, written before server_socket existed and independent of it: listens on a free port of 127.0.0.1 using the system's socket functions and serves one connection at a time. This file has no tests of its own.
 class local_test_server {
 	uint16 port;
 	private library lib;

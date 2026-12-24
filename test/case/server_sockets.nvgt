@@ -1,0 +1,58 @@
+// Tests server_socket and datagram_socket. Everything stays on this computer. AI-generated.
+void test_server_socket() {
+	server_socket server(socket_address("127.0.0.1", 0));
+	assert(server.address.port > 0 and @server.accept() == null);
+	timer t;
+	assert(@server.accept(50 * MILLISECONDS) == null and t.elapsed >= 40);
+	stream_socket client(server.address);
+	stream_socket@ peer = server.accept(5 * SECONDS);
+	assert(@peer != null and peer.peer_address.port == client.address.port);
+	assert(client.send_bytes("he\0llo") == 6 and peer.poll(5 * SECONDS, SOCKET_SELECT_READ) and peer.receive_bytes(100) == "he\0llo");
+	peer.send_bytes("back");
+	assert(client.poll(5 * SECONDS, SOCKET_SELECT_READ) and client.receive_bytes(100) == "back");
+	server.close();
+	client.send_bytes("x"); // Connections live on without the listening socket.
+	assert(peer.poll(5 * SECONDS, SOCKET_SELECT_READ) and peer.receive_bytes(100) == "x");
+}
+void test_server_socket_bind() {
+	server_socket first, second;
+	assert(first.bind(socket_address("127.0.0.1", 0)));
+	first.listen();
+	bool caught = false;
+	try { server_socket other(first.address); } catch { caught = true; }
+	assert(caught, "two servers on one port");
+	second.bind(socket_address("::1", 0), false, true);
+	second.listen(5);
+	stream_socket client(second.address);
+	assert(@second.accept(5 * SECONDS) != null and @first.accept() == null);
+}
+void test_datagram_socket() {
+	datagram_socket a(socket_address("127.0.0.1", 0)), b(socket_address("127.0.0.1", 0));
+	string data = "old";
+	socket_address from;
+	assert(!a.receive_from(data, from) and data == "");
+	assert(b.send_to("one", a.address) == 3 and b.send_to("", a.address) == 0 and b.send_to("three", a.address) == 5);
+	assert(a.receive_from(data, from, 5 * SECONDS) and data == "one" and from.port == b.address.port);
+	assert(a.receive_from(data, from, 5 * SECONDS) and data == "");
+	assert(a.receive_from(data, from, 5 * SECONDS) and data == "three");
+	string large = string("0123456789") * 900;
+	b.connect(a.address);
+	assert(b.send_bytes(large) == 9000 and a.receive_from(data, from, 5 * SECONDS) and data == large);
+	assert(!a.broadcast);
+	a.broadcast = true;
+	assert(a.broadcast and a.is_datagram and a.type == SOCKET_TYPE_DATAGRAM);
+}
+void test_datagram_socket_unreachable() {
+	datagram_socket a(socket_address("127.0.0.1", 0)), b(socket_address("127.0.0.1", 0));
+	socket_address gone = b.address, from;
+	b.close();
+	string data;
+	a.send_to("nobody listens", gone);
+	wait(20);
+	datagram_socket c(socket_address("127.0.0.1", 0));
+	c.send_to("hello", a.address);
+	assert(a.receive_from(data, from, 5 * SECONDS) and data == "hello"); // Without an exception about the first one on Windows.
+	datagram_socket v6(socket_address("::1", 0));
+	v6.send_to("six", v6.address);
+	assert(v6.receive_from(data, from, 5 * SECONDS) and data == "six" and from.port == v6.address.port);
+}

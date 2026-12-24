@@ -42,7 +42,6 @@ Several building blocks are rewritten in nearly every game and should be provide
 
 ### Networking additions
 * An HTTP and web socket server. Only the client side is available today.
-* A datagram (UDP) socket and a listening TCP socket. `stream_socket` can only connect to something else.
 * Remote procedure calls and state replication on top of the `network` object, including interpolation helpers.
 
 ### Physics additions
@@ -68,7 +67,7 @@ A very long-term goal is to export as much of the engine as possible into a cdll
 ### wrap more of Poco
 Poco is a massive library with many useful classes that touch on many areas, from networking to our datetime facility to several other utilities. We want to wrap more of this library, including but not limited to:
 * configuration facility, it supports various formats and is extensible.
-* more sockets, see networking additions above. The dialog socket and raw socket are pretty low priority.
+* more sockets. The dialog socket and raw socket are pretty low priority.
 * Logging facility potentially. Do we need it or do I just think it's cool?
 * Notification queues for interthread communication.
 
