@@ -210,12 +210,12 @@ return el_tonar_seek_ms(gen, elz_tonar_music_beat_to_ms(gen->tempo, position));
 }
 int el_tonar_seek_ms(el_tonar* gen, int position)
 {
+if(!elz_tonar_is_init(gen)) return 0;
 if(position<0) return 0;
-int l=el_tonar_get_length(gen);
-if(position>=l) return 0;
 int frame=elz_tonar_ms_to_frames(gen, position);
-int sample=frame*gen->channels;
-gen->cursor=sample;
+if((position>0)&&(frame<=0)) return 0; // Too large to convert.
+if(frame>=gen->length/gen->channels) return 0;
+gen->cursor=frame*gen->channels;
 return 1;
 }
 int el_tonar_rewind(el_tonar* gen, double amount)
@@ -225,7 +225,13 @@ return el_tonar_rewind_ms(gen, elz_tonar_music_beat_to_ms(gen->tempo, amount));
 }
 int el_tonar_rewind_ms(el_tonar* gen, int amount)
 {
-return el_tonar_seek(gen, el_tonar_get_position(gen)-amount);
+if(!elz_tonar_is_init(gen)) return 0;
+if(amount<0) return 0;
+int frames=elz_tonar_ms_to_frames(gen, amount); // Counted in frames, as the position in milliseconds is rounded down and could come out shorter than a rest that was just added.
+if((amount>0)&&(frames<=0)) return 0; // Too large to convert.
+if(frames>gen->cursor/gen->channels) return 0;
+gen->cursor-=frames*gen->channels;
+return 1;
 }
 int el_tonar_get_sample_rate(el_tonar* gen)
 {
@@ -583,7 +589,7 @@ return 1;
 double elz_tonar_calculate_frequency_at_frame(double start_freq, double target_freq, int current_frame, int bend_start_frame, int bend_end_frame, elz_tonar_bend_curve curve)
 {
 if(current_frame<bend_start_frame) return start_freq;
-if(current_frame>bend_end_frame) return target_freq;
+if(current_frame>=bend_end_frame) return target_freq; // Also when the bend has no length, which would otherwise divide by 0.
 double t=(double) (current_frame-bend_start_frame)/(bend_end_frame-bend_start_frame);
 if(curve==elz_tonar_bend_linear) return start_freq+(target_freq-start_freq)*t;
 if(curve==elz_tonar_bend_exponential) return start_freq*pow(target_freq/start_freq, t);

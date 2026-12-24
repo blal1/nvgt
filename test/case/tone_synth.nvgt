@@ -1,0 +1,59 @@
+// AI generated tests for tone_synth. They only generate samples, nothing is played.
+int tone_synth_peak(tone_synth@ t) {
+	int16[]@ samples = t.write_samples();
+	if (samples is null) return -1;
+	int peak = 0;
+	for (uint i = 0; i < samples.length(); i++) {
+		int s = samples[i];
+		if (s < 0) s = -s;
+		if (s > peak) peak = s;
+	}
+	return peak;
+}
+void test_tone_synth_seeking() { // The length in beats was once compared with a position in milliseconds, and rewinding mixed the two up as well.
+	tone_synth t;
+	for (uint i = 0; i < 4; i++) {
+		assert(t.note("C4", 1) and t.rest(1), "generating a beat");
+	}
+	assert(t.length_ms == 2000 and t.position_ms == 2000, "4 beats at 120 bpm last 2 seconds, got " + t.length_ms);
+	assert(t.seek_ms(1500) and t.position_ms == 1500, "seeking in milliseconds, got " + t.position_ms);
+	assert(t.seek(2) and t.position_ms == 1000, "seeking in beats, got " + t.position_ms);
+	assert(t.rewind(1) and t.position_ms == 500, "rewinding by a beat, got " + t.position_ms);
+	assert(t.rewind_ms(100) and t.position_ms == 400, "rewinding in milliseconds, got " + t.position_ms);
+	assert(!t.rewind_ms(500) and t.position_ms == 400, "rewinding past the beginning fails");
+	assert(!t.seek_ms(2000) and !t.seek_ms(-1) and t.position_ms == 400, "seeking outside of the tune fails");
+	assert(t.length_ms == 2000, "seeking leaves the length alone");
+	t.reset();
+	assert(t.rest_ms(333) and t.rewind_ms(333) and t.position_ms == 0, "a rest can be rewound by its own length");
+}
+void test_tone_synth_waveform_type() {
+	tone_synth t;
+	for (int i = 1; i <= 4; i++) {
+		t.waveform_type = i;
+		assert(t.waveform_type == i, "waveform " + i + " reads back as " + t.waveform_type);
+	}
+	t.waveform_type = 5;
+	assert(t.waveform_type == 4, "an invalid waveform is ignored");
+}
+void test_tone_synth_instant_bend() { // This once divided by 0 and filled the rest of the note with full scale samples.
+	tone_synth t;
+	t.waveform_type = 3;
+	t.volume = -20;
+	assert(t.freq_bend_ms(440, 100, 500, 100, 100), "a bend");
+	int expected = tone_synth_peak(t);
+	assert(expected > 1000 and expected < 5000, "the peak of a quiet note, got " + expected);
+	t.reset();
+	t.waveform_type = 3;
+	t.volume = -20;
+	assert(t.freq_bend_ms(440, 100, 500, 100, 0), "a bend without length");
+	int peak = tone_synth_peak(t);
+	assert(abs(peak - expected) < 50, "an instant bend is as loud as a slower one, got " + peak + " rather than " + expected);
+}
+void test_tone_synth_silent_output() {
+	tone_synth t;
+	assert(t.allow_silent_output, "silent output is allowed from the start");
+	t.rest_ms(10);
+	assert(tone_synth_peak(t) == 0, "a tune made only of a rest");
+	t.allow_silent_output = false;
+	assert(tone_synth_peak(t) == -1, "silent output turned off");
+}
