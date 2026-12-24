@@ -16,6 +16,7 @@ vcpkg_from_github(
         save-lowest-int64-constant.patch
         reject-object-in-own-initializer.patch
         skip-destructor-of-incomplete-objects.patch
+        preprocess-arm64-assembly.patch
 )
 
 vcpkg_cmake_configure(
