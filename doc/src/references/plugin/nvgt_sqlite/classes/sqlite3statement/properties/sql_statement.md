@@ -1,4 +1,4 @@
 # sql_statement
 The original SQL text of the prepared statement.
 
-`const string sql_statement;`
+`const string sqlite3statement::sql_statement;`

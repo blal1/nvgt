@@ -2,155 +2,179 @@
 
 ## Introduction to multithreading and parallelism in NVGT
 
-Multithreading, often referred to as concurrency, is the process by which a program can divide tasks into separate, independent flows of execution. These tasks, known as threads, can run concurrently within a single process, allowing for more efficient use of resources and faster execution of complex programs. This approach differs from parallelism, where the tasks are executed simultaneously on multiple processors or computers.
+Normally your script does one thing at a time. Each statement runs to completion before the next one begins, which is called synchronous execution. Concurrency means dividing a program into several flows of execution that make progress during the same period of time. For example, the game keeps responding to the keyboard while a file is downloaded.
 
-Concurrency focuses on the structure and design of the program to handle multiple tasks that can overlap in execution. This is particularly useful in scenarios where tasks can be interleaved and do not need to run at exactly the same time, such as managing user interfaces, I/O operations, or handling multiple client requests in a server.
+Parallelism is a related word that is often used for the same thing, but its meaning is narrower. Tasks are parallel if they run at exactly the same moment, on different cores of the processor. Concurrent tasks may run in parallel, but they may just as well take turns on a single core.
 
-In contrast, parallelism aims to improve computational speed by executing multiple tasks simultaneously. This can be achieved through multi-core processors, where each core can execute a separate thread, or distributed systems, where tasks are distributed across different machines in a network.
+NVGT gives you both. Its coroutines take turns and never run at the same moment. Its threads, and the async class that is built on them, are threads of the operating system, which can run on several cores at once.
 
-While NVGT does not support parallelism as one might use it in other programming languages, it does support threads, and this article is all about that. The above distinctions are important, however, because they are quite different, and the way one would go about implementing parallelism is vastly different (and more complicated) than how one would implement concurrency. We denote the distinction explicitly here because often these terms are used interchangeably when they do, in fact, mean very different things, although on a single computer they can appear to be very similar. We will not be discussing parallelism any further in this article, however, as concurrency is the more important aspect here.
+The programs in this tutorial use the console, so you can run each of them from a command prompt with nvgt.exe and read what it prints.
 
 ## Why is this so important?
 
-By far, the easiest way to program is by sticking to synchronous execution, which is what happens by default unless any concurrency is specifically introduced by the programmer. Synchronous execution means that each statement in your code runs to completion before the next is executed. However as your game grows, you may find that it begins to execute slowly, which may temmpt you to quickly implement concurrency into your application.
+Synchronous code is by far the easiest to write and to understand. When a game becomes slow, it is tempting to add threads, but most of the time the cause is something in the code that is easy to fix, such as a search through a large array that is repeated on every turn of the main loop. A thread doesn't remove such a problem, it only adds new ones. Find out first where the time goes, for example with the profiler (see `start_profiling` in the reference).
 
-This however poses a significant issue because NVGT supports three types of concurrency, and not knowing what method to use or when to use it can often result in slower or more buggy code than if either a different method of concurrency had been used, or if concurrency had not been used at all. People most often jump strait to threads to solve a problem of performance, when, 99 percent of the time, the performance degradation comes from an easily solvable issue in the person's code and not NVGT or a true need for threads or the lowest levels of concurrency. It can be not only bad practice but also detrimental to your program's development to use more advanced concurrency methods when a simple loop would have sufficed, but knowing when and how to spin up a thread when synchronous execution just won't cut it can also save the day in such cases. As such, this article attempts to explain:
+Concurrency is the right tool when your game must wait for something slow while it goes on running, such as a web server or a large file, or when a calculation is so long that the player would notice a pause.
 
-* What exactly concurrency is;
-* How to use concurrency correctly; and
-* The golden rules of concurrency.
+Used wrongly, it can cause:
 
-The above explainers are important because concurrency is easy to use improperly. Users of it who don't understand it are bound to make critical mistakes that can cause any number of things, such as:
+* No gain at all, because the tasks spend their time waiting for each other.
+* Data races, where 2 threads change the same data and damage it.
+* Deadlocks, where threads wait for each other forever.
 
-* Sequential execution, i.e., absolutely no actual gain and a waste of resources
-* Data races
-* Deadlocks
-* And worse
-
-They'll also notice their code suffering very strange bugs or exhibiting very odd behaviors, all of which is very, very difficult to debug, let alone track down in the first place, especially on larger projects, and it's best that you be aware of these issues before ever considering threads.
+These mistakes are hard to find, because the program may work a hundred times and fail the next. This tutorial explains the tools and how to avoid these problems.
 
 ## Three types of concurrency?
 
-There are three types of concurrency that NVGT supports: async, coroutines, and threads. We'll discuss all of them in this article.
+NVGT has three types of concurrency:
+
+* Async calls one function in the background and gives you its return value. This is the one you will need most often.
+* Coroutines are functions that take turns with the rest of your code, at points that you choose.
+* Threads run a function alongside your code for as long as you like, and leave all the rest to you.
 
 ### Note
 
-Any plugins you load may add even more methods of concurrency or even parallelism. Though this article will help you use those extra methods correctly, you should always read the documentation of those plugins to get a firm grasp of how their extra methods work.
+A plugin may add other ways to run code in the background. Read its documentation to learn what it allows you to do from there.
 
 ## Async
 
-Async is the first type of concurrency, and one of the easiest to use. It's also one of the simplest to understand. Although async (may) use a thread (or even multiple) under the hood, it is entirely possible that it may not, and you, as the programmer, needn't care how it works as long as your able to do what needs to be done. In the majority of cases, this is probably the furthest you will ever need concurrency in your game.
+The `async` class calls a function on another thread. You give it the type that the function returns in angle brackets, then the function and its arguments:
 
-Unlike the other two forms of concurrency, the engine insulates you (mostly) from the problems and mistakes of concurrency that you may make. This is particularly true for functions like `url_get` and `url_post` where the engine can complete the request while you do other things, or in any case that involves writing an asyncronous function that does not share any state with the rest of your program. Take, for example, this code:
+`async<string> result(url_get, "https://nvgt.dev");`
 
-```nvgt
-async<string> result(url_get, "https://nvgt.dev");
-```
+The function starts right away and your code continues. It may be a function of NVGT, like `url_get` here, or one of your own, with up to 15 arguments. The object then has these members:
 
-This class is known as a templated class. Though it is beyond the scope of this article, the `string` part is the most important, besides the arguments of the constructor, which specify both the function to be executed and it's arguments. When you create (or instantiate) a class that's templated, NVGT generates the code for that specific class automatically for you, using the types you specify in the angle brackets. This is done on the fly and doesn't harm performance in any manner.
+* `complete` is true once the function has finished, whether it succeeded or not.
+* `failed` is true if the function threw an exception, and `exception` holds its text.
+* `value` is what the function returned. Its type is the one you gave in angle brackets.
+* `wait()` blocks your code until the function has finished.
+* `try_wait(ms)` does the same for at most the given number of milliseconds, and returns true if the function has finished.
 
-You may not realize it, but this constructor can take up to 16 parameters. (Woohoo, that's a lot!) When the constructor completes, `result` has some things of interest:
+Here is a complete program. The calculation takes a moment, and the program does something else in the meantime.
 
-* The `value` property, which is (in this case) of type `string`, and contains the return result of the function invoked. If you change `string` above to, say, `int`, then this will be of type `int`, not `string`.
-* A `complete` and `failed` property, which tells you if the task has finished executing, or failed in some manner, respectively.
-* An `exception` property which provides you any information that you need if, during the execution of the function, it failed and threw one.
-* A `wait()` method which pauses, or blocks, your code from continuing until the function completes or fails.
-* a `try_wait` function, returning type `bool`, which takes a timeout and will block until either the timeout( also known as the deadline) expires or the task completes.
+```NVGT
+#pragma console
+// Counts the prime numbers below a limit, slowly.
+int count_primes(int limit) {
+	int found = 0;
+	for (int n = 2; n < limit; n++) {
+		bool prime = true;
+		for (int i = 2; i * i <= n; i++) {
+			if (n % i == 0) {
+				prime = false;
+				break;
+			}
+		}
+		if (prime) found++;
+	}
+	return found;
+}
 
-There is one important restriction. User interface functions such as `alert`, `question`, `input_box` and `show_window` must only be called on the main thread, so never pass them to `async` or call them from a function that you run with it. On some platforms, MacOS in particular, doing so crashes the program. Wait for the result, then show it to the user from your main loop. The same applies to the threads described later in this article.
-
-As stated previously, this is, for the majority of cases, the only thing you will need to reach for in your toolbox, and it's the highest level of concurrency available. The next two are much lower level, and give you more control, at the cost of raising the steaks by quite a bit. Even then, we strongly recommend reading the sections below about what can go wrong when 2 bits of code running at the same time try accessing the same global variable or bit of memory if you intend to write your own functions that are to be called with this async construct.
-
-## Coroutines
-
-A coroutine is a function that suspends itself at certain points. This suspension is called yielding, and using coroutines is known as cooperative multitasking.
-
-In computer architecture and operating systems, there are generally two types of multitasking approaches. Multitasking, for those who are unsure of the definition (and no, we don't mean multitasking in normal human language), is the concurrent execution or handling of multiple computational processes by a CPU or other processing units within a computer system, such that multiple tasks are performed during overlapping time periods. The key definition is "overlapping time periods." The two types that are generally accepted are known as cooperative multitasking and preemptive multitasking.
-
-Cooperative multitasking is the first type and works by requiring that a task executes until it reaches a point where it can allow another task to run; this is known as a yield point. When the task reaches this point, it makes a call to a function provided by the operating system, runtime environment, or whatever is running each task, telling it that it is ready to step aside and allow something else to run. In NVGT, this is done through the `yield()` function. Cooperative multitasking relies on each task being well-behaved and voluntarily yielding control, ensuring that all tasks get a chance to execute. This approach is simpler and can be more efficient in environments where tasks can be trusted to yield regularly. However, if a task fails to yield, it can cause the entire system to become unresponsive.
-
-Preemptive multitasking, on the other hand, is used in all well-known operating systems. Preemptive multitasking works by allocating a task a certain amount of time to run, known as a time slice, and allowing it to run until that time slice ends. When the time slice has elapsed, the operating system forcefully suspends (or "preempts") the execution of the task and replaces it with another task, and the cycle repeats forever. Usually, time slices are very short (perhaps only a few microseconds) and so this gives the illusion that the computer is able to do many things simultaneously. In multicore and multiprocessor systems, this is actually true: the computer can and does do many things all at the same time since the multitasking can occur on all the processors at the same time. However, all that's really happening is that the system is constantly performing this song and dance on all the processors in your computer, all at the same time!
-
-You may have noticed that we used the word "task" instead of "process" or "thread." This is because, in a computer, there are a few different types of "tasks," and they're all the same to the computer:
-
-* Process: A fully loaded program that runs. It has code, data, assets, etc.
-* Thread: A task within a process. It shares the code and data of its parent program and is able to access all the state within. More on this later.
-
-So, how does this have anything to do with coroutines? Well, when you create a coroutine, you are engaging in cooperative multitasking. The coroutine will begin execution as soon as you call `create_coroutine` and will pause the execution of all your other code until you call `yield()`. So, you must remember to yield at some point! The best places to do this are in loops or when your function is about to do something that could take a while, for example, some network-based IO. If you don't, none of your other code can run!
-
-However, the same applies to the rest of your code: it, too, must yield; otherwise, your coroutine will never be able to proceed!
-
-Unlike threading, which involves preemptive multitasking, it is (theoretically) impossible for a coroutine that executes in this manner to cause data races or other concurrency problems. This is because only one flow of execution is allowed at any given moment. You can definitely make it appear that multiple things are happening at once if you yield enough, but you'll never be able to duplicate the kind of problems that threading has, so you usually don't need to worry about those. This does not, however, mean that coroutines are the go-to option for all scenarios.
-
-Coroutines are particularly useful for scenarios where tasks need to perform lengthy operations without blocking the entire program. For instance, they are excellent for handling asynchronous I/O operations, long-running computations that need to provide intermediate results, and any situation where tasks need to cooperate smoothly without complex synchronization mechanisms.
-
-There are some rules to remember when using coroutines, however:
-
-* Ensure that your coroutines yield control back to the caller at appropriate points, particularly in loops or before performing lengthy operations.
-* Do not perform blocking operations (like waiting for I/O) within a coroutine without yielding. Instead, yield control and resume the coroutine once the operation completes. The `async<T>` class can help with this: you can store it in a variable your code has access to, and when it completes, you can `yield` to allow one of your coroutines to continue.
-* Always clean up resources before yielding or ensure that resources are properly managed upon resumption. This helps prevent resource leaks and ensures that the coroutine does not hold onto resources unnecessarily.
-* Design your coroutines to work well with others.
-* Thoroughly test your coroutines, particularly their yield and resume behavior. Debugging coroutines can be challenging due to their non-linear execution flow, so use logging and debugging tools to track their state and behavior.
-
-To create a coroutine, call the `create_coroutine` function:
-
-```nvgt
-void create_coroutine(coroutine @func, dictionary @args);
-```
-
-Your coroutine should take the form:
-
-```nvgt
-void coroutine(dictionary@);
-```
-
-In both of these, `dictionary@` is a dictionary of arguments that the coroutine needs to execute. When your ready to yield, simply call `yield`:
-
-```nvgt
-void yield();
-```
-
-As an example, let's say we wanted to calculate the factors of an integer. Although this is fast for small numbers, it can very quickly become quite computationally expensive when the numbers are particularly large. We might define the coroutine as:
-
-```nvgt
-void generate_factors(dictionary@ args) {
-    const uint64 number = uint64(args["n"]);
-    uint64[] factors = {1, number}; // Initialize factors with 1 and the number itself.
-
-    for (uint64 i = 2; i * i <= number; ++i) {
-        if (number % i == 0) {
-            factors.insert_last(i);
-            if (i * i != number) {
-                factors.insert_last(number / i);
-            }
-        }
-        yield(); // Yield control after each iteration
-    }
-
-    factors.sort_ascending();
-
-    for (uint64 i = 0; i < factors.length(); ++i) {
-        println("%0".format(factors[i]));
-        yield(); // Yield control after printing each factor
-    }
+void main() {
+	async<int> primes(count_primes, 200000);
+	while (!primes.complete) {
+		println("Still counting, and the program goes on.");
+		wait(50);
+	}
+	if (primes.failed) println("Something went wrong: " + primes.exception);
+	else println("There are " + primes.value + " primes below 200000.");
 }
 ```
 
-Then, before we start our game loop:
+In a game, you would check `complete` once on each turn of the main loop rather than in a loop of its own.
 
-```nvgt
-dictionary args;
-args["n"] = 100000;
-create_coroutine(@generate_factors, @args);
+There are a few rules:
+
+* User interface functions such as `alert`, `question`, `input_box` and `show_window` must only be called on the main thread. Never pass them to `async` or call them from a function that you run with it. On some platforms, macOS in particular, doing so crashes the program. Wait for the result, then show it from your main loop. The same applies to the threads described later.
+* The types of the arguments must match the parameters of the function exactly, because the usual conversions don't happen. The reference of the `async` class has the details.
+* A failure is not reported by itself, so check `failed`. If you read `value` after a failure, the exception is thrown again in your code.
+* If your function uses global variables, what the threads section says about shared data applies to it too. The safest function takes everything it needs as arguments and only gives something back by returning it.
+
+## Coroutines
+
+A coroutine is a function that pauses itself at certain points so that other code can run, then continues from where it was. Pausing is called yielding, and is done with the `yield()` function.
+
+This is cooperative multitasking: a task runs until it steps aside by itself. Threads use preemptive multitasking instead, where the operating system interrupts a task at any moment to let another one run. With coroutines you know exactly where a switch can happen, which is only where you call `yield()`. Between 2 yields no other code of your script touches your variables, so you don't need the locks that threads require. The price is that a coroutine that doesn't yield holds up everything else.
+
+Create a coroutine with this function:
+
+`void create_coroutine(coroutine@ func, dictionary@ args);`
+
+The function to run must return nothing and take a `dictionary@`, which receives the arguments you passed.
+
+Creating a coroutine doesn't run it yet, it only joins the others that are waiting for their turn. Each time your code calls `yield()`, the next one runs until it yields or ends, and so on until it is your code's turn again. Remember these points:
+
+* Your main loop must call `yield()`, or else the coroutines never run. `wait()` doesn't do this for you.
+* Coroutines share one core with the rest of your code, so they don't make a calculation finish sooner. They spread it over many turns of the main loop.
+* If `main` returns while there are coroutines left, NVGT keeps running them until they have all finished.
+* Don't call something slow such as `url_get` in a coroutine, as the whole game would wait for it. Start it with `async` in the coroutine instead, and yield until it is complete.
+
+This program looks for the factors of a number in a coroutine, while the main loop goes on:
+
+```NVGT
+#pragma console
+bool searching = true;
+
+void find_factors(dictionary@ args) {
+	int64 number;
+	args.get("number", number);
+	int64[] factors;
+	for (int64 i = 1; i * i <= number; i++) {
+		if (number % i == 0) {
+			factors.insert_last(i);
+			if (i * i != number) factors.insert_last(number / i);
+		}
+		if (i % 100 == 0) yield(); // Let the main loop have a turn after every 100 numbers.
+	}
+	factors.sort_ascending();
+	string text;
+	for (uint i = 0; i < factors.length(); i++) text += factors[i] + " ";
+	println("The factors are " + text);
+	searching = false;
+}
+
+void main() {
+	create_coroutine(find_factors, {{"number", 100160063}});
+	int turns = 0;
+	while (searching) {
+		wait(5);
+		yield(); // The coroutine runs here.
+		turns++;
+	}
+	println("The main loop had " + turns + " turns in the meantime.");
+}
 ```
 
-Now, in our game loop, we need somewhere to yield:
+Notice that the coroutine doesn't yield for every single number. Switching takes a little time too, so do a useful amount of work between 2 yields.
 
-```
-while (true) {
-    wait(1);
-    yield();
-    ...
+Coroutines also make it easy to write something that goes on over time as a simple sequence, such as a story scene. This one waits without blocking the game:
+
+```NVGT
+#pragma console
+// Waits in a coroutine while the rest of the game goes on.
+void pause(uint64 ms) {
+	timer t;
+	while (t.elapsed < ms) yield();
+}
+
+int scenes_left = 1;
+
+void scene(dictionary@ args) {
+	println("Someone knocks at the door.");
+	pause(500);
+	println("They knock again, louder.");
+	pause(500);
+	println("The door opens.");
+	scenes_left--;
+}
+
+void main() {
+	create_coroutine(scene, null);
+	while (scenes_left > 0) {
+		wait(5);
+		yield();
+		// The rest of the game goes here, such as handling keys.
+	}
 }
 ```
 
@@ -158,143 +182,233 @@ while (true) {
 
 ### STOP!
 
-Before you consider using threads, understand that they are the most complex and error-prone way to handle concurrency. Threads share state with your entire program, meaning they can easily cause data races and deadlocks if not managed correctly. These issues can make your game crash, behave unpredictably, or become very difficult to debug. Unless you have a specific, compelling reason to use threads, stick to `async` (or coroutines if you really need them).
-
-### Note
-
-This section is extremely technical in places. This is because multi-threading can be difficult. Even after doing it for a few years you will begin to learn that there are subtle mistakes you can make without realizing it. After we get through the different methods of protecting your code, we'll get into how to use threads and the rules on using them properly. If you want to know how to use any of the synchronization primitives discussed here, the documentation is your friend, as well as the NVGT community.
+Threads are the most powerful kind of concurrency, and the one where the most can go wrong. They share all global variables with the rest of your program, and the operating system can switch between them in the middle of any statement. If `async` or a coroutine can do the job, use that instead.
 
 ### Introduction
 
-A thread is much different than a coroutine. A thread runs alongside your code, and could even run on other processors in the system. A thread introduces many other problems that coroutines don't: they share state with the rest of your game, meaning they have access to all the global variables the rest of your code does.
-
-One of the most critical rules of threads is to avoid global or shared state. Global or shared state means any global variables that you have in your code, as well as any state that your thread may access that other threads (also) might access.
-
-If two or more threads access shared state without any kind of protection, this is known as a data race. A data race occurs when two threads want to perform different operations on a variable, and it just so happens that they do it the same time, or close enough that it doesn't matter. For example, if thread 1 wants to read a sound handle and another thread wants to initialize it, it may just so happen that both operations overlap, causing the handle that thread 1 gets to be in some weird undefined state. Data races can have all kinds of dangerous consequences that could make your program crash, cause unpredictable behavior, and so on. It's even known to cause a write to a variable to mysteriously vanish!
-
-Data races are also one of the hardest things for a programmer to debug. This is because it can't be predicted when they'll even occur. One run of your code might be fine, but the next run might cause the race, or it might only occur every 200 runs of your code. This is why protection is so important.
-
-### Protecting against data races
-
-There are several ways of protecting your code against data races if you do share state:
-
-* Locks or semaphores
-* Atomic variables
-* Events/condition variables
-* Just don't share any state
-* Message passing (which will be explained here after it is added to NVGT)
-
-#### Locks and semaphores
-
-A lock is a synchronization primitive used to manage access to a shared resource by multiple threads. When a thread wants to "acquire" the lock, it checks if another thread already holds it. If the lock is already acquired, the requesting thread is blocked until the lock becomes available. When the lock is released, the blocked thread can proceed. This mechanism prevents concurrent access to the resource, ensuring data consistency and integrity.
-
-Semaphores are another important synchronization mechanism. A semaphore is a signaling mechanism that can be used to control access to a common resource by multiple threads in a concurrent system. Semaphores can be used to solve various synchronization problems, such as controlling access to a finite number of resources or coordinating the order of thread execution. Semaphores maintain a counter representing the number of available resources. Threads can increment the counter to signal the release of a resource or decrement it to wait for a resource. When the counter is zero, any thread attempting to decrement it is blocked until the counter is incremented by another thread.
-
-There are several types of locks and synchronization mechanisms. One common type is the mutex, or mutual exclusion lock. A mutex ensures that only one thread can access a resource at a time. When a thread acquires a mutex, other threads attempting to acquire the same mutex are blocked until it is released. This is useful for protecting critical sections of code where shared resources are accessed or modified.
-
-Spinlocks are another type of lock, where the thread repeatedly checks if the lock is available in a loop, or "spins," until it can acquire the lock. Spinlocks are efficient when the wait time is expected to be short, as they avoid the overhead of putting the thread to sleep and waking it up. However, they are not suitable for long wait times, as they consume CPU cycles while spinning.
-
-Read-write locks, or RW locks, allow multiple threads to read a resource simultaneously but provide exclusive access for writing. This lock has two modes: read mode and write mode. Multiple readers can hold the lock concurrently, but a writer must wait until all readers have released the lock, and vice versa. This is particularly useful in scenarios where read operations are frequent and write operations are infrequent, as it allows for greater concurrency.
-
-Recursive locks are designed to be acquired multiple times by the same thread without causing a deadlock. They keep track of the number of times they have been acquired by the thread and require the same number of releases to unlock completely. This is useful in scenarios where the same thread might need to re-enter a critical section of code.
-
-Binary semaphores, also known as mutex semaphores, can have only two states: 0 or 1, representing locked or unlocked. They function similarly to mutexes but do not have ownership, meaning any thread can release them, not just the thread that acquired them. This is useful for simple synchronization tasks where the ownership of the lock is not important.
-
-Lastly, counting semaphores can have a value greater than one, allowing them to manage a finite number of resources. They maintain a counter representing the number of available resources. Threads increment, or signal, the counter when a resource is released and decrement, or wait, the counter when a resource is acquired. This is useful for limiting access to a pool of resources, such as a fixed number of database connections.
-
-##### Wait wait, deadlocks?
-
-yeah, did I forget to tell you about those? A deadlock is where two or more threads are unable to proceed with their execution because each is waiting for the other to release a resource they need.
-
-To understand deadlocks, consider an example where two threads, Thread A and Thread B, need access to two resources, Resource 1 and Resource 2. If Thread A acquires Resource 1 and Thread B acquires Resource 2, both threads might then try to acquire the resource held by the other. Thread A will wait for Resource 2 to be released by Thread B, while Thread B waits for Resource 1 to be released by Thread A. Since neither thread can release the resource it holds until it acquires the resource held by the other, they are both stuck, leading to a deadlock.
-
-Four necessary conditions for a deadlock to occur are:
-
-* At least one resource must be held in a non-shareable mode, meaning only one thread can use the resource at any given time.
-* A thread holding at least one resource must be waiting to acquire additional resources currently held by other threads.
-* Resources cannot be forcibly taken from the threads holding them; they must be released voluntarily by the holding thread.
-* There must exist a set of threads such that each thread is waiting for a resource held by the next thread in the set, forming a circular chain.
-
-Preventing or resolving deadlocks typically involves ensuring that at least one of these conditions cannot hold. Techniques include:
-
-* Impose a strict order in which resources must be acquired and ensure that all threads adhere to this order.
-* Allow deadlocks to occur, but have mechanisms to detect and recover from them, such as terminating one or more of the threads involved.
-* Use algorithms that dynamically analyze resource allocation requests to ensure that they do not lead to deadlocks, such as the Banker's Algorithm.
-* Implement timeouts for resource requests, forcing a thread to release its held resources if it cannot acquire the required resources within a certain period (this, by far, may be the easiest algorithm to implement).
-
-#### Atomic variables
-
-An atomic variable is a special type of variable used in concurrent programming to ensure that operations on the variable are completed without interruption. The key characteristic of atomic variables is that any operation performed on them -- such as reading, writing, or modifying -- must be completed entirely before any other operation can start. This means that the state of the variable is always consistent and predictable, even when multiple threads are accessing or modifying it simultaneously.
-
-To understand this better, consider a scenario where multiple threads are trying to increment a shared counter variable. In a non-atomic scenario, one thread might read the value of the counter, and another thread might read the same value before the first thread has a chance to write the incremented value back, leading to both threads writing back the same value. This causes the counter to be incremented only once instead of twice, leading to incorrect results.
-
-However, with an atomic variable, the increment operation is indivisible. This means that when one thread starts to increment the counter, no other thread can read or write to the counter until the increment operation is fully completed. The operation is guaranteed to either fully succeed or fail, but it cannot be partially completed. This prevents the problem of race conditions, where the outcome depends on the unpredictable sequence of thread execution.
-
-Modern processors support atomic operations through special hardware instructions that ensure these operations are performed without interruption. These instructions include atomic read-modify-write operations, such as compare-and-swap (CAS) and fetch-and-add, which are used to implement atomic variables.
-
-For example, consider the compare-and-swap (CAS) operation. It works by checking if the value of the variable is equal to an expected value. If it is, the value is replaced with a new value. If it isn't, the operation fails. This all happens in one atomic step, ensuring that no other thread can interfere between the check and the update.
-
-#### Events/condition variables
-
-Events are synchronization primitives used to signal between threads, allowing one thread to notify others about the occurrence of a specific condition. In the context of concurrency, an event can be set or reset, and threads can wait for an event to be set before proceeding. This is particularly useful when you need one or more threads to pause execution until a certain condition is met.
-
-For instance, imagine a scenario where a worker thread is processing tasks from a queue. The worker thread can wait for an event that gets set when new tasks are added to the queue. Once the event is set, the worker thread wakes up and processes the new tasks. If there are no tasks, the worker thread goes back to waiting. This mechanism ensures efficient use of CPU resources, as the worker thread is not continuously polling the queue but instead waits for a signal.
-
-Events can be manual-reset or auto-reset. A manual-reset event remains signaled until it is explicitly reset, allowing multiple waiting threads to be released. An auto-reset event automatically resets after releasing a single waiting thread, ensuring that only one thread is woken up per signal.
-
-Condition variables are another synchronization mechanism used to block a thread until a particular condition is met. They are typically used in conjunction with mutexes. When a thread waits on a condition variable, it releases the associated mutex and enters a waiting state. When the condition is signaled, the mutex is reacquired, and the thread resumes execution.
-
-The primary use case for condition variables is to manage complex thread interactions that require waiting for certain states or conditions. For example, in a producer-consumer scenario, a consumer thread might wait on a condition variable until there are items available in a buffer. The producer thread, after adding an item to the buffer, signals the condition variable to wake up the consumer thread.
-
-Here’s a simplified example: a producer and consumer thread are started one after the other. The producer thread (which is what produces data for the consumer thread to act upon) acquires the mutex, adds an item to the buffer, signals the condition variable, and releases the mutex. By contrast, the consumer thread acquires the mutex, waits on the condition variable while the buffer is empty, processes the item from the buffer the condition variable has been signaled, and releases the mutex. The "mutex," in this  case, could (and should most likely be) a recursive mutex.
-
-Condition variables support two main operations: `wait` and `notify`. The `wait` operation puts the thread into a waiting state and releases the mutex. The `notify_one` operation wakes up one waiting thread, while `notify_all` wakes up all waiting threads. These operations are critical for coordinating complex interactions and ensuring that threads only proceed when the required conditions are met.
-
-Events are simpler to use when you need to signal one or more threads to proceed. They are particularly effective when dealing with straightforward signaling scenarios, such as waking up worker threads when a new task arrives.
-
-Condition variables are more suitable for scenarios requiring complex synchronization, especially when multiple conditions and interactions between threads need to be managed. They provide more control over the waiting and signaling process, making them ideal for use cases like producer-consumer problems.
-
-#### Not sharing any state
-
-If all of the above has left you utterly confused and wondering what you've just read, that's okay; you have lots of other options. The simplest would be to just ignore this section entirely and to just not use threads at all. If you really, really, really do need threads, though, the best method would be to figure out how you don't need to share state. This might be quite difficult in some cases, but the less state you share, the less likely it is you'll need to worry about any of this stuff. If you do need to share state, all of the above is important to understand to do things properly.
+A thread is useful for work that goes on in the background for a long time, such as saving the game regularly or handling a connection.
 
 ### Creating and managing threads
 
-To create a thread, call the `thread` constructor and give it a name of your thread. This is usually an ID that you can use to look up the thread later. This will NOT start your thread, though; to do that, call `start` passing in both a function to execute and (optionally) a dictionary handle of arguments that that thread should receive.
+Create a `thread` object, optionally with a name, then call `start` with a function and a dictionary for it. As with coroutines, the function returns nothing and takes a `dictionary@`. The thread begins at once and `start` returns without waiting for it.
 
-Your thread callback should take as input a `dictionary@` which contains the arguments given in `start()`.
+Call `join()` to wait until the thread has finished. You can give it a number of milliseconds, in which case it returns false if the thread is still running when that time is over.
 
-Once started, a thread immediately begins execution. Your original code that spawned the thread will continue executing after this function returns.
+```NVGT
+#pragma console
+void greet(dictionary@ args) {
+	string name;
+	args.get("name", name);
+	for (int i = 0; i < 3; i++) {
+		println("Hello from the thread, " + name);
+		thread_sleep(100);
+	}
+	args.set("greetings", 3); // Results can be passed back in the dictionary.
+}
 
-If you want to wait until the thread completes, call `join()` without any arguments. Alternatively, `join` can take a timeout which, if expires, causes the function to return `false`.
+void main() {
+	dictionary args = {{"name", "Sam"}};
+	thread t("greeter");
+	t.start(greet, args);
+	println("The main thread goes on.");
+	t.join();
+	// The thread has finished, so it is safe to use the dictionary again.
+	int count;
+	args.get("greetings", count);
+	println("The thread greeted " + count + " times.");
+}
+```
 
-On the thread object there are a few other things you can do as well, such as changing the threads priority via the `priority` property.
+Some things to know:
+
+* The dictionary is shared, not copied. Don't touch it from the time you call `start` until `join` has returned.
+* A thread can't be stopped from outside. If its function contains a loop, give the loop a way to find out that it must end, such as an `atomic_bool`, which is described below. Do this and call `join` before your program exits.
+* If the function throws an exception that it doesn't catch, the thread ends and nothing is reported. Put the code of the function in a `try` block if you want to know about errors.
+* In a thread, `thread_sleep` waits for a number of milliseconds. Another thread can end this wait early with the `wake_up` method.
+
+If you have many short tasks, use a `thread_pool`. It keeps a number of threads ready and reuses them, which is quicker than creating a thread for each task. There is an example in the reference.
 
 #### Warning!
 
-Do not change the priority of a thread unless you absolutely have to. Messing around with the thread priority of a thread -- particularly with threads which do a lot of computationally expensive work -- can cause your entire system to hang and have other undesireable side-effects!
+Threads have a `priority` property. Leave it alone unless you know why you need it. A thread with a high priority that does a lot of work can slow down the whole system.
+
+### Protecting against data races
+
+If 2 threads use the same variable at the same time and at least one of them changes it, this is a data race. Consider `hits++`. The processor reads the value, adds one, and stores the result. If 2 threads read the value 5 before either has stored anything, both store 6, and one hit is lost. With strings, arrays and dictionaries the consequences are worse, as another thread may see them half changed and the program can crash.
+
+It doesn't help that a race almost never happens in your tests, because sooner or later it will happen to a player. So all data that several threads use must be protected, unless none of them ever changes it. There are several ways to do so:
+
+* Don't share the data.
+* Use atomic variables.
+* Use locks.
+* Use events to tell another thread when something is ready.
+
+#### Not sharing any state
+
+The best way to avoid all these problems is to give each thread its own data. Pass a thread what it needs in the dictionary, let it work with local variables only, and collect the results after `join`. The program above works like this.
+
+#### Atomic variables
+
+An atomic variable is a number or a bool on which every operation happens as a whole. No other thread can get in between the reading and the storing. NVGT has one for each type of number, such as `atomic_int` and `atomic_uint64`, as well as `atomic_bool`. Use them for counters and for flags, such as one that tells a thread to end:
+
+```NVGT
+#pragma console
+atomic_int hits;
+atomic_bool quit;
+
+void count_hits(dictionary@ args) {
+	while (!quit) {
+		hits++;
+		thread_sleep(1);
+	}
+}
+
+void main() {
+	thread@[] threads;
+	for (int i = 0; i < 4; i++) {
+		thread t;
+		t.start(count_hits);
+		threads.insert_last(t);
+	}
+	while (hits.load() < 1000) wait(5);
+	quit = true; // All 4 threads see this and end.
+	for (uint i = 0; i < threads.length(); i++) threads[i].join();
+	println("The threads counted " + hits.load() + " hits, and none was lost.");
+}
+```
+
+Only a single operation is atomic. In `if (hits > 10) hits = 0;` there are two, and another thread can change the variable between them. Such cases need a lock, or the `compare_exchange_strong` method that the reference describes.
+
+#### Locks
+
+A lock makes sure that only one thread at a time runs a certain part of your code. The usual one is the `mutex`, which stands for mutual exclusion. A thread locks it before it touches the shared data, and unlocks it afterwards. If another thread holds the lock, `lock()` waits until it is free.
+
+If an exception or a `return` leaves the code before the call to `unlock()`, the mutex stays locked for good. To avoid this, create a `mutex_lock` object instead of calling `lock` yourself. It locks the mutex, and unlocks it when the object goes out of scope at the end of the block:
+
+```NVGT
+#pragma console
+mutex log_mutex; // Protects log_lines. Never use the array without it.
+string[] log_lines;
+
+void add_line(const string&in text) {
+	mutex_lock exclusive(log_mutex);
+	log_lines.insert_last(text);
+} // The mutex is unlocked here.
+
+void worker(dictionary@ args) {
+	int number;
+	args.get("number", number);
+	for (int i = 0; i < 50; i++) add_line("Worker " + number + ", line " + i);
+}
+
+void main() {
+	thread@[] threads;
+	for (int i = 1; i <= 3; i++) {
+		thread t;
+		t.start(worker, {{"number", i}});
+		threads.insert_last(t);
+	}
+	for (uint i = 0; i < threads.length(); i++) threads[i].join();
+	mutex_lock exclusive(log_mutex);
+	println("The log has " + log_lines.length() + " lines.");
+}
+```
+
+A mutex only protects the data if every piece of code that uses the data locks it, including code that only reads.
+
+NVGT has several kinds of locks:
+
+* `mutex` is the right choice nearly always. The thread that holds it may lock it again, as long as it unlocks it the same number of times. This is called a recursive lock.
+* `fast_mutex` does the same without being recursive, so a thread that locks it twice waits for itself forever.
+* `spinlock_mutex` doesn't put a waiting thread to sleep. The thread keeps trying in a loop, which uses the processor. It only suits locks that are held for a tiny moment.
+* `rw_lock` lets many threads read at the same time, while a thread that writes gets the lock alone. It is useful for data that is read often and changed rarely.
+* `named_mutex` is shared with other programs on the same computer that use the same name.
+
+You may read about semaphores elsewhere. NVGT doesn't have them, and the locks above together with events cover what a game usually needs.
+
+##### Wait wait, deadlocks?
+
+A deadlock happens if threads wait for each other forever. Suppose that thread A locks the players while thread B locks the items. Then A wants the items as well, and B wants the players. Neither can go on, and neither will give up what it holds.
+
+To prevent this:
+
+* Hold only one lock at a time if you can.
+* If you need several, always lock them in the same order everywhere in your code. In the example, if both threads locked the players first, there would be no problem.
+* Don't wait for something else while you hold a lock, for example by calling `wait`, `join` or `url_get`.
+* If you can do something else in the meantime, use `try_lock`, which returns false when the lock isn't free instead of waiting.
+
+#### Events
+
+An event lets one thread tell another that something has happened. A thread calls `wait()` on a `thread_event` and sleeps until another thread calls `set()`. This is much better than a loop that checks a variable all the time, because a sleeping thread uses no processor time.
+
+By default an event resets itself once a waiting thread was released, so each call to `set` wakes up one thread. If you pass `THREAD_EVENT_MANUAL_RESET` to its constructor, it stays set and releases every waiting thread until you call `reset()`.
+
+This program has a queue of work. The worker sleeps while the queue is empty:
+
+```NVGT
+#pragma console
+mutex queue_mutex; // Protects queue.
+string[] queue;
+thread_event work_ready;
+atomic_bool quit;
+
+void add_work(const string&in item) {
+	{
+		mutex_lock exclusive(queue_mutex);
+		queue.insert_last(item);
+	} // Unlock before waking up the worker, because it will need the mutex.
+	work_ready.set();
+}
+
+// Takes the next item from the queue. Returns false if there is none.
+bool next_work(string&out item) {
+	mutex_lock exclusive(queue_mutex);
+	if (queue.is_empty()) return false;
+	item = queue[0];
+	queue.remove_at(0);
+	return true;
+}
+
+void worker(dictionary@ args) {
+	while (true) {
+		work_ready.wait();
+		string item;
+		// Several items may have been added since the last time, so take them all.
+		while (next_work(item)) println("Working on " + item);
+		if (quit) return;
+	}
+}
+
+void main() {
+	thread t;
+	t.start(worker);
+	add_work("the first map");
+	add_work("the second map");
+	wait(200);
+	add_work("the third map");
+	wait(200);
+	quit = true;
+	work_ready.set(); // Wake up the worker so that it sees the flag.
+	t.join();
+	println("Done.");
+}
+```
+
+Other languages have condition variables for the same purpose. NVGT doesn't, but an event with a mutex for the data, as in this program, does the job.
 
 ### Golden rules of threads
 
-When using threads, always remember:
-
-* Only use threads when you need to. Do not just use them because you feel they would make your code faster. More often than not, this will just cause your code to run slower.
-* When using locks, hold the lock for the shortest time possible. The area in which a lock is acquired is known as a critical section, and you should do only what you neeed to do in these and then immediately release the lock. If you don't do this, you could cause resource leaks, sequential execution, deadlocks and all kinds of other problems.
-* Do not acquire a lock at the start of a function. This may seem tempting, but it is wrong, and will cause your code to be far slower, if not eliminate the benefit of using threads entirely.
-* Avoid recursive mutexes unless you know what you are doing.
-* When acquiring a lock, there are two ways of doing so: `lock` and `try_lock`. If your able to, use `try_lock` which will return false if the lock cannot be acquired. If this does return false, go do something else and try acquiring the lock later.
-* If your code consists of many threads that mostly perform reads of shared state and only a few cases where shared state is modified, use a reader-writer lock and not a mutually exclusive one.
-* Do not mess with thread priorities.
-* The less shared state your threads have to manage, the fewer synchronization issues you'll encounter. Where possible, avoid global variables or shared objects.
-* For simple counters or flags, use atomic operations instead of locks to avoid the overhead and complexity of mutexes.
-* Do not use busy-waiting (spinning) to wait for a lock or condition. This wastes CPU resources and can lead to performance issues. If you need to wait for a lock to be available for acquisition, call `lock` on it and allow the underlying operating system to do the waiting for you.
-* Creating and destroying threads can be expensive. Reuse threads with thread pools or similar techniques to manage resources efficiently.
-* Where possible, use higher-level concurrency constructs like `async<T>`. These abstractions often handle the complex details of synchronization for you.
-* When using condition variables, always protect the condition check with a lock and use a loop to recheck the condition after waking up, as spurious wakeups can occur. That is, it is possible for your thread to be awoken when the condition variable hasn't actually been signaled.
-* While using timeouts can prevent deadlocks, ensure that your program can handle the scenario where a timeout occurs gracefully.
-* Clearly document the synchronization strategy in your code, including which locks protect which data. This helps maintainers understand the concurrency model and avoid introducing bugs.
-* Concurrency bugs can be rare and hard to reproduce. Test your application under load to increase the chances of exposing synchronization issues early in development.
+* Only use threads if you need them. They rarely make a game faster by themselves.
+* Share as little data as possible, and write in a comment next to each shared variable what protects it.
+* Hold a lock for the shortest time possible. Copy what you need, unlock, then do the slow work. If each thread locks everything during its whole run, they only take turns.
+* Never wait in an empty loop for a variable to change. Use an event, or at least sleep in the loop.
+* Use atomic variables for simple counters and flags, and locks for everything else.
+* If you use a timeout, think about what your game does when it expires.
+* Always give threads a way to end, and join them before the program exits.
+* Never call user interface functions outside the main thread.
+* Reuse threads with a `thread_pool` if you have many small tasks.
+* Problems with threads are rare and hard to repeat, so test with more threads and more work than your game will ever have.
 
 ## Conclusion
 
-This article provided a deep dive into the various concurrency mechanisms provided by NVGT. Though parts may have been terse, we still hope it helped. If you have any questions, don't hesitate to ask!
+Start with `async` when something slow holds up your game, use a coroutine when a function should take its time without stopping the rest, and choose threads only if neither is enough. The Concurrency section of the reference describes every class mentioned here in detail.

@@ -1,0 +1,10 @@
+/**
+	The English name of the month, such as January.
+	const string month_name;
+*/
+
+// Example:
+void main() {
+	datetime d(2024, 5, 8);
+	alert("The datetime's set month is", d.month_name); // May
+}

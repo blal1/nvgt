@@ -14,19 +14,19 @@ bool is_less_greater(double x, double y);
 bool: true if x < y or x > y, false if x == y or if either is NaN.
 
 ## Remarks
-This function returns true if the two values are ordered and not equal. It is equivalent to `(x < y) || (x > y)` but is guaranteed not to raise a floating-point exception when either argument is NaN.
+This function returns true if the two values are ordered and not equal. It is not the same as `(x < y) || (x > y)`, because the `>` operator of the scripting language is true if either value is NaN.
 
 The function returns false in two cases:
 * When x equals y (they are ordered and equal)
 * When either value is NaN (they are unordered)
 
-This is different from `x != y`, which returns true when comparing with NaN (since NaN != NaN).
+This is different from `x != y`, which is true when comparing with NaN.
 
 ## Example
 ```NVGT
 void main() {
 	double a = 5.0, b = 3.0, c = 5.0;
-	double nan = 0.0 / 0.0;
+	double nan = sqrt(-1.0); // NaN
 	alert("is_less_greater", "is_less_greater(5, 3) = " + is_less_greater(a, b) +
 		"\nis_less_greater(5, 5) = " + is_less_greater(a, c) +
 		"\nis_less_greater(5, NaN) = " + is_less_greater(a, nan));

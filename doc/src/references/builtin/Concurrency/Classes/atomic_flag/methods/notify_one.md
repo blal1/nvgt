@@ -1,4 +1,4 @@
-# notify_all
+# notify_one
 Unblocks at least one thread blocked in atomic waiting operations (i.e., `wait()`) on this `atomic_flag`, if there is one; otherwise does nothing.
 
 ```nvgt

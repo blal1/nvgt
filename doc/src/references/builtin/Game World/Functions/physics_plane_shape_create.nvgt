@@ -3,7 +3,7 @@
 	physics_plane_shape@ physics_plane_shape_create(const plane&in plane, float half_extent = 1000.0f, physics_material@ mat = null);
 	## Arguments:
 		* const plane&in plane: the surface of the shape, relative to the position of the body it is given to. Everything behind the plane, the side its normal points away from, is solid.
-		* float half_extent = 1000.0f: how far the plane goes in every direction from the point on it that is closest to the shape's origin, so the default makes a plane 2 kilometers across, which is solid for 1 kilometer behind it. Keep this no bigger than the map needs, as a smaller plane is faster for the world to sort.
+		* float half_extent = 1000.0f: how far the plane goes in every direction from the point on it that is closest to the shape's origin, so the default makes a plane 2 kilometers across, which is solid for 1 kilometer behind it. Keep this no bigger than the map needs.
 		* physics_material@ mat = null: the material of the shape, which gives bodies made from the shape their friction and restitution, and determines how it absorbs, scatters and lets through sound in acoustic simulations such as sound_environment, see `physics_material_get()`. If null, the default material is used.
 	## Returns:
 		physics_plane_shape@: the new shape, or null if it could not be created, such as when the plane's normal is zero or the half extent is not positive.

@@ -40,35 +40,28 @@ int SQLITE_DONE = 101;       // sqlite3_step() has finished executing
 
 ## Remarks
 
-These are the primary result codes returned by most SQLite functions. `SQLITE_OK` (0) indicates success; any other value indicates an error or special condition.
+Most methods of the nvgt_sqlite plugin return one of these. `SQLITE_OK` means success. The `sqlite3statement::step` method is different: it returns `SQLITE_ROW` for each row of a result and `SQLITE_DONE` at the end, which are not errors either.
 
-The two most commonly used non-error codes are `SQLITE_ROW` and `SQLITE_DONE`, which are returned by `sqlite3_step()` when iterating through query results.
+A few methods return -1, which is not an SQLite code, if no database is open.
 
 ## Example
 
-```nvgt
-#include "sqlite3constants.nvgt"
+```NVGT
+#pragma console
 #pragma plugin nvgt_sqlite
+#include "sqlite3constants.nvgt"
 
-void check_result(int result, const string&in operation) {
-    switch (result) {
-        case SQLITE_OK:
-            println(operation + " succeeded");
-            break;
-        case SQLITE_BUSY:
-            println(operation + " failed: database is busy, try again");
-            break;
-        case SQLITE_LOCKED:
-            println(operation + " failed: table is locked");
-            break;
-        case SQLITE_READONLY:
-            println(operation + " failed: database is read-only");
-            break;
-        case SQLITE_CONSTRAINT:
-            println(operation + " failed: constraint violation");
-            break;
-        default:
-            println(operation + " failed with code: " + result);
-    }
+void main() {
+	sqlite3 db(":memory:");
+	db.execute("CREATE TABLE accounts (name TEXT UNIQUE)");
+	string[] names = {"Alex", "Sam", "Alex"};
+	for (uint i = 0; i < names.length(); i++) {
+		sqlite3statement@ insert = db.prepare("INSERT INTO accounts VALUES (?)");
+		insert.bind_text(1, names[i]);
+		int result = insert.step();
+		if (result == SQLITE_DONE) println(names[i] + " was registered.");
+		else if (result == SQLITE_CONSTRAINT) println("The name " + names[i] + " is taken.");
+		else println("Error " + result + ": " + db.get_last_error_text());
+	}
 }
 ```

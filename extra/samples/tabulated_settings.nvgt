@@ -24,7 +24,7 @@ void settings_dialog() {
 	audio_form fc_gameplay;
 	fc_gameplay.create_window();
 	int f_firespace = fc_gameplay.create_checkbox("Use space instead of control to &fire", firespace);
-	int f_radar = fc_gameplay.create_checkbox("Enable the &radar", firespace);
+	int f_radar = fc_gameplay.create_checkbox("Enable the &radar", radar);
 	// Add as many categories as you want this way.
 	audio_form f; // The overarching main form.
 	f.create_window("Settings", false, true);
@@ -61,7 +61,7 @@ void settings_dialog() {
 			f.set_caption(f_category_display, selected_category.name + " settings");
 		}
 		// The following is a special feature I came up with in stw which makes it so that if you are in the category list, keyboard shortcuts from the entire form will work regardless of category.
-		if (f.get_current_focus() == f_category_list and key_down(KEY_LALT) or key_down(KEY_RALT)) {
+		if (f.get_current_focus() == f_category_list and (key_down(KEY_LALT) or key_down(KEY_RALT))) {
 			for (uint i = 0; i < categories.length(); i++) {
 				if (categories[i].f.check_shortcuts(true)) {
 					f.set_list_position(f_category_list, i);

@@ -18,7 +18,7 @@ A physics_character is a body in a physics_world made for the player or another 
 ## Remarks:
 The second constructor builds a capsule, a good shape for a standing person that slides smoothly along walls, and stands it up along the direction that is opposite of the world's gravity, so set the world's gravity before creating characters. It returns null if the radius is not positive or the height is less than twice the radius. The first constructor returns null if the world or shape is null.
 
-The character's `up` direction, set when it is created, is the direction that its ground detection considers up and that slopes are measured against. A character cannot turn, so to rotate the listener or other things with the player you track the direction yourself.
+The character's `up` direction, set when it is created, is the direction that its ground detection considers up and that slopes are measured against. Nothing the character touches makes it turn. You can set its `rotation`, but this makes no difference to the direction it moves in, so most games keep track of the direction the player faces themselves and use it to rotate the listener.
 
 A character is in a physics_world like any other body, which is updated with `physics_world::update()`. After each update, the character works out what it is standing on, and the `ground_state`, `supported` and other ground properties show the result. Setting `linear_velocity` while on the ground makes the character walk, but remember it also holds the character's falling speed, so keep the up component when you set it, otherwise the character will stop falling:
 ```
@@ -28,8 +28,12 @@ c.linear_velocity = vector(walk_x, walk_y, v.z);
 
 Characters are acoustically transparent by default, so that the listener and the sounds the character makes, which are usually inside its shape, are not blocked by it in a sound_environment. See the `acoustically_transparent` property.
 
+A character has no special handling of stairs. It gets over a low step because the rounded bottom of the capsule slides up its edge. With a radius of 0.3 meters, steps of 0.2 meters are climbed and steps of 0.3 meters stop the character. Use low steps or an invisible ramp.
+
+The velocity is not kept up for you: friction with the ground slows the character down as soon as you stop setting it, so set it in every frame while a movement key is held.
+
 ## Example:
-```
+```NVGT
 void main() {
 	physics_world world;
 	world.create_and_add_body(physics_box_shape_create(vector(20, 20, 0.5)), vector(0, 0, -0.5), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);

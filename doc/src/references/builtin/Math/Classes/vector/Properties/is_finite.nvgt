@@ -2,7 +2,7 @@
 	Whether all three coordinates of the vector are real numbers, meaning none of them are infinite or NaN.
 	const bool vector::is_finite;
 	## Remarks:
-		Dividing by zero or normalizing a zero vector with `normalized()` are common ways to end up with a vector that is not finite.
+		Dividing a vector by zero or normalizing a zero vector with `normalized()` are common ways to end up with a vector that is not finite. Unlike a division of plain numbers in a script, the division of a vector by zero does not throw an exception.
 */
 
 // Example:

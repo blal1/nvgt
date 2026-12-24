@@ -8,3 +8,6 @@ Load JSON object data from a string.
 
 ## Returns:
 `bool`: `true` if the string was parsed into a JSON object successfully, `false` otherwise.
+
+## Remarks:
+If this fails, the object keeps the data it had before.

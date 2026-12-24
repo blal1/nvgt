@@ -11,3 +11,5 @@ Push a body for the duration of the next update.
 
 ## Remarks:
 A force acts for a single update and is then forgotten, so to keep pushing something, such as with an engine, call this every frame before `update()`. For a sudden push such as an explosion or a jump, use `add_impulse()`.
+
+The effect depends on the mass of the body, which is larger than one might expect: with the default density of 1000 kilograms per cubic meter, a ball with a radius of half a meter weighs 524 kilograms and needs 524 newtons to gain 1 meter per second each second. Either use forces in proportion to `physics_shape::mass`, or lower the shape's `density` before creating the body.

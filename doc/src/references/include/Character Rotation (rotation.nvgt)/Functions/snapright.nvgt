@@ -1,0 +1,17 @@
+/**
+	Get the direction a given number of degrees to the right of a main direction.
+	double snapright(double deg, int direction, double inc = 45);
+	## Arguments:
+		* double deg: not used.
+		* int direction: the direction to start from in degrees, normally the result of getdir().
+		* double inc = 45: how many degrees to turn.
+	## Returns:
+		double: the new direction, from 0 to less than 360.
+*/
+
+// Example:
+#include "rotation.nvgt"
+
+void main() {
+	alert("Facing", snapright(320, int(getdir(320)))); // 0
+}

@@ -8,4 +8,4 @@ Set how much a body grips the things it slides against.
 * float v: the friction, where 0 is as slippery as ice and 1 is very grippy.
 
 ## Remarks:
-When two bodies touch, their frictions are combined, so the surface with the greater friction counts for more. The default is 0.2.
+When two bodies touch, the square root of the product of their frictions is used, so one slippery surface is enough to make things slide. A body whose shape has no material starts with 0.2.

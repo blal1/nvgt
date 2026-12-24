@@ -1,6 +1,8 @@
 /**
-	Represents the current day of the week (from 0 to 6) calculated by the datetime object.
-	const uint weekday;
+	Represents the day of the week calculated by the datetime object, from 0 for Sunday to 6 for Saturday.
+	const int weekday;
+	## Remarks:
+		Note that the global DATE_WEEKDAY property counts from 1 for Sunday to 7 for Saturday instead, and that weekday in BGT's calendar object was 1 for Monday to 7 for Sunday.
 */
 
 // Example:

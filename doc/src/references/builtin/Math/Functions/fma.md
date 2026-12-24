@@ -17,8 +17,6 @@ float/double: (a * b) + c, computed as a single operation.
 ## Remarks
 The fused multiply-add computes a*b + c as if with infinite precision, and only rounds once at the end. This provides better precision than computing a*b first, rounding, then adding c and rounding again.
 
-This operation is fundamental in many numerical algorithms and is often hardware-accelerated on modern processors.
-
 Common uses include:
 * Computing dot products with better precision
 * Implementing higher-precision arithmetic
@@ -30,12 +28,11 @@ Special cases involving infinities and NaNs follow IEEE 754 rules for the combin
 ## Example
 ```NVGT
 void main() {
-	// Computing 1e30 * 1e30 - 1e60 without fma loses precision
-	double a = 1e30;
-	double b = 1e30;
-	double c = -1e60;
-	double with_fma = fma(a, b, c);
-	double without_fma = a * b + c;
+	// 0.1 * 0.1 can't be stored exactly in a double, so the product is rounded.
+	double x = 0.1;
+	double product = x * x;
+	double with_fma = fma(x, x, -product); // the exact product minus the rounded one, about -8.3e-19: this is the error that was made by rounding.
+	double without_fma = x * x - product; // 0, the error is lost.
 	alert("fma", "With fma: " + with_fma + "\nWithout fma: " + without_fma);
 }
 ```

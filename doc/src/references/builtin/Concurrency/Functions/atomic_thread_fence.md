@@ -9,15 +9,12 @@ Establishes a memory synchronization ordering between threads without an associa
 ## Remarks:
 A thread fence (also called a memory barrier) is a synchronization primitive that enforces ordering constraints on memory operations without being tied to a specific atomic variable. It prevents the compiler and CPU from reordering memory accesses across the fence in ways that would violate the specified memory order.
 
-Common use cases include:
-* Ensuring all previous writes are visible before subsequent reads
-* Implementing lock-free data structures
-* Coordinating with hardware or external systems
+Games almost never need this. It exists for writing data structures that work without locks, where one fence can order several relaxed atomic operations. The default memory order of the atomic types, or a mutex, already gives you the ordering you need.
 
 Memory order values:
 * `MEMORY_ORDER_RELAXED`: No synchronization (rarely useful for fences)
-* `MEMORY_ORDER_ACQUIRE`: Prevents reads/writes from being moved before the fence
-* `MEMORY_ORDER_RELEASE`: Prevents reads/writes from being moved after the fence
+* `MEMORY_ORDER_ACQUIRE`: reads and writes after the fence can't be moved before the reads that precede it
+* `MEMORY_ORDER_RELEASE`: reads and writes before the fence can't be moved after the writes that follow it
 * `MEMORY_ORDER_ACQ_REL`: Combines acquire and release semantics
 * `MEMORY_ORDER_SEQ_CST`: Full sequential consistency
 

@@ -11,4 +11,6 @@ Open a database file.
 int: SQLITE_OK (0) on success, or an error code.
 
 ## Remarks:
-If a database is already open, you should close it first. Use get_last_error_text() for a description of any errors.
+If the object has a database open already, that one is closed first. Use get_last_error_text() for a description of any errors.
+
+SQLite doesn't look at the contents of the file yet. If it isn't a database, you get SQLITE_NOTADB from the first statement you execute.

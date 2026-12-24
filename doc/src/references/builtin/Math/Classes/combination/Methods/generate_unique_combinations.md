@@ -9,11 +9,11 @@ bool generate_unique_combinations(int items, int min_size, int max_size);
 ## Arguments
 * int items: the number of items in the set. Must be at least 3.
 * int size: the number of items in each combination. Must be at least 1 and less than items.
-* int min_size: the minimum number of items in each combination.
+* int min_size: the minimum number of items in each combination. Must be at least 1.
 * int max_size: the maximum number of items in each combination. Must be less than items.
 
 ## Returns
-bool: true on success, false if the parameters are invalid.
+bool: true on success, false if the parameters are invalid. In that case, an enumeration that was already in progress is not affected.
 
 ## Remarks
 This algorithm generates unique combinations where:

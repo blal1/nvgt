@@ -1,7 +1,8 @@
 #include "speech.nvgt"
 
 sound player;
-int last_volume = -40;
+float last_volume = -40;
+bool muted = false;
 
 void main() {
 	load_url();
@@ -13,7 +14,7 @@ void main() {
 void load_url() {
 	const string url = input_box("URL", "Enter the direct URL of a stream you would like to load.", "https://nwm.streamguys1.com/ktis-fm");
 	speak("Loading " + url + "...");
-	if (!player.load_url(url)) {
+	if (!player.stream_url(url)) {
 		alert("Error", "There was an error loading the specified URL.");
 		exit();
 	}
@@ -30,13 +31,20 @@ void loop() {
 		else player.play();
 		speak((player.playing?"Playing.":"Paused."));
 	}
-	if (key_down(KEY_UP)) player.volume = player.volume+1;
-	if(key_down(KEY_DOWN)) player.volume=player.volume-1;
-	if(key_pressed(KEY_V)) speak(round(player.volume, 2));
-	if(key_pressed(KEY_ESCAPE)) exit();
+	if (key_repeating(KEY_UP)) change_volume(1);
+	if (key_repeating(KEY_DOWN)) change_volume(-1);
+	if (key_pressed(KEY_V)) speak(muted? "Muted" : "" + round(last_volume, 2));
+	if (key_pressed(KEY_ESCAPE)) exit();
 	if (key_pressed(KEY_M)) {
-		if (player.volume > -100) player.volume = -100;
-		else player.volume = last_volume;
+		muted = !muted;
+		player.volume = muted? -100 : last_volume;
+		speak(muted? "Muted." : "Unmuted.");
 	}
-	if (player.volume > -100) last_volume = player.volume;
+}
+
+// Volume is in decibels: 0 is full volume, -100 is silence.
+void change_volume(float amount) {
+	last_volume = clamp(last_volume + amount, -100.0, 0.0);
+	muted = false;
+	player.volume = last_volume;
 }

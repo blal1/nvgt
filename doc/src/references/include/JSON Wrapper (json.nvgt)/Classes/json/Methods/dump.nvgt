@@ -2,8 +2,8 @@
 	Dump all loaded data into a JSON string.
 	string json::dump(int indent = 0, int step = -1) const;
 	## Arguments:
-		* int indent = 0: Specifies how many spaces to use to indent the JSON. If 0, no indentation or formatting is performed.
-		* int step = -1: The outwards indentation step. `-1` (the default) uses the default step.
+		* int indent = 0: How many spaces to indent the lines by. If 0, everything is written on a single line.
+		* int step = -1: How many spaces each nested level adds. If -1, the same as indent.
 	## Returns:
 		string: The JSON object serialized as a string.
 */

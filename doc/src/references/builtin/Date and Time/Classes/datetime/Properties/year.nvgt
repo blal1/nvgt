@@ -1,6 +1,6 @@
 /**
 	Represents the current year of the datetime object.
-	const uint year;
+	const int year;
 */
 
 // Example:

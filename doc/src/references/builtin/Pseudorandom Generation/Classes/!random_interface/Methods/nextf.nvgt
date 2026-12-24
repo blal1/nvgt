@@ -2,11 +2,14 @@
 	Return the next random floating point number from the generator.
 	float nextf();
 	## Returns:
-		float: The next random float (between 0.0 and 1.0).
+		float: The next random float. It can be 0.0 but is always less than 1.0.
+	## Remarks:
+		To get a number between a minimum and a maximum, multiply the result by the difference between them and add the minimum.
 */
 
 // Example:
 void main() {
 	random_gamerand r;
-	alert("info", r.nextf());
+	alert("Between 0 and 1", r.nextf());
+	alert("A sound volume between -20 and -5 decibels", -20 + r.nextf() * 15);
 }

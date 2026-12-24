@@ -1,5 +1,5 @@
 /**
-	The index of the vector's smallest coordinate, 0 for x, 1 for y or 2 for z.
+	The index of the vector's smallest coordinate, 0 for x, 1 for y or 2 for z. It is meant to be used with the [] operator, as in `v[v.min_axis]`.
 	const int vector::min_axis;
 */
 

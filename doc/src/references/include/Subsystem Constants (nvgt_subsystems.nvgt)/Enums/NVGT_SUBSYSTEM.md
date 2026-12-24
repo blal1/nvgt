@@ -1,61 +1,34 @@
 # NVGT_SUBSYSTEM
-Enumeration of subsystem access flags for controlling script permissions.
+The parts of NVGT that a script module can be given access to.
 
-```NVGT
-enum NVGT_SUBSYSTEM {
-	NVGT_SUBSYSTEM_GENERAL = 0x01,
-	NVGT_SUBSYSTEM_FS = 0x02,
-	NVGT_SUBSYSTEM_DATA = 0x04,
-	NVGT_SUBSYSTEM_SOUND = 0x08,
-	NVGT_SUBSYSTEM_SPEECH = 0x10,
-	NVGT_SUBSYSTEM_INPUT = 0x20,
-	NVGT_SUBSYSTEM_NET = 0x40,
-	NVGT_SUBSYSTEM_MAP = 0x80,
-	NVGT_SUBSYSTEM_SCRIPTING = 0x100,
-	NVGT_SUBSYSTEM_DATETIME = 0x200,
-	NVGT_SUBSYSTEM_TMRQ = 0x400,
-	NVGT_SUBSYSTEM_UI = 0x800,
-	NVGT_SUBSYSTEM_OS = 0x1000,
-	NVGT_SUBSYSTEM_PATHFINDER = 0x2000,
-	NVGT_SUBSYSTEM_VC = 0x4000,
-	NVGT_SUBSYSTEM_TERMINAL = 0x8000,
-	NVGT_SUBSYSTEM_SQLITE3 = 0x10000,
-	NVGT_SUBSYSTEM_GIT = 0x20000,
-	NVGT_SUBSYSTEM_DLLCALL = 0x40000,
-	NVGT_SUBSYSTEM_RAW_MEMORY = 0x80000,
-	NVGT_SUBSYSTEM_UNCLASSIFIED = 0x80000000,
-	NVGT_SUBSYSTEM_EVERYTHING = 0xffffffff,
-	NVGT_SUBSYSTEM_SCRIPTING_SANDBOX = NVGT_SUBSYSTEM_GENERAL | NVGT_SUBSYSTEM_DATA | NVGT_SUBSYSTEM_DATETIME
-};
-```
+* NVGT_SUBSYSTEM_GENERAL: the basic types and functions, such as strings, arrays, dictionaries, math, random numbers and exceptions.
+* NVGT_SUBSYSTEM_FS: files, directories and packs.
+* NVGT_SUBSYSTEM_DATA: compression, encryption, hashes, encodings and data formats such as JSON.
+* NVGT_SUBSYSTEM_SOUND: the sound system.
+* NVGT_SUBSYSTEM_SPEECH: screen readers and text to speech voices.
+* NVGT_SUBSYSTEM_INPUT: the keyboard, mouse, joysticks and touch screens.
+* NVGT_SUBSYSTEM_NET: the network and internet functions.
+* NVGT_SUBSYSTEM_MAP: the coordinate_map class.
+* NVGT_SUBSYSTEM_SCRIPTING: script modules, so that a script can load other scripts itself.
+* NVGT_SUBSYSTEM_DATETIME: the date and time, ticks and timers.
+* NVGT_SUBSYSTEM_TMRQ: the timer_queue class.
+* NVGT_SUBSYSTEM_UI: windows, message boxes and other dialogs.
+* NVGT_SUBSYSTEM_OS: information about the system and functions that affect the program as a whole, such as exit().
+* NVGT_SUBSYSTEM_PATHFINDER: the pathfinder class.
+* NVGT_SUBSYSTEM_VC: reserved for voice chat, nothing uses it at this time.
+* NVGT_SUBSYSTEM_TERMINAL: the console, such as print() and println().
+* NVGT_SUBSYSTEM_SQLITE3: the nvgt_sqlite plugin.
+* NVGT_SUBSYSTEM_GIT: the git2nvgt plugin.
+* NVGT_SUBSYSTEM_DLLCALL: calling functions of native libraries.
+* NVGT_SUBSYSTEM_RAW_MEMORY: direct access to memory.
+* NVGT_SUBSYSTEM_UNCLASSIFIED: what fits nowhere else, such as the profiler, garbage collector settings and coroutines.
+* NVGT_SUBSYSTEM_EVERYTHING: all of the above.
+* NVGT_SUBSYSTEM_SCRIPTING_SANDBOX: GENERAL, DATA and DATETIME together. This is a good starting point for scripts that you don't trust.
 
-## Values:
+## Remarks:
+Each constant except for the last 2 is a single bit, so they can be combined with the `|` operator.
 
-| Constant | Value | Description |
-|----------|-------|-------------|
-| NVGT_SUBSYSTEM_GENERAL | 0x01 | Core language functions |
-| NVGT_SUBSYSTEM_FS | 0x02 | File system access |
-| NVGT_SUBSYSTEM_DATA | 0x04 | Data structures and serialization |
-| NVGT_SUBSYSTEM_SOUND | 0x08 | Audio playback |
-| NVGT_SUBSYSTEM_SPEECH | 0x10 | Text-to-speech |
-| NVGT_SUBSYSTEM_INPUT | 0x20 | Keyboard/mouse/joystick input |
-| NVGT_SUBSYSTEM_NET | 0x40 | Networking |
-| NVGT_SUBSYSTEM_MAP | 0x80 | Map/coordinate systems |
-| NVGT_SUBSYSTEM_SCRIPTING | 0x100 | Dynamic script execution |
-| NVGT_SUBSYSTEM_DATETIME | 0x200 | Date and time functions |
-| NVGT_SUBSYSTEM_TMRQ | 0x400 | Timer queue |
-| NVGT_SUBSYSTEM_UI | 0x800 | User interface (windows, dialogs) |
-| NVGT_SUBSYSTEM_OS | 0x1000 | Operating system functions |
-| NVGT_SUBSYSTEM_PATHFINDER | 0x2000 | Pathfinding algorithms |
-| NVGT_SUBSYSTEM_VC | 0x4000 | Voice chat |
-| NVGT_SUBSYSTEM_TERMINAL | 0x8000 | Terminal/console functions |
-| NVGT_SUBSYSTEM_SQLITE3 | 0x10000 | SQLite database access |
-| NVGT_SUBSYSTEM_GIT | 0x20000 | Git integration |
-| NVGT_SUBSYSTEM_DLLCALL | 0x40000 | Native DLL calls |
-| NVGT_SUBSYSTEM_RAW_MEMORY | 0x80000 | Raw memory access |
-| NVGT_SUBSYSTEM_UNCLASSIFIED | 0x80000000 | Unclassified functions |
-| NVGT_SUBSYSTEM_EVERYTHING | 0xffffffff | All subsystems |
-| NVGT_SUBSYSTEM_SCRIPTING_SANDBOX | (combined) | Safe sandbox: general + data + datetime |
+NVGT_SUBSYSTEM_DLLCALL and NVGT_SUBSYSTEM_RAW_MEMORY let a script do anything that your program can do, so never give them to code that you don't trust.
 
 ## Example:
 
@@ -63,17 +36,9 @@ enum NVGT_SUBSYSTEM {
 #include "nvgt_subsystems.nvgt"
 
 void main() {
-	// Allow sound and speech but nothing else risky
-	uint safe_audio = NVGT_SUBSYSTEM_GENERAL | NVGT_SUBSYSTEM_DATA | 
-	                  NVGT_SUBSYSTEM_SOUND | NVGT_SUBSYSTEM_SPEECH;
-	
-	// Everything except filesystem and networking
-	uint no_io = NVGT_SUBSYSTEM_EVERYTHING & ~NVGT_SUBSYSTEM_FS & ~NVGT_SUBSYSTEM_NET;
-	
-	// Check if a mask includes filesystem access
-	uint test_mask = NVGT_SUBSYSTEM_GENERAL | NVGT_SUBSYSTEM_FS;
-	if ((test_mask & NVGT_SUBSYSTEM_FS) != 0) {
-		println("Filesystem access is enabled");
-	}
+	// Allow the sandbox, sound and speech.
+	uint mask = NVGT_SUBSYSTEM_SCRIPTING_SANDBOX | NVGT_SUBSYSTEM_SOUND | NVGT_SUBSYSTEM_SPEECH;
+	bool files = (mask & NVGT_SUBSYSTEM_FS) != 0;
+	alert("Access", files ? "The script can use files." : "The script can't use files.");
 }
 ```

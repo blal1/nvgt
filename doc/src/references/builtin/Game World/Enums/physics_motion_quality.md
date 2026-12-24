@@ -1,8 +1,8 @@
 # physics_motion_quality
 The quality of motion simulation for a body.
 
-* PHYSICS_MOTION_QUALITY_DISCRETE: discrete collision detection; faster but fast-moving objects can pass through thin walls.
-* PHYSICS_MOTION_QUALITY_LINEAR_CAST: continuous collision detection using linear casting; prevents tunneling but is more expensive.
+* PHYSICS_MOTION_QUALITY_DISCRETE: the body is checked for collisions at its new position after each step. Fast objects can pass through thin walls.
+* PHYSICS_MOTION_QUALITY_LINEAR_CAST: the whole way the body moves in a step is checked, so it can't pass through walls. This takes more work.
 
 ## Remarks:
-Discrete motion is suitable for most objects. Use linear cast motion quality for fast-moving objects like bullets or small debris that might otherwise pass through walls.
+No function takes these values at present, and all bodies use the discrete quality. To stop fast objects from passing through walls, make the walls thicker, pass a higher number of collision steps to `physics_world::update()`, or use `physics_world::cast_ray()` instead of a body for things like bullets.

@@ -31,42 +31,27 @@ int SQLITE_OPEN_EXRESCODE = 0x02000000;     // Enable extended result codes
 
 ## Remarks
 
-These flags are combined using bitwise OR to specify how a database connection should be opened.
+Pass these flags to `sqlite3::open` or the constructor of `sqlite3`, combined with the `|` operator. You need one of these combinations, to which other flags can be added:
 
-The most common combinations are:
-- `SQLITE_OPEN_READONLY`: Open existing database for reading only
-- `SQLITE_OPEN_READWRITE`: Open existing database for reading and writing
-- `SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE`: Open for read/write, create if missing
+- `SQLITE_OPEN_READONLY`: open an existing database for reading only.
+- `SQLITE_OPEN_READWRITE`: open an existing database for reading and writing.
+- `SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE`: open for reading and writing, and create the file if it is missing. This is the default.
 
-Flags marked "VFS only" are for use by custom Virtual File System implementations and are not typically used directly by applications.
+Flags marked "VFS only" are used inside of SQLite and must not be passed to `open`.
 
 ## Example
 
-```nvgt
-#include "sqlite3constants.nvgt"
+```NVGT
+#pragma console
 #pragma plugin nvgt_sqlite
+#include "sqlite3constants.nvgt"
 
 void main() {
-    sqlite3 db;
-    
-    // Open or create a read-write database
-    int result = db.open("game_data.db", SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE);
-    
-    if (result != SQLITE_OK) {
-        alert("Error", "Cannot open database");
-        return;
-    }
-    
-    // Create an in-memory database for temporary data
-    sqlite3 temp_db;
-    temp_db.open(":memory:", SQLITE_OPEN_READWRITE | SQLITE_OPEN_MEMORY);
-    
-    // Open a database in read-only mode
-    sqlite3 readonly_db;
-    readonly_db.open("reference.db", SQLITE_OPEN_READONLY);
-    
-    db.close();
-    temp_db.close();
-    readonly_db.close();
+	sqlite3 db;
+	// Without SQLITE_OPEN_CREATE, a missing file is an error.
+	if (db.open("missing.db", SQLITE_OPEN_READONLY) != SQLITE_OK) println("Error: " + db.get_last_error_text());
+	if (db.open("game_data.db", SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE) == SQLITE_OK) println("The database is open.");
+	db.close();
+	file_delete("game_data.db");
 }
 ```

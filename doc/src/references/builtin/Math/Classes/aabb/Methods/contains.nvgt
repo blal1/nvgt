@@ -6,7 +6,7 @@
 		* const vector&in point (1): the point to check.
 		* const aabb&in box (2): the box to check, which must be entirely inside.
 	## Returns:
-		bool: true if it is inside.
+		bool: true if it is inside. Points that are exactly on a face of the box count as inside.
 */
 
 // Example:

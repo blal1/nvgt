@@ -6,7 +6,7 @@
 		* float y: how far to move the faces perpendicular to the y axis outwards.
 		* float z: how far to move the faces perpendicular to the z axis outwards.
 	## Remarks:
-		The box grows by twice each amount along that axis. Negative values shrink it.
+		The box grows by twice each amount along that axis. Negative values shrink it, and make it invalid if it isn't big enough to shrink that far.
 */
 
 // Example:

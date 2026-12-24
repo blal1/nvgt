@@ -21,7 +21,7 @@ This function checks the sign bit directly, which means:
 * Negative infinity returns true
 * Negative NaN returns true (NaN can have a sign bit)
 
-This differs from checking `x < 0`, which returns false for negative zero and is undefined for NaN.
+This differs from checking `x < 0`, which is false for negative zero.
 
 ## Example
 ```NVGT

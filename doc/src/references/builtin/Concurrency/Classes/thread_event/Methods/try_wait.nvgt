@@ -6,7 +6,8 @@
 	## Returns:
 		bool: True if another thread has signaled the event, or false if the event is still unsignaled after the given number of milliseconds has elapsed.
 	## Remarks:
-		The semantics of this function are exactly the same as mutex::try_wait(), accept that this function waits on an event instead of a mutex.
+		This works like mutex::try_lock() with a timeout, except that it waits for an event instead of a mutex. If the event was created with THREAD_EVENT_AUTO_RESET, a call that returns true also resets the event.
+		As the wait ends as soon as the event is signaled, a loop such as `while (!quit_event.try_wait(1000))` is a good way for a thread to do something every second and still stop promptly when asked to.
 */
 
 // Example:

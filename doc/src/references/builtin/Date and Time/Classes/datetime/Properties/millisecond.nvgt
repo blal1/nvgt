@@ -1,6 +1,6 @@
 /**
-	Represents the current millisecond of the datetime object.
-	const uint millisecond;
+	Represents the millisecond within the current second (from 0 to 999) of the datetime object.
+	const int millisecond;
 */
 
 // Example:

@@ -1,5 +1,5 @@
 /**
-	Resets this datetime object to the current date and time.
+	Resets this datetime object to the current date and time in UTC.
 	void reset();
 	## Remarks:
 		The expression d.reset() is equivalent to the expression d = datetime(); this is only a convenience function.

@@ -22,7 +22,7 @@ Special cases:
 * dmin(NaN, x) = x
 * dmin(NaN, NaN) = NaN
 
-This differs from a simple comparison because comparisons with NaN always return false.
+This differs from choosing with a comparison such as `a > b ? a : b`, whose result with NaN depends on the order of the arguments.
 
 ## Example
 ```NVGT

@@ -4,10 +4,12 @@
 	## Arguments:
 		* double x: The value whose square root is to be calculated.
 	## Returns:
-		double: the square root of the given value.
+		double: the square root of the given value, or NaN if x is negative.
+	## Remarks:
+		The square root of x is the number that gives x when it is multiplied by itself.
 */
 
 // Example:
 void main() {
-	alert("Example", "The square root of 16 is " + sqrt(16));
+	alert("Example", "The square root of 144 is " + sqrt(144)); // 12
 }

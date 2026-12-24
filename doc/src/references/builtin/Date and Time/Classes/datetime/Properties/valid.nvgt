@@ -1,0 +1,14 @@
+/**
+	Whether the datetime object holds a valid date and time.
+	const bool valid;
+	## Remarks:
+		The constructors and the set method already throw an exception when they are given an invalid date, so this is only false in unusual cases. It mostly exists because the calendar object in BGT had the same property.
+		To find out in advance whether some numbers form a valid date, use the `datetime_is_valid()` function.
+*/
+
+// Example:
+void main() {
+	datetime d;
+	alert("Valid", d.valid);
+	alert("Is February 30 valid?", datetime_is_valid(2024, 2, 30)); // false
+}

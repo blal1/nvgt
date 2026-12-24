@@ -1,76 +1,52 @@
 # Building NVGT for MacOS
+You only need to build NVGT if you want to change the engine or use changes that haven't been released yet. To make games, download it from [nvgt.dev](https://nvgt.dev) instead.
 
-## Building with the `build_macos.sh` script
-There is a [script to build NVGT on macOS](https://raw.githubusercontent.com/samtupy/nvgt/main/build/build_macos.sh). It will build pretty portably so you can run it basically anywhere (assuming you have Homebrew and the Xcode command line tools). It will attempt to successfully download all required dependencies and build them for you. The result will be a fully built NVGT.
+## Building with the build_macos.sh script
+The repository contains a script, build/build_macos.sh, which installs the required tools with Homebrew and then builds NVGT and the iOS stubs. It needs Homebrew and Xcode. It's also used to make the official releases.
 
-Internally, this script is used within our GitHub Actions to make builds of NVGT. It is also used within our local testing environments.
-
-### Notes
-* This script will create and activate a [virtual environment](https://docs.python.org/3/library/venv.html).
-
-This script can be ran in two modes:
-* Adding `ci` as an argument causes the dependencies to be downloaded in the current working directory inside a `deps` folder (useful if you already are working from within NVGT's source directory).
-* If `ci` is not present, the script will assume NVGT is not downloaded and will clone NVGT into the current directory before attempting to build it.
-
-### Example of Running the script with the `ci` argument
-It is assumed you are in a freshly-cloned NVGT, so that your working directory ends with `nvgt`.
-```
-chmod +x build/build_macos.sh
-./build/build_macos.sh ci
-```
-
-It will then attempt to download all required packages and build NVGT. This will take some time.
-
-### Example of Running the script without the `ci` argument
-Insure you are in a working directory where you are okay with the script making a few folders; in particular `deps` and `nvgt`. This is where all of the downloading, building, etc. will occur. The below example assumes that build_macos.sh is in the same directory, but it does not assume NVGT is already downloaded.
-
-```
-chmod +x build_macos.sh
-./build_macos.sh
-```
-
-
-## Building NVGT manually
-If you wish to build manually, some rather old instructions are below. At this time, it would probably be much more beneficial to read the `build_macos.sh` script or [readme.md](https://github.com/samtupy/nvgt) for much more updated commands; the below commands are here for reference and aren't updated often.
-
-Assuming xcode and homebrew are installed:
+If you have already cloned the repository, run it from its root with the argument `ci`:
 
 ```bash
-brew install cmake ninja autoconf automake libgit2 libtool openssl sdl2 bullet
+bash build/build_macos.sh ci
+```
 
-mkdir deps
-git clone https://github.com/codecat/angelscript-mirror
-cd "angelscript-mirror/sdk/angelscript/projects/cmake"
-mkdir build; cd build
-cmake ..
-cmake --build .
-sudo cmake --install .
+Without `ci`, the script first clones NVGT to a directory called nvgt inside the current directory, and builds it there. In this way you can download only the script and run it:
 
-cd deps
-git clone https://github.com/lsalzman/enet
-cd enet
-autoreconf -vfi
-./configure
-make
-sudo make install
+```bash
+bash build_macos.sh
+```
 
-cd deps
-git clone https://github.com/pocoproject/poco
-cd poco
-./configure --static --no-tests --no-samples
-make -s -j<n> where <n> is number of CPU cores to use
-sudo make install
+## Building by hand
+Install the Xcode command line tools and [Homebrew](https://brew.sh). Then type:
 
-cd deps
-git clone https://github.com/libgit2/libgit2
-cd libgit2
-mkdir build
-cd build
-cmake ..
-cmake --build .
-sudo cmake --install .
-
+```bash
+xcode-select --install
+brew install autoconf automake libtool cmake ninja
+git clone https://github.com/samtupy/nvgt
 cd nvgt
 cmake --preset macos
 cmake --build --preset macos
 ```
+
+The results are in the release directory: the program nvgt, plugins and other libraries in lib, and stubs in stub. They contain code for both Apple silicon and Intel processors. Use the preset `macos-debug` for a debug build. The options described in Building NVGT for Windows, such as `-DNVGT_STUBS=OFF`, work here too.
+
+### iOS stubs
+To compile games for iOS you need the iOS stubs, which can only be built on a Mac with Xcode:
+
+```bash
+cmake --preset ios
+cmake --build --preset ios
+```
+
+
+## Dependencies
+When it configures the build, CMake downloads NVGT's prebuilt dependencies from https://nvgt.dev/macosdev.zip and extracts them to a directory called macosdev in the root of the repository. It updates them when there is a newer version. Use `-DNVGT_DEPS=unmanaged` to leave the directory alone, or `-DNVGT_DEPS_PATH=<path>` to use another one.
+
+To build the dependencies yourself, which takes a long time and several gigabytes of disk space, you need Python and the vcpkg submodule. This is the only submodule of the repository, and nothing else needs it:
+
+```bash
+git submodule update --init
+cmake --preset macos -DNVGT_DEPS=build
+```
+
+Afterwards configure once more with `-DNVGT_DEPS=unmanaged`, so that they aren't built again. The readme.md in the vcpkg directory contains more information.

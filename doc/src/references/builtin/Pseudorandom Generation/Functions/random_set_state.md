@@ -4,37 +4,30 @@ Restore the state of the default random number generator.
 `bool random_set_state(const string&in state);`
 
 ## Arguments:
-* const string&in state: the encoded state string from a previous call to `random_get_state()`.
+* const string&in state: the state string from a previous call to `random_get_state()`. If this is empty, the generator is seeded again with random bytes from the operating system.
 
 ## Returns:
-bool: true if the state was successfully restored, false if the state string was invalid.
+bool: true if the state was successfully restored, false if the state string was invalid or if the default generator is one that was written in a script.
 
 ## Remarks:
-This function restores the internal state of the default random number generator from a previously saved state. After restoring, the generator will produce the same sequence of random numbers it would have produced from that point.
+After restoring a state, the generator produces the same sequence of random numbers that it produced after the state was saved. See `random_get_state()` for an explanation and for ways to use this.
 
-The state string must have been obtained from `random_get_state()` and should not be modified.
+The state must have been saved while a generator of the same class was the default one. The string doesn't have to come from the same run of the program, so you can write it to a file.
 
 ## Example:
 ```NVGT
 void main() {
-	// Save state
 	string state = random_get_state();
-	
-	// Generate and remember some numbers
 	int[] original;
-	for (int i = 0; i < 10; i++)
-		original.insert_last(random(1, 1000));
-	
-	// Restore and verify
-	if (random_set_state(state)) {
-		bool all_match = true;
-		for (int i = 0; i < 10; i++) {
-			if (random(1, 1000) != original[i])
-				all_match = false;
-		}
-		alert("All values match", all_match ? "yes" : "no");
-	} else {
+	for (int i = 0; i < 10; i++) original.insert_last(random(1, 1000));
+	if (!random_set_state(state)) {
 		alert("Error", "Failed to restore state");
+		return;
 	}
+	bool all_match = true;
+	for (int i = 0; i < 10; i++) {
+		if (random(1, 1000) != original[i]) all_match = false;
+	}
+	alert("All values match", all_match ? "yes" : "no"); // yes
 }
 ```

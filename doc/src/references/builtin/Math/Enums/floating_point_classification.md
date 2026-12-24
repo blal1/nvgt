@@ -5,20 +5,19 @@ An enumeration of the possible classifications of floating-point numbers, as ret
 * FP_NORMAL: indicates a normal (normalized) floating-point number, which is neither zero, subnormal, infinite, nor NaN.
 * FP_SUBNORMAL: indicates a subnormal (denormalized) floating-point number. These are very small values near zero that sacrifice precision to represent magnitudes smaller than the minimum normalized value.
 * FP_ZERO: indicates a zero value (either positive or negative zero).
-* FP_INFINITE: indicates positive or negative infinity, which results from operations like division by zero or overflow.
-* FP_NAN: indicates a NaN (Not a Number) value, which results from undefined operations like 0/0 or the square root of a negative number.
+* FP_INFINITE: indicates positive or negative infinity, which results from overflow or from functions such as `log(0)`.
+* FP_NAN: indicates a NaN (Not a Number) value, which results from undefined operations such as the square root of a negative number.
 
 ## Remarks
-These values correspond to the standard C/C++ floating-point classification macros defined in `<cmath>`. The `fpclassify` function returns one of these values for any float or double input.
+These values correspond to the standard C/C++ floating-point classification macros defined in `<cmath>`. Always use the names, because the numbers behind them differ between platforms. The `fpclassify` function returns one of these values for any float or double input.
 
 Understanding the classification of floating-point numbers is important for robust numerical code. For example, you should check for NaN or infinity before using the result of a potentially problematic calculation in further computations.
 
 ## Example
 ```NVGT
 void main() {
-	double values[] = {1.5, 0.0, 1.0 / 0.0, 0.0 / 0.0, 1e-320};
-	string names[] = {"1.5", "0.0", "1.0/0.0", "0.0/0.0", "1e-320"};
-	string[] class_names = {"", "FP_NAN", "FP_INFINITE", "", "FP_ZERO", "", "", "", "FP_SUBNORMAL", "", "FP_NORMAL"};
+	double[] values = {1.5, 0.0, -log(0.0), sqrt(-1.0), 1e-320};
+	string[] names = {"1.5", "0.0", "-log(0)", "sqrt(-1)", "1e-320"};
 	string result = "";
 	for (uint i = 0; i < values.length(); i++) {
 		int classification = fpclassify(values[i]);

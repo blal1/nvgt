@@ -52,25 +52,8 @@ int SQLITE_COPY = 0;                // No longer used
 
 ## Remarks
 
-Authorization callbacks allow applications to control which SQL operations are permitted. The callback receives an action code and returns `SQLITE_OK` to allow, `SQLITE_DENY` to abort with an error, or `SQLITE_IGNORE` to silently skip the operation.
+These constants are for the callback that you give to `sqlite3::set_authorizer`, which decides what SQL statements may do. The callback receives an action code and returns `SQLITE_OK` to allow the action, `SQLITE_DENY` to refuse the statement with an error, or `SQLITE_IGNORE` to skip only this action.
 
-The comments after each action code indicate what additional arguments are passed to the authorization callback for that action type.
+The comments after each action code tell which text the first 2 arguments of the callback contain. NULL means that the argument is an empty string.
 
-## Example
-
-```nvgt
-#include "sqlite3constants.nvgt"
-
-string action_name(int action) {
-    switch (action) {
-        case SQLITE_CREATE_TABLE: return "CREATE TABLE";
-        case SQLITE_DROP_TABLE: return "DROP TABLE";
-        case SQLITE_INSERT: return "INSERT";
-        case SQLITE_DELETE: return "DELETE";
-        case SQLITE_UPDATE: return "UPDATE";
-        case SQLITE_SELECT: return "SELECT";
-        case SQLITE_READ: return "READ";
-        default: return "UNKNOWN(" + action + ")";
-    }
-}
-```
+The documentation of `sqlite3::set_authorizer` contains an example.

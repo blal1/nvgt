@@ -1,13 +1,13 @@
 /**
 	Generates a random string of characters (a token).
-	string generate_token(int token_length, int mode = TOKEN_CHARACTERS | TOKEN_NUMBERS)
+	string generate_token(int token_length, int mode = TOKEN_CHARACTERS | TOKEN_NUMBERS);
 	## Arguments:
 		* int token_length: the length of the token to generate.
 		* int mode = TOKEN_CHARACTERS | TOKEN_NUMBERS: allows you to specify which characters you would like in the generated token (see remarks).
-	## returns:
-		String: a random token depending on the modes.
+	## Returns:
+		string: the token, or an empty string if the length is less than 1 or no mode is given.
 	## Remarks:
-		This function uses the `generate_custom_token` function to generate. The characters used to generate the token will depend on the modes you specified. See `token_gen_flags` enum constants for a list of supported modes that can be passed to the mode parameter.
+		See the `token_gen_flag` enum for the modes, which can be combined with the `|` operator.
 */
 
 // Example:

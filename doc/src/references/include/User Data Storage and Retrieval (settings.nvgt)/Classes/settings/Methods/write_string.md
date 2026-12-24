@@ -1,11 +1,14 @@
 # write_string
-this method writes into the data by a given key.
+Stores a string.
 
 `bool settings::write_string(const string&in key, const string&in value);`
 
 ## Arguments:
-* const string&in key: the key to write to.
-* const string&in value: the value to write.
+* const string&in key: the key to write to. If it exists already, its value is replaced.
+* const string&in value: the string to store.
 
 ## Returns:
-bool: true on success, false on failure
+bool: true on success, false if the object isn't active or the file could not be saved.
+
+## Remarks:
+In the ini format, a key may only contain English letters, digits, single spaces and the characters `$ ' * - . : _ ~`.

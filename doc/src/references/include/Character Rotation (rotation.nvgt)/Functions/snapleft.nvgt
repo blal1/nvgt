@@ -1,0 +1,23 @@
+/**
+	Get the direction a given number of degrees to the left of a main direction.
+	double snapleft(double deg, int direction, double inc = 45);
+	## Arguments:
+		* double deg: not used.
+		* int direction: the direction to start from in degrees, normally the result of getdir().
+		* double inc = 45: how many degrees to turn.
+	## Returns:
+		double: the new direction, from 0 to less than 360.
+	## Remarks:
+		As getdir() rounds down, a character facing 100 degrees is turned to 45 rather than to 90. If you want the first press to line the character up with 90, use the result of getdir() itself when it differs from the current angle.
+*/
+
+// Example:
+#include "rotation.nvgt"
+
+void main() {
+	double facing = 100;
+	double main_direction = getdir(facing); // 90
+	if (main_direction == facing) facing = snapleft(facing, int(main_direction));
+	else facing = main_direction;
+	alert("Facing", facing); // 90
+}

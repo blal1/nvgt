@@ -30,7 +30,7 @@ void main() {
     
     // Create terrain layers
     m.add_tile(0, 100, 0, 100, 0, 0, "dirt");
-    m.add_tile(0, 100, 0, 100, 1, 1, "grass");  // Grass on top
+    m.add_tile(0, 100, 0, 100, 1, 1, "grass");  // Grass one level above
     m.add_tile(20, 30, 20, 30, 0, 1, "water");  // A small pond
     
     // Check different elevations

@@ -12,7 +12,7 @@
 		* const quaternion&in other: the quaternion to copy.
 	## Remarks:
 		The four numbers of a quaternion are not angles, and are not meant to be set by hand. A default constructed quaternion is the identity, meaning no rotation, which is also available as `IDENTITY_QUATERNION`. Make other rotations with `quaternion_from_axis_angle()` or `quaternion_from_euler_angles()`. Rotations are measured in radians.
-		Quaternions are used to rotate bodies in a physics_world. Multiplying two quaternions with `*` combines their rotations, the one on the right being applied first, and multiplying a quaternion by a vector rotates that vector. Unlike angles, quaternions don't suffer from awkward cases such as the order of rotations mattering or rotations that line up and lose a direction, and they interpolate smoothly with `slerp()`.
+		Quaternions are used to rotate bodies in a physics_world. Multiplying two quaternions with `*` combines their rotations, the one on the right being applied first, and multiplying a quaternion by a vector rotates that vector. The order matters just as it does when you turn an object with your hands. The advantage of quaternions over a set of three angles is that there is no orientation in which two of the axes line up and a direction of movement is lost, and that they interpolate smoothly with `slerp()`.
 */
 
 // Example:

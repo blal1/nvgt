@@ -1,9 +1,9 @@
 /**
 	Accesses the complex number with r and i swapped, returning complex(i, r).
-	complex complex::ir [property];
+	complex complex::ir;
 	## Remarks:
 		This property returns a new complex number where the real and imaginary parts are swapped. For a complex number (r, i), accessing `.ir` returns complex(i, r). This is useful for certain mathematical transformations and conversions.
-		The property can also be set, which assigns the swapped values back to the original complex number.
+		The property can also be set, which stores the two parts of the assigned number in swapped order.
 */
 
 // Example:

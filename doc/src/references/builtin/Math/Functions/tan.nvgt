@@ -5,9 +5,12 @@
 		* double x: The angle (in radians) to get the tangent of.
 	## Returns:
 		double: the tangent of the angle.
+	## Remarks:
+		To use an angle in degrees, multiply it by pi and divide it by 180.
+		The tangent is the sine divided by the cosine. It is the slope of a line at that angle, so it grows without limit as the angle gets close to 90 degrees.
 */
 
 // Example:
 void main() {
-	alert("Example", "The tangent of 45 is " + tan(45 * 3.14159 / 180) + " radians");
+	alert("Example", "The tangent of 45 degrees is " + round(tan(45 * 3.14159265 / 180), 3)); // 1
 }

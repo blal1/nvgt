@@ -4,10 +4,13 @@
 	## Arguments:
 		* double x: The angle (in radians) to get the sine of.
 	## Returns:
-		double: the sine of the angle.
+		double: the sine of the angle, between -1 and 1.
+	## Remarks:
+		To use an angle in degrees, multiply it by pi and divide it by 180.
+		The sine starts at 0, rises to 1, goes down through 0 to -1 and comes back to 0 each time the angle increases by a full turn. Besides geometry, this is a simple way to make something swing back and forth, such as the pitch of a siren.
 */
 
 // Example:
 void main() {
-	alert("Example", "The sine of 45 is " + sin(45 * 3.14159 / 180) + " radians");
+	alert("Example", "The sine of 30 degrees is " + sin(30 * 3.14159265358979 / 180)); // 0.5
 }

@@ -30,6 +30,6 @@ void main() {
 	double a = copysign(5.0, -1.0);  // -5.0
 	double b = copysign(-5.0, 1.0);  // 5.0
 	double c = copysign(5.0, -0.0);  // -5.0 (negative zero has negative sign)
-	alert("copysign", "copysign(5, -1) = " + a + "\ncopysign(-5, 1) = " + b);
+	alert("copysign", "copysign(5, -1) = " + a + "\ncopysign(-5, 1) = " + b + "\ncopysign(5, -0.0) = " + c);
 }
 ```

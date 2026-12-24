@@ -1,13 +1,17 @@
 /**
-	Returns the largest integer less than or equal to a value.
+	Rounds a value down to a whole number.
 	double floor(double x);
 	## Arguments:
 		* double x: The value whose floor is to be calculated.
 	## Returns:
-		double: the largest integer less than or equal to x.
+		double: the largest whole number less than or equal to x.
+	## Remarks:
+		Down means towards negative infinity, so the floor of 5.9 is 5 but the floor of -5.9 is -6. This makes it the right function to find the tile that contains a position: assigning the position to an integer discards the fraction instead, which treats everything between -1 and 1 as tile 0.
 */
 
 // Example:
 void main() {
-	alert("Example", "The floor of 3.14 is " + floor(3.14));
+	alert("Example", "The floor of 5.9 is " + floor(5.9)); // 5
+	alert("Example", "The floor of 5 is " + floor(5)); // 5
+	alert("Example", "The floor of -5.9 is " + floor(-5.9)); // -6
 }

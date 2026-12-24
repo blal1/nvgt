@@ -1,2 +1,2 @@
 # Instance Management
-This include provides the `instance` class, which allows you to manage the way multiple instances of your game are handled. For example, you could use this class to check if your game is already running, or stop it from running until only one instance exists.
+This include provides the `instance` class, which tells you whether your game is already running. You can use it to prevent players from starting the game twice by accident, or to make a new copy wait until the old one has closed, for example after an update.

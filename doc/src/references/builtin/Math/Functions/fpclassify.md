@@ -27,8 +27,8 @@ For checking specific conditions, you can also use the more specific functions: 
 ## Example
 ```NVGT
 void main() {
-	double values[] = {1.5, 0.0, 1.0 / 0.0, 0.0 / 0.0, 1e-320};
-	string names[] = {"1.5", "0.0", "1/0", "0/0", "1e-320"};
+	double[] values = {1.5, 0.0, -log(0.0), sqrt(-1.0), 1e-320};
+	string[] names = {"1.5", "0.0", "-log(0)", "sqrt(-1)", "1e-320"};
 	string result = "";
 	for (uint i = 0; i < values.length(); i++) {
 		int c = fpclassify(values[i]);

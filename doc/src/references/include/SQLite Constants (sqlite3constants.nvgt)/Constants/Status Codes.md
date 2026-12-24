@@ -1,6 +1,6 @@
 # Status Codes
 
-Constants for querying SQLite runtime status information.
+Constants for querying SQLite runtime status information. They are only listed here because the include defines them.
 
 ## Global Status Codes
 
@@ -52,25 +52,4 @@ int SQLITE_STMTSTATUS_MEMUSED = 99;      // Memory used by statement
 
 ## Remarks
 
-Status codes are used to query performance metrics and resource usage. This information is useful for profiling, debugging, and optimizing database operations.
-
-Global status codes report on the entire SQLite library. Database connection status codes report on a specific connection. Statement status codes report on a specific prepared statement.
-
-## Example
-
-```nvgt
-#include "sqlite3constants.nvgt"
-
-void analyze_performance(int cache_hits, int cache_misses) {
-    // These values would come from SQLITE_DBSTATUS_CACHE_HIT and CACHE_MISS
-    int total = cache_hits + cache_misses;
-    if (total > 0) {
-        float hit_rate = float(cache_hits) / float(total) * 100.0;
-        println("Cache hit rate: " + round(hit_rate, 1) + "%");
-        
-        if (hit_rate < 90) {
-            println("Consider increasing cache size for better performance");
-        }
-    }
-}
-```
+In the C library, these are used to ask for figures about memory and performance. The nvgt_sqlite plugin has no methods for this, so the constants can't be used in a script at this time.

@@ -1,0 +1,15 @@
+/**
+	Seed the random number generator with a 64 bit starting point value.
+	void seed64(uint64 s);
+	## Arguments:
+		* uint64 s: The seed to use, for example the result of `random_seed64()`.
+	## Remarks:
+		This method exists on random_interface and on random_xorshift. Only random_xorshift uses all 64 bits of the seed. When this is called through a random_interface handle that refers to another generator, only the lower 32 bits are used, as if they were passed to `seed()`.
+*/
+
+// Example:
+void main() {
+	random_xorshift r;
+	r.seed64(1234567890123);
+	alert("Always the same number", r.range(1, 1000));
+}

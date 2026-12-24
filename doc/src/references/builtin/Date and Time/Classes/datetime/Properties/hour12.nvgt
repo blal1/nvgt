@@ -1,6 +1,6 @@
 /**
-	Represents the current hour (from 0 to 12) of the datetime object.
-	const uint hour12;
+	Represents the hour of the datetime object on a 12 hour clock, from 1 to 12. Both midnight and noon are 12, use the AM or PM property to tell them apart.
+	const int hour12;
 */
 
 // Example:

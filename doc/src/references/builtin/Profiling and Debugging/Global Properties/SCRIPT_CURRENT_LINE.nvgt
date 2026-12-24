@@ -1,6 +1,6 @@
 /**
-	Returns the current line in your script as it's executing.
-	string SCRIPT_CURRENT_LINE;
+	The number of the line being executed.
+	const int SCRIPT_CURRENT_LINE;
 */
 
 // Example:

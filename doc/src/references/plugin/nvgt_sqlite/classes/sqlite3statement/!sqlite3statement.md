@@ -2,32 +2,38 @@
 Represents a prepared SQL statement that can be executed multiple times with different parameters.
 
 ## Remarks:
-Prepared statements are created using sqlite3::prepare(). They offer several advantages:
-* **Performance**: the SQL is parsed and compiled once, then can be executed many times.
-* **Security**: parameter binding prevents SQL injection attacks.
-* **Convenience**: easy to work with binary data and NULL values.
+Statements are created with `sqlite3::prepare()`, there is no constructor. This is how you use one:
 
-The typical workflow is:
-1. Create the statement with db.prepare()
-2. Bind parameters using bind_* methods
-3. Call step() to execute - returns SQLITE_ROW for each result row, or SQLITE_DONE when finished
-4. For SELECT queries, use column_* methods to read values
-5. Call reset() to reuse the statement with new parameters
+1. Create the statement with `db.prepare()`, and check that it isn't null.
+2. Set the values of the parameters with the methods whose names begin with bind. The first parameter has the index 1.
+3. Call `step()`. It returns SQLITE_ROW for each row of the result, and SQLITE_DONE at the end. Statements that don't return rows give SQLITE_DONE at once.
+4. After each SQLITE_ROW, read the values with the methods whose names begin with column. The first column has the index 0.
+5. Call `reset()` before you bind other values and execute the statement again.
+
+A statement that isn't finished may keep the database locked for other programs, so reset it or let go of the handle if you stop reading early.
 
 ## Example:
-```nvgt
-sqlite3statement@ stmt = db.prepare("SELECT name, score FROM players WHERE score > ?");
-stmt.bind_int(1, 1000);  // Parameter indices start at 1
-while (stmt.step() == SQLITE_ROW) {
-	string name = stmt.column_text(0);  // Column indices start at 0
-	int score = stmt.column_int(1);
-	println(name + ": " + score);
-}
-// Reuse with different parameter
-stmt.reset();
-stmt.clear_bindings();
-stmt.bind_int(1, 2000);
-while (stmt.step() == SQLITE_ROW) {
-	// Process results...
+```NVGT
+#pragma console
+#pragma plugin nvgt_sqlite
+#include "sqlite3constants.nvgt"
+
+void main() {
+	sqlite3 db(":memory:");
+	db.execute("CREATE TABLE players (name TEXT, score INTEGER)");
+	db.execute("INSERT INTO players VALUES ('Alice', 1500), ('Bob', 2300), ('Sam', 700)");
+	sqlite3statement@ query = db.prepare("SELECT name, score FROM players WHERE score > ?");
+	if (@query == null) {
+		println(db.get_last_error_text());
+		return;
+	}
+	int[] minimums = {1000, 2000};
+	for (uint i = 0; i < minimums.length(); i++) {
+		println("More than " + minimums[i] + ":");
+		query.bind_int(1, minimums[i]);
+		while (query.step() == SQLITE_ROW)
+			println(query.column_text(0) + ": " + query.column_int(1));
+		query.reset();
+	}
 }
 ```

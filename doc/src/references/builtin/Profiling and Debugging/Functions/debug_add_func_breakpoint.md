@@ -1,28 +1,28 @@
 # debug_add_func_breakpoint
-Adds a breakpoint that triggers when a specific function is called.
+Adds a breakpoint that is hit when a function is called, for the NVGT script debugger.
 
 `void debug_add_func_breakpoint(const string& in function_name);`
 
 ## Arguments:
-* const string& in function_name: the name of the function to break on.
+* const string& in function_name: the name of the function to stop in, without its parameters.
 
 ## Remarks:
-When running with the NVGT debugger attached, execution will pause whenever the specified function is called, allowing you to inspect parameters and program state at the function entry point.
+When the script runs in the NVGT debugger, it pauses when a function with this name is entered, and you can inspect its parameters. If the debugger isn't running, such as in a compiled game, this function does nothing.
 
-If the debugger is not attached, this function does nothing.
-
-The function name should match how it appears in the script. For methods, you may need to include the class name (e.g., `"MyClass::my_method"`).
+Only the name is compared. For a method, give the name of the method without its class, such as "take_damage" and not "player::take_damage". If several classes or overloads have a function with that name, the breakpoint is set in the first one that is called.
 
 ## Example:
-```nvgt
+```NVGT
+// Run this with the --debug option.
+class player {
+	int health = 100;
+	void take_damage(int amount) { health -= amount; }
+}
+
 void main() {
-	// Break whenever the 'process_input' function is called
-	debug_add_func_breakpoint("process_input");
-	
-	// Break on a specific method
-	debug_add_func_breakpoint("Player::take_damage");
-	
-	// Continue execution - debugger will pause when those functions are called
-	game_loop();
+	debug_add_func_breakpoint("take_damage");
+	player p;
+	p.take_damage(30); // The debugger stops as this method begins.
+	alert("Health", p.health);
 }
 ```

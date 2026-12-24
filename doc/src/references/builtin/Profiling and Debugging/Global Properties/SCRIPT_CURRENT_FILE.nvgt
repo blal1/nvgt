@@ -1,6 +1,6 @@
 /**
-	Returns the current file your script is running form.
-	string SCRIPT_CURRENT_FILE;
+	The path of the source file that the code being executed is in.
+	const string SCRIPT_CURRENT_FILE;
 */
 
 // Example:

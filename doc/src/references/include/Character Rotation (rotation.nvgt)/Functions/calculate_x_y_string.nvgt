@@ -1,0 +1,18 @@
+/**
+	Describe an angle in words.
+	string calculate_x_y_string(double deg);
+	## Arguments:
+		* double deg: the angle, from 0 to 360, as returned by calculate_x_y_angle().
+	## Returns:
+		string: a description in English, such as straight in front or behind and slightly to the right, or an empty string if the angle is outside of the range.
+	## Remarks:
+		The descriptions become less precise in the middle: everything between 40 and 89 degrees is slightly in front and a fair distance off to the right.
+*/
+
+// Example:
+#include "rotation.nvgt"
+
+void main() {
+	double angle = calculate_x_y_angle(0, 0, 10, -1, north);
+	alert("The door is", calculate_x_y_string(angle)); // slightly behind and far off to the right
+}

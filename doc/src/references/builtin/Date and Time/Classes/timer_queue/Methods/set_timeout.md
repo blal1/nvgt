@@ -1,35 +1,39 @@
 # set_timeout
-Change a timer's timeout and repeating settings.
+Give an existing timer a new timeout, and start it over.
 
 `bool timer_queue::set_timeout(const string&in timer_id, uint64 milliseconds, bool repeating = false);`
 
 ## Arguments:
-* const string&in timer_id: the ID of the timer to modify.
-* uint64 milliseconds: the new timeout value.
-* bool repeating: whether the timer should repeat.
+* const string&in timer_id: the ID of the timer to change.
+* uint64 milliseconds: the new timeout, which must be at least 1.
+* bool repeating = false: whether the timer should repeat.
 
 ## Returns:
-bool: true if the timer was found and modified, false if no timer with that ID exists.
+bool: true if the timer was changed, false if no timer with that ID exists.
 
 ## Remarks:
-This changes the timer's settings without replacing its callback or data. If milliseconds is greater than 0 or repeating is true, the timer is rescheduled immediately.
+The function and the data of the timer stay the same. The timer counts from the beginning again, using the new timeout.
+
+Note that repeating is false unless you pass true, so a repeating timer stops repeating if you leave the argument out.
+
+Unlike `set()`, this method doesn't correct a timeout of 0. A repeating timer that is given one stops firing, and any other timer still fires once at the time that was set before. To cancel a timer, use `delete()`.
 
 ## Example:
 ```NVGT
 timer_queue timers;
-
-uint callback(string id, string data) {
-	screen_reader_speak("Timer fired", true);
+int beats = 0;
+uint on_beat(string id, string data) {
+	beats++;
+	if (beats == 5) timers.set_timeout(id, 200, true); // Speed up after five beats.
+	screen_reader_speak("beat", true);
 	return 0;
 }
-
 void main() {
-	timers.set("adaptive", @callback, 1000, true);
-	
-	// Later, speed up the timer
-	timers.set_timeout("adaptive", 500, true);
-	
-	// Or slow it down
-	timers.set_timeout("adaptive", 2000, true);
+	show_window("Press escape to exit");
+	timers.set("beat", on_beat, 1000, true);
+	while (!key_pressed(KEY_ESCAPE)) {
+		timers.loop();
+		wait(5);
+	}
 }
 ```

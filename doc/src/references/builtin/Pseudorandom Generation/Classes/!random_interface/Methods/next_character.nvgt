@@ -1,0 +1,17 @@
+/**
+	Return a random character between a minimum and a maximum.
+	string next_character(const string&in min, const string&in max);
+	## Arguments:
+		* const string&in min: The first character that could be generated.
+		* const string&in max: The last character that could be generated.
+	## Returns:
+		string: A random character within the given range, or an empty string if either argument is empty.
+	## Remarks:
+		This works with ASCII characters. Only the first byte of each argument is used, and the result is a single byte.
+*/
+
+// Example:
+void main() {
+	random_pcg r;
+	alert("info", "Your seat is " + r.next_character("A", "F") + r.range(1, 30));
+}

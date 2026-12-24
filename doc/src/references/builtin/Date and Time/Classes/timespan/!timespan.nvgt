@@ -21,7 +21,7 @@
 	## Remarks:
 		A timespan is a plain value like an integer, rather than a handle. The default constructor creates a length of zero.
 		The parts given to a constructor are simply added together, so they may exceed their usual ranges. `timespan(5, 3000000)` is 8 seconds.
-		Subtracting one datetime, calendar or timestamp from another gives a timespan, and a timespan can be added to or subtracted from all three. The properties of a timespan either give one part of the length, such as the minutes from 0 to 59, or the whole length measured in one unit, such as total_minutes. A timespan can also be compared with, added to and subtracted from a number of microseconds.
+		Subtracting one datetime or calendar from another gives a timespan. Subtracting two timestamps gives a number of microseconds, which can be assigned to a timespan. A timespan can be added to or subtracted from all three. The properties of a timespan either give one part of the length, such as the minutes from 0 to 59, or the whole length measured in one unit, such as total_minutes. A timespan can also be compared with, added to and subtracted from a number of microseconds.
 */
 
 // Example:

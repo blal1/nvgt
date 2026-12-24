@@ -18,7 +18,7 @@ void main() {
 	int[] combo;
 	int count = 0;
 	// Only process the first 10 combinations
-	while (gen.next(combo) && count < 10) {
+	while (count < 10 && gen.next(combo)) {
 		count++;
 	}
 	// Stop the enumeration and start fresh

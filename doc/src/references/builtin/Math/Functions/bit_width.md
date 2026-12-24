@@ -31,7 +31,7 @@ Properties:
 ## Example
 ```NVGT
 void main() {
-	uint32 values[] = {0, 1, 7, 8, 255, 256};
+	uint32[] values = {0, 1, 7, 8, 255, 256};
 	string result = "";
 	for (uint i = 0; i < values.length(); i++) {
 		result += "bit_width(" + values[i] + ") = " + bit_width(values[i]) + "\n";

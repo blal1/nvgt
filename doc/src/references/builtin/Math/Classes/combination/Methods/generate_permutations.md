@@ -9,7 +9,7 @@ bool generate_permutations(int items);
 * int items: the number of items in the set. Must be at least 1.
 
 ## Returns
-bool: true on success, false if the parameters are invalid.
+bool: true on success, false if the parameters are invalid. In that case, an enumeration that was already in progress is not affected.
 
 ## Remarks
 This algorithm generates all possible orderings of the items in a set. Each permutation contains every item exactly once, but in a different order. The total number of permutations is items! (factorial).

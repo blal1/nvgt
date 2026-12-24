@@ -1,6 +1,6 @@
 /**
 	The number of bytes in a terabyte.
-	const uint TERABYTES;
+	const uint64 TERABYTES;
 */
 
 // Example:

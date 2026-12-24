@@ -1,0 +1,43 @@
+/**
+	A flow of execution that runs a function of your script at the same time as the rest of your program.
+	1. thread();
+	2. thread(const string&in name);
+	## Arguments (2):
+		* const string&in name: a name for the thread, which is useful to tell threads apart in log messages.
+	## Remarks:
+		Creating the object doesn't run anything yet, call start() with a function to do that. The function receives a dictionary, which is the way to give it information and to get results back, see thread_callback.
+		For most purposes async is easier to use, as it calls any function with normal arguments and gives you its return value. Use a thread for work that goes on for a long time, such as a loop that watches for something during the whole game, and a thread_pool for many short tasks.
+		Remember that anything both the thread and the rest of the program touch must be protected, for example with a mutex, atomic variables or a thread_event.
+		If an exception is thrown in the function and not caught there, the function ends but nothing is reported, neither to the user nor to the thread that called join(). Put a try block around the code of the function if you need to know about errors.
+		The thread keeps running if the thread object goes out of scope, and there is no method to stop it from outside. The function must return by itself, so give a function with a loop a way to learn that it should end, such as an atomic_flag, atomic_bool or thread_event, then set it and call join() before your program exits.
+		Functions that involve the user interface, such as alert() or show_window(), must only be called on the main thread.
+*/
+
+// Example:
+#pragma console
+atomic_bool quit;
+
+void autosave(dictionary@ args) {
+	int saves = 0;
+	while (!quit) {
+		if (!thread_sleep(1000)) break; // Interrupted by wake_up().
+		saves++;
+		println("Saved the game.");
+	}
+	args.set("saves", saves);
+}
+
+void main() {
+	dictionary args;
+	thread saver("autosave");
+	saver.start(autosave, args);
+	println("Playing for 3 and a half seconds...");
+	wait(3500);
+	quit = true;
+	saver.wake_up(); // Don't make the player wait for the end of the thread_sleep call.
+	saver.join();
+	// The thread has ended, so the dictionary is safe to read.
+	int saves;
+	args.get("saves", saves);
+	println("The game was saved " + saves + " times.");
+}

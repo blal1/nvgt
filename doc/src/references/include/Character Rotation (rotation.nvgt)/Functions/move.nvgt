@@ -1,0 +1,34 @@
+/**
+	Calculate the position one step away from a point in a given direction.
+	1. vector move(double x, double y, double deg, double dir = 0.0);
+	2. vector move(double x, double y, double z, double deg, double dir);
+	3. vector move(double x, double y, double z, double deg, double zdeg, double dir, double zdir);
+	## Arguments:
+		* double x: the x coordinate to start from.
+		* double y: the y coordinate to start from.
+		* double z (2, 3): the z coordinate to start from.
+		* double deg: the direction the character is facing, in degrees.
+		* double zdeg (3): the vertical angle, in degrees, where 0 is level, 90 is straight up and 270 is straight down.
+		* double dir: the direction of the step relative to deg, for example 0 to walk forward, 180 to walk backward and 90 to step to the right.
+		* double zdir (3): an angle added to zdeg.
+	## Returns:
+		vector: the new position, which is always 1 unit away from the old one.
+	## Remarks:
+		This only calculates a position. Check whether the character may go there before you store it. For steps of another length, multiply the difference: `position + (move(position.x, position.y, facing) - position) * 0.5`.
+		The new coordinates are fractions unless the direction is one of the four main ones. Either keep them that way and round them when you look up a tile, or only let the player turn by 90 degrees.
+		Note that with three coordinates, the dir argument is required. With two coordinates and four numbers, the fourth is dir, not z.
+*/
+
+// Example:
+#include "rotation.nvgt"
+
+void main() {
+	vector pos(0, 0, 0);
+	double facing = 90; // East.
+	pos = move(pos.x, pos.y, facing); // One step forward, to 1, 0.
+	pos = move(pos.x, pos.y, facing, west); // One step to the left, which is to the north, to 1, 1.
+	string info = round(pos.x, 2) + ", " + round(pos.y, 2);
+	pos = move(pos.x, pos.y, pos.z, facing, half_up, 0, 0); // Fly diagonally upwards.
+	info += "\n" + round(pos.x, 2) + ", " + round(pos.y, 2) + ", " + round(pos.z, 2); // 1.71, 1, 0.71
+	alert("Position", info);
+}

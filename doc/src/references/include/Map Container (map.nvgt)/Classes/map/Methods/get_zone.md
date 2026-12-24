@@ -44,9 +44,9 @@ void main() {
     
     if (!current_zone.empty()) {
         if (current_zone == "safe_haven") {
-            println("You feel safe here. Enemies cannot enter.");
+            alert("Zone", "You feel safe here. Enemies cannot enter.");
         } else if (current_zone == "boss_arena") {
-            println("A powerful presence fills the air...");
+            alert("Zone", "A powerful presence fills the air...");
         }
     }
 }

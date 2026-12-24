@@ -19,9 +19,7 @@ Linear interpolation (lerp) computes a value between a and b based on the interp
 
 Values of t outside [0, 1] produce extrapolated results: t < 0 extrapolates before a, and t > 1 extrapolates past b.
 
-This function is fundamental in animation, graphics, physics simulations, and anywhere smooth transitions between values are needed.
-
-The implementation guarantees that lerp(a, b, 0) == a and lerp(a, b, 1) == b exactly (not just approximately).
+This is the usual way to move something smoothly from one value to another, such as a fading volume, the pitch of an engine that speeds up, or the position of a moving object.
 
 ## Example
 ```NVGT
@@ -29,12 +27,9 @@ void main() {
 	// Interpolate halfway between 10 and 20
 	double mid = lerp(10.0, 20.0, 0.5);
 	alert("lerp", "Midpoint: " + mid); // 15.0
-	// Animate position over time
-	double start_pos = 0.0;
-	double end_pos = 100.0;
-	for (double t = 0.0; t <= 1.0; t += 0.25) {
-		double pos = lerp(start_pos, end_pos, t);
-		// pos goes 0, 25, 50, 75, 100
-	}
+	// The positions of an object that moves from 0 to 100 in four steps.
+	string positions;
+	for (int step = 0; step <= 4; step++) positions += lerp(0.0, 100.0, step / 4.0) + " ";
+	alert("Moving", positions); // 0 25 50 75 100
 }
 ```

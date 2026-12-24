@@ -23,10 +23,10 @@ This is equivalent to checking `!is_inf(x) && !is_nan(x)`.
 ```NVGT
 void main() {
 	double a = 1.5;
-	double b = 1.0 / 0.0; // infinity
-	double c = 0.0 / 0.0; // NaN
+	double b = -log(0.0); // infinity
+	double c = sqrt(-1.0); // NaN
 	alert("is_finite", "is_finite(1.5) = " + is_finite(a) + 
-		"\nis_finite(1/0) = " + is_finite(b) +
-		"\nis_finite(0/0) = " + is_finite(c));
+		"\nis_finite(-log(0)) = " + is_finite(b) +
+		"\nis_finite(sqrt(-1)) = " + is_finite(c));
 }
 ```

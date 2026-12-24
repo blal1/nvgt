@@ -13,16 +13,18 @@ double calculate_gamma(double x);
 float/double: the gamma function of x.
 
 ## Remarks
-The gamma function extends the factorial to real and complex numbers. For positive integers, Gamma(n) = (n-1)!
+The gamma function extends the factorial to numbers that are not whole. For positive integers, Gamma(n) = (n-1)!
 
-The gamma function is defined for all real numbers except non-positive integers (0, -1, -2, ...), where it has poles (goes to infinity).
+The gamma function is defined for all real numbers except non-positive integers (0, -1, -2, ...), where it has poles.
 
 Properties:
 * Gamma(1) = 1
 * Gamma(n) = (n-1)! for positive integers
 * Gamma(x+1) = x * Gamma(x)
 * Gamma(0.5) = sqrt(pi)
-* Gamma(x) = infinity for non-positive integers
+* Gamma(0) = infinity
+* Gamma(x) = NaN for negative integers
+* Gamma(x) = infinity if the result is too large to be represented, which for a double happens from about x = 171.7
 * Gamma(NaN) = NaN
 
 The gamma function is important in statistics (appears in the chi-squared and t-distributions), physics, and combinatorics.

@@ -4,9 +4,9 @@
 	## Arguments:
 		* const vector&in axis: the axis to measure around.
 	## Returns:
-		float: the angle in radians.
+		float: the angle in radians, from -pi to pi.
 	## Remarks:
-		This is meant for rotations that are around the given axis, such as turning around the z axis, to find out how far that was.
+		This is meant for rotations that are around the given axis, such as turning around the z axis, to find out how far that was. A rotation of more than half a turn is reported as the shorter turn in the other direction.
 */
 
 // Example:

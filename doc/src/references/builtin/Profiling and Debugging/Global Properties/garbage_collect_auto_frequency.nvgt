@@ -1,11 +1,15 @@
 /**
-	Controls how often extra garbage collection is performed in automatic modes. Default is 300000 milliseconds (5 minutes). Valid values are from 2000 (2 seconds) to 86400000 (24 hours).
+	How often the automatic garbage collection does an extra step, in milliseconds.
 	int garbage_collect_auto_frequency;
-	# Remarks
-		When this interval has passed, the system will lightly perform extra garbage cleanup.
+	## Remarks:
+		The default is 300000, which is 5 minutes. Valid values are from 2000 (2 seconds) to 86400000 (24 hours), and any other value is ignored.
+		In the automatic modes the collector already runs in small steps all the time. Each time this interval has passed, one additional step is done. You rarely need to change it. See `garbage_collect_mode`.
 */
 
 // Example:
 void main() {
+	garbage_collect_auto_frequency = 60000;
+	alert("GC frequency", garbage_collect_auto_frequency);
+	garbage_collect_auto_frequency = 5; // Too small, so it is ignored.
 	alert("GC frequency", garbage_collect_auto_frequency);
 }

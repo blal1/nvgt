@@ -11,12 +11,12 @@ double frexp(double x, int&out exp);
 * int&out exp: receives the exponent as an integer.
 
 ## Returns
-float/double: the normalized fraction in the range [0.5, 1) or zero.
+float/double: the normalized fraction, whose absolute value is in the range [0.5, 1), or zero.
 
 ## Remarks
-This function breaks down a floating-point number x into a mantissa m and an exponent e such that x = m * 2^e, where m is in the range [0.5, 1) (or zero if x is zero).
+This function breaks down a floating-point number x into a mantissa m and an exponent e such that x = m * 2^e, where the absolute value of m is in the range [0.5, 1) (or zero if x is zero).
 
-This is useful for examining the internal representation of floating-point numbers, implementing arbitrary-precision arithmetic, or normalizing values.
+For negative values, the fraction is negative as well. This is useful for examining the internal representation of floating-point numbers or normalizing values.
 
 The inverse operation is `ldexp(m, e)`, which computes m * 2^e.
 

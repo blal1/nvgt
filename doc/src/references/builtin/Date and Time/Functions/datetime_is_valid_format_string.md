@@ -1,5 +1,5 @@
 # datetime_is_valid_format_string
-Check if a string is a valid date/time format specifier.
+Check if a string is exactly one of the standard date/time format strings.
 
 `bool datetime_is_valid_format_string(const string&in fmt);`
 
@@ -7,28 +7,17 @@ Check if a string is a valid date/time format specifier.
 * const string&in fmt: the format string to check.
 
 ## Returns:
-bool: true if the format string contains valid date/time format specifiers.
+bool: true if the string is equal to one of the `DATE_TIME_FORMAT` constants, false otherwise.
 
 ## Remarks:
-This function checks if the input string contains valid format specifiers that can be used with `datetime::format()` or `parse_datetime()`.
+Despite its name, this function does not check whether a format string of your own is usable. It returns false for `%Y-%m-%d`, even though `datetime::format()` accepts that. Such a check isn't needed: every string can be used as a format, and characters that aren't part of a specifier are simply copied.
 
-Format specifiers include:
-* `%Y` - four-digit year
-* `%m` - two-digit month
-* `%d` - two-digit day
-* `%H` - two-digit hour (24-hour)
-* `%M` - two-digit minute
-* `%S` - two-digit second
-* And many others
+To check a string that contains a date, use `datetime_is_valid_format()`.
 
 ## Example:
 ```NVGT
 void main() {
-	// Valid format strings
-	alert("%Y-%m-%d", datetime_is_valid_format_string("%Y-%m-%d") ? "valid" : "invalid");
-	alert("%H:%M:%S", datetime_is_valid_format_string("%H:%M:%S") ? "valid" : "invalid");
-	
-	// String without format specifiers
-	alert("Plain text", datetime_is_valid_format_string("hello") ? "valid" : "invalid");
+	alert("ISO 8601", datetime_is_valid_format_string(DATE_TIME_FORMAT_ISO8601) ? "standard" : "not standard"); // standard
+	alert("%Y-%m-%d", datetime_is_valid_format_string("%Y-%m-%d") ? "standard" : "not standard"); // not standard
 }
 ```

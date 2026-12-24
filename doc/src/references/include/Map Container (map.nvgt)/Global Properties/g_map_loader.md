@@ -21,15 +21,16 @@ class custom_map : map {
     string author;
 }
 
+namespace map_functions {
+    void author(const string&in name) {
+        cast<custom_map@>(map).author = name;
+    }
+}
+
 void main() {
     // Create a custom map loader
     map_loader custom_loader;
     @custom_loader.map_factory = function() { return custom_map(); };
-    custom_loader.map_header_code = """
-        void author(const string&in name) {
-            cast<custom_map@>(map).author = name;
-        }
-    """;
     
     // Replace the default global loader
     @g_map_loader = custom_loader;

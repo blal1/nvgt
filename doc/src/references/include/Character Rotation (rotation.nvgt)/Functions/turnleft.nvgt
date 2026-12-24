@@ -1,0 +1,18 @@
+/**
+	Calculate the direction a character faces after turning to the left.
+	double turnleft(double deg, double inc);
+	## Arguments:
+		* double deg: the direction before turning, in degrees.
+		* double inc: how many degrees to turn.
+	## Returns:
+		double: the new direction, 0 or more.
+	## Remarks:
+		See turnright() for the other way.
+*/
+
+// Example:
+#include "rotation.nvgt"
+
+void main() {
+	alert("Direction", turnleft(10, 45)); // 325
+}

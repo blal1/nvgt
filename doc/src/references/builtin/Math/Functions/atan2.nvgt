@@ -1,14 +1,22 @@
 /**
-	Returns the arc tangent of y/x, where y and x are the coordinates of a point.
+	Returns the angle of the direction from the origin to a point.
 	double atan2(double y, double x);
 	## Arguments:
-		* double y: The ordinate coordinate.
-		* double x: The abscissa coordinate.
+		* double y: The y coordinate of the point. Note that it comes first.
+		* double x: The x coordinate of the point.
 	## Returns:
-		double: the arc tangent of y/x.
+		double: the angle in radians, between -pi and pi. It is 0 for the direction of the positive x axis and increases counterclockwise.
+	## Remarks:
+		This is the arc tangent of y/x, but unlike with `atan(y / x)`, the signs of both arguments are used to find the right quadrant, and x can be 0. If both arguments are 0 the result is 0.
+		To find the direction from one object to another, pass the differences between their coordinates.
+		If you swap the two arguments, you get a compass heading instead: 0 for the positive y axis (north) and increasing clockwise, so that the positive x axis (east) is a quarter turn.
 */
 
 // Example:
 void main() {
-    alert("Example", "The arc tangent of (1, 2) is " + atan2(1, 2) + " radians");
+	double player_x = 5, player_y = 5, enemy_x = 5, enemy_y = 2;
+	double angle = atan2(enemy_y - player_y, enemy_x - player_x);
+	alert("Angle", round(angle * 180 / 3.14159265, 0) + " degrees"); // -90, straight down
+	double heading = atan2(enemy_x - player_x, enemy_y - player_y);
+	alert("Compass heading", round(heading * 180 / 3.14159265, 0) + " degrees"); // 180, south
 }

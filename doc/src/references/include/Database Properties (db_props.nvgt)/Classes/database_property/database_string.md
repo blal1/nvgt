@@ -21,18 +21,17 @@ Supports implicit conversion to string.
 ## Example:
 
 ```NVGT
+#pragma console
+#pragma plugin nvgt_sqlite
 #include "db_props.nvgt"
 
 class document : database_object {
-	database_int id;
-	database_string title;
-	database_string content;
-	
+	database_int id("id", "auto");
+	database_string title("title", "Untitled");
+	database_string content("content");
+
 	document(sqlite3@ db) {
 		super(db, "documents", "id");
-		id = database_int("id", "auto");
-		title = database_string("title", "Untitled");
-		content = database_string("content");
 		content.blob = true; // Store as binary
 		postconstruct();
 	}
@@ -41,14 +40,14 @@ class document : database_object {
 void main() {
 	sqlite3 db;
 	db.open(":memory:");
-	
+
 	document d(db);
 	db.execute(d.schema);
-	
+
 	d.title = "My Document";
 	d.content = "Hello, World!";
 	d.commit();
-	
+
 	// String methods work directly
 	println("Title length: " + d.title.length());
 	println("Upper: " + d.title.upper());

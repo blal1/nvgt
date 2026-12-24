@@ -1,13 +1,17 @@
 /**
 	Returns the base 10 logarithm of a value.
-	double log10(double x);
+	1. double log10(double a);
+	2. float log10(float a);
 	## Arguments:
-		* double x: The value whose base 10 logarithm is to be calculated.
+		* double/float a: The value whose base 10 logarithm is to be calculated. It must be greater than 0.
 	## Returns:
-		double: the base 10 logarithm of the given value.
+		double/float: the base 10 logarithm of the given value, negative infinity if a is 0, or NaN if a is negative.
+	## Remarks:
+		The result is the power that 10 has to be raised to in order to get the value. Decibels are based on it: a linear volume between 0 and 1 is `20 * log10(volume)` decibels, so 0.5 is about -6 and 0 is negative infinity.
 */
 
 // Example:
 void main() {
-    alert("Example", "The base 10 logarithm of 100 is " + log10(100));
+	alert("Example", "The base 10 logarithm of 1000 is " + log10(1000.0)); // 3
+	alert("Half the volume", round(20 * log10(0.5), 2) + " decibels"); // -6.02
 }

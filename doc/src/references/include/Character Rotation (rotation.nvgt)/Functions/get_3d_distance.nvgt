@@ -1,17 +1,20 @@
 /**
 	Get the distance between two x/y/z points.
-	double get_3d_distance(double x1, double y1, double z1, double x2, double y2, double z2);
+	1. double get_3d_distance(double x1, double y1, double z1, double x2, double y2, double z2);
+	2. double get_3d_distance(vector c1, vector c2);
 	## Arguments:
-		* double x1: the first x point.
-		* double y1: the first y point.
-		* double z1: the first z point.
-		* double x2: the second x point.
-		* double y2: the second y point.
-		* double z2: the second z point.
+		* double x1 (1): the first x point.
+		* double y1 (1): the first y point.
+		* double z1 (1): the first z point.
+		* double x2 (1): the second x point.
+		* double y2 (1): the second y point.
+		* double z2 (1): the second z point.
+		* vector c1 (2): the first point.
+		* vector c2 (2): the second point.
 	## Returns:
 		double: the distance between the two points.
 	## Remarks:
-		This function uses the Euclidean distance formula, meaning it will return the possible closest distance between the two points.
+		This function uses the Euclidean distance formula, meaning it will return the length of a straight line between the two points.
 */
 
 // Example:
@@ -20,5 +23,5 @@
 void main() {
 	double x1 = 2.0, y1 = 0.3, z1 = 0.0;
 	double x2 = 6.8, y2 = 9.45, z2 = 1.942;
-	alert("The distance between (" + x1 + ", " + y1 + ", " + z1 + ") and (" + x2 + ", " + y2 + ", " + z2 + ") is", get_2d_distance(x1, y1, x2, y2));
+	alert("The distance between (" + x1 + ", " + y1 + ", " + z1 + ") and (" + x2 + ", " + y2 + ", " + z2 + ") is", get_3d_distance(x1, y1, z1, x2, y2, z2));
 }

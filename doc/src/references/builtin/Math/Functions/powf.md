@@ -16,14 +16,13 @@ float: a^b (a raised to the power b).
 This is the single-precision (float) version of the power function. For double precision, use `pow`.
 
 Special cases:
-* powf(x, 0) = 1 for any x
+* powf(x, 0) = 1 for any x, including 0
 * powf(0, y) = 0 for positive y
 * powf(1, y) = 1 for any y
 * powf(x, 1) = x
 * powf(negative, non-integer) = NaN
-* powf(0, 0) is implementation-defined (typically 1)
 
-For computing 2^x specifically, use `exp2` for better accuracy. For computing e^x, use `exp`.
+For computing 2^x specifically, you can use `exp2`. For computing e^x, use `exp`.
 
 ## Example
 ```NVGT

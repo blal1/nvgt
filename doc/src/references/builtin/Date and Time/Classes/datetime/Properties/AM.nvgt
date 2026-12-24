@@ -1,5 +1,5 @@
 /**
-	A boolean which is true if the datetime object is set to an hour before noon (ante meridiem).
+	A boolean which is true if the datetime object is set to a time before noon (ante meridiem).
 	const bool AM;
 */
 

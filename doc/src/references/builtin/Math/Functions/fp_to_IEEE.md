@@ -25,6 +25,6 @@ See also `fp_from_IEEE` for the reverse operation.
 ```NVGT
 void main() {
 	uint bits = fp_to_IEEE(1.0f);
-	alert("IEEE 754", "1.0f in hex: 0x" + string_to_upper(hex(bits))); // 0x3F800000
+	alert("IEEE 754", "1.0f in hex: 0x" + format_uint(bits, "H")); // 0x3F800000
 }
 ```

@@ -1,4 +1,4 @@
-# get_keys
+# get_keys (keys)
 List all top-level keys.
 
 `string[] json::get_keys() const property;`
@@ -7,4 +7,6 @@ List all top-level keys.
 `string[]`: An array containing all top-level keys.
 
 ## Remarks:
-This property does not include keys from nested objects; use `keys_recursive` for that.
+As this is a property, use it as `my_json.keys`. It does not include keys from nested objects; use `keys_recursive` for that.
+
+The keys are sorted alphabetically and not in the order you added them.

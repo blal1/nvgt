@@ -1,0 +1,26 @@
+/**
+	Calculate the direction of a point as seen by a character.
+	double calculate_x_y_angle(double x1, double y1, double x2, double y2, double deg, bool at_least_1_tile = true, bool floor_deg = true);
+	## Arguments:
+		* double x1: the x coordinate of the character.
+		* double y1: the y coordinate of the character.
+		* double x2: the x coordinate of the point.
+		* double y2: the y coordinate of the point.
+		* double deg: the direction the character is facing, in degrees.
+		* bool at_least_1_tile = true: whether to return 0 if the point is less than 1 unit away.
+		* bool floor_deg = true: whether to round the result down to a whole number.
+	## Returns:
+		double: the angle in degrees, clockwise from the direction the character faces. 0 is straight ahead, 90 to the right, 180 behind and 270 to the left.
+	## Remarks:
+		To get the compass direction of the point instead, pass 0 for deg. If the character should turn towards the point, add the result to its direction with turnright().
+*/
+
+// Example:
+#include "rotation.nvgt"
+
+void main() {
+	// The enemy is northeast of the player.
+	double facing_north = calculate_x_y_angle(0, 0, 5, 5, north);
+	double facing_east = calculate_x_y_angle(0, 0, 5, 5, east);
+	alert("Angles", facing_north + ", " + facing_east); // 45, 315
+}

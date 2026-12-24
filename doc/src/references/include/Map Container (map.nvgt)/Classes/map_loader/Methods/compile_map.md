@@ -20,11 +20,12 @@ string: The compiled bytecode, or an empty string if compilation failed.
 
 Compiling maps to bytecode offers several advantages:
 
-- **Faster loading**: Bytecode loads much faster than source code since compilation is skipped
-- **Network transfer**: Bytecode can be safely sent over the network for multiplayer map sharing
+- **Loading**: the compilation is skipped when the map is loaded
 - **Distribution**: You can distribute maps without exposing the source code
 
-The `strip_debug` parameter removes debug information like line numbers and variable names. This reduces bytecode size but makes debugging more difficult. Use it for production builds.
+Bytecode is not checked when it is loaded, so never load any from a source you don't trust, see the introduction to this include.
+
+The `strip_debug` parameter removes debug information like line numbers and variable names. This reduces the size but makes debugging more difficult. Use it for production builds.
 
 ## Example
 
@@ -40,7 +41,7 @@ void main() {
             seed(12345);
             for (int x = 0; x < 100; x += 10) {
                 for (int y = 0; y < 100; y += 10) {
-                    tile(x, x + 10, y, y + 10, 0, 0, choice({"grass", "dirt", "sand"}));
+                    tile(x, x + 9, y, y + 9, 0, 0, choice({"grass", "dirt", "sand"}));
                 }
             }
         }

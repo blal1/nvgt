@@ -15,7 +15,7 @@ float/double: ln(|Gamma(x)|).
 ## Remarks
 The log-gamma function computes ln(|Gamma(x)|), which avoids the overflow that would occur when computing Gamma(x) directly for large x.
 
-Since the gamma function grows extremely rapidly (faster than exponential), using `calculate_lgamma` is essential when working with large factorials or gamma values. For example, Gamma(171) overflows a double, but lgamma(171) is perfectly representable.
+Since the gamma function grows extremely rapidly (faster than exponential), using `calculate_lgamma` is essential when working with large factorials or gamma values. For example, Gamma(172) overflows a double, but its logarithm is only about 711.7.
 
 Properties:
 * lgamma(1) = 0

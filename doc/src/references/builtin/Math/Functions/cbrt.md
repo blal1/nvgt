@@ -30,8 +30,8 @@ Special cases:
 ## Example
 ```NVGT
 void main() {
-	double positive = cbrt(27);
-	double negative = cbrt(-27);
+	double positive = cbrt(27.0);
+	double negative = cbrt(-27.0);
 	alert("cbrt", "cbrt(27) = " + positive + "\ncbrt(-27) = " + negative); // 3, -3
 }
 ```

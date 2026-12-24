@@ -14,7 +14,7 @@
 // Example:
 // Press space to perform a calculation, and press enter to see the result only so long as the calculation is not in progress.
 thread_event keep_calculating;
-bool exit_program = false; // NVGT will wrap atomic flags later, for now we'll piggyback off the keep_calculating event.
+atomic_bool exit_program; // Read by one thread and set by another, so an ordinary bool isn't enough.
 mutex calculation_mutex;
 int calculation;
 void do_calculations() {

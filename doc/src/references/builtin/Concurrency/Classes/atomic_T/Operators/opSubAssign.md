@@ -1,5 +1,5 @@
 # opSubAssign
-Atomically replaces the current value with the result of computation involving the previous value and `arg`. The operation is a read-modify-write operation. Specifically, performs atomic subtraction. Equivalent to `return fetch_sub(arg) + arg;`.
+Atomically replaces the current value with the result of computation involving the previous value and `arg`. The operation is a read-modify-write operation. Specifically, performs atomic subtraction. Equivalent to `return fetch_sub(arg) - arg;`.
 
 ```nvgt
 T opSubAssign( T arg );

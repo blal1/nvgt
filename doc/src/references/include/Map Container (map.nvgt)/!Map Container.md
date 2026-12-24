@@ -1,8 +1,8 @@
 # Map Container (map.nvgt)
 
-This include provides a high-level, subscripting-oriented 3D map implementation. It allows you to load map data from AngelScript code and even compile maps to bytecode for transfer over the network.
+This include provides a high-level, subscripting-oriented 3D map implementation. It allows you to load map data from AngelScript code and even to compile maps to bytecode, so that they can be distributed without their source code.
 
-**Important:** This include is located in `nvgt_extra/includes/map.nvgt`, not in NVGT's standard `release/include/` directory. You must have the `nvgt_extra` repository or copy this file to your project to use it.
+**Important:** This include is not among the ones shipped in the include directory of NVGT. It is located at `extra/includes/map.nvgt` in NVGT's source repository. Copy the file to the folder of your project, and the examples on these pages will work as they are.
 
 ## Overview
 
@@ -15,7 +15,9 @@ The map system consists of several key components:
 
 ## How It Works
 
-Maps are defined as AngelScript code with a `void map()` function. Inside this function, you use helper functions like `tile()` and `zone()` to define areas. The map loader compiles and executes this code in a sandboxed environment, populating a `map` object with the defined areas.
+Maps are defined as AngelScript code with a `void map()` function. Inside this function, you use helper functions like `tile()` and `zone()` to define areas. The map loader compiles this code as a script of its own and executes it, populating a `map` object with the defined areas. The code of the map can use the functions of the `map_functions` namespace and the basic parts of NVGT such as strings, arrays and math, but not the rest of your game, nor anything that reaches the outside such as files, sounds or alert(). It can still run forever, though, if its author writes an endless loop.
+
+If an area is added where there is one already, the later one is on top.
 
 ## Example
 
@@ -52,7 +54,7 @@ void main() {
 
 ## Extending the Map System
 
-You can inherit from the `map` class to add custom functionality, and extend the `map_functions` namespace to add new functions available in map scripts:
+You can inherit from the `map` class to add custom functionality, and extend the `map_functions` namespace to add new functions available in map scripts. Such functions are part of your game, so they may do anything, and `map` in them is the map being loaded:
 
 ```nvgt
 #include "map.nvgt"
@@ -88,7 +90,11 @@ void main() {
 
 ## Compiling Maps for Distribution
 
-You can compile map source code to bytecode for faster loading and distribution:
+You can compile map source code to bytecode, which skips the compilation when the map is loaded and hides the source from players.
+
+**Warning:** only load bytecode that you have made yourself. Bytecode is not checked before it runs, so damaged or malicious data can crash the game or worse. Even passing the source code of a map with `allow_compilation` set to false crashes the program instead of returning an error. If players exchange maps, send the source code, or verify that the bytecode is authentic before you load it. Bytecode may also stop working with another version of NVGT, or after you have changed the functions in the `map_functions` namespace, so keep the source.
+
+Here is how it is done:
 
 ```nvgt
 #include "map.nvgt"
@@ -111,7 +117,8 @@ void main() {
     // The bytecode can be saved to a file or sent over a network
     // Load from bytecode by passing allow_compilation=false
     map@ m = load_map(bytecode, false, null, errors);
-    alert("Success", "Map loaded from bytecode!");
+    if (@m == null) alert("Error", join(errors, "\n"));
+    else alert("Success", "The map loaded from bytecode has " + m.get_tile(1, 1, 0) + " at 1, 1");
 }
 ```
 

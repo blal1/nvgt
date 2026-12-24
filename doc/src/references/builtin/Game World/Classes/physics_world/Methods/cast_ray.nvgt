@@ -10,6 +10,7 @@
 		bool: true if a body was hit, false if the ray reached its end without touching anything.
 	## Remarks:
 		The point that was hit is `origin + direction * hit_fraction`. Casting a ray from a point towards another and checking whether anything is in the way is a simple line of sight check.
+		If the ray starts inside a body, that body is hit with a fraction of 0. This includes the body of a physics_character, so a ray that starts at the position of the player hits the player. Start it a little outside of the character's radius instead.
 */
 
 // Example:

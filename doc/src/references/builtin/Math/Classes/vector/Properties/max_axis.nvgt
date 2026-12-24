@@ -1,5 +1,5 @@
 /**
-	The index of the vector's largest coordinate, 0 for x, 1 for y or 2 for z.
+	The index of the vector's largest coordinate, 0 for x, 1 for y or 2 for z. It is meant to be used with the [] operator, as in `v[v.max_axis]`.
 	const int vector::max_axis;
 */
 

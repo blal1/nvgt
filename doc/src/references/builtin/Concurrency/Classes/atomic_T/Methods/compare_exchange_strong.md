@@ -1,26 +1,43 @@
 # compare_exchange_strong
-Atomically compares the value representation of this atomic object with that of `expected`. If both are bitwise-equal, performs an atomic read-modify-write operation on this atomic object with `desired` (that is, replaces the current value of this atomic object with `desired`); otherwise, performs an atomic load of this atomic object and places it's actual value into `expected`. If failure is either `MEMORY_ORDER_RELEASE` or `MEMORY_ORDER_ACQ_REL`, the behavior is undefined. 
+Replaces the value with a new one, but only if it is still the one you expect.
 
-1: `bool compare_exchange_strong(T& expected, T desired, memory_order success, memory_order failure);`
-2: `bool compare_exchange_strong(T& expected, T desired, memory_order order = MEMORY_ORDER_SEQ_CST);`
+1. `bool compare_exchange_strong(T&inout expected, T desired, memory_order order = MEMORY_ORDER_SEQ_CST);`
+2. `bool compare_exchange_strong(T&inout expected, T desired, memory_order success, memory_order failure);`
 
-## Parameters (1):
-* `T& expected`: reference to the value expected to be found in this atomic object.
-* `T desired`: the value that SHALL replace the one in this atomic object if and only if it is bitwise-equal to `expected`.
-* `memory_order success`: the memory synchronization ordering that SHALL be used for the read-modify-write operation if the comparison succeeds.
-* `memory_order failure`: the memory synchronization ordering that SHALL be used for the load operation if the comparison fails.
-* `memory_order order`: the memory synchronization order that SHALL be used for both the read-modify-write operation and the load operation depending on whether the comparison succeeds or fails.
+## Arguments:
+* T&inout expected: a variable holding the value you expect to find. If the atomic variable holds something else, that value is written here.
+* T desired: the value to store if the atomic variable held `expected`.
+* memory_order order = MEMORY_ORDER_SEQ_CST (1): the memory order of the operation.
+* memory_order success (2): the memory order used if the value is replaced.
+* memory_order failure (2): the memory order used if it isn't. It must not be `MEMORY_ORDER_RELEASE` or `MEMORY_ORDER_ACQ_REL`, for which the behavior is undefined.
 
 ## Returns:
-`true` if the atomic value was successfully changed, false otherwise.
+bool: true if the value was replaced, false if the atomic variable didn't hold `expected`.
 
 ## Remarks:
-This function is available on all atomic types.
+This is available on all atomic types.
 
-Within the above function signatures, `T` is used as a placeholder for the actual type. For example, if this object is an `atomic_int`, then `T` SHALL be `int`.
+The comparison and the replacement happen as one step. This makes it possible to build operations which have no method of their own: load the value, work out the new one, then try to store it, and start again with the new value of `expected` if another thread changed the variable in the meantime.
 
-The operations of comparison and copying SHALL be executed in a bitwise manner. Consequently, no invocation of a constructor, assignment operator, or similar function SHALL occur, nor SHALL any comparison operators be utilized during these operations.
+Values are compared bit by bit, which matters for the floating point types: 0.0 and -0.0 count as different.
 
-In contrast to the `compare_exchange_weak` function, this function SHALL NOT spuriously fail.
+compare_exchange_weak() does the same but may fail for no reason, which is fine in a loop that tries again anyway. Use this version when there is no loop.
 
-In scenarios where the use of the `compare_exchange_weak` function would necessitate iteration, whereas this function would not, the latter SHALL be considered preferable. Exceptions to this preference exist in cases where the object representation of type T might encompass trap bits or offer multiple representations for the same value, such as floating-point NaNs. Under these circumstances, `compare_exchange_weak` generally proves effective, as it tends to rapidly converge upon a stable object representation.
+## Example:
+```NVGT
+#pragma console
+atomic_int best_score;
+
+// Store a score only if it is better than the best one, whatever other threads are doing.
+void submit_score(int score) {
+	int current = best_score.load();
+	while (score > current && !best_score.compare_exchange_strong(current, score)) {} // On failure, current receives the latest value.
+}
+
+void main() {
+	submit_score(50);
+	submit_score(20);
+	submit_score(70);
+	println("Best score: " + best_score.load()); // 70
+}
+```

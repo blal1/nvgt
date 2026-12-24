@@ -1,4 +1,4 @@
 # INI Reader and Writer
-This is a class designed to read and write INI configuration files.
+This include provides the `ini` class, which reads and writes INI files. This is a simple text format for configuration that people can edit with any text editor.
 
-I can't promise that the specification will end up being followed to the letter, but I'll try. At this time, though the order of keys and sections will remain the same, the whitespace, comment, and line structure of an externally created ini file may not remain in tact if that file is updated and rewritten using this include.
+The order of sections and keys is kept when a file is loaded and saved again. Comments, blank lines and the spaces around keys and values are not, so they disappear from a file that somebody wrote by hand once your program saves it.

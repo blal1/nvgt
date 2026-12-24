@@ -1,14 +1,28 @@
 /**
-	Manually triggers the garbage collector.
+	Runs the garbage collector.
 	void garbage_collect(bool full = true);
-	# Arguments
-		full: True for a full cycle, false for a small increment.
-	# Remarks
-		If full is set to false, the garbage collector only runs a small increment. If you have set the garbage collect mode to manual, you will need to regularly call this function yourself throughout the game. Otherwise this will be done automatically every 5-25 milliseconds, either in a dedicated thread, or during a wait() operation.
-		If full is set to true, this will do a full cleanout. This could take considerably longer, especially in larger games, so the automatic system never does this. It is up to you to perform a full cycle at a time that is appropriate for your game.
+	## Arguments:
+		* bool full = true: true to run a full cycle, false to run one small step.
+	## Remarks:
+		Most objects are destroyed as soon as nothing refers to them any more. The garbage collector finds the remaining ones, which are objects that refer to each other in a circle, such as a player holding a handle to a weapon that holds a handle to its player.
+		By default NVGT does this on its own in small steps, see the `garbage_collect_mode` property. If you set that property to 1, you must call this function regularly yourself, for example garbage_collect(false) in your main loop.
+		A full cycle looks at every object that the collector knows about, so it can take noticeable time in a large game. Choose a moment where a pause doesn't matter, such as after unloading a map.
+		If `garbage_collect_mode` is 3, the collector belongs to its own thread. In this mode calling the function with false does nothing, and calling it with true only makes that thread run its next extra step early.
 */
 
 // Example:
+class node {
+	node@ other;
+}
+
 void main() {
+	// Create objects that refer to each other, so only the garbage collector can destroy them.
+	for (int i = 0; i < 1000; i++) {
+		node a, b;
+		@a.other = b;
+		@b.other = a;
+	}
+	timer t;
 	garbage_collect();
+	alert("Garbage collected", "A full cycle took " + t.elapsed + " milliseconds");
 }

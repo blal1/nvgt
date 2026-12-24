@@ -1,0 +1,10 @@
+/**
+	Represents the real component of the complex number.
+	float complex::r;
+*/
+
+// Example:
+void main() {
+	complex c(3, 1);
+	alert("The real part is", c.r);
+}

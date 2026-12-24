@@ -1,7 +1,5 @@
 # Subsystem Constants
-This include provides constants for NVGT's subsystem access masks. These are used with the `script_module::set_access_mask` function to control which parts of NVGT's API are available to dynamically executed scripts.
-
-This is primarily useful for sandboxing user scripts or creating restricted execution environments.
+This include provides the `NVGT_SUBSYSTEM` enum. Its constants stand for the parts of NVGT, and are used with the `script_module::set_access_mask` method to choose what a script that your game loads while it runs may use. See the Subscripting Tutorial for an introduction.
 
 `#include "nvgt_subsystems.nvgt"`
 
@@ -11,19 +9,17 @@ This is primarily useful for sandboxing user scripts or creating restricted exec
 #include "nvgt_subsystems.nvgt"
 
 void main() {
-	// Create a sandboxed script environment
-	script_module@ sandbox = script_module();
-	
-	// Only allow general, data, and datetime functions
+	script_module@ sandbox = script_get_module("sandbox", 2);
+	sandbox.add_section("code", "void test() { file_delete(\"important.txt\"); }");
 	sandbox.set_access_mask(NVGT_SUBSYSTEM_SCRIPTING_SANDBOX);
-	
-	// Or allow everything except filesystem and network
-	uint mask = NVGT_SUBSYSTEM_EVERYTHING & ~NVGT_SUBSYSTEM_FS & ~NVGT_SUBSYSTEM_NET;
-	sandbox.set_access_mask(mask);
+	string[] errors;
+	if (sandbox.build(errors) < 0) alert("As expected, this script is refused", join(errors, "\n"));
 }
 ```
 
 ## Remarks
-Access masks are bitmasks that can be combined using bitwise OR (`|`) or restricted using bitwise AND with NOT (`& ~`).
+Set the mask before you build the module. A function that the mask doesn't allow doesn't exist as far as the script is concerned, so a script that uses it fails to build.
 
-The `NVGT_SUBSYSTEM_SCRIPTING_SANDBOX` constant provides a minimal safe set of subsystems for running untrusted code.
+Combine constants with the `|` operator to allow several parts. To allow everything except some parts, use `&` and `~`, as in `NVGT_SUBSYSTEM_EVERYTHING & ~NVGT_SUBSYSTEM_FS`. For code that you don't trust, list what is allowed instead of what is forbidden, so that nothing is forgotten.
+
+A mask doesn't limit how long a script runs. Use `script_module::max_statement_count` for that.

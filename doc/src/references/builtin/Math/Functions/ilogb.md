@@ -15,12 +15,11 @@ int: the unbiased exponent of x as a signed integer.
 ## Remarks
 This function returns the exponent part of the floating-point representation. For a normalized floating-point number x (not zero, subnormal, infinite, or NaN), the value of ilogb(x) is the same as `floor(log2(|x|))`.
 
-The returned value is the exponent such that 1 <= x * 2^(-ilogb(x)) < 2 for normalized numbers.
+The returned value is the exponent such that 1 <= |x| * 2^(-ilogb(x)) < 2 for normalized numbers.
 
 Special cases:
-* ilogb(0) returns a special value (typically INT_MIN or FP_ILOGB0)
-* ilogb(infinity) returns INT_MAX or FP_ILOGBNAN
-* ilogb(NaN) returns INT_MAX or FP_ILOGBNAN
+* ilogb(infinity) = 2147483647, the largest int
+* ilogb(0) and ilogb(NaN) return an extreme value close to either end of the int range, which depends on the platform. On Windows these are -2147483648 and 2147483647.
 
 For the exponent as a floating-point number, use `logb`.
 

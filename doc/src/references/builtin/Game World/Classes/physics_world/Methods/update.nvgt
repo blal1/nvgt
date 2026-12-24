@@ -5,7 +5,7 @@
 		* float delta_time: the number of seconds to advance by, normally the time since the last call.
 		* int collision_steps = 1: how many steps the update is divided into for collision detection. Use more when delta_time is large, about one for each 1/60th of a second, otherwise fast objects can pass through thin ones.
 	## Remarks:
-		Call this every frame of your game loop. Contact listener callbacks are dispatched before it returns, and characters are updated afterwards. For the most predictable results, call it with the same small value each time rather than with a variable frame time.
+		Call this every frame of your game loop. After the bodies have moved, the characters find out what they are standing on, and then the callbacks of the contact listener are called, all before this method returns. For the most predictable results, call it with the same small value each time rather than with a variable frame time.
 */
 
 // Example:

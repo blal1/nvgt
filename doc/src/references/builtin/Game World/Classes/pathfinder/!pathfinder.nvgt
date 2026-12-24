@@ -2,12 +2,14 @@
 	Find the cheapest path between two tiles of a grid, asking a callback how difficult each tile is to cross.
 	pathfinder(int size = 1024, bool cache = true);
 	## Arguments:
-		* int size = 1024: how many tiles the pathfinder allocates room for at a time, from 1 to 16777216. Larger values use more memory but search large maps with fewer allocations.
-		* bool cache = true: whether to remember the paths and tile difficulties found, which makes finding paths again much faster until reset() is called. Callbacks that take the parent tile can't be used with caching.
+		* int size = 1024: how many tiles the pathfinder allocates room for at a time, from 1 to 16777216. This isn't a limit, more is allocated when it is used up. Larger values use more memory but search large maps with fewer allocations.
+		* bool cache = true: whether to remember the paths and tile difficulties found, so that the callback isn't asked about the same tile again until reset() is called. Callbacks that take the parent tile can't be used with caching.
 	## Remarks:
 		Give the pathfinder a callback with set_callback_function(), which returns how difficult a tile is to cross: 0 for open ground, higher numbers up to 9 for harder terrain such as mud or stairs, and 10 or more for tiles that can't be crossed at all, such as walls. find() then returns the path from one tile to another that costs the least, moving between neighboring tiles in x, y and z.
+		The pathfinder knows nothing about the size of your world. The callback must return 10 for every tile outside of it, including those with a z other than 0 if the world is flat. Otherwise a search for a destination that can't be reached never runs out of tiles to try.
 		The callback is called many times during a search, so it should be fast, such as looking up a coordinate_map. With caching, a tile's difficulty is only asked for once until reset(), so call reset(), or set automatic_reset, when the map changes.
 		The search uses the A* algorithm from the MicroPather library. Coordinates must be between -524288 and 524287.
+		Difficulties mean the same as in BGT, except that 10 may be returned as well as anything above it. Unlike BGT's pathfinder object, this one works in three dimensions and doesn't build a map in advance, so there are no create_map and destroy_map methods. For an introduction, see the Pathfinder Tutorial.
 */
 
 // Example:

@@ -1,0 +1,20 @@
+/**
+	Get the name of a direction.
+	string dir_to_string(int direction, bool more_detail = true);
+	## Arguments:
+		* int direction: the direction in degrees, 0 or more.
+		* bool more_detail = true: whether to use 16 names, such as north - northeast, or only the 8 main ones.
+	## Returns:
+		string: the name in English.
+	## Remarks:
+		With more detail, the names of the 8 main directions are only used for the exact angles, such as 45. Everything in between gets the name of the direction between the two, so 1 degree is already north - northeast. Without it the angle is rounded down to the last main direction.
+		A negative direction causes an index out of bounds exception.
+		The names come from the global arrays rotation_directions and detailed_rotation_directions.
+*/
+
+// Example:
+#include "rotation.nvgt"
+
+void main() {
+	alert("Directions", dir_to_string(45) + ", " + dir_to_string(80) + ", " + dir_to_string(80, false)); // northeast, east - northeast, northeast
+}

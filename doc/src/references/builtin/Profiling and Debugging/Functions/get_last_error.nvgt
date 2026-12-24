@@ -1,15 +1,19 @@
 /**
-	Get the last error flagged by the engine.
+	Returns the last error code set by certain functions of NVGT, and resets it.
 	int get_last_error();
 	## Returns:
-		int: the error code that was flagged.
-	## Remarks
-		This will usually be flagged for recoverable errors in functions that can't return error information directly, such as input and conversion functions, or when more information is available, such as in file or threading operations. More serious errors will usually throw exceptions.
-		Please note: At this time there are very few functions that make use of this flag.
+		int: the error code, or 0 if no error was set since the last call.
+	## Remarks:
+		Some functions can't report a failure through their return value, or have more to say about it than false. For example `input_box()` returns a string, so it sets this code if the user cancels. More serious errors throw exceptions instead.
+		Reading the code sets it back to 0, so store it in a variable if you need it more than once. A function that succeeds doesn't clear the code of an earlier one. If you want to be sure that an error comes from a certain call, call get_last_error once before it.
+		At this time only a few functions use this code. In BGT many more did, so when you port a BGT game, look at the documentation of each function to see how it reports errors in NVGT.
 */
 
 // Example:
 void main() {
-	input_box("Test", "Cancel to cause an error"); // Error is set if you cancel.
-	alert("Error", get_last_error());
+	get_last_error(); // Forget any earlier error.
+	string name = input_box("Name", "Enter your name, or cancel to cause an error");
+	int error = get_last_error();
+	if (error != 0) alert("Canceled", "The error code is " + error);
+	else alert("Hello", name);
 }

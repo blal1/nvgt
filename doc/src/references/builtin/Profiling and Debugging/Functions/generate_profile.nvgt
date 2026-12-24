@@ -1,13 +1,36 @@
 /**
-	Returns any data stored in the profiler.
+	Returns the results of the profiler as text.
 	string generate_profile(bool reset = true);
-	#Arguments
-		* reset: If true, resets profile data.
+	## Arguments:
+		* bool reset = true: if true, the results are cleared after they are returned. The profiler keeps running if it was running.
+	## Returns:
+		string: the profile, or an empty string if nothing was recorded.
+	## Remarks:
+		The text begins with the number of functions that were called and the total time. One line follows for each function, with its declaration, the time spent in it in milliseconds and the percentage of the total. The functions that took the most time come first.
+		The total time runs from the start of the profiling, or the last reset, until this function is called. If you stop the profiler first, call this right afterwards, or else the percentages are too low.
+		In BGT, generate_profile wrote its results to a file and stopped the profiler. In NVGT you decide what to do with the string, for example save it with `file_put_contents()`.
 */
 
 // Example:
+int count_primes(int limit) {
+	int found = 0;
+	for (int i = 2; i < limit; i++) {
+		if (is_prime(i)) found++;
+	}
+	return found;
+}
+
+bool is_prime(int n) {
+	for (int i = 2; i * i <= n; i++) {
+		if (n % i == 0) return false;
+	}
+	return true;
+}
+
 void main() {
 	start_profiling();
-	wait(1000);
-	alert("Profile", generate_profile());
+	count_primes(20000);
+	string profile = generate_profile();
+	stop_profiling();
+	alert("Profile", profile);
 }

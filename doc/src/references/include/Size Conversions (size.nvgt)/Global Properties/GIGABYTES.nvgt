@@ -1,6 +1,6 @@
 /**
 	The number of bytes in a gigabyte.
-	const uint GIGABYTES;
+	const uint64 GIGABYTES;
 */
 
 // Example:

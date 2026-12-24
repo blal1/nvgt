@@ -1,4 +1,7 @@
 # local_path
-Toggles whether the data should be saved in the path where the script is being executed, or in the appdata. false is default.
+Whether the data is saved under the working directory rather than in the settings folder of the operating system, as given to the `setup()` method.
 
 `bool settings::local_path;`
+
+## Remarks:
+Only read this property. Setting it doesn't change where the data is saved.

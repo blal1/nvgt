@@ -8,12 +8,12 @@ bool generate_all_combinations(int items, int min_size, int max_size);
 
 ## Arguments
 * int items: the number of items in the set. Must be at least 2.
-* int size: the number of items in each combination.
+* int size: the number of items in each combination. Must be at least 1, and can be greater than items since repetitions are allowed.
 * int min_size: the minimum number of items in each combination. Must be at least 1.
 * int max_size: the maximum number of items in each combination. Must be greater than or equal to min_size.
 
 ## Returns
-bool: true on success, false if the parameters are invalid.
+bool: true on success, false if the parameters are invalid. In that case, an enumeration that was already in progress is not affected.
 
 ## Remarks
 This algorithm generates all possible combinations where:

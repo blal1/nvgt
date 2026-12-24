@@ -1,31 +1,22 @@
 # random_seed64
-Generate a cryptographically secure 64-bit random seed.
+Returns 8 random bytes from the operating system, usually used for seeding random number generators.
 
 `uint64 random_seed64();`
 
 ## Returns:
-uint64: a cryptographically secure random 64-bit value.
+uint64: a random 64-bit value.
 
 ## Remarks:
-This function uses the operating system's cryptographic random number generator to produce a seed value suitable for initializing pseudorandom number generators.
+This function uses the operating system's cryptographic random number generator to produce a seed value suitable for initializing pseudorandom number generators. Unlike the numbers from those generators, it can't be predicted from earlier results.
 
-Unlike the pseudorandom generators (`random_pcg`, `random_well`, etc.), this function produces true random values that cannot be predicted, making it ideal for generating seeds, cryptographic nonces, or any application requiring unpredictable random values.
-
-For shorter seeds, use `random_seed()` which returns a 32-bit value.
+Only `random_xorshift` can make use of a 64-bit seed. For the other generators use `random_seed()`, which returns a 32-bit value. If you need more than 8 bytes, for example for a key, use `random_bytes()`.
 
 ## Example:
 ```NVGT
 void main() {
-	// Generate a secure seed
 	uint64 seed = random_seed64();
-	alert("Secure seed", seed);
-	
-	// Use it to initialize a generator
-	random_xorshift@ rng = random_xorshift(seed);
-	
-	// Now generate reproducible random numbers
-	for (int i = 0; i < 5; i++) {
-		alert("Random " + i, rng.range(1, 100));
-	}
+	alert("Seed", seed);
+	random_xorshift generator(seed);
+	alert("The first number for this seed", generator.range(1, 100));
 }
 ```

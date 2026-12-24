@@ -1,6 +1,6 @@
 /**
-	Represents the current month of the datetime object.
-	const uint month;
+	Represents the month (from 1 to 12) of the datetime object.
+	const int month;
 */
 
 // Example:

@@ -2,7 +2,7 @@
 	Represents the current timestamp held by the datetime object in julian days.
 	const double julian_day;
 	## Remarks:
-		The [julian day](http://en.wikipedia.org/wiki/Julian_day) measures, including decimal fractions, the amount of time that has passed (in years) since Monday, January 1st, 4713 BC at 12 PM Universal Time.
+		The [julian day](http://en.wikipedia.org/wiki/Julian_day) measures, including decimal fractions, the number of days that have passed since Monday, January 1st, 4713 BC at 12 PM Universal Time. As the count begins at noon, midnight falls on a half, for example 2460000.5.
 */
 
 // Example:

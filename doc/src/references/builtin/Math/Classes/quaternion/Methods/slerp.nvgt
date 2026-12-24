@@ -7,7 +7,7 @@
 	## Returns:
 		quaternion@: the rotation in between.
 	## Remarks:
-		The rotation takes the shortest path and the speed is constant, which is what you want for smoothly turning something. `lerp()` is cheaper but the speed varies.
+		The rotation takes the shortest path and the speed is constant, which is what you want for smoothly turning something. The result of `lerp()` is simpler to calculate but it has to be normalized and its speed varies.
 */
 
 // Example:

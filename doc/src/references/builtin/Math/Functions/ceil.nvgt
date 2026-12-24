@@ -1,13 +1,19 @@
 /**
-	Returns the smallest integer greater than or equal to a value.
+	Rounds a value up to a whole number.
 	double ceil(double x);
 	## Arguments:
 		* double x: The value whose ceiling is to be calculated.
 	## Returns:
-		double: the smallest integer greater than or equal to x.
+		double: the smallest whole number greater than or equal to x.
+	## Remarks:
+		Up means towards positive infinity, so the ceiling of 5.1 is 6 but the ceiling of -5.1 is -5.
+		One use is to find out how many boxes, pages or trips are needed: 25 items with room for 10 per page need `ceil(25 / 10.0)` pages. One of the numbers has to be a floating point one, because dividing two integers already discards the fraction.
 */
 
 // Example:
 void main() {
-	alert("Example", "The ceiling of 3.14 is " + ceil(3.14));
+	alert("Example", "The ceiling of 5.1 is " + ceil(5.1)); // 6
+	alert("Example", "The ceiling of 5 is " + ceil(5)); // 5
+	alert("Example", "The ceiling of -5.1 is " + ceil(-5.1)); // -5
+	alert("Pages needed for 25 items", ceil(25 / 10.0)); // 3
 }

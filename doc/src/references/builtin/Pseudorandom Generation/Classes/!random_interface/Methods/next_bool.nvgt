@@ -1,0 +1,20 @@
+/**
+	Return true or false at random.
+	bool next_bool(int percent = 50);
+	## Arguments:
+		* int percent = 50: The likelihood of getting true, from 0 (never) to 100 (always).
+	## Returns:
+		bool: True or false.
+	## Remarks:
+		If percent is less than 1 or at least 100, the result is known in advance, and the generator doesn't advance.
+*/
+
+// Example:
+void main() {
+	random_pcg r;
+	int hits = 0;
+	for (int i = 0; i < 1000; i++) {
+		if (r.next_bool(30)) hits++;
+	}
+	alert("30 percent chance", hits + " hits out of 1000 attempts");
+}

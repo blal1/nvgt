@@ -5,10 +5,10 @@ This function loads INI data stored as a string, doing it this way insures that 
 
 ## Arguments:
 * string data: the INI data to load (as a string).
-* string filename = "*": the new filename to set on the INI object, if any.
+* string filename = "*": the text to store in the `loaded_filename` property.
 
 ## Returns:
 bool: true if the data was successfully loaded, false otherwise.
 
 ## Remarks:
-Input data is expected to have CRLF line endings.
+Input data must have CRLF line endings. Text with only line feeds is taken as one single line, and loaded wrongly without an error.

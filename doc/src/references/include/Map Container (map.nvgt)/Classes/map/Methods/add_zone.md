@@ -22,7 +22,7 @@ Zones represent named regions in your game world for gameplay logic. Unlike tile
 
 This method is a convenience wrapper around `add_area()` that automatically uses the `MAP_ZONE` flag.
 
-Zones and tiles are stored separately, so a position can have both a tile type and a zone.
+Zones and tiles are looked up separately, so a position can have both a tile type and a zone.
 
 ## Example
 

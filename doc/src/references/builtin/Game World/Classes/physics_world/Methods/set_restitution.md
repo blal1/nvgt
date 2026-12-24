@@ -8,4 +8,4 @@ Set how bouncy a body is.
 * float v: the restitution, where 0 means a body stops dead when it hits something and 1 means it bounces back with all the speed it came with.
 
 ## Remarks:
-The default is 0.
+When two bodies touch, the higher of their values is used, so a rubber ball bounces on any floor. A body whose shape has no material starts with 0.

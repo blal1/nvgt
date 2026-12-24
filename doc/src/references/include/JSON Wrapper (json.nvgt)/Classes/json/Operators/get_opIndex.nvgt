@@ -5,7 +5,7 @@
 	## Arguments:
 		* const string&in key: The key of the entry to read or write.
 	## Returns:
-		var@: A handle to the value, or null if not found.
+		var@: A handle to the value. If the key doesn't exist, this is an empty var rather than null, so check `exists()` or the var's `empty` property. The `get()` method returns null instead, or a default value that you choose.
 */
 
 // Example:

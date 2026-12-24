@@ -10,4 +10,4 @@ Give a body a sudden push.
 * const vector&in point (2): the point in the world to push at, which can also make the body spin.
 
 ## Remarks:
-An impulse changes the body's velocity immediately and once, unlike a force which acts over the next update.
+An impulse changes the body's velocity immediately and once, unlike a force which acts over the next update. To change the velocity by a given amount whatever the mass, use `add_linear_velocity()`, or multiply the amount by `physics_shape::mass`. See `add_force()` about the mass of bodies.

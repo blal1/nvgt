@@ -1,5 +1,5 @@
 /**
-	Returns the current hour, in 24-hour format.
+	Returns the current hour in local time, from 0 (midnight) to 23.
 	const int TIME_HOUR;
 */
 

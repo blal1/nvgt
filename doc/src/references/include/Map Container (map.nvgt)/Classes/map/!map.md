@@ -26,28 +26,26 @@ The `map` class provides a simplified interface for creating and querying 3D gam
 
 ## Properties
 
-| Property | Type | Description |
-|----------|------|-------------|
-| impl | coordinate_map | The underlying coordinate map instance |
-| priority_counter | int | Auto-incrementing counter for area priority |
-| rng | random_pcg | Random number generator for map scripts |
+* coordinate_map impl: The underlying coordinate map instance
+* int priority_counter: Auto-incrementing counter for area priority
+* random_pcg rng: Random number generator for map scripts
 
 ## Methods
 
-| Method | Description |
-|--------|-------------|
-| add_area | Add an area with custom flags |
-| add_tile | Add a tile area |
-| add_zone | Add a zone area |
-| get_area_data | Query area data at a point with specific flags |
-| get_tile | Get the tile type at a point |
-| get_zone | Get the zone text at a point |
+* add_area: Add an area with custom flags
+* add_tile: Add a tile area
+* add_zone: Add a zone area
+* get_area_data: Query area data at a point with specific flags
+* get_tile: Get the tile type at a point
+* get_zone: Get the zone text at a point
 
 ## Remarks
 
 This class can be inherited to add custom functionality. When extending the map class, you can also extend the `map_functions` namespace to add new functions available within map scripts.
 
 The `priority_counter` property is automatically incremented each time an area is added, ensuring that areas added later take precedence when overlapping.
+
+For anything the class doesn't offer, such as finding all areas near the player or removing an area, use the methods of `impl`, for example `m.impl.get_areas(x, y, z, 1)`.
 
 ## Example
 

@@ -1,294 +1,136 @@
 # Building NVGT for Windows
-
-This guide explains how to build NVGT from source on Windows. Building from source allows you to customize NVGT, contribute to its development, or use the latest features before they're released.
+You only need to build NVGT if you want to change the engine itself, contribute to it, or use changes that haven't been released yet. To make games, download the installer from [nvgt.dev](https://nvgt.dev) instead.
 
 ## Prerequisites
+* Visual Studio 2022 or later with the workload Desktop development with C++, or the Visual Studio Build Tools with the same workload. Its component C++ CMake tools for Windows contains CMake and Ninja. CMake 3.22 or later is required.
+* Git, from [git-scm.com](https://git-scm.com).
 
-Before you begin, ensure you have the following installed:
+Python is only needed to build the dependencies or this documentation yourself.
 
-### Required Software
+All commands below must be typed in a Visual Studio developer prompt for x64, which you find in the Start menu as x64 Native Tools Command Prompt. In an ordinary terminal the compiler isn't found. To check, type these commands. Each one should print a version:
 
-1. **Visual Studio 2022 or later** with the "Desktop development with C++" workload
-	* You can use the full Visual Studio IDE or just the Build Tools
-	* The C++ CMake tools component (included by default) provides CMake and Ninja
-	* Download from [visualstudio.microsoft.com](https://visualstudio.microsoft.com)
-
-2. **Git** for cloning the repository
-	* Download from [git-scm.com](https://git-scm.com)
-	* Make sure to include Git in your PATH during installation
-
-### Verifying Your Installation
-
-Open a **Developer Command Prompt for VS 2022** (or x64 Native Tools Command Prompt) and verify the tools are available:
-
-```cmd
+```
 cl
 cmake --version
 ninja --version
 git --version
 ```
 
-Each command should produce output showing the tool is installed. The `cl` command is the Microsoft C++ compiler.
-
-## Cloning the Repository
-
-Clone NVGT with its submodules:
-
-```cmd
-git clone --recursive https://github.com/samtupy/nvgt.git
+## Cloning the repository
+```
+git clone https://github.com/samtupy/nvgt.git
 cd nvgt
 ```
 
-If you've already cloned without `--recursive`, initialize the submodules:
+The repository contains everything that belongs to NVGT, including the additional plugins, includes and samples in the extra directory. These used to be in a separate repository, [nvgt_extra](https://github.com/samtupy/nvgt_extra), which was included as a submodule. If your copy of NVGT is from that time, see Troubleshooting.
 
-```cmd
-git submodule update --init --recursive
+The only submodule left is vcpkg/bin. You need it only to build the dependencies yourself, as described below.
+
+## Building
 ```
-
-The `extra` directory contains additional plugins and resources that are fetched as submodules.
-
-## Prebuilt Dependencies
-
-NVGT's dependencies come prebuilt to save build time. The CMake configuration automatically downloads them.
-
-The Windows dependencies archive (`windev.zip`) is downloaded from `https://nvgt.dev/windev.zip` and extracted to the `windev` folder in the repository root. This happens automatically during the configure step.
-
-If you prefer to build dependencies yourself, see the "Building Dependencies Manually" section below.
-
-## Building NVGT
-
-### Using CMake Presets
-
-NVGT uses CMake presets for easy configuration. From a **Developer Command Prompt for VS 2022**, navigate to the NVGT repository and run:
-
-```cmd
 cmake --preset windows
 cmake --build --preset windows
 ```
 
-That's it! The first command configures the build, downloading dependencies if needed. The second command compiles everything.
+The first command prepares the build. It also downloads NVGT's prebuilt dependencies from https://nvgt.dev/windev.zip and extracts them to a directory called windev in the root of the repository, or updates them if there is a newer version. The second command compiles everything.
 
-### Build Output
+There are 4 presets for Windows:
 
-After a successful build, you'll find the following in the `release` directory:
+* windows: release build for x64.
+* windows-debug: debug build for x64, without optimization and with debugging information.
+* windows-arm64 and windows-arm64-debug: the same for ARM64. Their dependencies are in windev_arm64.
 
-* `nvgt.exe` - The main NVGT interpreter and compiler (console subsystem)
-* `nvgtw.exe` - The windowed NVGT executable (no console window)
-* `lib/` - Shared library plugins (.dll files) and runtime libraries
-* `stub/` - Stub executables that compiled games are built into
-	* `nvgt_windows.bin` - Windows stub with GUI subsystem
-	* `nvgt_windows_nc.bin` - Windows stub with console subsystem
+## Build output
+Temporary files are kept in a directory for each preset, such as build/windows. The results are copied to the release directory, so release contains whatever you have built last:
 
-### Debug Builds
+* nvgt.exe: NVGT as a console program.
+* nvgtw.exe: NVGT without a console.
+* nvgt_shell.dll: the extension for the context menu of File Explorer.
+* lib: the plugins and other shared libraries.
+* stub: the stubs that games are compiled with.
+* include: the scripts that games can include. They are part of the repository.
 
-For development and debugging, use the debug preset:
+build/windows also contains compile_commands.json, which code editors use to understand the project.
 
-```cmd
-cmake --preset windows-debug
-cmake --build --preset windows-debug
+## Build options
+Options are given to the first command and are remembered for that build directory:
+
 ```
-
-Debug builds include debugging symbols and disable optimizations, making it easier to track down issues.
-
-## Build Options
-
-You can customize the build by passing options during configuration. Options are remembered for subsequent builds in that build directory.
-
-### Common Options
-
-| Option | Default | Description |
-|--------|---------|-------------|
-| `NVGT_STUBS` | ON | Build the game stubs |
-| `NVGT_PLUGINS` | ON | Build plugins |
-| `NVGT_SHARED_PLUGINS` | ON | Build plugins as DLLs |
-| `NVGT_UPX` | OFF | Create UPX-packed stubs (requires UPX in PATH) |
-| `NVGT_COPY_LIBS` | ON | Copy runtime DLLs to release/lib |
-
-### Examples
-
-Skip building stubs (faster iteration during development):
-
-```cmd
 cmake --preset windows -DNVGT_STUBS=OFF
-cmake --build --preset windows
 ```
 
-Disable specific plugins:
+* NVGT_STUBS, default ON: build the stubs. Without them the build is faster, but you can only compile games with stubs that are already there.
+* NVGT_PLUGINS, default ON: build the plugins.
+* `NVGT_PLUGIN_<NAME>`: build a particular plugin, for example `-DNVGT_PLUGIN_CURL=OFF`. The name is that of the plugin's directory in capitals.
+* NVGT_SHARED_PLUGINS, default ON: build the plugins as shared libraries. If it's off, they are built only for linking into NVGT.
+* NVGT_STATIC_PLUGINS: plugins to link into NVGT itself, separated by semicolons. Put quotes around the whole option: `"-DNVGT_STATIC_PLUGINS=sqlite;unicode"`.
+* NVGT_UPX, default OFF: also make stubs compressed with UPX, which must be installed.
+* NVGT_COPY_LIBS, default ON: copy the shared libraries from the dependencies to release/lib.
+* NVGT_USER, default ON: use the files in the user directory, see Plugin Creation.
+* NVGT_WARNINGS and NVGT_WARNINGS_AS_ERRORS, default OFF: show compiler warnings, or stop because of them.
+* NVGT_DEPS, default download: where the dependencies come from, see below.
+* NVGT_DEPS_PATH: the directory of the dependencies, if it isn't the usual one.
 
-```cmd
-cmake --preset windows -DNVGT_PLUGIN_CURL=OFF -DNVGT_PLUGIN_GIT=OFF
-cmake --build --preset windows
+All of them are described at the top of CMakeLists.txt. To see their current values, type:
+
 ```
-
-Build with UPX compression (requires [UPX](https://upx.github.io/) installed):
-
-```cmd
-cmake --preset windows -DNVGT_UPX=ON
-cmake --build --preset windows
-```
-
-Link specific plugins statically:
-
-```cmd
-cmake --preset windows "-DNVGT_STATIC_PLUGINS=sqlite;unicode"
-cmake --build --preset windows
-```
-
-### Viewing All Options
-
-To see all available options and their current values:
-
-```cmd
 cmake -LH build/windows
 ```
 
-## Running the Test Suite
-
-After building, you can run NVGT's automated tests to verify everything works correctly:
-
-```cmd
+## Running the tests
+```
 release\nvgt.exe test\tests.nvgt -- -n
 ```
 
-The `-n` flag runs tests without user interaction (non-interactive mode). You should see output indicating which tests pass.
+-n continues after a failed test instead of stopping. Slow tests are skipped unless you add -l3, and -t runs only the given ones, for example `-tbase64`. Use -h to list the options.
 
-For more verbose output or to run specific test levels:
-
-```cmd
-release\nvgt.exe test\tests.nvgt -- -n -l3
+## Installing
 ```
-
-The `-l3` flag runs level 3 tests, which include slower comprehensive tests.
-
-## Installing NVGT
-
-To install NVGT to a system location (default `C:\nvgt`):
-
-```cmd
 cmake --install build/windows
 ```
 
-To install to a custom location:
+This copies NVGT to C:/nvgt. Add `--prefix` and a path to install it elsewhere.
 
-```cmd
-cmake --install build/windows --prefix "D:\MyNVGT"
+## Dependencies
+
+### Building them yourself
+This is only necessary if you want to change a dependency. It takes a long time and several gigabytes of disk space. It requires Python and the vcpkg submodule:
+
+```
+git submodule update --init
+cmake --preset windows -DNVGT_DEPS=build
 ```
 
-## Building Dependencies Manually
+The directory vcpkg contains a readme.md with more information. Afterwards configure once more with `-DNVGT_DEPS=unmanaged`, so that the dependencies aren't built again every time.
 
-If you want to build dependencies yourself instead of using the prebuilt archive:
-
-1. Clone with submodules (the vcpkg submodule is required):
-	```cmd
-	git clone --recursive https://github.com/samtupy/nvgt.git
-	```
-
-2. Configure with the build option:
-	```cmd
-	cmake --preset windows -DNVGT_DEPS=build
-	```
-
-This runs `vcpkg/build_dependencies.py`, which uses vcpkg to build all dependencies. This process can take a significant amount of time (30+ minutes depending on your system).
-
-See the `vcpkg/readme.md` file for more details on the dependency build process.
-
-### Using External Dependencies
-
-If you have dependencies built elsewhere:
-
-```cmd
-cmake --preset windows -DNVGT_DEPS_PATH=D:\path\to\deps
-```
-
-Or to skip dependency management entirely (use whatever is in place):
-
-```cmd
-cmake --preset windows -DNVGT_DEPS=unmanaged
-```
+### Using existing ones
+`-DNVGT_DEPS=unmanaged` uses the dependencies that are in place without looking for updates, which also makes it possible to configure without an internet connection. `-DNVGT_DEPS_PATH=<path>` uses a directory somewhere else.
 
 ## Troubleshooting
 
-### "cl is not recognized"
-
-You're not in a Developer Command Prompt. Either:
-* Open "Developer Command Prompt for VS 2022" from the Start menu
-* Or run `vcvarsall.bat x64` from your Visual Studio installation
+### cl is not recognized
+You aren't in a Visual Studio developer prompt. See Prerequisites.
 
 ### CMake can't find Ninja
+Install the component C++ CMake tools for Windows in the Visual Studio Installer, or install Ninja yourself and add it to your PATH.
 
-Install the C++ CMake tools component in Visual Studio, or install Ninja separately and ensure it's in your PATH.
+### The dependencies can't be downloaded
+Download https://nvgt.dev/windev.zip yourself and extract it to a directory called windev in the root of the repository, so that windev contains the directories include and lib.
 
-### Download fails for windev.zip
+### Problems with the extra directory after an update
+If you cloned NVGT when extra was still a submodule, git may refuse to update because the files in extra would be overwritten. If you have changes of your own in extra, save them somewhere else first. The simplest solution is then to clone NVGT again into a new directory.
 
-If the automatic download fails, you can manually download `https://nvgt.dev/windev.zip` and extract it to the `windev` folder in the repository root.
+### The build fails after an update
+Configure from the beginning:
 
-### Link errors about missing symbols
-
-Ensure you cloned with `--recursive` to get all submodules. If not:
-```cmd
-git submodule update --init --recursive
 ```
-
-### Build fails after updating
-
-After pulling updates, you may need to reconfigure:
-```cmd
 cmake --preset windows --fresh
 cmake --build --preset windows
 ```
 
-The `--fresh` flag removes the cached configuration and starts fresh.
+--fresh needs CMake 3.24 or later. With an older version, delete the build/windows directory instead.
 
-## Development Workflow
+## Working on NVGT
+A build after a change compiles only what is affected, so usually `cmake --build --preset windows` is all you need. While you work on the engine, `-DNVGT_STUBS=OFF` saves time. Switch the stubs on again before you compile a game, since otherwise it uses the old ones.
 
-For active NVGT development, a typical workflow is:
-
-1. Make code changes in the `src/` directory
-2. Build without stubs for faster iteration:
-	```cmd
-	cmake --build --preset windows
-	```
-3. Test your changes:
-	```cmd
-	release\nvgt.exe your_test_script.nvgt
-	```
-4. When ready to test compilation, enable stubs and rebuild:
-	```cmd
-	cmake --preset windows -DNVGT_STUBS=ON
-	cmake --build --preset windows
-	```
-
-### Working with Plugins
-
-Plugins are located in the `plugin/` directory. Each plugin has its own CMakeLists.txt. To add a new plugin:
-
-1. Create a directory under `plugin/`
-2. Add a `CMakeLists.txt` using the `nvgt_plugin()` function
-3. The plugin will automatically be discovered and built
-
-Disable individual plugins during development:
-```cmd
-cmake --preset windows -DNVGT_PLUGIN_YOURPLUGIN=OFF
-```
-
-## Build Directory Structure
-
-After configuration, the build directory (`build/windows/`) contains:
-
-* `compile_commands.json` - For IDE/editor integration
-* CMake cache and build files
-* Object files and intermediate build artifacts
-* `pdb/` - Debug symbol files (for debug builds)
-
-The `release/` directory is where final outputs are copied, keeping it clean and consistent regardless of which build directory was used.
-
-## Next Steps
-
-After successfully building NVGT:
-
-* Run the test suite to verify your build
-* Try compiling and running example scripts from `test/case/`
-* Read the documentation in `doc/` to understand NVGT's architecture
-* Check the GitHub issues for areas where you can contribute
-
-For questions or issues, visit the [NVGT GitHub repository](https://github.com/samtupy/nvgt) or the NVGT community forums.
+Plugins are in plugin and extra/plugin/integrated. To add one, see Plugin Creation.

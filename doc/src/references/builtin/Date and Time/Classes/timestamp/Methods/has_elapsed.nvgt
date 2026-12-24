@@ -1,10 +1,10 @@
 /**
-	determine whether the given number of microseconds has elapsed since the time point stored in this timestamp.
+	Determine whether the given number of microseconds has elapsed since the time point stored in this timestamp.
 	bool has_elapsed(int64 microseconds);
 	## Arguments:
 		* int64 microseconds: the number of microseconds to check elapsed status of
 	## Returns:
-		bool: Whether the given number of milliseconds has elapsed
+		bool: whether the given number of microseconds has elapsed
 	## Remarks:
 		This method serves as a shorthand version of executing `bool has_elapsed = timestamp() - this >= microseconds;`
 */

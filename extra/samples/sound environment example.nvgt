@@ -17,7 +17,9 @@ metal
 rock
 */
 
-#pragma stub upx
+// The sound_environment class, load_url and set_fx only exist in the legacy_sound plugin. The namespace line moves the built-in sound system out of its way.
+#pragma plugin legacy_sound
+#pragma namespace sound upcoming
 #include "rotation.nvgt"
 sound_environment env;
 sound@ s;
@@ -57,23 +59,24 @@ env.add_material("test",0.4,0.6,0.8,0.3,0.9,0.2,0.9,false);
 			loop_mode = !loop_mode;
 			screen_reader_speak((loop_mode ? "" : "not ") + "looping", true);
 		}
+		// The rotation passed to set_listener is in radians, r is in degrees.
 		if (key_repeating(KEY_UP)) {
-			env.set_listener(lx, ly, lz += 0.1, r);
+			env.set_listener(lx, ly, lz += 0.1, calculate_theta(r));
 		}
 		if (key_repeating(KEY_DOWN)) {
-			env.set_listener(lx, ly, lz -= 0.1, r);
+			env.set_listener(lx, ly, lz -= 0.1, calculate_theta(r));
 		}
 		if (key_repeating(KEY_LEFT)) {
-			env.set_listener(lx -= 0.1, ly, lz, r);
+			env.set_listener(lx -= 0.1, ly, lz, calculate_theta(r));
 		}
 		if (key_repeating(KEY_RIGHT)) {
-			env.set_listener(lx += 0.1, ly, lz, r);
+			env.set_listener(lx += 0.1, ly, lz, calculate_theta(r));
 		}
 		if (key_repeating(KEY_PAGEUP)) {
-			env.set_listener(lx, ly += 0.1, lz,r);
+			env.set_listener(lx, ly += 0.1, lz, calculate_theta(r));
 		}
 		if (key_repeating(KEY_PAGEDOWN)) {
-			env.set_listener(lx, ly -= 0.1, lz,r);
+			env.set_listener(lx, ly -= 0.1, lz, calculate_theta(r));
 		}
 		if (key_repeating(KEY_A)) s.slide_pitch( pitch += 10, 500);
 		if (key_repeating(KEY_Z)) s.slide_pitch( pitch -= 10, 500);
@@ -86,7 +89,7 @@ env.add_material("test",0.4,0.6,0.8,0.3,0.9,0.2,0.9,false);
 		if (key_pressed(KEY_F)) {
 			lx=0.0;ly = 0.0;lz = 0.0;sx = 0.0;sy = 0.0;sz = 0.0;r = 0.0;pan_step = 1.0;vol_step = 1.0; pitch = 100;
 			s.slide_pitch(pitch, 100);
-			env.set_listener(lx, ly, lz, r);
+			env.set_listener(lx, ly, lz, calculate_theta(r));
 		}
 		if (key_pressed(KEY_C)) {
 			coords = round(lx, 2) + ", " + round(ly, 2) + ", " + round(lz, 2);
@@ -100,13 +103,13 @@ env.add_material("test",0.4,0.6,0.8,0.3,0.9,0.2,0.9,false);
 
 
 void rotate_left (const int&in amount) {
-	double rot = turnleft(r, 1);
+	double rot = turnleft(r, amount);
 	r = int(rot);
 	rot = calculate_theta(rot);
 	env.set_listener(lx, ly, lz, rot);
 }
 void rotate_right (const int&in amount) {
-double rot = turnright(r, 1);
+double rot = turnright(r, amount);
 	r = int(rot);
 	rot = calculate_theta(rot);
 	env.set_listener(lx, ly, lz, rot);	

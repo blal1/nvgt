@@ -4,10 +4,14 @@
 	## Arguments:
 		* double x: The value whose absolute value is to be calculated.
 	## Returns:
-		double: the absolute value of the given value.
+		double: the absolute value of the given value, which is never negative.
+	## Remarks:
+		The absolute value of the difference between two positions is the distance between them, no matter which one is larger: `abs(player_x - enemy_x)`. If the positions are unsigned integers, convert them to int before subtracting, or the difference wraps around to a huge number instead of becoming negative.
 */
 
 // Example:
 void main() {
 	alert("Example", "The absolute value of -5 is " + abs(-5));
+	int player = 10, enemy = 17;
+	alert("Distance", abs(player - enemy)); // 7
 }

@@ -1,11 +1,14 @@
 /**
-	Holds 32 digits of PI.
+	The number pi, the ratio of the circumference of a circle to its diameter.
 	const double pi;
+	## Remarks:
+		It is written with 32 digits in the include, but a double only holds the first 16 or so. NVGT itself has no constant for pi, so this include is a convenient way to get one.
 */
 
 // Example:
 #include "rotation.nvgt"
 
 void main() {
-	alert("32 digits of PI is", pi);
+	double radius = 2.0;
+	alert("Area of the circle", round(pi * radius * radius, 2)); // 12.57
 }

@@ -14,9 +14,7 @@ double nexttoward(double from, double to);
 float/double: the next representable value after from in the direction of to.
 
 ## Remarks
-This function is similar to `nextafter`, but the direction parameter `to` is always a double (long double in C++), providing higher precision for the direction comparison.
-
-For floats, this means the direction is determined using double-precision comparison, which can matter when `from` is exactly representable as a double but `to` is between representable float values.
+This function is similar to `nextafter`, but the direction parameter `to` is always a double. This only makes a difference for the float version, when `to` is so close to `from` that converting it to a float would make them equal. For doubles the two functions are the same.
 
 Special cases:
 * nexttoward(x, x) = x (using double comparison)
@@ -31,6 +29,6 @@ void main() {
 	float x = 1.0f;
 	float next = nexttoward(x, 2.0);
 	float prev = nexttoward(x, 0.0);
-	alert("nexttoward", "After 1.0f: " + next + "\nBefore 1.0f: " + prev);
+	alert("nexttoward", "Gap after 1.0f: " + (next - x) + "\nGap before 1.0f: " + (x - prev)); // These are FLOAT_EPSILON and FLOAT_NEG_EPSILON
 }
 ```

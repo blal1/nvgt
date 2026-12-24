@@ -14,37 +14,32 @@ int SQLITE_NULL = 5;     // NULL value
 
 ## Remarks
 
-SQLite uses a dynamic type system where values can be stored in any column regardless of the column's declared type. These constants identify the actual storage type of a value.
+In SQLite, the type belongs to each value and not to the column, so a column may contain values of different types whatever type it was declared with. The `sqlite3statement::column_type` method returns one of these constants for a value of the current row.
 
-Note that `SQLITE3_TEXT` uses a "3" suffix to avoid conflicts with existing C macros in some environments. This is consistent with the official SQLite C API.
-
-When retrieving values from a database, you can use these constants with column type functions to determine how to interpret the data.
+The name `SQLITE3_TEXT` really contains a 3, unlike the others. This is the same in the C library.
 
 ## Example
 
-```nvgt
-#include "sqlite3constants.nvgt"
+```NVGT
+#pragma console
 #pragma plugin nvgt_sqlite
+#include "sqlite3constants.nvgt"
 
-void describe_column_type(int type) {
-    switch (type) {
-        case SQLITE_INTEGER:
-            println("Column contains an integer");
-            break;
-        case SQLITE_FLOAT:
-            println("Column contains a floating-point number");
-            break;
-        case SQLITE3_TEXT:
-            println("Column contains text");
-            break;
-        case SQLITE_BLOB:
-            println("Column contains binary data");
-            break;
-        case SQLITE_NULL:
-            println("Column is NULL");
-            break;
-        default:
-            println("Unknown type: " + type);
-    }
+string describe_type(int type) {
+	switch (type) {
+		case SQLITE_INTEGER: return "an integer";
+		case SQLITE_FLOAT: return "a floating-point number";
+		case SQLITE3_TEXT: return "text";
+		case SQLITE_BLOB: return "binary data";
+		case SQLITE_NULL: return "NULL";
+	}
+	return "unknown";
+}
+
+void main() {
+	sqlite3 db(":memory:");
+	sqlite3statement@ query = db.prepare("SELECT 5, 2.5, 'hello', NULL");
+	query.step();
+	for (int i = 0; i < query.column_count; i++) println("Column " + i + " is " + describe_type(query.column_type(i)));
 }
 ```

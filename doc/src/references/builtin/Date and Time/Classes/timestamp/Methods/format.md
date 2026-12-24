@@ -5,13 +5,13 @@ Format the timestamp as a human-readable string.
 
 ## Arguments:
 * const string&in fmt: the format string specifying how to format the date/time.
-* int tzd = 0xffff: the timezone differential in seconds (defaults to UTC).
+* int tzd = 0xffff: the timezone offset in seconds that `%z` and `%Z` write into the string (defaults to UTC). It does not change the time itself, which is always given in UTC. Assign the timestamp to a calendar to show local time.
 
 ## Returns:
 string: the formatted date/time string.
 
 ## Remarks:
-This method formats the timestamp according to the provided format string. Common format specifiers include:
+This method formats the timestamp according to the provided format string. These are the most common format specifiers, see `datetime::format()` for all of them:
 * %Y - 4-digit year
 * %m - 2-digit month (01-12)
 * %d - 2-digit day (01-31)

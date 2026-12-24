@@ -1,5 +1,5 @@
 /**
-	Returns the name of the current month.
+	Returns the English name of the current month, such as January.
 	const string DATE_MONTH_NAME;
 */
 

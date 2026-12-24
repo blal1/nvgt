@@ -28,24 +28,22 @@ For simple use cases, you can use the global `load_map()` and `compile_map()` fu
 
 ## Properties
 
-| Property | Type | Description |
-|----------|------|-------------|
-| map_factory | factory_callback@ | Callback that creates new map instances |
-| map_header_code | string | Code automatically included in every compiled map |
-| functions_namespace | string | The namespace containing map script functions (default: "map_functions") |
+* factory_callback@ map_factory: Callback that creates new map instances
+* string map_header_code: Code automatically included in every compiled map
+* string functions_namespace: The namespace containing map script functions (default: "map_functions")
 
 ## Methods
 
-| Method | Description |
-|--------|-------------|
-| load_map | Load a map from source code or bytecode |
-| compile_map | Compile map source code to bytecode |
+* load_map: Load a map from source code or bytecode
+* compile_map: Compile map source code to bytecode
 
 ## Remarks
 
-The `map_factory` property defaults to a function that creates basic `map` instances. If you inherit from `map`, override this factory to ensure your custom constructor is called.
+The `map_factory` property defaults to a function that creates basic `map` instances. If you inherit from `map`, override this factory to ensure your custom constructor is called. It is only used when no map object is passed to `load_map()`.
 
-The `map_header_code` property lets you define common functions or variables that are automatically available in all map scripts loaded by this loader.
+The `map_header_code` property lets you define common functions or variables that are automatically available in all map scripts loaded by this loader. This code is compiled together with the map, so just like the map it can only use the functions of the `map_functions` namespace, not the classes of your game. It is not added to maps loaded from bytecode, as it is already part of them.
+
+The functions of the namespace are collected when the loader is first used, so set `functions_namespace` before that. All loaders share one script module, called map_loader, so only one map can be loaded at a time.
 
 ## Example
 
@@ -58,6 +56,16 @@ class dungeon_map : map {
     string name;
 }
 
+// Functions that need the custom class belong here rather than in the header code
+namespace map_functions {
+    void set_difficulty(int level) {
+        cast<dungeon_map@>(map).difficulty = level;
+    }
+    void set_name(const string&in n) {
+        cast<dungeon_map@>(map).name = n;
+    }
+}
+
 void main() {
     // Create a custom map loader
     map_loader loader;
@@ -65,13 +73,11 @@ void main() {
     // Set custom factory
     @loader.map_factory = function() { return dungeon_map(); };
     
-    // Add header code with utility functions
+    // Add header code with a function that all maps can use
     loader.map_header_code = """
-        void set_difficulty(int level) {
-            cast<dungeon_map@>(map).difficulty = level;
-        }
-        void set_name(const string&in n) {
-            cast<dungeon_map@>(map).name = n;
+        void room(int x, int y, const string&in name) {
+            tile(x, x + 9, y, y + 9, 0, 0, "stone");
+            zone(x, x + 9, y, y + 9, 0, 0, name);
         }
     """;
     
@@ -80,7 +86,8 @@ void main() {
         void map() {
             set_name("Dark Cavern");
             set_difficulty(5);
-            tile(0, 50, 0, 50, 0, 0, "stone");
+            room(0, 0, "entrance");
+            room(10, 0, "treasure chamber");
         }
     """;
     
@@ -88,7 +95,8 @@ void main() {
     dungeon_map@ dm = cast<dungeon_map@>(loader.load_map(map_code, true, null, errors));
     
     if (@dm != null) {
-        alert(dm.name, "Difficulty: " + dm.difficulty);
+        alert(dm.name, "Difficulty: " + dm.difficulty + ", zone at 12, 3: " + dm.get_zone(12, 3, 0));
     }
+    else alert("Error", join(errors, "\n"));
 }
 ```

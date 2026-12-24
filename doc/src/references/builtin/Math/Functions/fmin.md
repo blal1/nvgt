@@ -22,7 +22,7 @@ Special cases:
 * fmin(NaN, x) = x
 * fmin(NaN, NaN) = NaN
 
-This differs from a simple comparison because comparisons with NaN always return false.
+This differs from choosing with a comparison such as `a > b ? a : b`, whose result with NaN depends on the order of the arguments.
 
 ## Example
 ```NVGT
@@ -31,7 +31,7 @@ void main() {
 	float b = 2.1f;
 	alert("fmin", "fmin(3.5, 2.1) = " + fmin(a, b)); // 2.1
 	// NaN handling
-	float nan_val = 0.0f / 0.0f;
+	float nan_val = sqrtf(-1.0f); // NaN
 	alert("fmin with NaN", "fmin(5, NaN) = " + fmin(5.0f, nan_val)); // 5.0
 }
 ```

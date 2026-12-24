@@ -1,6 +1,6 @@
 /**
 	The number of bytes in a kilobyte.
-	const uint KILOBYTES;
+	const uint64 KILOBYTES;
 */
 
 // Example:

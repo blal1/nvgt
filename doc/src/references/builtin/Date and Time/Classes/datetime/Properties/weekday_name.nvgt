@@ -1,0 +1,10 @@
+/**
+	The English name of the day of the week, such as Monday.
+	const string weekday_name;
+*/
+
+// Example:
+void main() {
+	datetime d(2024, 5, 8);
+	alert("The datetime's set day of the week is", d.weekday_name); // Wednesday
+}

@@ -1,5 +1,5 @@
 # remove_value
-This method removes the key from the data.
+Removes a key and its value.
 
 `bool settings::remove_value(const string&in value_name);`
 
@@ -7,4 +7,7 @@ This method removes the key from the data.
 * const string&in value_name: the key to remove.
 
 ## Returns:
-bool: true on success, false on failure
+bool: true on success, false if the key doesn't exist or the object isn't active.
+
+## Remarks:
+Unlike the methods that write a value, this doesn't save the file, even if `instant_save` is true. Call `dump()` afterwards.

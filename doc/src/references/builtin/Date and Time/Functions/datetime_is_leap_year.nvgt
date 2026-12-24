@@ -4,7 +4,7 @@
 	## Arguments:
 		* int year: The year to check the leap year status of.
 	## Returns:
-		* bool: true if the given year is a leap year, false otherwise.
+		bool: true if the given year is a leap year, false otherwise.
 */
 
 // Example:

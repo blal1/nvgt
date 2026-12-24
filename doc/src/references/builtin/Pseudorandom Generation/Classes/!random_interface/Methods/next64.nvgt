@@ -1,0 +1,14 @@
+/**
+	Return the next 64 bit random integer from a random_xorshift generator.
+	int64 next64();
+	## Returns:
+		int64: The next random number, which can be any 64 bit value including a negative one.
+	## Remarks:
+		This method is only available on the random_xorshift class. For a 64 bit number in a chosen range, use the `random64()` function.
+*/
+
+// Example:
+void main() {
+	random_xorshift r;
+	alert("info", r.next64());
+}

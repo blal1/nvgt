@@ -1,12 +1,14 @@
 /**
-	Print a message to the C debugger.
+	Sends a message to a native debugger attached to NVGT.
 	void c_debug_message(const string&in message);
 	## Arguments:
-		* const string&in message: The message to print to the C debugger's console.
+		* const string&in message: the message to show in the debugger's output.
+	## Remarks:
+		As with `c_debug_break()`, this only does something in debug builds of NVGT. In the released builds it normally does nothing. To write messages that you can always read, use `println()` or the logger include.
 */
 
 // Example:
 void main() {
-	c_debug_message("I am a debug message");
-	c_debug_break();
+	c_debug_message("The script has started");
+	alert("Example", "If you run a debug build in a debugger, its output now contains a message.");
 }

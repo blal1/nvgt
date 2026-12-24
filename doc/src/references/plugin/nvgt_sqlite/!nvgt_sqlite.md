@@ -1,60 +1,42 @@
 # nvgt_sqlite
-The nvgt_sqlite plugin provides a wrapper for SQLite, a lightweight, file-based relational database engine. It allows NVGT scripts to create, query, and manage SQLite databases with full support for prepared statements, transactions, and parameterized queries.
-
-SQLite is an excellent choice for storing game data like high scores, player progress, item inventories, settings, and more. It's self-contained, serverless, and requires no configuration.
+The nvgt_sqlite plugin lets your scripts use SQLite, a database engine that keeps a whole database in a single file and needs no server. It suits data that is too much, or too connected, for a settings file, such as the accounts and items of an online game.
 
 To activate it, add the following line to your script:
 
 `#pragma plugin nvgt_sqlite`
 
-You'll also want to include the constants file for SQLite return codes:
+The plugin provides 2 things that you can use separately:
 
-`#include "sqlite3constants.nvgt"`
-
-The plugin adds these to the script engine:
-* The `sqlite3` class for database connections
-* The `sqlite3statement` class for prepared statements
-* The `sqlite3authorizer` function delegate for authorization callbacks
+* The `sqlite3` class is a connection to a database, and `sqlite3statement` is a prepared SQL statement. Include `sqlite3constants.nvgt` for the names of result codes and flags. You need to know the SQL language to use these. The db_props.nvgt include builds upon them and avoids most of the SQL.
+* The `sqlite_pack` class is a pack file, a container for the sounds and other files of your game, that is stored as an SQLite database. It needs no SQL.
 
 ## Example:
-```nvgt
+```NVGT
+#pragma console
 #pragma plugin nvgt_sqlite
 #include "sqlite3constants.nvgt"
+
 void main() {
-	// Create or open a database
-	sqlite3@ db = sqlite3("game_data.db");
-	if (!db.active) {
-		println("Failed to open database: " + db.get_last_error_text());
+	sqlite3 db;
+	// ":memory:" is a database that only exists in memory. Use a filename to keep the data.
+	if (db.open(":memory:") != SQLITE_OK) {
+		println("Failed to open the database: " + db.get_last_error_text());
 		return;
 	}
-	// Create a table
 	db.execute("CREATE TABLE IF NOT EXISTS players (id INTEGER PRIMARY KEY, name TEXT NOT NULL, score INTEGER DEFAULT 0)");
-	// Insert data using prepared statements (safe from SQL injection)
-	sqlite3statement@ stmt = db.prepare("INSERT INTO players (name, score) VALUES (?, ?)");
-	if (@stmt != null) {
-		stmt.bind_text(1, "Alice");
-		stmt.bind_int(2, 1500);
-		if (stmt.step() != SQLITE_DONE)
-			println("Insert failed: " + db.get_last_error_text());
-		stmt.reset();
-		stmt.clear_bindings();
-		stmt.bind_text(1, "Bob");
-		stmt.bind_int(2, 2300);
-		stmt.step();
+	// Use a statement with parameters for values, never build SQL out of text that a player typed.
+	sqlite3statement@ insert = db.prepare("INSERT INTO players (name, score) VALUES (?, ?)");
+	string[] names = {"Alice", "Bob"};
+	int[] scores = {1500, 2300};
+	for (uint i = 0; i < names.length(); i++) {
+		insert.bind_text(1, names[i]);
+		insert.bind_int(2, scores[i]);
+		if (insert.step() != SQLITE_DONE) println("Insert failed: " + db.get_last_error_text());
+		insert.reset();
 	}
-	// Query data
-	@stmt = db.prepare("SELECT name, score FROM players ORDER BY score DESC");
-	if (@stmt != null) {
-		println("Leaderboard:");
-		while (stmt.step() == SQLITE_ROW)
-			println("  " + stmt.column_text(0) + ": " + stmt.column_int(1));
-	}
-	// Execute with result array
-	string[][] results;
-	db.execute("SELECT * FROM players", results);
-	println("Found " + results.length() + " players");
-	// Clean up
+	sqlite3statement@ query = db.prepare("SELECT name, score FROM players ORDER BY score DESC");
+	while (query.step() == SQLITE_ROW)
+		println(query.column_text(0) + ": " + query.column_int(1));
 	db.close();
-	println("Done!");
 }
 ```

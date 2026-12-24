@@ -7,4 +7,4 @@ Get a column value as a 32-bit integer.
 * int index: the column index (0-based).
 
 ## Returns:
-int: the column value as an integer. Non-numeric values return 0.
+int: the column value as an integer. Text that doesn't begin with a number gives 0. If the value doesn't fit in 32 bits, the upper bits are lost, so use column_int64() for large numbers.

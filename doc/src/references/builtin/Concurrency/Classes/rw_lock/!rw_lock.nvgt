@@ -1,0 +1,40 @@
+/**
+	A lock for data that is read often but changed rarely. Any number of threads can hold it for reading at once, while only one can hold it for writing.
+	rw_lock();
+	## Remarks:
+		With a mutex, threads that only want to read the same data wait for each other although they would do no harm. An rw_lock lets them read together, and only makes them wait while another thread is writing.
+		The usual way to use it is through rw_read_lock and rw_write_lock, which unlock by themselves at the end of the scope, even if an exception is thrown. The methods of this class are there for when that isn't flexible enough.
+		Unlike with a mutex, a thread must not ask for the write lock while it already holds this lock in any way: the result is undefined, and usually the thread waits for itself forever. In particular, a read lock can't be turned into a write lock, so unlock first, then lock for writing.
+*/
+
+// Example:
+#pragma console
+rw_lock map_lock;
+string[] players;
+
+void add_player(const string&in name) {
+	rw_write_lock guard(map_lock); // Nobody else can read or write until this function returns.
+	players.insert_last(name);
+}
+
+uint count_players() {
+	rw_read_lock guard(map_lock); // Other threads can count at the same time.
+	return players.length();
+}
+
+void counter(dictionary@ args) {
+	for (int i = 0; i < 5; i++) {
+		println("There are " + count_players() + " players.");
+		thread_sleep(100);
+	}
+}
+
+void main() {
+	thread t;
+	t.start(counter);
+	for (int i = 1; i <= 4; i++) {
+		add_player("player" + i);
+		wait(100);
+	}
+	t.join();
+}

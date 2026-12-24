@@ -1,0 +1,43 @@
+/**
+	A group of threads that are reused to run many functions in the background.
+	thread_pool(int min_capacity = 2, int max_capacity = 16, int idle_time = 60, int stack_size = 0);
+	## Arguments:
+		* int min_capacity = 2: the number of threads created right away and kept even when there is nothing to do.
+		* int max_capacity = 16: the most threads the pool may create, and so the most functions it can run at once.
+		* int idle_time = 60: how many seconds a thread beyond min_capacity may stay unused before it is removed.
+		* int stack_size = 0: the size in bytes of the stack of each thread, or 0 for the default of the operating system.
+	## Remarks:
+		Starting a new thread for every short task wastes time creating and destroying threads. A pool keeps its threads and hands them the next function when they are done with the previous one.
+		A pool has no waiting list. If max_capacity functions are already running, start() throws an exception, so either give the pool enough capacity, check the available property first, or call join_all() between batches.
+		Often there is no need to create a pool, as thread_pool_default returns one shared by the whole program.
+		Everything said about exceptions, shared data and the user interface in the documentation of the thread class applies here too.
+*/
+
+// Example:
+#pragma console
+// Add up a range of numbers, storing the result in the dictionary the function was given.
+void sum_range(dictionary@ args) {
+	int64 first, last, total = 0;
+	args.get("first", first);
+	args.get("last", last);
+	for (int64 i = first; i <= last; i++) total += i;
+	args.set("total", total);
+}
+
+void main() {
+	thread_pool pool(4, 4);
+	dictionary@[] tasks;
+	for (int i = 0; i < 4; i++) {
+		dictionary@ task = {{"first", i * 1000 + 1}, {"last", (i + 1) * 1000}};
+		tasks.insert_last(task);
+		pool.start(sum_range, task);
+	}
+	pool.join_all(); // From here on, no other thread is using the dictionaries.
+	int64 total = 0;
+	for (uint i = 0; i < tasks.length(); i++) {
+		int64 part;
+		tasks[i].get("total", part);
+		total += part;
+	}
+	println("The sum of the numbers from 1 to 4000 is " + total); // 8002000
+}

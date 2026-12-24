@@ -13,7 +13,7 @@ double exp2(double a);
 float/double: 2^a.
 
 ## Remarks
-This function computes 2^a more accurately than using `pow(2, a)`, especially for integer exponents.
+This is a shorter way to write `pow(2, a)`.
 
 The function is useful for working with binary scales, power-of-two calculations, and in areas like signal processing and computer graphics.
 
@@ -29,7 +29,7 @@ Special cases:
 ## Example
 ```NVGT
 void main() {
-	double value = exp2(10);
+	double value = exp2(10.0);
 	alert("exp2", "2^10 = " + value); // 1024
 }
 ```

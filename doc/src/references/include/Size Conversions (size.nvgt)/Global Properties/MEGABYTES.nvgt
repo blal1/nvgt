@@ -1,6 +1,6 @@
 /**
 	The number of bytes in a megabyte.
-	const uint MEGABYTES;
+	const uint64 MEGABYTES;
 */
 
 // Example:

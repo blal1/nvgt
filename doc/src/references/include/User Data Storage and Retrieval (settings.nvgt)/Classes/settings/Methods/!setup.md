@@ -1,21 +1,25 @@
 # setup
-This method will setup your company and/or product, and thus the object will be activated, allowing you to interact with the data of the product.
+Choose where the settings are stored, and load them if they exist. This makes the object active.
 
 `bool settings::setup(const string company, const string product, const bool local_path, const string format = "ini");`
 
 ## Arguments:
-* const string company: the name of your company. This is the main folder for all your products related to this company.
-* const string product: the name of your product. This will be the subfolder under the company.
-* const bool local_path: toggles whether the data should be saved in the path where the script is being executed, or in the appdata.
-* const string format = "ini": the format you wish to use, see remarks.
+* const string company: the name of your company or yourself. This is the main folder for all of your products.
+* const string product: the name of your game. This is a folder inside of the company folder.
+* const bool local_path: true to save under the current working directory, false to save in the folder that the operating system provides for the settings of programs, which is the application data folder on Windows.
+* const string format = "ini": the format of the file, see remarks.
 
 ## Returns:
-bool: true on success, false on failure.
+bool: true if the object is ready to use, false if the folder could not be created or an existing ini file could not be read.
 
 ## Remarks:
-The following is a list of supported formats:
-* `ini`: default format (.ini).
-* `json`: JSON format (.json).
-* `nvgt`: this format will use built-in dictionary (.dat).
+These formats are supported:
+* `ini`: a text file that people can edit, settings.ini. Anything from a semicolon to the end of a value is lost when the file is loaded again, so use another format if a string may contain one. Line breaks in strings are not safe either.
+* `json`: a text file in the JSON format, settings.json.
+* `nvgt`: a serialized dictionary, settings.dat. This is not readable as text.
 
-Note that it does not currently allow you to modify the extentions, for instance, .savedata, .sd, etc. In the future it might be possible and will be documented as soon as it gets implemented.
+Any other format throws an exception.
+
+If you want another name than "settings", set the `filename` property before you call this. The extension is always that of the format. An `encryption_key` must be set before too.
+
+It is not an error if there is no file yet. The object is then simply empty.

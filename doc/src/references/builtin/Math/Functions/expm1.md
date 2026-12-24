@@ -29,8 +29,8 @@ The inverse function is `log1p`, which computes log(1 + x) accurately for small 
 ```NVGT
 void main() {
 	double small = 1e-15;
-	double naive = exp(small) - 1; // loses precision
-	double accurate = expm1(small);
+	double naive = exp(small) - 1; // about 1.11e-15, 11 percent off
+	double accurate = expm1(small); // 1e-15
 	alert("Comparison", "exp(x)-1 = " + naive + "\nexpm1(x) = " + accurate);
 }
 ```

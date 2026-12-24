@@ -10,16 +10,14 @@ You can extend this namespace in your own code to add custom functions that map 
 
 ## Functions
 
-| Function | Description |
-|----------|-------------|
-| get_map | Property that returns the currently loading map |
-| tile | Add a tile area to the map |
-| zone | Add a zone area to the map |
-| tile_at | Query the tile type at a position |
-| zone_at | Query the zone text at a position |
-| seed | Seed the random number generator |
-| r | Generate a random integer in a range |
-| choice | Pick a random item from an array |
+* get_map: Property that returns the currently loading map
+* tile: Add a tile area to the map
+* zone: Add a zone area to the map
+* tile_at: Query the tile type at a position
+* zone_at: Query the zone text at a position
+* seed: Seed the random number generator
+* r: Generate a random integer in a range
+* choice: Pick a random item from an array
 
 ## Default Functions
 
@@ -49,6 +47,7 @@ namespace map_functions {
         zone(x - 2, x + 2, y - 2, y + 2, z, z, "spawn_" + team);
     }
     
+    // Walls are 4 tiles high.
     void wall(float x1, float y1, float x2, float y2, float z) {
         tile(x1, x2, y1, y2, z, z + 3, "wall");
     }
@@ -58,8 +57,8 @@ void main() {
     string map_code = """
         void map() {
             tile(0, 100, 0, 100, 0, 0, "floor");
-            wall(0, 0, 100, 1, 0);   // North wall
-            wall(0, 99, 100, 100, 0); // South wall
+            wall(0, 0, 100, 0, 0); // South wall
+            wall(0, 100, 100, 100, 0); // North wall
             spawn_point(10, 50, 0, "blue");
             spawn_point(90, 50, 0, "red");
         }
@@ -76,6 +75,8 @@ void main() {
 
 ## Remarks
 
-The `get_map` property provides access to the map object currently being loaded. This allows map scripts to access custom properties or methods if you've extended the map class.
+The `get_map` property provides access to the map object currently being loaded. This allows the functions you add to access custom properties or methods if you've extended the map class. It is not available in the map scripts themselves.
 
-All functions in this namespace are automatically imported into map scripts by the map loader.
+All functions in this namespace except `get_map` are automatically imported into map scripts by the map loader. Only types known to the map script may appear in their signatures, so no classes of your game.
+
+Inside map scripts, the functions are called without the name of the namespace. The minimum and maximum of `r` are both included. Call `seed` with a fixed number to get the same random choices each time the map is loaded. The random numbers come from the `rng` property of the map, which each map has for itself.

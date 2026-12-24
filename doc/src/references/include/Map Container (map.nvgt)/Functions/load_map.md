@@ -9,7 +9,7 @@ map@ load_map(const string&in code, bool allow_compilation = true, map@ map_obje
 ## Arguments
 
 - const string&in code: The map source code or bytecode
-- bool allow_compilation: If true (default), allows compiling source code; if false, expects bytecode
+- bool allow_compilation: If true (default), code may be source code or bytecode; if false, expects bytecode, and crashes when given anything else
 - map@ map_object: Optional existing map object to populate
 - string[]@ err: Optional array to receive error messages
 
@@ -21,7 +21,7 @@ map@: A handle to the loaded map, or null if loading failed.
 
 This is a convenience function that uses the global `g_map_loader` instance. For most applications, this is all you need.
 
-The map script must contain a `void map()` function that defines the map's areas using functions from the `map_functions` namespace like `tile()`, `zone()`, `seed()`, and `choice()`.
+The map script must contain a `void map()` function that defines the map's areas using functions from the `map_functions` namespace like `tile()`, `zone()`, `seed()`, and `choice()`. See `map_loader::load_map()` for more about errors, about loading into an existing map and about the dangers of bytecode.
 
 ## Example
 
@@ -37,13 +37,13 @@ void main() {
             for (int x = 0; x < 100; x += 10) {
                 for (int y = 0; y < 100; y += 10) {
                     string terrain = choice({"grass", "grass", "grass", "dirt", "sand"});
-                    tile(x, x + 10, y, y + 10, 0, 0, terrain);
+                    tile(x, x + 9, y, y + 9, 0, 0, terrain);
                 }
             }
             
             // Add spawn points
-            zone(0, 10, 0, 10, 0, 0, "spawn_blue");
-            zone(90, 100, 90, 100, 0, 0, "spawn_red");
+            zone(0, 9, 0, 9, 0, 0, "spawn_blue");
+            zone(90, 99, 90, 99, 0, 0, "spawn_red");
         }
     """;
     

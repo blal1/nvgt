@@ -5,6 +5,8 @@
 		* double deg: the angle to convert, in degrees.
 	## Returns:
 		double: the specified angle in radians.
+	## Remarks:
+		Functions such as sin(), cos() and rotate() expect radians.
 */
 
 // Example:

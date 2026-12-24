@@ -1,0 +1,17 @@
+/**
+	Describe an angle in words, including whether the target is above or below.
+	string calculate_x_y_string3d(double deg, double z1, double z2);
+	## Arguments:
+		* double deg: the angle, from 0 to 360, as returned by calculate_x_y_angle().
+		* double z1: the z coordinate of the character.
+		* double z2: the z coordinate of the target.
+	## Returns:
+		string: the description given by calculate_x_y_string(), preceded by above or below unless both are at the same height.
+*/
+
+// Example:
+#include "rotation.nvgt"
+
+void main() {
+	alert("The bird is", calculate_x_y_string3d(270, 0, 3)); // above, straight off to the left
+}

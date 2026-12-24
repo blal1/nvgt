@@ -7,7 +7,7 @@ Check whether another box overlaps this one.
 * const aabb&in other: the box to check.
 
 ## Returns:
-bool: true if any part of the boxes overlap.
+bool: true if the boxes overlap or touch each other.
 
 ## Remarks:
 `test_collision()` does the same.

@@ -1,0 +1,19 @@
+/**
+	Get the last of the eight main directions an angle has reached, counting clockwise from north.
+	double getdir(double facing);
+	## Arguments:
+		* double facing: the angle in degrees, from 0 to less than 360.
+	## Returns:
+		double: 0, 45, 90, 135, 180, 225, 270 or 315, or -1 if the angle is negative.
+	## Remarks:
+		The angle is rounded down, not to the nearest direction, so 89 degrees gives 45, northeast. Together with snapleft() and snapright() this lets the player turn to the next main direction from any angle.
+*/
+
+// Example:
+#include "rotation.nvgt"
+
+void main() {
+	double facing = 100;
+	facing = snapright(facing, int(getdir(facing)));
+	alert("Snapped to", dir_to_string(int(facing))); // southeast
+}

@@ -1,0 +1,23 @@
+/**
+	Calculate the direction of the nearest part of a rectangle as seen by a character.
+	double calculate_clamped_x_y_angle(vector current, vector min, vector max, double deg, bool at_least_1_tile = true, bool floor_deg = true);
+	## Arguments:
+		* vector current: the position of the character.
+		* vector min: the corner of the rectangle with the lowest coordinates.
+		* vector max: the corner of the rectangle with the highest coordinates.
+		* double deg: the direction the character is facing, in degrees.
+		* bool at_least_1_tile = true: whether to return 0 if the rectangle is less than 1 unit away.
+		* bool floor_deg = true: whether to round the result down to a whole number.
+	## Returns:
+		double: the angle in degrees, as with calculate_x_y_angle(), or 0 if the character is inside the rectangle.
+	## Remarks:
+		The z coordinates are ignored.
+*/
+
+// Example:
+#include "rotation.nvgt"
+
+void main() {
+	// A long wall to the east.
+	alert("Angle", calculate_clamped_x_y_angle(vector(0, 0, 0), vector(3, -5, 0), vector(4, 5, 0), north)); // 90
+}

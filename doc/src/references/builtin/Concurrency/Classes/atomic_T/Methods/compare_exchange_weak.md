@@ -1,28 +1,38 @@
-# compare_exchange_weak:
-Atomically compares the value representation of this atomic object with that of `expected`. If both are bitwise-equal, performs an atomic read-modify-write operation on this atomic object with `desired` (that is, replaces the current value of this atomic object with `desired`); otherwise, performs an atomic load of this atomic object and places it's actual value into `expected`. If failure is either `MEMORY_ORDER_RELEASE` or `MEMORY_ORDER_ACQ_REL`, the behavior is undefined. 
+# compare_exchange_weak
+Replaces the value with a new one, but only if it is still the one you expect. This version may occasionally fail even though the value matches.
 
-```nvgt
-bool compare_exchange_weak(T& expected, T desired, memory_order success, memory_order failure);
-bool compare_exchange_weak(T& expected, T desired, memory_order order = MEMORY_ORDER_SEQ_CST);
-```
+1. `bool compare_exchange_weak(T&inout expected, T desired, memory_order order = MEMORY_ORDER_SEQ_CST);`
+2. `bool compare_exchange_weak(T&inout expected, T desired, memory_order success, memory_order failure);`
 
-## Parameters:
-* `T& expected`: reference to the value expected to be found in this atomic object.
-* `T desired`: the value that SHALL replace the one in this atomic object if and only if it is bitwise-equal to `expected`.
-* `memory_order success`: the memory synchronization ordering that SHALL be used for the read-modify-write operation if the comparison succeeds.
-* `memory_order failure`: the memory synchronization ordering that SHALL be used for the load operation if the comparison fails.
-* `memory_order order`: the memory synchronization order that SHALL be used for both the read-modify-write operation and the load operation depending on whether the comparison succeeds or fails.
+## Arguments:
+* T&inout expected: a variable holding the value you expect to find. If the call fails, the actual value is written here.
+* T desired: the value to store if the atomic variable held `expected`.
+* memory_order order = MEMORY_ORDER_SEQ_CST (1): the memory order of the operation.
+* memory_order success (2): the memory order used if the value is replaced.
+* memory_order failure (2): the memory order used if it isn't. It must not be `MEMORY_ORDER_RELEASE` or `MEMORY_ORDER_ACQ_REL`, for which the behavior is undefined.
 
 ## Returns:
-bool: `true` if the atomic value was successfully changed, false otherwise.
+bool: true if the value was replaced, false otherwise.
 
 ## Remarks:
-This function is available on all atomic types.
+This is available on all atomic types.
 
-Within the above function signatures, `T` is used as a placeholder for the actual type. For example, if this object is an `atomic_int`, then `T` SHALL be `int`.
+Some processors implement this in a way that can fail for no reason even though the value was the expected one. Hiding that from you is what compare_exchange_strong() does. If your code calls the method in a loop until it succeeds, an extra failure only costs one more round, so use this version. Without a loop, use compare_exchange_strong().
 
-The operations of comparison and copying SHALL be executed in a bitwise manner. Consequently, no invocation of a constructor, assignment operator, or similar function SHALL occur, nor SHALL any comparison operators be utilized during these operations.
+## Example:
+```NVGT
+#pragma console
+atomic_int health = 30;
 
-In contrast to the `compare_exchange_strong` function, this function MAY fail spuriously. Specifically, even in instances where the value contained within this atomic object is equivalent to the expected value, the function is permitted to act as if the values are not equal. This characteristic allows the function to provide enhanced performance on certain platforms, particularly when employed within iterative loops.
+// Take some health away without ever going below 0.
+void damage(int amount) {
+	int current = health.load();
+	while (!health.compare_exchange_weak(current, current > amount ? current - amount : 0)) {} // On failure, current receives the latest value.
+}
 
-In scenarios where the use of this function would necessitate iteration, whereas `compare_exchange_strong` would not, the latter SHALL be considered preferable. Exceptions to this preference exist in cases where the object representation of type T might encompass trap bits or offer multiple representations for the same value, such as floating-point NaNs. Under these circumstances, this function generally proves effective, as it tends to rapidly converge upon a stable object representation.
+void main() {
+	damage(20);
+	damage(20);
+	println("Health: " + health.load()); // 0
+}
+```

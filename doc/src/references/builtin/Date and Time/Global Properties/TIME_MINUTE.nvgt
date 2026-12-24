@@ -1,5 +1,5 @@
 /**
-	Returns the current minute.
+	Returns the current minute, from 0 to 59.
 	const int TIME_MINUTE;
 */
 

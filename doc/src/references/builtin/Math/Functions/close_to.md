@@ -22,7 +22,7 @@ The comparison uses relative precision for most values, but falls back to absolu
 * If either value is zero and the absolute difference is less than epsilon, returns true
 * Otherwise, returns true if the relative difference is less than epsilon
 
-This function should be used to determine if the binary representations of two numbers are relatively close after accumulated rounding errors, not to determine if two numbers are mathematically close.
+The relative difference is the difference between the values divided by the sum of their absolute values. This function is therefore made to ignore rounding errors, not to find out whether two things are near each other: for that, compare the distance directly, such as `abs(a - b) < 2`.
 
 ## Example
 ```NVGT

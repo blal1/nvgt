@@ -9,4 +9,7 @@ Load TOML data from a file or active datastream.
 * `datastream@ f`: Active input datastream ready to be read.
 
 ## Returns:
-`bool`: `true` if the TOML data was loaded, `false` otherwise.
+`bool`: `true` if the TOML data was loaded, `false` if the file could not be opened or the stream is not active.
+
+## Remarks:
+This works like `loads()`, so a file that contains no valid TOML is no error.

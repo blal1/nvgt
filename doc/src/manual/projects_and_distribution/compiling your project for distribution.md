@@ -1,112 +1,163 @@
 # Compiling your project for distribution
-Once your game is ready to be distributed to others, you may want to turn it into a compiled binary executable, or perhaps even a complete bundle. The compilation procedure assembles all the individual nvgt files of your source code into a single file that can run natively on its targeted operating system without having Nvgt available to interpret it, and the bundling facility can then take that binary along with your sounds/assets, documentation, shared libraries/plugins as well as any other material your game requires and compress/bundle all of that into a complete package ready for you to directly share with the world.
+While you develop a game, NVGT reads your .nvgt scripts and runs them directly. Your players don't have NVGT, so before you release the game you compile it. The compiler turns all of the scripts of the project into one program that runs without NVGT, and the bundler puts this program into a package together with the sounds, documents and libraries that the game needs.
 
-## Here are some thoughts about reasons to do this:
-* Doing this can let you make your work more of a closed-source affair which limits the ease at which someone can reverse engineer your work and hack in changes if that is something you don't want to happen, which is probably the case if your game isn't a free one for sure.
-* The end user will just be able to run the executable file natively, no need to have Nvgt installed. Just like a regular program they download anywhere else!
-* Fewer files, especially if you have a lot of scripts included. That all can turn into just one file, except for the libraries, which can clean up the directory considerably.
-* Stability. No need to worry about whether someone's going to be trying to run your code on an older or newer version of Nvgt with script-breaking changes.
+By default, compiling mygame.nvgt on Windows produces mygame.zip, which you can give to players as it is. This page explains how to add your sounds to it, how to set the name and identifier of the game, and what the package contains on each system.
 
-## Some thoughts about reasons not to do this:
-* Your project is open for all to hack and slash at, with the code readily available.
-* You want people to be able to review your work for what ever reason. Since the code is right there, they can read it if they know how and determine what the code does if they so choose.
-* You're creating tutorials or test scripts for others to learn by or to provide examples for how to do something or get feedback, such as trying to find a bug or teaching others how to do something in Nvgt. Hey, that's kinda the same thing as item 2!
+## Should you compile?
+Compile when you give the game to players:
 
-## What is an executable file?
-This will be sometimes called a binary. It's a file that is a complete program directly compatible with the operating system for which it is intended. It can be launched directly, and is usually bundled along side sounds, shared libraries and other data required to run your game.
+* They don't need to install NVGT.
+* The game keeps working the same way, because it contains the version of NVGT that you compiled it with.
+* The source code isn't included, so it can't simply be read or changed. This makes cheating and copying harder, but not impossible.
 
-## What is a bundle?
-A bundle, unlike a plain executable binary, is instead a full game package which contains everything your game needs to run including any sounds, shared libraries, and the aforementioned executable file. It might be a .zip that the user extracts, a .dmg on MacOS, a .apk file for android and similar for other supported platforms.
+Share the scripts themselves when others are supposed to read them, for example examples, test scripts for a bug report, or a game with open source code.
 
-## What about all the different operating systems?
-Since Nvgt is intended to be able to run on Windows, Linux, Mac OS and mobile platforms like Android and iOS, there will be different executables for each targeted operating system. On windows, the resulting binary will have a .exe extension like other programs you may have seen. On other platforms though, there is no standard file extension for executable files and on Android, you never see the executable directly but instead only the final .APK file as there is no reasonable way to run NVGT applications on mobile without fully bundling them first.
+## Terms
+* An executable is a program file that the operating system can start directly, such as mygame.exe.
+* A bundle is a package with everything the game needs, including its executable: a .zip file for Windows, a .tar.gz file for Linux, a disk image for macOS, an .apk file for Android and an .ipa file for iOS.
+* A stub is a ready-made program, included with NVGT, to which the compiler attaches your script. There is one for each platform, which is why you can compile for Linux on a Windows computer, for example.
 
-e.g. if you disable the bundling facility and then compile my_game.nvgt on Windows you'll get a my_game.exe but if you compile on linux, you'll just get a file called my_game. Keep this in mind when trying to compile on a non-windows platform. If you have a file called my_game.nvgt and next to it is a directory called my_game, the compilation process will fail because my_game already exists and is a directory!
+## How to compile
+There are release and debug builds. A release build is the one to give to players. A debug build also contains debugging information from your scripts, so an error message can tell you where the problem is, but it also makes the program easier for others to analyze.
 
-When compiling on a non-windows platform, the executable permission bitt on the resulting file is automatically set for you.
+### Windows
+Open the context menu of the main script, the one with the `main` function, in File Explorer. In the Compile Script submenu, choose the platform with release or debug. You can also start nvgtw.exe without a script and choose what to do from its menu.
 
-## How to compile:
-* on Windows, navigate to the main script file of your code (the one with the void main () function in it). For example it might be called my_game.nvgt
-	* Right click the .nvgt file (you can use the context key or shift+f10) and expand the "Compile Script" sub menu. Each platform you'll see there has 2 options:
-		* Choose "platform (debug)" if you will want extra debugging information to be included in the program. This can be handy if you're working on it still and want to gain all information about any crashes that may happen that you can get.
-		* Choose "platform (release)" if you don't want the extra debug information. You probably should always use release for anything you don't want others to be able to hack and slash at, since the debug information could make it easier on them.
-	* If you've disabled the bundling facility, ensure that the necessary library files are located in the same directory your new exe is, or within a lib folder there.
-	* If you would rather, you can also run the nvgtw.exe program itself and use the buttons there to compile for any given platform.
-* On Linux, cd to the path containing a .nvgt script.
-	* Now run /path/to/nvgt -c scriptname.nvgt where scriptname.nvgt should of course be replaced with the name of your script file. You can select a platform with the -p argument E. -pwindows.
-* On Mac OS, it's best to just click on the NVGT application directly.
-	* After launching NVGT you can select compile a script in release/debug mode, choose a platform, and browse to your script file.
-	* If, however, you wish to build on MacOS using the command line, cd to the directory containing a .nvgt script and run the command /applications/nvgt.app/Contents/MacOS/nvgt -c scriptname.nvgt, or alternatively open -a nvgt --args -c \`pwd\`/scriptname.nvgt
+### macOS
+Open the NVGT application. It lets you choose to compile a script in release or debug mode, then the platform, and then the file. In a terminal, use the program inside the application:
 
-You will receive a popup or STDOut print letting you know how long the compilation took. You should find a new file in the same folder you just compiled that has the same name it does but with a different extension e.g. when compiling my_game.nvgt you'll have my_game.exe. Distribute this along with the necessary libraries in what ever form is required. You can set it all up with an installer, such as Inno Setup, or if your game will be portable you can just zip it up, etc.
-
-## Configuring the bundling facility:
-NVGT tries to provide a one-click bundling facility, that is, clicking the compile option on an NVGT script will directly create a package that you can distribute to your end users with little hastle. You don't need to go searching for libraries, you don't need too learn how app bundles on MacOS or Android APK files work, you can just build your game into a distribution ready package.
-
-While this is a very powerful system that does work out of the box, it likely needs input from you if it is to produce the most optimal results. The facility needs to know where your assets are, it is best if it knows what version your game is / a good display name string for the app (used on various platforms), and various other options allow for anything from custom app manifest files to custom system commands that you can cause to be executed before or after a successful compile.
-
-Other than including assets like sounds, most inputs to the bundling facility are provided via configuration options. Usually a file called .nvgtrc containing configuration directives is created along side a project, though it can also be called gamename.properties, gamename.json or gamename.ini where gamename is the name of your main nvgt script without the extension. You can learn more about the configuration subsystem specifically in the toolkit configuration tutorial, which includes a list of every available bundling option.
-
-All of the bundling related options are in the build section of the configuration. So if you want to disable the bundling facility entirely on windows for your project, for example, you might add the line build.windows_bundle = 0 to your .nvgtrc file which would cause a standalone executable to be created when the game is compiled rather than a full bundle. If the bundling facility is not for you at all, you can disable it globally by creating a file alongside the nvgt.exe application itself called config.properties with the same key, more details and alternate configuration filenames are also described in the configuration tutorial.
-
-Many of the directives here allow you to control how your product is identified to end users and to the systems the app is running on. While some are purely for display, others are manditory in certain situations especially when you plan to distribute your app on networks like the app store, google play and similar.
-
-If you plan to release your game on MacOS, iOS, or Android, it is highly recommended that you create what's known as a reverse domain identifier for your app by setting the build.product_identifier property. It's called the reverse domain identifier because the format is like a website in reverse, such as com.samtupy.nvgt. In mild cases it might be used to group similar apps together E. the operating system or distribution service can implicitly tell that apps with an identifier starting with com.samtupy all belong to the same company, but in extreme cases this identifier might be used by the system as the main way your app is identified, such as on Android for example where the filesystem paths to the apps data folders actually include this identifier. The identifier can contain periods, uppercase / lowercase letters, and numbers, so long as a number is not the first character following a period. There should be at least 2 period delimited segments in this identifier (prefferably at minimum 3), and it might be a good idea to limit the first segment to popular top level domains like com, org, net etc. While in reality a couple of other characters like dashes and underscores might work in identifiers, they may not be as platform agnostic as the rules listed above. It is not important that the reverse website/app identifier you come up with here actually exists on the internet. If you do not provide this value, the default is com.NVGTUser.scriptname where scriptname is the name of the NVGT file passed to the compiler without the extension. It is possible, however, to only customize the com.NVGTUser part if you want NVGT to use the script filename to derive the rest of the identifier for you. So for example if you know that all games you'll be developing on your computer will be from the company com.epicdevelopers, you can set the key build.product_identifier_domain = com.epicdevelopers in nvgt's global config files. Now when you compile mygame.nvgt, the full reverse domain identifier for that app will be set to com.epicdevelopers.mygame.
-
-Unfortunately, different operating systems and services use different versioning schemes. Windows and MacOS really want version numbers in major.minor.patch format, in fact the windows version resource actually contains 4 binary words in it's structure to store each period separated version component. While the parsed format isn't actually embedded into a binary structure on MacOS, it's still manditory as soon as you want to distribute your game in the app store, because that service reads such a property from the bundle to identify the version of the app to track updates. As such, the build.product_version_semantic property must be set for MacOS app store distributions, while on windows it is an optional display feature that will cause version information to show for your compiled executable. On the other hand, Android and the google play store use an integer version code to track when a given version of an APK is newer than any installed version. This simple requirement makes it very easy to manage this property automatically on android, it is done by dividing the unix timestamp in seconds by 60, you can also set the build.product_version_code property if you wish to control this manually. Finally, the build.product_version configuration option allows you to set, where possible, the version string that is actually displayed to end users.
-
-Shared libraries are handled by the bundler for you. Every plugin that your scripts load with a `#pragma plugin` line, along with the libraries that plugin depends on, such as phonon.dll for nvgt_phonon, is copied into the bundle automatically, and nothing needs to be listed or excluded. Libraries that are already in the bundle are skipped unless the version in NVGT's lib directory is newer, and if you would rather have the library directory deleted and copied again on every build, set the build.shared_library_recopy option.
-
-To include assets like sounds and documents into your bundle, the asset and document pragmas are used. A pragma is a type of code statement, similar to `#include,` that allows you to feed NVGT various extra information about your game. For example if one wants to bundle the sounds.dat file with their product, they can add the line of code`#pragma asset sounds.dat` to the top level of one of any .nvgt files that make up the project, or `#pragma document changelog.txt` to include a text file intended for the user rather than the game to access.
-
-The asset and document pragmas are very similar, on  most platforms indeed they do the same thing. The distinction is that in some cases it can be useful for NVGT to know whether an included asset is intended for access by the game or by the user. The changelog and readme documents for your game should be included as documents rather than assets, for example, because they are included outside the .app folder within a .dmg bundle on MacOS as opposed to assets which are placed in the MacOS/Content/Resources directory, which may be inconvenient for the user to access. Similar distinction is applied on other platforms when required/possible.
-
-Sometimes you may have a file that you wish to include as an asset, but as a different name in the bundle than that of the file stored on disk. To do this, you can express the asset pragma like `#pragma asset sounds.dat;audio.dat` if you want sounds.dat to actually be called audio.dat in the bundle. The asset and document pragmas will copy/include directories recursively. For example if you have a folder called sounds, the code `#pragma asset sounds` will successfully include the entire sounds folder in your bundle.
-
-## Libraries needed for distribution:
-You normally never need to read this section. When NVGT's bundling facility is enabled, which it is by default on platforms that support it, the bundler copies exactly the libraries a game needs into the bundle, including those of any plugins your scripts use. The following information can be helpful if you have disabled the bundling facility and you wish to package your compiled games yourself, or if you are curious what the libraries are for.
-
-There are a few libraries (dependencies) that Nvgt code relies on. When running from source, Nvgt is just interpreting your .nvgt scripts and using the libraries found in its own installation folder. Generally, if all is normal that will be:
-* On Windows, c:\Nvgt
-* On Linux, where you extracted NVGT's tarball to.
-* On Mac OS, `/Applications/nvgt.app/Contents`
-
-Within that folder you should have a subfolder that is called "lib" (or "Frameworks" on macOS). Lib contains the redistributable dependencies Nvgt uses for certain functionality. When you run from source, the Nvgt interpreter uses this very folder. However, when you compile, you must provide the files in the same directory as the compiled program so that it can find them. You may copy the entire lib folder to the location of the compiled game, or you can optionally just copy the files directly there if you don't want a lib folder for some reason. In other words, you can have a subdirectory within the program's directory called lib with the files inside, or you can also just place the dlls right in the program's directory where the binary is. On windows, you can omit some of the dll files not needed by your code, and we plan to add more and more support for this on other platforms as time goes on. A list is provided below of the basic purpose and importance of each library so you can hopefully know what to omit if you don't want all of them. These files must be included where ever the program ends up, so installers need to copy those over as well, and they should be included in any zip files for portable programs, etc. Again remember that NVGT usually handles this for you and this step is only required if you wish to create your own bundles by hand.
-
-At time of writing, the files are:
-* bass.dll is required for the sound object and the tts_voice object, though will not be later once we switch from bass to the miniaudio library. The moment one of these objects exists in your script, your program will crash if this dll is not present.
-* bassmix.dll is just as important as bass.dll and allows things like nvgt's mixer class to exist, where we can combine many bass channels into one. It is always required when bass.dll is used
-* bass_fx.dll is used for reverb, filters, etc and is also required whenever bass.dll is used.
-* git2.dll is the libgit2 library which allows people to programmatically access git repositories (can be good for adding version control to your online game's map world for example). You don't usually need it.
-* git2nvgt.dll is the plugin for nvgt itself that wraps git2. So if your script does not include the line #pragma plugin git2nvgt, then you don't need either of the git2 dlls.
-* nvgt_curl.dll is another plugin that wraps the libcurl library. It used to be the only way to do http requests, but it's now being phased out in favor of more portable options. It's only required if your script includes the line #pragma plugin nvgt_curl
-* nvgt_sqlite.dll is similarly for interfacing with SQLite and is only needed if #pragma plugin nvgt_sqlite is defined.
-* GPUUtilities.dll is used for the GPU acceleration of ray tracing used for geometric reverb in steam audio. It should always be completely optional.
-* phonon.dll is Steam Audio, which is used by the nvgt_phonon plugin for its geometric reverb, occlusion and Steam Audio HRTF. NVGT's own built in HRTF (sound_global_hrtf) doesn't need it, so you only need it if your script includes the line #pragma plugin nvgt_phonon.
-* TrueAudioNext.dll is more optional GPU acceleration for steam audio.
-* nvgt_phonon.dll is the plugin for nvgt itself that provides sound_environment and Steam Audio's HRTF, and is only needed if #pragma plugin nvgt_phonon is defined.
-* systemd_notify.dll is a plugin wrapping the sd_notify linux function which can be useful if you are writing a systemd service. You probably do not need this otherwise.
-
-These are organized here roughly in order of most critical to least, but it all depends generally on your project. The first few items are required for the game to even run, but the rest are only necessary if you're using them, and the documentation for using those plugins will ideally make that apparent.
-
-## Detecting library availability
-Sometimes, you might want to display a friendly error message to your users if a library is unavailable on platforms that allow you to do so rather than the application just crashing. You can do this with a function in NVGT called `bool preglobals()` which executes automatically similar to the main function but before any global variables that might tap into one of these libraries are ever initialized. It can return false to abort the execution of the application. Then, you can use the properties called SOUND_AVAILABLE and SCREEN_READER_AVAILABLE to safely determine if the subsystems could be loaded. The following code snippet would be OK, for example.
 ```
+/Applications/nvgt.app/Contents/MacOS/nvgt -c mygame.nvgt
+```
+
+### Command line on any system
+```
+nvgt -c mygame.nvgt
+nvgt -C mygame.nvgt
+nvgt -c -p linux mygame.nvgt
+```
+
+The first command makes a release build, the second a debug build, and the third a release build for Linux. All of the arguments are listed in Toolkit Configuration.
+
+When it's done, NVGT tells you where it saved the result, normally beside the script and with the same name.
+
+**Warning: don't keep a directory with the name of your script beside it.** If you compile mygame.nvgt and there is a directory called mygame in the same place, NVGT takes it for the result of an earlier compilation and deletes it with everything in it, whatever kind of package you make. Give your sound or source directories other names, or choose another name for the result with `#pragma compiled_basename`.
+
+## Adding sounds and documents
+NVGT can't know which files your scripts load, so you must list them with `#pragma` lines, usually at the top of the main script:
+
+```
+#pragma asset "sounds.dat"
+#pragma asset "music"
+#pragma document "readme.txt"
+```
+
+* `asset` is for files that the game uses. If the path is a directory, everything in it is included, as with music in this example.
+* `document` is for files that the player should read. The difference matters on macOS, where assets are inside the application but documents are placed beside it in the disk image, where the player finds them. On other systems both are treated the same way.
+
+Relative paths start at the directory of the main script, and the files keep their relative paths in the bundle. To use another path there, write it after a semicolon: `#pragma asset "build/sounds.dat;sounds.dat"`.
+
+**Always put the path in quotes.** Without them, a path that contains a period, slash or hyphen isn't read correctly, and compilation fails with a message such as "File not found: sounds . dat".
+
+Load the files in your script with the same relative path, such as "sounds.dat". On desktop systems this works in the compiled game as well, because it changes to the directory with its assets when it starts.
+
+If you prefer to have the sounds inside of the executable, put them in a pack file and use `#pragma embed "sounds.dat"`. An embedded pack is opened by its file name with an asterisk before it, `"*sounds.dat"`. A lone asterisk is only reliable if exactly one pack is embedded. See the tutorial about pack files for how to create one.
+
+## Configuring the bundler
+Other settings are read from configuration files. The usual place is a file called .nvgtrc in the directory of your project. For example:
+
+```
+[build]
+product_name = My Game
+product_identifier = com.example.mygame
+product_version = 1.2
+windows_bundle = 3
+```
+
+Toolkit Configuration describes the other places for these files and lists every option. The most important ones are explained here.
+
+### Kind of package
+`windows_bundle`, `linux_bundle`, `mac_bundle` and `ios_bundle` decide what is produced for each platform. 0 produces only the executable, 1 a directory with everything in it (an .app on macOS and iOS), 2 a single file to distribute, which is the default, and 3 both. While you are testing, 1 is useful, because you can start the game without extracting a package first. If you want to use an installer such as Inno Setup, let NVGT make a directory and have the installer include it.
+
+For Android an .apk file is always produced.
+
+### Name and identifier
+`product_name` is the name that the player sees on macOS, iOS and Android. Without it, the name of the script is used.
+
+`product_identifier` identifies the game to those systems. It is written like an internet address in reverse, such as com.example.mygame, though the address doesn't have to exist. On Android, for example, it decides which application is replaced by an update and where the game's data is kept. Follow these rules:
+
+* Use at least 2 parts separated by periods, better 3.
+* Use only unaccented letters and digits, and begin each part with a letter.
+* Never change it after the first release. The system would treat the next version as another game.
+
+If you don't set it, NVGT uses com.NVGTUser. followed by the name of the script. This is fine for testing but not for a release. If you make several games, you can set only the first part, for example `product_identifier_domain = com.example`, in NVGT's global configuration file, and the name of each script is then added to it.
+
+### Version
+`product_version` is the version that users see on iOS and Android, for example 1.2.
+
+`product_version_code` is what the system compares to know whether a version is newer. On Android it's a whole number that must be higher in each release. By default NVGT uses the current time in minutes, so you don't need to do anything. On iOS it's 1.0 unless you set it.
+
+NVGT doesn't write version information into Windows executables or macOS applications. If you need it there, for example because you distribute through a store, add it with other tools, for example in a `prepack_command`.
+
+### Running your own commands
+`precommand`, `prepack_command` and `postcommand` run a command of your choice before the executable is written, between writing and packaging it, and at the end. You can use them to create your pack files first or to sign the executable. If a command fails, so does the compilation.
+
+## What the bundle contains
+* Windows and Linux: the executable, the assets and documents beside it, and a directory called lib with libraries, if there are any.
+* macOS: an application. Inside its Contents directory, the assets are in Resources and the libraries in Frameworks. In a disk image, the documents are beside the application. The disk image is a .dmg file if you compile on a Mac. On other systems NVGT makes an .iso file.
+* Android and iOS: the assets and documents are inside of the package.
+
+### Signing
+Current systems may warn about programs from unknown developers, or refuse to start them.
+
+* Android: every .apk file must be signed. If you don't configure a keystore, NVGT creates one in your home directory, in a file called .nvgt_android.keystore, and uses it for all of your games. Make a backup of it: without it you can't release an update that installs over an earlier version. For a published game, create a keystore of your own with a safe password, and set `android_signature_cert` and `android_signature_password`.
+* macOS and iOS: NVGT doesn't sign applications. Use Apple's tools for it.
+* Windows: signing is optional. If you have a certificate, `prepack_command_windows` can sign the executable before it's packaged.
+
+Compiling for Android requires parts of the Android SDK (aapt2, zipalign, apksigner and the android.jar file of a platform) and Java. The options that begin with android in Toolkit Configuration tell NVGT where to find them.
+
+## Libraries
+NVGT itself needs no other libraries to run a game. Only plugins do. For each `#pragma plugin` line in your scripts, the bundler copies the library of the plugin and those that it depends on. You don't need to list anything.
+
+If you have switched the bundler off and create the package yourself, copy the libraries from the lib directory of NVGT to a directory called lib beside your executable, or directly beside it. For another platform, take them from the directory for that platform, such as lib_linux. These are the names on Windows:
+
+* git2nvgt.dll and git2.dll: `#pragma plugin git2nvgt`, access to git repositories.
+* legacy_sound.dll, bass.dll, bassmix.dll and bass_fx.dll: `#pragma plugin legacy_sound`, the sound system of earlier versions of NVGT.
+* nvgt_curl.dll: `#pragma plugin nvgt_curl`, internet requests.
+* nvgt_phonon.dll and phonon.dll: `#pragma plugin nvgt_phonon`, simulation of acoustics with Steam Audio.
+* nvgt_sqlite.dll: `#pragma plugin nvgt_sqlite`, databases.
+* redis.dll: `#pragma plugin redis`, connections to a Redis server.
+* systemd_notify.dll: `#pragma plugin systemd_notify`, for services on Linux.
+* unicode.dll: `#pragma plugin unicode`, additional functions for Unicode text.
+
+archive.dll and plist-2.0.dll in the same directory are used by the compiler and are not needed by games.
+
+## Checking what is available at startup
+A script can contain a function called `preglobals`, which runs before the global variables are created and before `main`. If it returns false, the program ends. You can use it to check something without which the game can't run, and to tell the player about it.
+
+The properties `SCREEN_READER_AVAILABLE`, `KEYBOARD_AVAILABLE` and `MOUSE_AVAILABLE` tell whether these parts are available.
+
+```NVGT
 bool preglobals() {
-	if (!SCREEN_READER_AVAILABLE) alert("error", "cannot load screen reader components");
-	else if (!SOUND_AVAILABLE) alert("error", "cannot load soundsystem");
-	else return true; // success
-	return false; // one of the libraries failed to load.
+	if (!SCREEN_READER_AVAILABLE) {
+		alert("Error", "The screen reader components could not be loaded.");
+		return false;
+	}
+	return true;
+}
+void main() {
+	alert("Hello", "Everything is available.");
 }
 ```
 
+## Before you release
+1. Make a release build.
+2. Copy the package to another directory, or better to another computer without NVGT, and extract it there. A forgotten asset isn't noticed on your own computer if the script finds the file in your project directory.
+3. Start the game and play through all of its parts, especially those that load a sound for the first time.
+4. Check that saving works. Players may put the game in a directory that they can't write to, so save in a directory of your own inside `DIRECTORY_APPDATA` rather than beside the program.
+5. Read the documents in the bundle once, and check the version number.
+
 ## Crediting open source libraries
-NVGT is an open source project that uses open source dependencies. While aside from bass (which we will replace) we have been very careful to avoid any open source components that forbids or restricts commercial usage in any way, we do not always avoid dependencies that ask for a simple attribution in project documentation such as those under a BSD license. We'd rather focus on creating a good engine which we can fix quickly that can produce some epic games with awesome features, without needing to discard a library that implements some amazing feature just because it's devs simply ask users to do little more than just admit to the fact that they didn't write the library.
+NVGT contains open source libraries, and the licenses of some of them require that you mention them in your product. Official releases of NVGT contain a document that does this, 3rd_party_licenses.html, in the lib directory. Include it with your game, for example with `#pragma document` and the path to a copy in your project.
 
-To facilitate the proper attribution of such libraries, a file called 3rd_party_code_attributions.html exists in the lib folder. We highly recommend that you distribute this file with your game in order to comply with all attribution requirements which you can read about in the aforementioned document.
-
-The idea is that by simply distributing this attributions document within the lib folder of your app, any user who is very interested in this information can easily find and read it, while any normal game player will not stumble upon random code attributions in any kind of intrusive manner. The attributions document is currently well under 100kb, so it should not bloat your distribution.
-
-The existing file attributes all open source components in NVGT, not just those that require it. If you want to change this, you can regenerate the file by looking in the doc/OSL folder in NVGT's github repository to see how.
-
-For those who really care about not distributing this file, we hope to provide extra stubs in the future which do not include any components that require a binary attribution. However, there is no denying that this goal is very costly to reach and maintain, while yielding absolutely no true reward for all the time spent sans not needing to distribute an html file with game releases which players and even most developers will not be bothered by anyway. As such, it might be a while before this goal comes to fruition, and we could decide at any point that it is not a viable or worthwhile project to attempt if we find that doing so in any way detriments the development of NVGT, such as by making a feature we want to add very difficult due to lack of available public domain libraries for that feature.
+The document lists all of the libraries in NVGT, not only those that require it. It's generated by the script make_osl_document.py in doc/OSL of the source code. The BASS library, which is only used by the legacy_sound plugin, isn't open source. Read its license before you sell a game that uses this plugin.

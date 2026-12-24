@@ -1,6 +1,8 @@
 /**
 	Accesses the complex number in real-imaginary order.
 	complex complex::ri;
+	## Remarks:
+		This is the same as using the complex number itself, and exists to go along with `ir`. It can also be set.
 */
 
 // Example:

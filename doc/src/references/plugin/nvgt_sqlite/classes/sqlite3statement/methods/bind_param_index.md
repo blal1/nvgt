@@ -10,10 +10,17 @@ Get the index of a named parameter.
 int: the parameter index, or 0 if no parameter with that name exists.
 
 ## Example:
-```nvgt
-sqlite3statement@ stmt = db.prepare("INSERT INTO users (name, email) VALUES (:name, :email)");
-int name_idx = stmt.bind_param_index(":name");  // Returns 1
-int email_idx = stmt.bind_param_index(":email"); // Returns 2
-stmt.bind_text(name_idx, "Alice");
-stmt.bind_text(email_idx, "alice@example.com");
+```NVGT
+#pragma console
+#pragma plugin nvgt_sqlite
+#include "sqlite3constants.nvgt"
+
+void main() {
+	sqlite3 db(":memory:");
+	db.execute("CREATE TABLE users (name TEXT, email TEXT)");
+	sqlite3statement@ insert = db.prepare("INSERT INTO users (name, email) VALUES (:name, :email)");
+	insert.bind_text(insert.bind_param_index(":email"), "alice@example.com");
+	insert.bind_text(insert.bind_param_index(":name"), "Alice");
+	println(insert.expanded_sql_statement);
+}
 ```

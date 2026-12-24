@@ -7,9 +7,9 @@ Get a speedhack-resistant millisecond timer value.
 uint64: the number of milliseconds since program start, using a secure timer source.
 
 ## Remarks:
-This function is equivalent to calling `ticks(true)`. It uses a timer source that is more resistant to manipulation by speedhack software.
+This function is equivalent to calling `ticks(true)`. The time comes from the system's wall clock, which speed hacking tools usually leave alone.
 
-The secure timer may be slightly slower to query than the regular timer, but provides better integrity for applications where accurate timing is critical, such as multiplayer games.
+Because it follows the wall clock, the value jumps forward or backward if the system time is changed while the program runs. Use `ticks()` if that is a bigger concern to you than speed hacks.
 
 ## Example:
 ```NVGT

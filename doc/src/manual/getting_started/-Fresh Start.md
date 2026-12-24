@@ -1,47 +1,42 @@
 # Fresh Start
-This is the starting point for anyone who is interested in game development and who has found this engine, but who does not have much experience with programming concepts or the history of older game engines that are similar to this one.
 
-If you are completely new to programming or audio game development, welcome! This guide will walk you through everything you need to get started with NVGT, from installing the toolkit to running your very first script. By the end of this guide, you will have a solid foundation to explore the rest of the NVGT manual and begin creating your own audio games.
+This page is for you if you want to make games with NVGT and have little or no experience with programming. It explains how to install NVGT, how to write and run your first scripts, and where to continue from there. If you have used BGT before, read Upgrading from BGT as well.
 
 ## What is NVGT?
-The Nonvisual Gaming Toolkit (NVGT) is a game engine designed primarily for creating audio games - games that can be played without sight. NVGT uses a scripting language based on AngelScript, which is similar to C++ but much easier to learn. With NVGT, you can create everything from simple text adventures to complex multiplayer games, all with accessible audio feedback.
 
-NVGT is the spiritual successor to the Blastbay Game Toolkit (BGT), so if you have experience with BGT, you will find many familiar concepts here - though NVGT includes many improvements and modern features.
+NVGT, the Nonvisual Gaming Toolkit, is an engine for audio games, that is, games that can be played by ear. You write what should happen in your game as text, in a scripting language called AngelScript. NVGT reads this text and carries it out. It plays the sounds, speaks through the player's screen reader, tells your script which keys are pressed, and turns the finished game into a program that others can run without installing NVGT.
 
 ## Installing NVGT
-Getting NVGT set up on your computer is straightforward, regardless of which operating system you use.
 
 ### Windows
-1. Download the latest NVGT release from [nvgt.dev](https://nvgt.dev) or the GitHub releases page.
-2. Extract the downloaded archive to a location of your choice, such as `C:\nvgt`.
-3. NVGT scripts (files ending in `.nvgt`) will automatically be associated with the NVGT runner once you run your first script.
+
+Download the installer from [nvgt.dev](https://nvgt.dev) and run it. Leave the component "File associations and context menus" selected, so that you can run and compile scripts from File Explorer. Other components add NVGT to the search path, so that you can type `nvgt` in a terminal, and install this documentation.
 
 ### Linux
-1. Download the Linux release from [nvgt.dev](https://nvgt.dev).
-2. Extract the archive to a directory such as `~/nvgt`.
-3. You may need to make the nvgt binary executable: `chmod +x nvgt`
-4. Consider adding the NVGT directory to your PATH for convenience.
+
+Download the archive for Linux from [nvgt.dev](https://nvgt.dev) and extract it, for example to a directory called nvgt in your home directory. If the system refuses to start the program, make it executable with `chmod +x nvgt`. Add the directory to your `PATH` if you want to type `nvgt` anywhere.
 
 ### macOS
-1. Download the macOS release from [nvgt.dev](https://nvgt.dev).
-2. Extract the archive to a location such as `/Applications/nvgt` or your home directory.
-3. You may need to allow the application in System Preferences > Security & Privacy if macOS blocks it.
-4. Run nvgt from the terminal or set up file associations.
+
+Download the version for macOS from [nvgt.dev](https://nvgt.dev) and copy the application to your Applications folder. If macOS blocks it the first time, allow it in the Privacy and Security section of the system settings. When the application is opened without a script, it shows a menu in which you can choose one to run or compile.
+
+To check the installation, open a terminal and type `nvgt --version`. On a Mac, use the NVGT application's menu instead.
 
 ## Choosing a Code Editor
-To write NVGT scripts, you will need a text editor. Here are some accessible options:
 
-* **Notepad++** (Windows): A popular, lightweight editor with good screen reader support. This is the recommended choice for Windows users.
-* **Visual Studio Code** (Windows, Linux, macOS): A powerful editor with excellent accessibility features and extensions. Works well with NVDA, JAWS, and VoiceOver.
-* **Nano or Vim** (Linux, macOS): Terminal-based editors that work well with screen readers for those comfortable with command-line interfaces.
+Scripts are plain text files, so any plain text editor works, but not a word processor such as Word. These are common choices among blind programmers:
 
-Whatever editor you choose, make sure it can save files with the `.nvgt` extension as plain text.
+* Notepad++, for Windows, is small and starts quickly.
+* Visual Studio Code, for Windows, Linux and macOS, has extensive support for screen readers. NVGT can generate a file for it that enables code completion; see `nvgt -P` in Operator Precedence and CLI Reference.
+* Nano, for Linux and macOS, works in the terminal.
+
+Set your screen reader to read punctuation while you program, because brackets and semicolons matter, and set your editor or screen reader to announce indentation if you find this helpful.
 
 ## Your First NVGT Script
-Let us create a simple script to verify that NVGT is working correctly on your system.
 
 ### Example 1: Hello World with an Alert
-Open your text editor and type the following code:
+
+Create a file called hello.nvgt with the following content:
 
 ```NVGT
 void main() {
@@ -49,131 +44,110 @@ void main() {
 }
 ```
 
-Save this file as `hello.nvgt` and then run it by either:
-* Double-clicking the file in your file explorer (Windows), or
-* Running `nvgt hello.nvgt` from the command line.
+Now run it. On Windows, press enter on the file in File Explorer, or open its context menu and choose Run Script. On any system, you can type `nvgt hello.nvgt` in a terminal, in the directory of the file. A message box appears. When you close it, the script is finished.
 
-You should see (or hear, with a screen reader) a dialog box with the message "Hello, world! Welcome to NVGT!"
+Line by line, this means:
 
-Let us break down what this code does:
-* `void main()` - This is the entry point of your script. Every NVGT script needs a main function; it is where execution begins.
-* `{ }` - These curly braces define a code block containing the statements that make up the function.
-* `alert("Hello", "Hello, world! Welcome to NVGT!");` - This calls the built-in `alert` function, which displays a message box. The first argument is the title, the second is the message content.
+* `void main()` begins a function with the name main. A function is a group of instructions with a name. NVGT looks for the one called main and starts there. `void` means that it doesn't produce a result, and the parentheses are empty because it needs no information.
+* The brace `{` marks the beginning of the function's content, and `}` on the last line the end.
+* `alert(...)` calls a function that is built into NVGT and shows a message box. It wants two pieces of information, called arguments, which are separated by a comma: the title and the text. Text is written between quotation marks.
+* The semicolon ends the instruction. Nearly every instruction needs one.
+
+### If something goes wrong
+
+Make a mistake on purpose: remove the semicolon and run the script again. NVGT shows a message with the name of the file, the line, the column in parentheses and a description, in this case that it expected a semicolon. The position is where NVGT noticed the problem, which can be a little after the real mistake. If there are several messages, correct the first one and try again, because the others are often a consequence of it.
 
 ### Example 2: Speaking with Screen Readers
-NVGT can speak directly to screen readers or use SAPI voices. Try this:
+
+A game doesn't show message boxes all the time; it has a window of its own, speaks, and reacts to keys.
 
 ```NVGT
 void main() {
-	screen_reader_speak("Welcome to NVGT! Press enter to exit.", true);
-	wait_for_key_press();
-}
-
-void wait_for_key_press() {
 	show_window("My First Game");
+	screen_reader_speak("Welcome! Press space to hear a message, or escape to exit.", true);
 	while (true) {
 		wait(5);
-		if (key_pressed(KEY_RETURN) or key_pressed(KEY_ESCAPE)) return;
+		if (key_pressed(KEY_SPACE)) screen_reader_speak("You pressed space.", true);
+		if (key_pressed(KEY_ESCAPE)) return;
 	}
 }
 ```
 
-Save this as `speak.nvgt` and run it. You will hear your screen reader (or SAPI voice if no screen reader is active) speak the message.
-
-Key concepts introduced here:
-* `screen_reader_speak(message, interrupt)` - Speaks text using the user's screen reader. The second parameter `true` means it will interrupt any currently speaking text.
-* `show_window(title)` - Creates a window that can receive keyboard input. This is required for key detection to work.
-* `wait(milliseconds)` - Pauses execution for the specified number of milliseconds. `wait(5)` pauses for 5 milliseconds.
-* `key_pressed(key)` - Returns true if the specified key was just pressed. Use constants like `KEY_RETURN`, `KEY_ESCAPE`, `KEY_SPACE`, etc.
-* `while (true)` - Creates a loop that runs continuously until we explicitly exit it with `return`.
+* `show_window` opens the window of the game. Without a window, no keys are received.
+* `screen_reader_speak` speaks through the screen reader. The second argument, `true`, means that it interrupts what is being said. If no screen reader is running, you hear nothing; the next example solves this.
+* `while (true)` repeats the instructions between its braces again and again. Such a loop is the heart of every game: check the keys, move things, play sounds, and start over.
+* `wait(5)` pauses for 5 milliseconds. Every loop of this kind needs a call to `wait`, or the window stops responding and the script uses a whole processor core for nothing.
+* `if` carries out an instruction only if its condition is true, here if a key has just been pressed.
+* `return` leaves the function. Because this is the main function, the script ends.
 
 ### Example 3: A Complete Interactive Example
-Here is a slightly more interactive example that combines several concepts:
 
 ```NVGT
 #include "speech.nvgt"
-
 int number = 0;
-
 void main() {
-	show_window("Counter Game");
-	speak("Welcome to the counter! Press up arrow to increase, down arrow to decrease, enter to hear the current count, or escape to exit.");
-	
+	show_window("Counter");
+	speak("Press up and down arrow to count, enter to hear the count, or escape to exit.");
 	while (true) {
 		wait(5);
-		if (key_pressed(KEY_ESCAPE)) {
-			speak("Goodbye!");
-			return;
-		}
+		if (key_pressed(KEY_ESCAPE)) return;
 		if (key_pressed(KEY_UP)) {
-			number += 1;
-			speak("" + number);
+			number++;
+			speak(number);
 		}
 		if (key_pressed(KEY_DOWN)) {
-			number -= 1;
-			speak("" + number);
+			number--;
+			speak(number);
 		}
-		if (key_pressed(KEY_RETURN)) {
-			speak("The current count is " + number);
-		}
+		if (key_pressed(KEY_RETURN)) speak("The count is " + number + ".");
 	}
 }
 ```
 
-This example introduces:
-* `#include "speech.nvgt"` - This includes the speech library, giving you access to the convenient `speak()` function.
-* Variables - `int number = 0;` creates an integer variable and sets it to zero.
-* String concatenation - `"" + number` converts the number to a string for speaking.
+* `#include "speech.nvgt"` adds the content of another script, in this case one that comes with NVGT. It provides the function `speak`, which uses the screen reader if there is one and a speech synthesizer otherwise.
+* `int number = 0;` creates a variable, a place with a name in which a value is kept. `int` means that it holds a whole number.
+* `number++` adds one to the variable, `number--` subtracts one.
+* `"The count is " + number + "."` joins texts and the value of the variable into one text.
+* If more than one instruction depends on an `if`, they are put between braces.
+
+Try to change this script: add a key that sets the count back to 0, or make the number stop at 10.
 
 ## Running vs. Compiling Scripts
-When developing, you can simply run your `.nvgt` files directly. However, when you want to share your game with others, you will want to compile it into an executable.
 
-### Running a Script
-* **Windows**: Double-click the `.nvgt` file, or right-click and select "Run script".
-* **Command line**: Run `nvgt yourscript.nvgt`
+While you work on a game you simply run the script. To give the game to others, compile it: NVGT then creates a program that works without NVGT, and by default packages it in a zip file together with the sounds and libraries that it needs.
 
-### Compiling a Script
-To create a standalone executable that others can run without having NVGT installed:
-
-* **Windows**: Right-click the `.nvgt` file and select "Compile script (release)".
-* **Command line**: Run `nvgt -c yourscript.nvgt`
-
-This creates an executable file (`.exe` on Windows) that contains your compiled code, protected and ready for distribution.
-
-For debug builds with additional error information, use `nvgt -C yourscript.nvgt` or select "Compile script (debug)" from the context menu.
+On Windows, the context menu of a script contains a submenu, Compile Script, with an entry for each system and for release and debug builds. In a terminal, type `nvgt -c hello.nvgt`. Use a release build for your players. Compiling your project for distribution explains the details.
 
 ## Core Concepts at a Glance
 
 ### Scripts
-An NVGT script is a text file with the `.nvgt` extension containing your game code. The main file of your game needs a `void main()` function as its entry point.
+
+A game can consist of any number of scripts, but only one is run or compiled, the main script, and only one `main` function may exist.
 
 ### Includes
-As your projects grow, you will want to split code into multiple files. Use the `#include` directive to load other scripts:
 
 ```NVGT
-#include "speech.nvgt"      // Load a built-in include from NVGT's include folder
-#include "myhelpers.nvgt"   // Load a file from your project directory
+#include "speech.nvgt" // Comes with NVGT.
+#include "player.nvgt" // A script of your own, in the same directory as this one.
 ```
 
-NVGT comes with many useful includes such as:
-* `speech.nvgt` - Easy text-to-speech functions
-* `sound_pool.nvgt` - Manage positioned sounds in your game world
-* `form.nvgt` - Create accessible dialogs and forms
+NVGT looks for an include first in the directory of the script that contains the line, then in its own include directory. Some of the includes that come with NVGT are:
+
+* speech.nvgt: speaking with or without a screen reader.
+* menu.nvgt: menus.
+* form.nvgt: dialogs with input fields, lists and buttons.
+* sound_pool.nvgt: many sounds at positions in the game world.
+* settings.nvgt: saving the player's preferences.
 
 ### Assets
-Most games need sound files, music, and other resources. Keep these in your project folder and load them using relative paths. For distribution, you can pack assets into encrypted archives using NVGT's pack system.
+
+Everything a game needs besides scripts, above all sounds, is called an asset. While developing, keep the sounds in a directory of your project and load them by their relative path, such as "sounds/step.ogg". Always write the path with a forward slash, which works on all systems, and use the same upper and lower case letters as in the file name. Later you can combine the sounds in a pack, a single file which can be encrypted.
 
 ## Where to Go from Here
-Now that you have NVGT running and understand the basics, here are your next steps:
 
-1. **Game Development Tutorial** (`-Game Development Tutorial.md`): A comprehensive, hands-on tutorial that teaches programming concepts through building real projects. Start here if you want structured learning.
-
-2. **Memory Management Information** (`Memory Management Information.md`): Learn about handles, references, and garbage collection. Important for writing efficient code.
-
-3. **API References**: The references section contains detailed documentation for every class, function, and feature in NVGT. Use this as a reference when you need to know exactly how something works.
-
-4. **Example Games**: Look at the example games included with NVGT to see how complete projects are structured.
-
-5. **Community**: Join the NVGT Discord server for help, discussion, and to share your creations with other developers.
-
-The journey of game development is exciting and rewarding. Do not be discouraged if things seem confusing at first - programming is a skill that improves with practice. Start with simple projects, experiment freely, and most importantly, have fun creating!
+* The Game Development Tutorial teaches programming from the beginning. Read it next.
+* Game Programming in Practice develops complete games step by step.
+* The engine tutorials each treat one subject, such as audio, menus or networking.
+* The references describe every function and class. You don't have to read them from beginning to end, but look something up whenever you meet a name you don't know.
+* The samples directory of the source code contains scripts to read and change. They are described in Official Samples Walkthrough.
+* The website [nvgt.dev](https://nvgt.dev) has links to the community, where you can ask questions.

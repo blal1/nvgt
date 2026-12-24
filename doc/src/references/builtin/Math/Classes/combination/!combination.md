@@ -11,7 +11,7 @@ The combination class facilitates exactly these types of enumerations. You start
 * `generate_unique_combinations` - generates only unique combinations without repetition or order consideration
 * `generate_permutations` - generates all permutations (orderings) of the items
 
-After calling a generate method, you repeatedly call the `next` method to retrieve each combination in an array. You continue doing this until the `next` method returns false. At this point you will have enumerated all possible combinations that the algorithm searches for.
+After calling a generate method, you repeatedly call the `next` method to retrieve each combination in an array. You continue doing this until the `next` method returns false. At this point you will have enumerated all possible combinations that the algorithm searches for. The array then still contains the last combination, whereas BGT emptied it.
 
 When you call one of the generate methods you need to specify the number of items that you have in your set, as well as how many items you want in each combination (except for permutations which always use all items). The `next` method fills your array with numbers ranging from 0 to the number of items minus 1, representing indices into your original set.
 

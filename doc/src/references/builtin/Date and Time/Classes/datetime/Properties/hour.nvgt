@@ -1,6 +1,6 @@
 /**
 	Represents the current hour (from 0 to 23) of the datetime object.
-	const uint hour;
+	const int hour;
 */
 
 // Example:

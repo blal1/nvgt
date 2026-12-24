@@ -12,7 +12,7 @@ double fpFromIEEE(uint64 raw);
 double: the double-precision floating-point value represented by the given bits.
 
 ## Remarks
-This function reinterprets the bits of a 64-bit unsigned integer as a double-precision floating-point number according to the IEEE 754 standard. It is useful for low-level manipulation of floating-point representations.
+This function reinterprets the bits of a 64-bit unsigned integer as a double-precision floating-point number according to the IEEE 754 standard. It is useful to restore a value that was stored with `fpToIEEE`.
 
 The IEEE 754 double-precision format uses:
 * 1 bit for the sign

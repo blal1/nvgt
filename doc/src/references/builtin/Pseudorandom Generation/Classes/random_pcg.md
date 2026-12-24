@@ -1,10 +1,9 @@
 # random_pcg
-PCG - Permuted Congruential Generator
+A generator that uses the PCG (Permuted Congruential Generator) algorithm. This is the class that NVGT uses for its default generator.
 
-PCG is a family of simple fast space-efficient statistically good algorithms for random number generation. Unlike many  general-purpose RNGs, they are also hard to predict.
+PCG is a family of simple fast space-efficient statistically good algorithms for random number generation.
 
-More information can be found here: 
-
+More information can be found here:
 http://www.pcg-random.org/
 
-Look at nvgt's random_interface documentation above to learn how to use this class.
+See the random_interface documentation above to learn how to use this class.

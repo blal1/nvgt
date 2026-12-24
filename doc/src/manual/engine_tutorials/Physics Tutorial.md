@@ -2,619 +2,506 @@
 
 ## Introduction
 
-NVGT integrates the Jolt Physics engine, a high-performance physics simulation library that provides rigid body dynamics, collision detection, and character controllers. Physics simulation is essential for creating realistic game worlds where objects fall, collide, bounce, and interact naturally.
+In many audio games, the world is a grid of tiles and the game decides itself what happens on each of them. This is easy to understand and entirely sufficient for a side scroller or a role playing game. But suppose that you want a crate to fall off a ledge, a ball to bounce down a corridor or a player who jumps from one moving platform to the next. You could calculate all of this yourself, but it soon gets complicated. A physics engine does it for you. You tell it which objects exist, and it calculates how they fall, collide, bounce and slide.
 
-This tutorial covers the fundamentals of physics in NVGT, from creating basic shapes and bodies to building interactive 3D environments. Physics can also integrate with NVGT's audio system through the `sound_environment` class for realistic acoustic simulation.
+NVGT contains the Jolt physics engine. This tutorial starts with a single falling ball and ends with a small playground in which you can walk around, jump and push crates.
 
-## Core Concepts
+If all you need is to know whether a player stands on grass or in front of a wall, use a `coordinate_map` instead. It is simpler. Both can also be used in the same game.
 
-Before diving into code, let's understand the key components:
+## The Parts of a Simulation
 
-* **physics_world**: The container for all physics simulation. It manages bodies, performs collision detection, and steps the simulation forward.
-* **physics_shape**: Defines the geometric form used for collision detection (boxes, spheres, capsules, etc.).
-* **physics_body**: A rigid body in the simulation with position, rotation, velocity, and mass.
-* **physics_material**: Defines surface properties like friction and restitution (bounciness).
-* **physics_character**: A specialized controller for player movement with stairs, slopes, and collision handling.
+There are five kinds of objects you will deal with:
 
-## Coordinate System
+* `physics_world` is the simulation itself. It contains all the bodies and moves them.
+* `physics_shape` describes a form, such as a ball with a radius of half a meter.
+* A body is an object in the world. It has a shape, a position, a rotation and a speed. There is no body class. When you create one, the world gives you a `physics_body_id`, and you pass this id to the methods of the world.
+* `physics_material` describes a surface: how slippery and how bouncy it is, and how it treats sound.
+* `physics_character` is a special body for the player or for others who walk around.
 
-NVGT's physics system uses a right-handed coordinate system:
+## Coordinates and Units
 
-* **X-axis**: Left/Right
-* **Y-axis**: Forward/Backward
-* **Z-axis**: Up/Down (gravity typically points in -Z direction)
+Coordinates work as in the rest of NVGT. The x axis goes from left to right, the y axis from back to front, and the z axis from bottom to top. You can therefore pass positions straight to the functions that play sounds in 3D.
 
-This matches NVGT's audio system coordinate conventions, making it easy to integrate physics-based positioning with 3D audio.
+Distances are in meters, time is in seconds and mass is in kilograms. Speeds are thus in meters per second. Gravity is 9.81 meters per second squared downwards, or `vector(0, 0, -9.81)`, unless you change the `gravity` property of the world.
 
-## Creating a Physics World
+## A Falling Ball
 
-Every physics simulation begins with a `physics_world`:
+Here is a complete simulation. A ball is dropped from a height of 5 meters, and we find out where it is after each half second.
 
-```nvgt
-void main() {
-	show_window("Physics Demo");
-	
-	physics_world world;
-	
-	// Set gravity (pointing down in -Z direction)
-	world.gravity = vector(0, 0, -9.81);
-	
-	// Main loop
-	timer t;
-	while (true) {
-		wait(5);
-		
-		// Step the simulation with the elapsed time
-		float delta_time = t.elapsed / 1000.0;
-		t.restart();
-		
-		// Step at most 1/30th of a second to avoid instability
-		world.update(delta_time < 0.033 ? delta_time : 0.033);
-		
-		if (key_pressed(KEY_ESCAPE)) break;
-	}
-}
-```
-
-## Physics Shapes
-
-Shapes define the collision geometry of objects. NVGT provides several primitive shapes:
-
-### Box Shape
-
-```nvgt
-// Create a box with half-extents (half width, half depth, half height)
-// A half-extent of (1, 1, 1) creates a 2x2x2 meter box
-physics_shape@ box = physics_box_shape_create(
-	vector(1, 1, 0.5), // Half-extents: 2m x 2m x 1m tall
-	0.05               // Convex radius for collision smoothing
-);
-```
-
-### Sphere Shape
-
-```nvgt
-// Create a sphere with the given radius
-physics_shape@ ball = physics_sphere_shape_create(0.5); // 0.5m radius
-```
-
-### Capsule Shape
-
-```nvgt
-// Create a capsule (cylinder with hemispherical ends)
-// Great for character controllers
-physics_shape@ capsule = physics_capsule_shape_create(
-	0.9,  // Half-height of the cylindrical part
-	0.3   // Radius
-);
-```
-
-### Cylinder Shape
-
-```nvgt
-physics_shape@ cylinder = physics_cylinder_shape_create(
-	1.0,  // Half-height
-	0.5,  // Radius
-	0.05  // Convex radius
-);
-```
-
-### Plane Shape
-
-```nvgt
-// Create an infinite plane (useful for floors)
-// The plane normal points in the direction objects should be on
-plane p; // Default is Z-up plane at origin
-physics_shape@ floor = physics_plane_shape_create(p, 100); // 100m half-extent
-```
-
-### Shape Properties
-
-```nvgt
-physics_shape@ box = physics_box_shape_create(vector(1, 1, 1), 0.05);
-
-// Get shape information
-float volume = box.volume;
-float mass = box.mass;
-vector center = box.center_of_mass;
-bool must_be_static = box.must_be_static; // True for planes
-
-// Scale a shape
-physics_shape@ big_box = box.scaled(vector(2, 2, 2));
-```
-
-## Physics Materials
-
-Materials define how surfaces interact:
-
-```nvgt
-// Get a built-in material by name
-physics_material@ concrete = physics_material_get("concrete");
-physics_material@ wood = physics_material_get("wood");
-physics_material@ metal = physics_material_get("metal");
-physics_material@ rubber = physics_material_get("rubber");
-
-// Create a custom material
-physics_material@ custom = physics_material_create(
-	0.7,       // Friction (0-1, higher = more grip)
-	0.3,       // Restitution (0-1, higher = more bounce)
-	"bouncy"   // Name
-);
-```
-
-### Built-in Materials
-
-NVGT includes many preset materials with realistic friction, restitution, and acoustic properties:
-
-| Material | Friction | Restitution | Description |
-|----------|----------|-------------|-------------|
-| generic | 0.50 | 0.10 | Default material |
-| concrete | 0.60 | 0.10 | Hard, rough surface |
-| wood | 0.50 | 0.20 | Medium grip, slight bounce |
-| metal | 0.40 | 0.30 | Smooth, somewhat bouncy |
-| rubber | 0.90 | 0.60 | High grip, very bouncy |
-| ice | 0.05 | 0.10 | Very slippery |
-| sand | 0.60 | 0.00 | Soft, no bounce |
-| glass | 0.40 | 0.30 | Smooth surface |
-| carpet | 0.70 | 0.05 | High friction, absorbs impact |
-
-## Creating Bodies
-
-Bodies are the objects that actually participate in the simulation:
-
-### Body Types
-
-* **PHYSICS_BODY_STATIC**: Never moves, used for terrain and walls
-* **PHYSICS_BODY_DYNAMIC**: Fully simulated, affected by forces and gravity
-* **PHYSICS_BODY_KINEMATIC**: Moves only when explicitly controlled, not affected by forces
-
-### Object Layers
-
-Bodies are assigned to layers for collision filtering:
-
-* **PHYSICS_LAYER_NON_MOVING**: For static objects
-* **PHYSICS_LAYER_MOVING**: For dynamic and kinematic objects
-
-### Creating a Static Floor
-
-```nvgt
+```NVGT
 void main() {
 	physics_world world;
-	world.gravity = vector(0, 0, -9.81);
-	
-	// Create a floor
-	physics_material@ concrete = physics_material_get("concrete");
-	physics_shape@ floor_shape = physics_box_shape_create(
-		vector(50, 50, 0.5), 0.05, concrete
-	);
-	
-	physics_body_id floor = world.create_and_add_body(
-		floor_shape,
-		vector(0, 0, -0.5),    // Position (center of box, so top is at z=0)
-		IDENTITY_QUATERNION,   // No rotation
-		PHYSICS_BODY_STATIC,
-		PHYSICS_LAYER_NON_MOVING
-	);
-	
-	// ... rest of simulation
-}
-```
-
-### Creating a Dynamic Object
-
-```nvgt
-void main() {
-	show_window("Falling Box");
-	physics_world world;
-	world.gravity = vector(0, 0, -9.81);
-	
-	// Floor
-	physics_shape@ floor_shape = physics_box_shape_create(vector(10, 10, 0.5), 0.05);
-	world.create_and_add_body(floor_shape, vector(0, 0, -0.5),
-		IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
-	
-	// Falling box
-	physics_shape@ box_shape = physics_box_shape_create(vector(0.5, 0.5, 0.5), 0.05);
-	physics_body_id box = world.create_and_add_body(
-		box_shape,
-		vector(0, 0, 10),      // Start 10 meters up
-		IDENTITY_QUATERNION,
-		PHYSICS_BODY_DYNAMIC,
-		PHYSICS_LAYER_MOVING
-	);
-	
-	timer t;
-	while (true) {
-		wait(5);
-		
-		float dt = t.elapsed / 1000.0;
-		t.restart();
-		world.update(dt < 0.033 ? dt : 0.033);
-		
-		// Get the box position
-		vector pos = world.get_position(box);
-		println("Box Z: " + pos.z);
-		
-		if (key_pressed(KEY_ESCAPE)) break;
-	}
-}
-```
-
-## Applying Forces and Impulses
-
-You can interact with dynamic bodies by applying forces:
-
-```nvgt
-void main() {
-	show_window("Forces Demo");
-	physics_world world;
-	world.gravity = vector(0, 0, -9.81);
-	
-	// Create floor and ball
-	physics_shape@ floor = physics_box_shape_create(vector(10, 10, 0.5), 0.05);
-	world.create_and_add_body(floor, vector(0, 0, -0.5),
-		IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
-	
+	// The floor: 20 by 20 meters wide and 1 meter thick.
+	physics_shape@ floor_shape = physics_box_shape_create(vector(10, 10, 0.5));
+	world.create_and_add_body(floor_shape, vector(0, 0, -0.5), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
+	// The ball.
 	physics_shape@ ball_shape = physics_sphere_shape_create(0.5);
-	physics_body_id ball = world.create_and_add_body(ball_shape, vector(0, 0, 1),
-		IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC, PHYSICS_LAYER_MOVING);
-	
-	timer t;
-	while (true) {
-		wait(5);
-		
-		float dt = t.elapsed / 1000.0;
-		t.restart();
-		
-		// Apply force when pressing arrow keys
-		// Force is continuous - apply every frame
-		if (key_down(KEY_UP)) world.add_force(ball, vector(0, 50, 0));
-		if (key_down(KEY_DOWN)) world.add_force(ball, vector(0, -50, 0));
-		if (key_down(KEY_LEFT)) world.add_force(ball, vector(-50, 0, 0));
-		if (key_down(KEY_RIGHT)) world.add_force(ball, vector(50, 0, 0));
-		
-		// Apply impulse for instant velocity change (like a kick)
-		if (key_pressed(KEY_SPACE)) {
-			world.add_impulse(ball, vector(0, 0, 10)); // Jump!
-		}
-		
-		world.update(dt < 0.033 ? dt : 0.033);
-		
-		if (key_pressed(KEY_ESCAPE)) break;
+	physics_body_id ball = world.create_and_add_body(ball_shape, vector(0, 0, 5), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	string result;
+	for (int i = 1; i <= 90; i++) {
+		world.update(1.0 / 60);
+		if (i % 30 == 0) result += "After " + i + " steps the ball is at a height of " + round(world.get_position(ball).z, 1) + "\n";
 	}
+	alert("Falling", result);
 }
 ```
 
-### Force vs Impulse
+The result is about 3.7 after half a second, and 0.5 after one and after one and a half seconds. Let's go through the parts.
 
-* **Force**: Applied continuously over time, affected by mass. Use for things like wind or thrusters.
-* **Impulse**: Instant change in momentum, like a collision or explosion. Use for jumps, hits, and explosions.
+The box is created with its half extents. These are the distances from its center to its sides, so `vector(10, 10, 0.5)` makes a box of 20 by 20 by 1 meters. The position of a body is the position of its center as well. To have the top of the floor at a height of 0, its center must be half a meter below that. For the same reason the ball comes to rest at 0.5 rather than at 0: its center is one radius above the floor. If something in your game floats above the ground or is stuck in it, this is the first thing to check.
 
-## Velocity Control
+`create_and_add_body()` takes the shape, the position, the rotation, the type of the body and its layer. `IDENTITY_QUATERNION` means that the body isn't rotated. We will look at types and layers in a moment.
 
-You can directly manipulate body velocities:
+Nothing happens until `update()` is called. It moves the simulation forward by the time you give it, here a 60th of a second. There is no need to wait between the calls. As this program doesn't, a second and a half passes in the simulation in next to no time.
 
-```nvgt
-// Get current velocity
-vector velocity = world.get_linear_velocity(body);
-vector angular = world.get_angular_velocity(body);
+## Physics in the Game Loop
 
-// Set velocity directly
-world.set_linear_velocity(body, vector(5, 0, 0)); // Move right at 5 m/s
-world.set_angular_velocity(body, vector(0, 0, 3.14)); // Spin around Z
-```
+In a game, the simulation should run at the same speed as the real time. The obvious way is to measure how long the last iteration of the loop took and to pass that to `update()`. This works, but has disadvantages. The results depend on the speed of the computer, and if the program is held up for a second, objects move so far in a single step that they can pass through walls.
 
-## Raycasting
+It is better to always use steps of the same size and to do as many of them as the elapsed time requires:
 
-Raycasting finds objects along a line, useful for line-of-sight checks, shooting, and more:
+```NVGT
+const float STEP = 1.0 / 60;
 
-```nvgt
 void main() {
-	show_window("Raycast Demo");
+	show_window("Falling ball");
 	physics_world world;
-	world.gravity = vector(0, 0, -9.81);
-	
-	// Create some obstacles
-	physics_shape@ wall_shape = physics_box_shape_create(vector(2, 0.5, 2), 0.05);
-	world.create_and_add_body(wall_shape, vector(0, 5, 2),
-		IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
-	
-	while (true) {
+	world.create_and_add_body(physics_box_shape_create(vector(10, 10, 0.5)), vector(0, 0, -0.5), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
+	physics_body_id ball = world.create_and_add_body(physics_sphere_shape_create(0.5), vector(0, 0, 50), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	timer frame_timer;
+	float unused_time = 0;
+	while (!key_pressed(KEY_ESCAPE)) {
 		wait(5);
-		
-		// Cast a ray from the origin forward (direction magnitude is the max distance)
-		vector origin(0, 0, 1);
-		vector direction(0, 100, 0);
-		
-		physics_body_id hit_body;
-		float hit_fraction = 0;
-		if (world.cast_ray(origin, direction, hit_body, hit_fraction)) {
-			println("Hit at distance: " + (hit_fraction * 100.0));
-			// hit_body contains the physics_body_id that was hit
-			// origin + direction * hit_fraction gives the hit point
-		} else {
-			println("No hit");
+		unused_time += frame_timer.elapsed / 1000.0;
+		frame_timer.restart();
+		if (unused_time > 0.25) unused_time = 0.25; // The program was held up. Don't try to catch up with all of it.
+		while (unused_time >= STEP) {
+			world.update(STEP);
+			unused_time -= STEP;
 		}
-		
-		if (key_pressed(KEY_ESCAPE)) break;
+		if (key_pressed(KEY_SPACE)) screen_reader_speak(round(world.get_position(ball).z, 1) + " meters", true);
 	}
 }
 ```
 
-## Character Controllers
+Press space to hear how high the ball is. Time that isn't enough for a whole step is kept for the next iteration, so nothing gets lost.
 
-For player movement, NVGT provides `physics_character`, a specialized controller that handles:
+## Shapes
 
-* Walking on surfaces
-* Climbing stairs
-* Sliding on slopes
-* Collision with walls and obstacles
+These functions create the shapes that are available:
 
-```nvgt
+* `physics_box_shape_create()`: a box, given by its half extents. Good for floors, walls, crates and doors.
+* `physics_sphere_shape_create()`: a ball, given by its radius.
+* `physics_capsule_shape_create()`: a cylinder with rounded ends, given by half of the height of the cylinder and the radius. Good for people.
+* `physics_cylinder_shape_create()`: a cylinder, such as a barrel.
+* `physics_tapered_capsule_shape_create()` and `physics_tapered_cylinder_shape_create()`: the same with ends of different sizes.
+* `physics_plane_shape_create()`: a flat surface with everything behind it solid. Good for the ground, as nothing can fall through it.
+
+Capsules and cylinders lie along the y axis. To stand one up, rotate it by a quarter turn around the x axis when you create the body, with `quaternion_from_axis_angle(vector(1, 0, 0), 1.5708)` in place of `IDENTITY_QUATERNION`.
+
+Boxes and cylinders have a further argument, the convex radius. The edges are rounded by this amount, which makes collisions more stable. The default of 5 centimeters is fine for most purposes.
+
+The same shape can be used for as many bodies as you like. You can also ask it questions without any world:
+
+```NVGT
 void main() {
-	show_window("Character Controller");
-	physics_world world;
-	world.gravity = vector(0, 0, -9.81);
-	
-	// Create a floor
-	physics_shape@ floor = physics_box_shape_create(vector(50, 50, 0.5), 0.05);
-	world.create_and_add_body(floor, vector(0, 0, -0.5),
-		IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
-	
-	// Create stairs
-	for (int i = 0; i < 10; i++) {
-		physics_shape@ step = physics_box_shape_create(vector(2, 0.5, 0.1), 0.05);
-		world.create_and_add_body(step, vector(0, 5 + i * 0.5, i * 0.2),
-			IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
-	}
-	
-	// Create the character controller
-	// Parameters: world, height, radius, starting position
-	physics_character@ player = physics_character(world, 1.8, 0.3, vector(0, 0, 0.1));
-	
-	timer t;
-	while (true) {
-		wait(5);
-		
-		float dt = t.elapsed / 1000.0;
-		t.restart();
-		
-		// Get movement input
-		vector move_direction(0, 0, 0);
-		if (key_down(KEY_W) or key_down(KEY_UP)) move_direction.y += 1;
-		if (key_down(KEY_S) or key_down(KEY_DOWN)) move_direction.y -= 1;
-		if (key_down(KEY_A) or key_down(KEY_LEFT)) move_direction.x -= 1;
-		if (key_down(KEY_D) or key_down(KEY_RIGHT)) move_direction.x += 1;
-		
-		// Normalize and scale by speed
-		if (move_direction.length() > 0) {
-			move_direction.normalize();
-			move_direction *= 5; // 5 meters per second
-		}
-		
-		// Jump
-		if (key_pressed(KEY_SPACE) and player.supported) {
-			player.linear_velocity = player.linear_velocity + vector(0, 0, 5);
-		}
-		
-		// Update the character
-		player.linear_velocity = vector(move_direction.x, move_direction.y, player.linear_velocity.z);
-		
-		// Step physics (updates characters automatically)
-		world.update(dt < 0.033 ? dt : 0.033);
-		
-		// Get position for audio or other systems
-		vector pos = player.position;
-		println("Player position: " + pos.x + ", " + pos.y + ", " + pos.z);
-		
-		if (key_pressed(KEY_ESCAPE)) break;
-	}
+	physics_box_shape@ crate = physics_box_shape_create(vector(0.25, 0.25, 0.25));
+	string info = "Volume: " + round(crate.volume, 3) + " cubic meters"; // 0.125
+	info += "\nMass: " + round(crate.mass, 1) + " kilograms"; // 125
+	crate.density = 200;
+	info += "\nMass if made of light wood: " + round(crate.mass, 1) + " kilograms"; // 25
+	physics_shape@ large = crate.scaled(vector(2, 2, 2));
+	info += "\nVolume when twice as large: " + round(large.volume, 3) + " cubic meters"; // 1
+	alert("Crate", info);
 }
 ```
 
-### Character Properties
+The mass is calculated from the volume and the density. The default density is that of water, 1000 kilograms per cubic meter, which is a lot: a crate with sides of half a meter weighs as much as a motorcycle. Set the density before you create the body, as the body takes its mass from the shape at that moment.
 
-```nvgt
-physics_character@ c = physics_character(world, height, radius, start_pos);
+## Materials
 
-// Check ground state
-bool grounded = c.supported; // or c.ground_state == PHYSICS_GROUND_STATE_ON_GROUND
+A material has a friction and a restitution, along with its acoustic properties. Friction determines how soon a sliding object stops. Restitution determines how much of its speed an object keeps when it bounces, from 0 for none to 1 for all of it. The material is the last argument of the functions that create shapes.
 
-// Get/set position and velocity
-vector pos = c.position;
-vector vel = c.linear_velocity;
-c.linear_velocity = new_velocity;
+Many materials are built in, such as wood, metal, concrete, grass, ice and rubber. `physics_material_get()` returns one by its name. You can also make your own with `physics_material_create()`. This program drops the same ball onto a floor with three different balls to compare them:
 
-// For audio integration: characters can be acoustically transparent
-// so their own footstep sounds pass through them
-c.acoustically_transparent = true;
+```NVGT
+float bounce_height(physics_material@ ball_material) {
+	physics_world world;
+	physics_material@ concrete = physics_material_get("concrete");
+	world.create_and_add_body(physics_box_shape_create(vector(10, 10, 0.5), 0.05, concrete), vector(0, 0, -0.5), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
+	physics_body_id ball = world.create_and_add_body(physics_sphere_shape_create(0.2, ball_material), vector(0, 0, 2), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	float highest = 0;
+	for (int i = 0; i < 180; i++) {
+		world.update(1.0 / 60);
+		// Only look at the way up, not at the initial fall.
+		if (world.get_linear_velocity(ball).z > 0) highest = fmax(highest, world.get_position(ball).z);
+	}
+	return highest;
+}
+
+void main() {
+	string result = "Concrete ball: " + round(bounce_height(physics_material_get("concrete")), 2);
+	result += "\nRubber ball: " + round(bounce_height(physics_material_get("rubber")), 2);
+	result += "\nSuper ball: " + round(bounce_height(physics_material_create(0.8, 0.95, "super ball")), 2);
+	alert("Bounce height", result);
+}
 ```
+
+The concrete ball hardly leaves the floor, the rubber ball gets up to about 0.8 meters and the last one almost back to where it came from.
+
+When two bodies touch, the engine combines their materials. For the bounce it uses the higher of the two restitution values. This is why the rubber ball bounces on concrete. For friction it takes the square root of the product, so one slippery surface is enough to make things slide.
+
+You can change these values for a single body later with `set_friction()` and `set_restitution()` of the world.
+
+## Types of Bodies
+
+There are three types of bodies:
+
+* `PHYSICS_BODY_STATIC`: never moves. Use it for the ground, for walls and for everything else that is part of the scenery.
+* `PHYSICS_BODY_DYNAMIC`: is moved by the simulation. It falls, and it is pushed around by others. Use it for crates and balls.
+* `PHYSICS_BODY_KINEMATIC`: moves only when your program says so, and pushes dynamic bodies out of its way. Nothing can stop it. Use it for lifts, moving platforms and doors.
+
+Then there are two layers. Static bodies belong in `PHYSICS_LAYER_NON_MOVING`, and all the others in `PHYSICS_LAYER_MOVING`, which is the default. Bodies in the first layer aren't checked against each other, as walls don't collide with walls. Don't forget to give this argument for static bodies.
+
+Kinematic bodies are moved with `move_kinematic()`. It takes the position the body should have at the end of the next step, and the length of that step. Here is a lift that carries a crate:
+
+```NVGT
+void main() {
+	const float STEP = 1.0 / 60;
+	physics_world world;
+	physics_body_id lift = world.create_and_add_body(physics_box_shape_create(vector(1, 1, 0.1)), vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_KINEMATIC);
+	physics_body_id crate = world.create_and_add_body(physics_box_shape_create(vector(0.25, 0.25, 0.25)), vector(0, 0, 0.35), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	float height = 0;
+	for (int i = 0; i < 180; i++) {
+		height += 1 * STEP; // 1 meter per second.
+		world.move_kinematic(lift, vector(0, 0, height), IDENTITY_QUATERNION, STEP);
+		world.update(STEP);
+	}
+	alert("After 3 seconds", "The lift is at " + round(world.get_position(lift).z, 1) + ", the crate at " + round(world.get_position(crate).z, 1)); // 3 and 3.4
+}
+```
+
+If you used `set_position()` instead, the lift would jump from one place to the next. It would have no speed and would not carry anything properly.
+
+To get rid of a body, call `remove_and_destroy_body()`. Its id is worthless afterwards.
+
+## Setting Things in Motion
+
+There are several ways to move a dynamic body, and it is worth knowing the differences:
+
+* `add_force()` pushes for the duration of the next step. Call it before every step for as long as you want to push. This suits engines and wind.
+* `add_impulse()` is a single kick that changes the speed at once. This suits explosions and hits.
+* `add_linear_velocity()` changes the speed by the amount you say, no matter how heavy the body is.
+* `set_linear_velocity()` replaces the speed, whatever it was before.
+
+Forces and impulses depend on the mass, just like in reality. The change in speed is the impulse divided by the mass. An impulse of 125 gives a crate of 125 kilograms a speed of 1 meter per second, while a grand piano would barely notice. If you apply a force or an impulse and nothing seems to happen, it is most likely too small.
+
+```NVGT
+const float STEP = 1.0 / 60;
+
+void main() {
+	physics_world world;
+	world.create_and_add_body(physics_box_shape_create(vector(100, 100, 0.5)), vector(0, 0, -0.5), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
+	physics_shape@ shape = physics_box_shape_create(vector(0.25, 0.25, 0.25));
+	float mass = shape.mass; // 125 kilograms.
+	physics_body_id kicked = world.create_and_add_body(shape, vector(0, 0, 0.25), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	physics_body_id pushed = world.create_and_add_body(shape, vector(5, 0, 0.25), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	// Enough for 4 meters per second to the north.
+	world.add_impulse(kicked, vector(0, mass * 4, 0));
+	string info = "Speed after the kick: " + round(world.get_linear_velocity(kicked).y, 1); // 4
+	for (int i = 0; i < 120; i++) {
+		// Enough for 4 meters per second more each second, less what the friction takes away.
+		world.add_force(pushed, vector(0, mass * 4, 0));
+		world.update(STEP);
+	}
+	info += "\nThe kicked crate is at " + round(world.get_position(kicked).y, 1) + " and moves with " + round(world.get_linear_velocity(kicked).y, 1);
+	info += "\nThe pushed crate is at " + round(world.get_position(pushed).y, 1) + " and moves with " + round(world.get_linear_velocity(pushed).y, 1);
+	alert("After 2 seconds", info);
+}
+```
+
+The kicked crate starts fast, but friction stops it after about 4 meters. The pushed one starts slowly and is still gaining speed.
+
+Bodies can also spin. The methods for this are `add_torque()`, `add_angular_impulse()` and `set_angular_velocity()`. They take a vector whose direction is the axis to turn around, so `vector(0, 0, 3.14)` is half a turn per second around the vertical axis.
+
+A body that has come to rest falls asleep after a short while. The engine then leaves it alone until something touches it or until you give it a push. You don't have to do anything about this, but it matters for the collision events below.
+
+## Looking Along a Line
+
+What is the player facing, and how far away is it? Can the guard see the player? Such questions are answered with a ray, an invisible line that ends at the first body it hits. `cast_ray()` takes the starting point and a vector for the direction. The length of that vector is also the length of the ray.
+
+```NVGT
+physics_world world;
+physics_body_id wall;
+
+void look(vector from, vector direction, string name) {
+	physics_body_id hit;
+	float fraction;
+	if (!world.cast_ray(from, direction, hit, fraction)) {
+		alert(name, "Nothing there.");
+		return;
+	}
+	vector point = from + direction * fraction;
+	string what = hit == wall ? "The wall" : "Something else";
+	alert(name, what + " is " + round(direction.length() * fraction, 1) + " meters away, at " + round(point.x, 1) + ", " + round(point.y, 1));
+}
+
+void main() {
+	// A wall 4 meters wide and 1 meter thick, 5 meters to the north.
+	wall = world.create_and_add_body(physics_box_shape_create(vector(2, 0.5, 2)), vector(0, 5, 2), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
+	vector ears(0, 0, 1.6);
+	look(ears, vector(0, 20, 0), "North"); // The wall is 4.5 meters away.
+	look(ears, vector(20, 0, 0), "East"); // Nothing there.
+}
+```
+
+The fraction says how much of the ray was used, from 0 to 1. Multiply the direction by it and add the result to the starting point to get the point that was hit.
+
+Be careful if the ray starts inside a body, because that body is then the first one to be hit. This happens when you cast a ray from the position of a player who has a body of their own. Start it a little outside of that body.
+
+## Characters
+
+You could use a dynamic capsule as the player, but it would fall over and roll away. `physics_character` stays upright. It falls and collides like any other body, but you move it by setting its speed. It also finds out what it is standing on.
+
+```NVGT
+const float STEP = 1.0 / 60;
+
+void main() {
+	physics_world world;
+	world.create_and_add_body(physics_box_shape_create(vector(50, 50, 0.5)), vector(0, 0, -0.5), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
+	// A person 1.8 meters tall with a radius of 0.3 meters.
+	physics_character player(world, 1.8, 0.3, vector(0, 0, 0));
+	world.update(STEP);
+	string info = "On the ground: " + (player.supported ? "yes" : "no");
+	// Walk to the north for 2 seconds at 3 meters per second.
+	for (int i = 0; i < 120; i++) {
+		player.linear_velocity = vector(0, 3, player.linear_velocity.z);
+		world.update(STEP);
+	}
+	info += "\nWalked to " + round(player.position.y, 1);
+	// Jump.
+	player.linear_velocity = vector(0, 3, 5);
+	float highest = 0;
+	for (int i = 0; i < 90; i++) {
+		player.linear_velocity = vector(0, 3, player.linear_velocity.z);
+		world.update(STEP);
+		highest = fmax(highest, player.position.z);
+	}
+	info += "\nHeight of the jump: " + round(highest, 1);
+	alert("Player", info);
+}
+```
+
+The position of a character created with a height and a radius is the point between its feet, not its center. You don't have to add half of its height.
+
+Look at how the speed is set. The z part is the speed at which the character falls or rises, and it is taken over from the current speed. If you set it to 0 in each step, the character would never pick up speed when falling, and it couldn't jump either.
+
+Set the speed in every step while a key is held. As soon as you stop, friction slows the character down.
+
+`supported` tells you whether the character has ground under its feet that it can stand on. Check it before a jump, unless you want players to be able to fly. More details are available from `ground_state`, `ground_body`, `ground_normal` and `ground_material`. The last one is useful for footsteps. If you give the floors materials with names, `player.ground_material.name` tells you which sound to play. It can be null, so check for that first.
+
+Slopes steeper than `max_slope_angle` can't be stood on. The default is 50 degrees, given in radians. There is no special support for stairs. Low steps are no problem, as the round bottom of the capsule slides over their edge, but with a radius of 0.3 meters, steps of 0.3 meters are a wall. The easiest solution is to put an invisible ramp where the player hears stairs.
+
+A character doesn't know which way it is facing. Keep the direction in a variable of your own. The functions in the rotation.nvgt include help you with that.
 
 ## Collision Events
 
-You can receive callbacks when bodies collide:
+To play a sound when a crate hits the floor, you must know when this happens. Give the world up to three functions with `set_contact_listener()`. The first is called when two bodies begin to touch, the second in each step in which they still touch, and the third when they have separated. Pass null for those you don't need.
 
-```nvgt
+```NVGT
 physics_world world;
+physics_body_id crate;
+float speed_before = 0;
+string events;
 
-// Set up collision callbacks
-world.set_contact_listener(on_collision, null, null);
+void on_contact(const physics_body_id&in body1, const physics_body_id&in body2, const vector&in normal, float depth) {
+	if (body1 != crate and body2 != crate) return;
+	if (speed_before < 0.5) events += "A gentle touch\n";
+	else events += "A hit with " + round(speed_before, 1) + " meters per second\n";
+}
 
-void on_collision(const physics_body_id&in body1, const physics_body_id&in body2, 
-                  const vector&in normal, float depth) {
-	println("Collision detected!");
-	println("Impact normal: " + normal.x + ", " + normal.y + ", " + normal.z);
-	println("Penetration depth: " + depth);
-	
-	// Play collision sound, trigger damage, etc.
+void main() {
+	world.create_and_add_body(physics_box_shape_create(vector(10, 10, 0.5)), vector(0, 0, -0.5), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
+	crate = world.create_and_add_body(physics_box_shape_create(vector(0.25, 0.25, 0.25), 0.05, physics_material_get("wood")), vector(0, 0, 3), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	world.set_contact_listener(on_contact, null, null);
+	for (int i = 0; i < 180; i++) {
+		speed_before = world.get_linear_velocity(crate).length();
+		world.update(1.0 / 60);
+	}
+	alert("Contacts", events);
 }
 ```
 
-## User Data
+The callbacks are called at the end of `update()`, when the bodies have already bounced off each other. This is why the program notes the speed before each step. It is what tells a crash from a light touch, and a game would use it to choose the volume of the sound. Without such a check you will hear a lot of noise, because a body that comes to rest usually touches the ground several times.
 
-You can attach custom data to bodies for game logic:
+Three more things to know:
 
-```nvgt
-// When creating a body, store an identifier
-physics_body_id enemy = world.create_and_add_body(...);
-world.set_user_data(enemy, any("enemy_id_42"));
+* You can't rely on the order of the two bodies, so check both.
+* A sleeping body has no contacts. The third function is therefore also called when a crate that lies on the floor falls asleep, and the first one when it wakes up.
+* If your function throws an exception, you won't see an error message. If nothing seems to happen, look there first.
 
-// In collision callback, retrieve the data
-any@ data = world.get_user_data(body);
-string id;
-if (data.retrieve(id)) {
-	println("Hit: " + id);
+## From Bodies to Game Objects
+
+A callback or a ray gives you a body id. Your game needs to know that this is the goblin with 5 health points. Attach whatever you want to a body with `set_user_data()`, and get it back with `get_user_data()`:
+
+```NVGT
+class monster {
+	string name;
+	int health = 5;
+	monster(string name) { this.name = name; }
+}
+
+void main() {
+	physics_world world;
+	monster goblin("goblin");
+	physics_body_id body = world.create_and_add_body(physics_sphere_shape_create(0.5), vector(0, 5, 0), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	world.set_user_data(body, any(@goblin));
+	// The player shoots to the north.
+	physics_body_id hit;
+	float fraction;
+	if (world.cast_ray(vector(0, 0, 0), vector(0, 50, 0), hit, fraction)) {
+		any@ data = world.get_user_data(hit);
+		monster@ target;
+		if (@data != null and data.retrieve(@target)) {
+			target.health -= 2;
+			alert("Hit", "The " + target.name + " has " + goblin.health + " health points left."); // 3
+		}
+	}
 }
 ```
 
-## Complete Example: Physics Playground
+As a handle was stored, `target` and `goblin` are the same object. Bodies without data, such as walls, return null, which is why this must be checked.
 
-Here's a complete example combining multiple physics concepts:
+## Putting It All Together
 
-```nvgt
-#include "speech.nvgt"
+Here is a playground in which you can try everything out. Walk with the arrow keys and jump with space. Press enter to kick what is in front of you, F to place a new crate there, L to hear what is in front of you, and P for your position. The left and right arrow keys step sideways, so you always face north.
+
+```NVGT
+const float STEP = 1.0 / 60;
+const float WALK_SPEED = 4;
+const float JUMP_SPEED = 5;
 
 physics_world world;
 physics_character@ player;
-physics_body_id[] boxes;
+physics_shape@ crate_shape;
+int crate_count = 0;
 
-void main() {
-	show_window("Physics Playground");
-	setup_world();
-	
-	timer t;
-	while (true) {
-		wait(5);
-		
-		float dt = t.elapsed / 1000.0;
-		t.restart();
-		
-		handle_input(dt);
-		world.update(dt < 0.033 ? dt : 0.033);
-		
-		// Report position
-		if (key_pressed(KEY_P)) {
-			vector pos = player.position;
-			speak("Position: " + round(pos.x, 1) + ", " + round(pos.y, 1) + ", " + round(pos.z, 1));
-		}
-		
-		if (key_pressed(KEY_ESCAPE)) break;
-	}
+void say(string text) {
+	screen_reader_speak(text, true);
+}
+
+physics_body_id add_static_box(string name, vector center, vector half_extents) {
+	physics_body_id id = world.create_and_add_body(physics_box_shape_create(half_extents, 0.05, physics_material_get("concrete")), center, IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
+	world.set_user_data(id, any(name));
+	return id;
+}
+
+void add_crate(vector position) {
+	physics_body_id id = world.create_and_add_body(crate_shape, position, IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	if (id.is_invalid) return; // The world is full.
+	crate_count++;
+	world.set_user_data(id, any("crate " + crate_count));
+}
+
+string name_of(physics_body_id body) {
+	any@ data = world.get_user_data(body);
+	string name;
+	if (@data != null and data.retrieve(name)) return name;
+	return "something";
 }
 
 void setup_world() {
-	world.gravity = vector(0, 0, -9.81);
-	
-	// Materials
-	physics_material@ concrete = physics_material_get("concrete");
-	physics_material@ wood = physics_material_get("wood");
-	
-	// Floor
-	physics_shape@ floor = physics_box_shape_create(vector(50, 50, 0.5), 0.05, concrete);
-	world.create_and_add_body(floor, vector(0, 0, -0.5),
-		IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
-	
-	// Walls around the perimeter
-	physics_shape@ wall = physics_box_shape_create(vector(50, 1, 3), 0.05, concrete);
-	world.create_and_add_body(wall, vector(0, 50, 3),
-		IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
-	world.create_and_add_body(wall, vector(0, -50, 3),
-		IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
-	
-	physics_shape@ wall2 = physics_box_shape_create(vector(1, 50, 3), 0.05, concrete);
-	world.create_and_add_body(wall2, vector(50, 0, 3),
-		IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
-	world.create_and_add_body(wall2, vector(-50, 0, 3),
-		IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
-	
-	// Scatter some boxes
-	physics_shape@ box_shape = physics_box_shape_create(vector(0.5, 0.5, 0.5), 0.05, wood);
-	for (int i = 0; i < 20; i++) {
-		float x = random(-20, 20);
-		float y = random(-20, 20);
-		boxes.insert_last(world.create_and_add_body(
-			box_shape, vector(x, y, 0.5),
-			IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC, PHYSICS_LAYER_MOVING
-		));
-	}
-	
-	// Player character
-	@player = physics_character(world, 1.8, 0.3, vector(0, 0, 0.1));
-	player.acoustically_transparent = true;
+	add_static_box("floor", vector(0, 0, -0.5), vector(20, 20, 0.5));
+	add_static_box("north wall", vector(0, 20.5, 1.5), vector(21, 0.5, 1.5));
+	add_static_box("south wall", vector(0, -20.5, 1.5), vector(21, 0.5, 1.5));
+	add_static_box("east wall", vector(20.5, 0, 1.5), vector(0.5, 20, 1.5));
+	add_static_box("west wall", vector(-20.5, 0, 1.5), vector(0.5, 20, 1.5));
+	add_static_box("low platform", vector(5, 5, 0.4), vector(2, 2, 0.4)); // Jump onto it.
+	physics_box_shape@ box = physics_box_shape_create(vector(0.4, 0.4, 0.4), 0.05, physics_material_get("wood"));
+	box.density = 100;
+	@crate_shape = box;
+	for (int i = 0; i < 10; i++) add_crate(vector(random(-15, 15), random(3, 15), 3));
+	@player = physics_character(world, 1.8, 0.3, vector(0, 0, 0));
 }
 
-void handle_input(float dt) {
-	// Movement
-	vector move(0, 0, 0);
-	if (key_down(KEY_W)) move.y += 1;
-	if (key_down(KEY_S)) move.y -= 1;
-	if (key_down(KEY_A)) move.x -= 1;
-	if (key_down(KEY_D)) move.x += 1;
-	
-	if (move.length() > 0) {
-		move.normalize();
-		move *= 5;
+// Find the body in front of the player, up to 3 meters away.
+bool look_ahead(physics_body_id&out body, float&out distance) {
+	vector direction(0, 3, 0);
+	vector start = player.position + vector(0, 0.35, 0.5); // Just outside of the player's own body, at knee height.
+	float fraction;
+	if (!world.cast_ray(start, direction, body, fraction)) return false;
+	distance = fraction * direction.length();
+	return true;
+}
+
+void handle_actions() {
+	if (key_pressed(KEY_SPACE) and player.supported) player.linear_velocity = player.linear_velocity + vector(0, 0, JUMP_SPEED);
+	if (key_pressed(KEY_P)) say(round(player.position.x, 1) + ", " + round(player.position.y, 1) + ", " + round(player.position.z, 1));
+	if (key_pressed(KEY_F)) {
+		add_crate(player.position + vector(0, 1.5, 1));
+		say("Crate " + crate_count);
 	}
-	
-	// Jump
-	float vertical = player.linear_velocity.z;
-	if (key_pressed(KEY_SPACE) and player.supported) {
-		vertical = 5;
+	physics_body_id body;
+	float distance;
+	if (key_pressed(KEY_L)) {
+		if (look_ahead(body, distance)) say(name_of(body) + ", " + round(distance, 1) + " meters");
+		else say("Nothing");
 	}
-	
-	player.linear_velocity = vector(move.x, move.y, vertical);
-	
-	// Push boxes with a raycast
-	if (key_pressed(KEY_E)) {
-		physics_body_id hit_body;
-		float hit_fraction = 0;
-		vector pos = player.position;
-		if (world.cast_ray(pos, vector(0, 3, 0), hit_body, hit_fraction)) {
-			world.add_impulse(hit_body, vector(0, 20, 5));
-			speak("Push!");
+	if (key_pressed(KEY_RETURN)) {
+		if (look_ahead(body, distance) and distance < 1) {
+			world.add_linear_velocity(body, vector(0, 6, 2)); // Has no effect on walls.
+			say("You kick " + name_of(body));
+		} else say("You kick the air");
+	}
+}
+
+void walk() {
+	vector direction(0, 0, 0);
+	if (key_down(KEY_UP)) direction.y += 1;
+	if (key_down(KEY_DOWN)) direction.y -= 1;
+	if (key_down(KEY_RIGHT)) direction.x += 1;
+	if (key_down(KEY_LEFT)) direction.x -= 1;
+	if (direction.length() > 0) direction.normalize(); // Otherwise walking diagonally would be faster.
+	player.linear_velocity = vector(direction.x * WALK_SPEED, direction.y * WALK_SPEED, player.linear_velocity.z);
+}
+
+void main() {
+	setup_world();
+	show_window("Playground");
+	timer frame_timer;
+	float unused_time = 0;
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		handle_actions();
+		unused_time += frame_timer.elapsed / 1000.0;
+		frame_timer.restart();
+		if (unused_time > 0.25) unused_time = 0.25;
+		while (unused_time >= STEP) {
+			walk();
+			world.update(STEP);
+			unused_time -= STEP;
 		}
 	}
-	
-	// Spawn new box
-	if (key_pressed(KEY_F)) {
-		vector pos = player.position;
-		physics_shape@ box = physics_box_shape_create(vector(0.5, 0.5, 0.5), 0.05);
-		boxes.insert_last(world.create_and_add_body(
-			box, vector(pos.x, pos.y + 2, pos.z + 1),
-			IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC, PHYSICS_LAYER_MOVING
-		));
-		speak("Box spawned");
-	}
 }
 ```
 
-## Integration with Audio
+The kick uses `add_linear_velocity()`, so it works in the same way whatever the crates weigh. Note where the ray starts in `look_ahead()`: 0.35 meters in front of the player, whose radius is 0.3.
 
-Physics shapes can be used as sound shapes for spatial audio:
+Here are a few ideas for what to add: footsteps that depend on `ground_material`, a sound for crates that hit something, a lift, and a goal area in which the player must collect all the crates.
 
-```nvgt
-physics_shape@ room = physics_box_shape_create(vector(5, 5, 3), 0.05);
-mixer@ ambient = mixer();
-ambient.set_position_3d(0, 0, 1.5);
-ambient.set_shape(room); // The sound fills this box region
-```
+## Physics and Sound
 
-For full acoustic simulation with occlusion and reflections, see the Audio and 3D Spatialization Tutorial's section on `sound_environment`.
+When a body makes a sound, move the sound along with it. After the simulation steps, pass the result of `get_position()` to the sound or its mixer. Move the listener to the position of the player's head in the same way.
 
-## Performance Tips
+A shape can also be given to `mixer::set_shape()`. The sound is then heard from the nearest point of the shape rather than from its center, which suits large sources such as a river. If you have the nvgt_phonon plugin, its `sound_environment` can use the physics world to muffle sounds behind walls and to calculate reflections. The acoustic properties of the materials are used for this. See the Audio and 3D Spatialization Tutorial.
 
-1. **Use simple shapes**: Primitive shapes (boxes, spheres, capsules) are much faster than complex meshes.
+## When Something Goes Wrong
 
-2. **Static bodies are free**: Static bodies don't cost simulation time, so use them generously for terrain and structures.
+* Objects fall through the floor: the floor may be too thin, the steps too large, or the object was created inside the floor. Use thick floors or a plane shape.
+* A body doesn't appear at all: check `is_invalid` of the returned id. The world holds 1024 bodies unless you ask for more when you create it. A plane shape can't be used for a dynamic body.
+* Pushes have no effect: the force or impulse is too small for the mass, or the body is static.
+* The player can't move or jump: you may be overwriting the z part of the speed, or you may be setting the speed only once instead of in every step.
+* A ray always hits something at a distance of 0: it starts inside a body, probably that of the player.
+* Everything feels like on the moon: check that you use meters. A room 100 units wide is a hall in which everything seems to fall slowly.
 
-3. **Limit dynamic bodies**: Each dynamic body costs simulation time. Pool and reuse them when possible.
-
-4. **Appropriate step size**: Don't step the simulation more than necessary. 60 Hz (0.016s) is usually sufficient.
-
-5. **Layer filtering**: Use layers to avoid unnecessary collision checks between objects that shouldn't interact.
-
-## Conclusion
-
-NVGT's physics system provides a solid foundation for creating interactive 3D worlds. From simple falling objects to complex character controllers, the Jolt Physics integration handles the mathematics of motion and collision while you focus on game design.
-
-For more details on specific classes and methods, consult the reference documentation for `physics_world`, `physics_shape`, `physics_character`, and related types.
+The reference pages for `physics_world`, `physics_shape`, `physics_character` and `physics_material` describe all the methods and properties, including many that weren't mentioned here.

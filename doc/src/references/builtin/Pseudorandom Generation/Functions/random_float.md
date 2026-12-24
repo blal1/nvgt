@@ -9,26 +9,18 @@ float: a random value between 0.0 (inclusive) and 1.0 (exclusive).
 ## Remarks:
 This function generates a random floating-point number uniformly distributed in the range [0.0, 1.0). The upper bound (1.0) is not included.
 
-This is useful for probability calculations, interpolation, and generating random values in custom ranges:
-```
-// Random float between min and max
-float value = min + random_float() * (max - min);
-```
+To get a number between a minimum and a maximum, use `min + random_float() * (max - min)`.
 
 ## Example:
 ```NVGT
+float random_between(float min, float max) {
+	return min + random_float() * (max - min);
+}
+
 void main() {
-	// Generate several random floats
-	for (int i = 0; i < 5; i++) {
-		float f = random_float();
-		alert("Random float " + i, f);
-	}
-	
-	// Use for probability (30% chance)
-	if (random_float() < 0.3) {
-		alert("Event", "The 30% event occurred!");
-	} else {
-		alert("Event", "The 30% event did not occur");
-	}
+	alert("Between 0 and 1", random_float());
+	alert("A position between -10 and 10", random_between(-10, 10));
+	// An event that has a 0.5% chance to happen, which is too precise for random_bool.
+	alert("Rare event", random_float() < 0.005 ? "It happened!" : "Not this time.");
 }
 ```

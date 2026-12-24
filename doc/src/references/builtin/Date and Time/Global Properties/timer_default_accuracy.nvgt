@@ -2,8 +2,8 @@
 	Set or retrieve the default accuracy used for timers.
 	uint64 timer_default_accuracy = MILLISECONDS;
 	## Remarks:
-		Internally NVGT always uses a clock with microsecond accuracy to track time, meaning that microseconds is the highest accuracy that timer objects support. However in many cases, microsecond accuracy is not desired and causes a user to need to type far too many 0s than they would desire when handling elapsed time. Therefor NVGT allows you to set a devisor/multiplier that is applied to any timer operation as it passes between NVGT and your script.
-		The accuracy represented here is just a number of microseconds to divide values returned from timer.elapsed by before returning them to your script, as well as the number of microseconds to multiply by if one uses the timer.force function.
+		NVGT tracks time with a clock that counts microseconds, so that is the highest accuracy that timer objects support. Most games don't need it, and working with microseconds means typing a lot of zeros. Therefore you can choose the unit in which timers exchange values with your script.
+		The accuracy is the number of microseconds in one such unit. The value of timer.elapsed is divided by it before your script receives it, and values that you pass to methods such as timer.force are multiplied by it.
 		If this property is changed, any timers that already exist will remain unaffected, and only newly created timers will use the updated value.
 		Some useful constants are provided to make this property more useful:
 		* MILLISECONDS: 1000 microseconds

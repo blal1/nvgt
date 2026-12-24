@@ -16,11 +16,11 @@ float/double: max(a - b, 0). That is, (a - b) if a > b, otherwise 0.
 ## Remarks
 The positive difference function returns a - b only if a is greater than b; otherwise, it returns zero. This is useful for clamping differences to non-negative values.
 
-The function is equivalent to `dmax(a - b, 0)` or `fmax(a - b, 0)`, but may be more efficient.
+For example, the damage that gets through armor is `fdim(attack, armor)`: it is never negative, however strong the armor is.
 
 Special cases:
 * fdim(x, x) = 0
-* fdim(infinity, infinity) = NaN
+* fdim(infinity, infinity) = 0
 * fdim(NaN, y) = NaN
 * fdim(x, NaN) = NaN
 

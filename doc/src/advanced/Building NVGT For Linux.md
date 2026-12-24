@@ -1,36 +1,51 @@
 # Building NVGT for linux
+You only need to build NVGT if you want to change the engine or use changes that haven't been released yet. To make games, download it from [nvgt.dev](https://nvgt.dev) instead.
 
-## Building with the `build_linux.sh` script
-There is a [script to build NVGT on Linux](https://raw.githubusercontent.com/samtupy/nvgt/main/build/build_linux.sh) (tested on Debian and Ubuntu). It tends to build pretty portably so you can run it basically anywhere, and it will attempt to successfully download all required dependencies and build them for you. The result will be a fully built NVGT.
+## Building with the build_linux.sh script
+The repository contains a script, build/build_linux.sh, which installs the required packages with apt and then builds NVGT. It works on Debian, Ubuntu and similar distributions, and asks for your password because it uses sudo. It's also used to make the official releases.
 
-Internally, this script is used within our GitHub Actions to make builds of NVGT. It is also used within our local testing environments.
+If you have already cloned the repository, run it from its root with the argument `ci`:
 
-### Notes
-* This script will currently only run on systems where `apt` and `pip` are installed, and does not support any other package managers.
-* This script will create and activate a [virtual environment](https://docs.python.org/3/library/venv.html).
-
-This script can be ran in two modes:
-* Adding `ci` as an argument causes the dependencies to be downloaded in the current working directory inside a `deps` folder (useful if you already are working from within NVGT's source directory).
-* If `ci` is not present, the script will assume NVGT is not downloaded and will clone NVGT into the current directory before attempting to build it.
-
-### Example of Running the script with the `ci` argument
-It is assumed you are in a freshly-cloned NVGT, so that your working directory ends with `nvgt`.
-```
-chmod +x build/build_linux.sh
-./build/build_linux.sh ci
+```bash
+bash build/build_linux.sh ci
 ```
 
-It will then attempt to download all required packages and build NVGT. This will take some time.
+Without `ci`, the script first clones NVGT to a directory called nvgt inside the current directory, and builds it there. In this way you can download only the script and run it:
 
-### Example of Running the script without the `ci` argument
-Insure you are in a working directory where you are okay with the script making a few folders; in particular `deps` and `nvgt`. This is where all of the downloading, building, etc. will occur. The below example assumes that build_linux.sh is in the same directory, but it does not assume NVGT is already downloaded.
+```bash
+bash build_linux.sh
 ```
-chmod +x build_linux.sh
-./build_linux.sh
+
+## Building by hand
+On Debian and Ubuntu, install the tools and libraries first. For other distributions, find the corresponding packages.
+
+```bash
+sudo apt install -y git build-essential cmake ninja-build libtool libsystemd-dev libasound2-dev libx11-dev libgtk-4-dev libglib2.0-dev libspeechd-dev libudev-dev linux-libc-dev libxrandr-dev pkg-config zip
+git clone https://github.com/samtupy/nvgt
+cd nvgt
+cmake --preset linux
+cmake --build --preset linux
 ```
+
+The results are in the release directory: the program nvgt, plugins and other libraries in lib, and stubs in stub. Use the preset `linux-debug` for a debug build. The options described in Building NVGT for Windows, such as `-DNVGT_STUBS=OFF`, work here too.
+
+The repository contains the additional plugins, includes and samples in the extra directory, which used to be a separate repository, [nvgt_extra](https://github.com/samtupy/nvgt_extra).
+
+
+## Dependencies
+When it configures the build, CMake downloads NVGT's prebuilt dependencies from https://nvgt.dev/lindev.zip and extracts them to a directory called lindev in the root of the repository. It updates them when there is a newer version. Use `-DNVGT_DEPS=unmanaged` to leave the directory alone, or `-DNVGT_DEPS_PATH=<path>` to use another one.
+
+To build the dependencies yourself, which takes a long time and several gigabytes of disk space, you need Python and the vcpkg submodule. This is the only submodule of the repository, and nothing else needs it:
+
+```bash
+git submodule update --init
+cmake --preset linux -DNVGT_DEPS=build
+```
+
+Afterwards configure once more with `-DNVGT_DEPS=unmanaged`, so that they aren't built again. The readme.md in the vcpkg directory contains more information.
 
 ## Building on ARM64
-On an ARM64 (aarch64) machine the same `linux` preset produces ARM64 builds. Its stubs are called nvgt_linux_arm64.bin and nvgt_linux_arm64_nc.bin, its dependencies are kept in a folder called lindev_arm64, and scripts are compiled for it with `-plinux_arm64`. If prebuilt dependencies are not available for ARM64, build them yourself with vcpkg from a repository cloned with submodules, which takes quite a while. On Ubuntu:
+On an ARM64 (aarch64) machine the same `linux` preset makes ARM64 builds. The stubs are then called nvgt_linux_arm64.bin and nvgt_linux_arm64_nc.bin, the dependencies are in a directory called lindev_arm64, and scripts are compiled for it with `-plinux_arm64`. If CMake can't download dependencies for ARM64, build them yourself. On Ubuntu:
 
 ```bash
 sudo apt install -y git curl unzip tar cmake ninja-build python3 build-essential libtool mesa-common-dev libxext-dev libxcursor-dev ladspa-sdk libxcomposite-dev libsystemd-dev libasound2-dev autoconf libxxf86vm-dev libgl1-mesa-dev libxinerama-dev libx11-dev libltdl-dev libgtk-4-dev libglib2.0-dev libspeechd-dev libudev-dev linux-libc-dev libxrandr-dev libxrender-dev libwayland-dev pkg-config xorg-dev libglu1-mesa-dev libxft-dev libgsasl-dev clang g++-12 python3-jinja2 zip autoconf-archive automake
@@ -40,87 +55,6 @@ cmake --preset linux -DNVGT_DEPS=build
 cmake --build --preset linux
 ```
 
-Once built, configure again with `-DNVGT_DEPS=unmanaged` so that the dependencies are left alone.
+Once built, configure again with `-DNVGT_DEPS=unmanaged`.
 
-If you only need a runtime without plugins, for example for a game server that never plays audio, add `-DNVGT_PLUGINS=OFF` when configuring. Steam Audio, BASS and Redis are only used by plugins, so nothing that is built then links with them. To compile a game for ARM64 Linux from another computer, copy the 2 stubs into the stub folder of the NVGT installation there.
-
-## Building NVGT manually
-If you wish to build manually, some rather old instructions are below. At this time, it would probably be much more beneficial to read the `build_linux.sh` script or [readme.md](https://github.com/samtupy/nvgt) for much more updated commands; the below commands are here for reference and aren't updated often.
-
-Please keep in mind that this is a very very rough draft, I've only done this once before when I built nvgt's server components for stw. This will attempt to describe, even for a user who doesn't use linux much, how to build nvgt at least on Ubuntu 22.04 LTS.
-
-## tools
-You will need the GNU compiler collection / GNU make / a few other tools. You can see if you already have these on your installation by running `gcc`, `g++`, `make`. If this fails, run `sudo apt install build-essential gcc g++ make autoconf libtool`.
-
-## commands
-```bash
-mkdir deps && cd deps
-git clone https://github.com/codecat/angelscript-mirror
-cd deps/angelscript-mirror/sdk/angelscript/projects/gnuc
-make
-sudo make install
-
-sudo apt install libssl-dev libcurl4-openssl-dev libopus-dev libsdl2-dev
-sudo apt remove libsdl2-dev
-```
-
-## Note
-The first command installs a version of SDL that is too old, but still installs loads of deps. Now we will build sdl.
-
-`cd deps`
-
-Before continuing, download sdl into a folder called SDL.
-
-```bash
-mkdir SDL_Build
-cd SDL_Build
-cmake ../SDL
-cmake --build .
-sudo cmake --install .
-
-cd deps
-git clone https://github.com/pocoproject/poco
-cd poco
-./configure --static --no-tests --no-samples --cflags=-fPIC
-make -s -j2
-```
-
-## Note
-The 2 in `make -j2` is how many CPU cores you would like to use when building. Change this to the number of CPU cores you would like to use. If you do not know how many cores your system has, you can use the `lscpu` command on many distributions to check.
-
-```bash
-sudo make install
-
-cd deps
-git clone https://github.com/lsalzman/enet
-cd enet
-autoreconf -vfi
-./configure
-make
-sudo make install
-```
-
-```bash
-cd deps
-git clone https://github.com/libgit2/libgit2
-cd libgit2
-mkdir build
-cd build
-cmake ..
-cmake --build .
-sudo cmake --install .
-```
-
-You will need CMake 3.22 or later and Ninja, which you can get by running `sudo apt install cmake ninja-build`.
-
-## Finally...
-cd to the root of the nvgt repository and run:
-
-```bash
-cmake --preset linux
-cmake --build --preset linux
-```
-
-The first command downloads https://nvgt.dev/lindev.zip to a lindev folder there if it isn't already present.
-
-Enjoy!
+If you only need a runtime without plugins, for example for a game server that never plays audio, add `-DNVGT_PLUGINS=OFF` when configuring. Steam Audio, BASS and Redis are only used by plugins, so nothing that is built then links with them. To compile a game for ARM64 Linux from another computer, copy the 2 stubs into the stub directory of the NVGT installation there.

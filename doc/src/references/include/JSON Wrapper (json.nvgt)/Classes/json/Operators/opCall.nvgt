@@ -2,7 +2,7 @@
 	Get a value out of a JSON object using a dot-separated query path.
 	var@ json::opCall(const string&in path, var@ def = null) const;
 	## Arguments:
-		* const string&in path: The JSON query path (for example `first_field.subfield.leaf`).
+		* const string&in path: The path to the value, with a dot between the keys. An item of an array is given by its index in brackets, as in `players[0].name`.
 		* var@ def = null: The default value returned if the path is not found.
 	## Returns:
 		var@: A handle to the resolved value, or the default value if not found.

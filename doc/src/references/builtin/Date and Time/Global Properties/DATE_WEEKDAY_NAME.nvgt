@@ -1,5 +1,5 @@
 /**
-	Returns the name of the current day.
+	Returns the English name of the current day of the week, such as Monday.
 	const string DATE_WEEKDAY_NAME;
 */
 

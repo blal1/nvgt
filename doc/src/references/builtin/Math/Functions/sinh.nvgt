@@ -1,13 +1,14 @@
 /**
 	Returns the hyperbolic sine of a value.
-	double sinh(double x);
+	1. double sinh(double x);
+	2. float sinh(float x);
 	## Arguments:
-		* double x: The value whose hyperbolic sine is to be calculated.
+		* double/float x: The value whose hyperbolic sine is to be calculated.
 	## Returns:
-		double: the hyperbolic sine of the given value.
+		double/float: the hyperbolic sine of the given value.
 */
 
 // Example:
 void main() {
-    alert("Example", "The hyperbolic sine of 2 is " + sinh(2));
+	alert("Example", "The hyperbolic sine of 2 is " + sinh(2.0));
 }

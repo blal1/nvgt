@@ -12,6 +12,8 @@
 	## Remarks:
 		A default constructed vector is all zeros. Vectors are used throughout NVGT's 3D features, such as the positions of sounds and the physics_world. Positions and directions use the same type: a position is where something is, and a direction is where to move or how far from the origin something is, and can be multiplied by a distance to move that far.
 		Vectors support the usual operators, adding, subtracting and comparing them, and multiplying and dividing by a number. They are copied when assigned, so changing a copy does not change the original.
+		You can't create a handle to a vector: `vector@ v` doesn't compile in a script, even though the methods below are listed as returning one. Store the results in a normal vector variable. To let a function modify a vector that belongs to the caller, declare its parameter as `vector& v`.
+		For turning and moving in a direction that is given as an angle, see the rotation.nvgt include.
 */
 
 // Example:

@@ -7,7 +7,7 @@ Get the number of nanoseconds elapsed since the program started.
 uint64: the number of nanoseconds since program start.
 
 ## Remarks:
-This function provides the highest available timer resolution. One nanosecond is one billionth of a second (0.000000001 seconds).
+One nanosecond is one billionth of a second (0.000000001 seconds).
 
 Note that while the return value is in nanoseconds, the actual resolution depends on the underlying system timer and may not be exactly nanosecond-accurate on all platforms.
 

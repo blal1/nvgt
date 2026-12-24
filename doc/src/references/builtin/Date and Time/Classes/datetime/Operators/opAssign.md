@@ -9,27 +9,25 @@ datetime& datetime::opAssign(double julian_day);
 
 ## Arguments:
 * const datetime&in other: another datetime to copy.
-* const timestamp&in value: a timestamp to convert to datetime.
-* double julian_day: a Julian day number.
+* const timestamp&in value: a timestamp to convert to a datetime.
+* double julian_day: a julian day number.
 
 ## Returns:
 datetime&: a reference to this datetime after assignment.
 
 ## Remarks:
-This operator allows assigning a new value to an existing datetime using the = operator. You can copy from another datetime, convert from a timestamp, or set it from a Julian day number.
+The `=` operator copies the value, so changing one of the two datetimes afterwards doesn't affect the other. This is different from a handle assignment such as `@a = b`, after which both names refer to the same object.
 
 ## Example:
 ```nvgt
 void main() {
-	datetime@ dt1 = datetime();
-	datetime@ dt2 = datetime();
-	@dt2 = dt1; // Copy dt1 to dt2
-	
-	timestamp ts;
-	datetime@ dt3 = datetime();
-	@dt3 = ts; // Set from timestamp
-	
-	alert("dt2", dt2.format("%Y-%m-%d"));
-	alert("dt3", dt3.format("%Y-%m-%d"));
+	datetime first(2024, 5, 8);
+	datetime second;
+	second = first; // Copy the value
+	second.add_days(1);
+	alert("first", first.format("%Y-%m-%d")); // Still 2024-05-08
+	alert("second", second.format("%Y-%m-%d")); // 2024-05-09
+	second = timestamp(0); // Set from a timestamp
+	alert("The Unix epoch", second.format("%Y-%m-%d")); // 1970-01-01
 }
 ```

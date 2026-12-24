@@ -3,7 +3,7 @@
 	int datetime_days_of_month(int year, int month);
 	## Arguments:
 		* int year: The year involved in this calculation due to leap year.
-		* month: The month to fetch the number of days of (from 1 to 12).
+		* int month: The month to fetch the number of days of (from 1 to 12).
 	## Returns:
 		int: The number of days in the month provided with leap year accounted for, or 0 if invalid/out of range arguments are provided.
 */

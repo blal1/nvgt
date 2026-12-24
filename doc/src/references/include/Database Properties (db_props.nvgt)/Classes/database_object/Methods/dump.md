@@ -7,7 +7,7 @@ Returns a string representation of all properties.
 * bool multiline_data = false: if false, newlines in string values are replaced with " : ".
 
 ## Returns:
-string: a formatted string with all property names and values.
+string: one line per property with its column name and value, separated by carriage return and line feed characters.
 
 ## Remarks:
 Useful for debugging. Blob data is base64 encoded, and serialized dictionaries are deserialized for display.
@@ -15,18 +15,17 @@ Useful for debugging. Blob data is base64 encoded, and serialized dictionaries a
 ## Example:
 
 ```NVGT
+#pragma console
+#pragma plugin nvgt_sqlite
 #include "db_props.nvgt"
 
 class profile : database_object {
-	database_int id;
-	database_string name;
-	database_int score;
-	
+	database_int id("id", "auto");
+	database_string name("name");
+	database_int score("score", 0);
+
 	profile(sqlite3@ db) {
 		super(db, "profiles", "id");
-		id = database_int("id", "auto");
-		name = database_string("name");
-		score = database_int("score", 0);
 		postconstruct();
 	}
 }
@@ -34,11 +33,11 @@ class profile : database_object {
 void main() {
 	sqlite3 db;
 	db.open(":memory:");
-	
+
 	profile p(db);
 	p.name = "TestUser";
 	p.score = 500;
-	
+
 	println(p.dump());
 	// Output:
 	// id=0

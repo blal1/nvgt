@@ -1,8 +1,11 @@
 /**
-	Return the next random number from the generator.
+	Return the next random integer from the generator.
 	uint next();
 	## Returns:
-		uint or uint64 depending on generator: The next random number (can be any supported by the integer type used).
+		uint: The next random number, which can be anything from 0 to 4294967295.
+	## Remarks:
+		For a number in a chosen range, use the `range()` method instead.
+		The random_xorshift class generates 64 bits at a time, and this method returns the lower 32 of them. Use its `next64()` method to get them all.
 */
 
 // Example:

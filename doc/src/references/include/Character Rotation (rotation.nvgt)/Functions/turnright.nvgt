@@ -1,0 +1,24 @@
+/**
+	Calculate the direction a character faces after turning to the right.
+	double turnright(double deg, double inc);
+	## Arguments:
+		* double deg: the direction before turning, in degrees.
+		* double inc: how many degrees to turn.
+	## Returns:
+		double: the new direction, less than 360.
+	## Remarks:
+		See turnleft() for the other way.
+*/
+
+// Example:
+#include "rotation.nvgt"
+
+void main() {
+	double facing = north;
+	string directions;
+	for (int i = 0; i < 5; i++) {
+		facing = turnright(facing, 90);
+		directions += dir_to_string(int(facing)) + " ";
+	}
+	alert("Directions", directions); // east south west north east
+}

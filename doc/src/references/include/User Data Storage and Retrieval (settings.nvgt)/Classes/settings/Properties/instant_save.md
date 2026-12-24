@@ -1,4 +1,7 @@
 # instant_save
-Toggles whether the data file should be automatically saved as soon as you add the data. true is default option. Turning this off will have to be saved manually using `settings::dump` method.
+Whether the file is saved each time you write a value. The default is true.
 
 `bool settings::instant_save;`
+
+## Remarks:
+If you set this to false, call `dump()` or `close()` to save the data. This is useful if you write many values at once.

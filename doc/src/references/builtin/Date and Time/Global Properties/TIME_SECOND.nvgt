@@ -1,5 +1,5 @@
 /**
-	Returns the current second.
+	Returns the current second, from 0 to 59.
 	const int TIME_SECOND;
 */
 

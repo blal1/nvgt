@@ -1,15 +1,16 @@
 /**
-	Stops and resets the profiler.
+	Stops the profiler.
 	void stop_profiling();
+	## Remarks:
+		The results are kept, so you can still get them with `generate_profile()`. They are cleared the next time the profiler is started, or by `reset_profiler()`. Generate the profile soon after stopping, because the time that passes in between counts towards the total.
 */
 
 // Example:
+void work() { wait(500); }
+
 void main() {
 	start_profiling();
-	wait(1000);
+	work();
 	stop_profiling();
-	wait(1000);
-	start_profiling();
-	wait(1000);
 	alert("Profile", generate_profile());
 }

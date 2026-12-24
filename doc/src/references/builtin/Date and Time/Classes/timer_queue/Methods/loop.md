@@ -1,35 +1,35 @@
 # loop
-Process pending timer events.
+Advance the queue and call the functions of all timers that are due.
 
 `bool timer_queue::loop(int max_timers = 0, int max_catchup_milliseconds = 100);`
 
 ## Arguments:
-* int max_timers: maximum number of timer callbacks to execute this call (0 for unlimited).
-* int max_catchup_milliseconds: maximum time to catch up if the loop hasn't been called recently.
+* int max_timers = 0: the maximum number of callbacks to execute in this call, or 0 for no limit.
+* int max_catchup_milliseconds = 100: the maximum number of milliseconds by which one call can advance the queue.
 
 ## Returns:
-bool: true if all pending events were processed, false if more events are waiting.
+bool: true if all callbacks that are due within the time advanced have been executed, false if max_timers was reached first.
 
 ## Remarks:
-This method must be called regularly (typically in your main game loop) to process timer events. Without calling loop(), no timer callbacks will be executed.
+Call this method regularly, usually in your main game loop. No callback is ever executed otherwise.
 
-The max_timers parameter prevents a large number of timers from causing frame lag by limiting how many fire per loop call.
+If it returns false, the remaining callbacks are executed by the following calls. The queue doesn't advance any further until that is done. You can simply carry on with your loop.
 
-The max_catchup_milliseconds parameter prevents a sudden burst of timer events if the loop wasn't called for a long time (e.g., during a loading screen). Events older than this limit are processed as if they happened at the limit.
-
-If loop() returns false, there are more events waiting and you may want to call it again, though typically you'd just wait for the next iteration of your main loop.
+The second argument matters after a pause. If `loop()` wasn't called for a second, a single call advances the queue by only 100 milliseconds. The rest of the time is not lost, the following calls advance by up to 100 milliseconds each until the queue has caught up. During that phase the timers run faster than usual. Call `flush()` after a long pause if you would rather skip that time. The value should be larger than the time between two iterations of your loop, or the queue falls behind permanently.
 
 ## Example:
 ```NVGT
 timer_queue timers;
-
+uint on_second(string id, string data) {
+	screen_reader_speak("Another second", true);
+	return 0;
+}
 void main() {
-	// Set up timers...
-	
+	show_window("Press escape to exit");
+	timers.set("second", on_second, 1000, true);
 	while (!key_pressed(KEY_ESCAPE)) {
-		// Process up to 10 timers per frame, max 100ms catchup
-		timers.loop(10, 100);
-		wait(10);
+		timers.loop(10); // At most 10 callbacks per iteration.
+		wait(5);
 	}
 }
 ```

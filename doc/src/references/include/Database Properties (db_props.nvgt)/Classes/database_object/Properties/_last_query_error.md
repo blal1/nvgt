@@ -11,14 +11,17 @@ Check this property after a failed operation to get details about what went wron
 ## Example:
 
 ```NVGT
+#pragma console
+#pragma plugin nvgt_sqlite
 #include "db_props.nvgt"
 
 class test_obj : database_object {
-	database_int id;
-	
+	database_int id("id", "auto");
+
+	database_string name("name");
+
 	test_obj(sqlite3@ db) {
 		super(db, "test", "id");
-		id = database_int("id", "auto");
 		postconstruct();
 	}
 }
@@ -26,10 +29,11 @@ class test_obj : database_object {
 void main() {
 	sqlite3 db;
 	db.open(":memory:");
-	
+
 	test_obj t(db);
-	// Don't create table - this will fail
-	
+	t.name = "example";
+	// The table was never created, so this fails.
+
 	if (!t.commit()) {
 		println("Error: " + t._last_query_error);
 	}

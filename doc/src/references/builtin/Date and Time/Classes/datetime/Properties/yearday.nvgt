@@ -1,6 +1,6 @@
 /**
-	Represents the current day of the year calculated by the datetime object.
-	const uint yearday;
+	Represents the day of the year (from 1 to 366) calculated by the datetime object.
+	const int yearday;
 */
 
 // Example:

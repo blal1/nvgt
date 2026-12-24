@@ -21,34 +21,19 @@ int SQLITE_LIMIT_WORKER_THREADS = 11;     // Maximum worker threads
 
 ## Remarks
 
-These constants are used with SQLite's limit functions to query or modify runtime limits. Limits help control resource usage and prevent certain types of denial-of-service attacks.
-
-Default limits are typically very generous and rarely need adjustment for normal applications.
+These constants are the first argument of `sqlite3::limit`, which reads or changes a limit of a database connection. You rarely need to change one, unless you execute SQL that comes from somebody else and want to prevent it from using too much memory or time.
 
 ## Example
 
-```nvgt
+```NVGT
+#pragma console
+#pragma plugin nvgt_sqlite
 #include "sqlite3constants.nvgt"
 
-void describe_limit(int limit_id) {
-    switch (limit_id) {
-        case SQLITE_LIMIT_LENGTH:
-            println("Maximum string/BLOB length");
-            break;
-        case SQLITE_LIMIT_SQL_LENGTH:
-            println("Maximum SQL statement length");
-            break;
-        case SQLITE_LIMIT_COLUMN:
-            println("Maximum columns in table/index/view");
-            break;
-        case SQLITE_LIMIT_FUNCTION_ARG:
-            println("Maximum function arguments");
-            break;
-        case SQLITE_LIMIT_ATTACHED:
-            println("Maximum attached databases");
-            break;
-        default:
-            println("Limit ID: " + limit_id);
-    }
+void main() {
+	sqlite3 db(":memory:");
+	println("A statement may have up to " + db.limit(SQLITE_LIMIT_SQL_LENGTH, -1) + " bytes.");
+	db.limit(SQLITE_LIMIT_SQL_LENGTH, 20); // Now it may only have 20.
+	if (db.execute("SELECT 'This is a rather long statement'") != SQLITE_OK) println(db.get_last_error_text());
 }
 ```

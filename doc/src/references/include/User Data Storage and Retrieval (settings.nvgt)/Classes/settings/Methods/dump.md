@@ -1,5 +1,5 @@
 # dump
-This method will manually save the data.
+Save the data to the file.
 
 `bool settings::dump();`
 
@@ -7,4 +7,4 @@ This method will manually save the data.
 bool: true on success, false on failure.
 
 ## Remarks:
-Especially if you have the `instant_save` property set to false, you need to call this function to save the data manually. Alternatively, the data will be saved if you close the object with `settings::close` method and set the `save_data` parameter to true, which is default.
+You need this if `instant_save` is false, and after you call `remove_value()`, which never saves the file itself. The `close()` method saves as well by default.

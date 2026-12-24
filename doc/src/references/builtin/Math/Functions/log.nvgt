@@ -2,12 +2,14 @@
 	Returns the natural logarithm (base e) of a value.
 	double log(double x);
 	## Arguments:
-		* double x: The value whose natural logarithm is to be calculated.
+		* double x: The value whose natural logarithm is to be calculated. It must be greater than 0.
 	## Returns:
-		double: the natural logarithm of the given value.
+		double: the natural logarithm of the given value, negative infinity if x is 0, or NaN if x is negative.
+	## Remarks:
+		The natural logarithm is the inverse of the `exp()` function. See `log2()` and `log10()` for logarithms with other bases, and `logf()` for a float version.
 */
 
 // Example:
 void main() {
-    alert("Example", "The natural logarithm of 10 is " + log(10));
+	alert("Example", "The natural logarithm of 10 is " + log(10));
 }

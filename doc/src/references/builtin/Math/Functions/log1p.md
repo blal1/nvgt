@@ -30,8 +30,8 @@ The inverse function is `expm1`, which computes e^x - 1 accurately for small x.
 ```NVGT
 void main() {
 	double small = 1e-15;
-	double naive = log(1 + small); // loses precision
-	double accurate = log1p(small);
+	double naive = log(1 + small); // about 1.11e-15, 11 percent off
+	double accurate = log1p(small); // 1e-15
 	alert("Comparison", "log(1+x) = " + naive + "\nlog1p(x) = " + accurate);
 }
 ```

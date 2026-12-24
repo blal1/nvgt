@@ -1,14 +1,19 @@
 /**
-	Returns the value of a number rounded to the nearest integer.
-	double round(double n, int p);
+	Rounds a number to the nearest whole number, or to a number of decimal places.
+	double round(double number, int place);
 	## Arguments:
-		* double n: The number to be rounded.
-		* int p: The number of decimal places to round to.
+		* double number: The number to be rounded.
+		* int place: The number of decimal places to round to. 0 rounds to the nearest whole number, and negative values round to the nearest ten (-1), hundred (-2) and so on.
 	## Returns:
-		double: The value of the number rounded to the nearest integer.
+		double: The rounded number.
+	## Remarks:
+		A number that is exactly in the middle is rounded away from zero, so 2.5 becomes 3 and -2.5 becomes -3.
+		Most decimal fractions can't be stored exactly in a floating point variable, which can make a number that looks like it is in the middle go the other way. For example 1.005 is stored as slightly less than that, so rounding it to 2 places gives 1. To convert a number to a string with a fixed number of decimal places, use `format_float()`.
 */
 
 // Example:
 void main() {
-	alert("Example", "Rounding 3.14159 to 2 decimal places gives " + round(3.14159, 2));
+	alert("One decimal place", round(5.37, 1)); // 5.4
+	alert("Nearest whole number", round(5.73, 0)); // 6
+	alert("Nearest ten", round(5.31, -1)); // 10
 }

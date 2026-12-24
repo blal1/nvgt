@@ -31,9 +31,6 @@ These constants describe the characteristics of the float and double types on th
 * DOUBLE_ROUNDING_MODE: a code describing how arithmetic results are rounded and how underflow is handled (5, see below).
 * DOUBLE_GUARD_DIGITS: the number of guard digits used when multiplying two values whose results are truncated rather than rounded (0).
 
-## Other constants
-* EPSILON: the epsilon value used by NVGT's physics and 3D math code. It is the same value as FLOAT_EPSILON.
-
 ## Rounding mode codes
 The FLOAT_ROUNDING_MODE and DOUBLE_ROUNDING_MODE constants hold one of the following values:
 * 0 or 3: results are truncated (chopped) rather than rounded.

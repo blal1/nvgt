@@ -1,8 +1,8 @@
 /**
-	Whether the vector's length is 0, allowing for a tiny rounding error.
+	Whether the vector's length is 0 or close to it.
 	const bool vector::is_zero;
 	## Remarks:
-		Use `is_near_zero()` if you need to choose how much error is allowed.
+		A vector counts as zero if it is shorter than about 0.0003. Use `is_near_zero()` if you need to choose the limit.
 */
 
 // Example:

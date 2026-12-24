@@ -1,61 +1,36 @@
 # settings
-This class is designed to save and load data from files in various formats, providing a high-level way to persist user preferences and game data.
+Saves simple values such as the volume, the player's name or a high score, and loads them again the next time your game runs.
 
 `settings();`
 
 ## Remarks
-When this object is first constructed, it will not be active. To activate it you must call the `setup` method, specifying the company name, product name, and optionally the format you wish to use. Please see the setup method documentation for more information and a list of supported formats (ini, json, nvgt).
+A new object is not active. Call the `setup` method first, with the names of your company and product and optionally the format of the file (ini, json or nvgt).
 
-Key features:
-* Automatic save location handling (application data directory or local path)
-* Optional encryption with `encryption_key` property
-* Instant save mode (enabled by default) or manual dump
-* Support for strings and numbers
+* Each value has a key, which is a name that you choose. Values can be strings, numbers and booleans.
+* The file is saved after each change. If you change many values at once, set `instant_save` to false and call `dump()` when you are done.
+* You can also access values with the index operator, as in `cfg["volume"] = 80;`. This throws an exception if the object isn't active, or if the value isn't a string, a number or a boolean. Reading a key that doesn't exist gives an empty var.
+* To encrypt the file, set `encryption_key` before you call `setup`. Somebody who takes your game apart may still find the key in it.
 
-Unlike the original BGT settings object, this does not use the Windows registry.
+BGT has an object of the same name that stores its values in the Windows registry. This one always uses a file, and works on every platform. The third argument of `setup` has another meaning as well: in BGT it chose whether the values were shared by all users of the computer.
 
 ## Example
-```nvgt
+```NVGT
 #include "settings.nvgt"
 
 void main() {
 	settings cfg;
-
-	// Setup with company/product (saves to AppData or local folder)
-	if (!cfg.setup("MyCompany", "MyGame", false, "ini")) {
-		alert("Error", "Could not initialize settings");
+	if (!cfg.setup("Example company", "Example game", false)) {
+		alert("Error", "The settings could not be loaded.");
 		return;
 	}
-
-	// Writing values (auto-saves with instant_save = true)
-	cfg.write_string("player_name", "Alex");
-	cfg.write_number("high_score", 9500);
-	cfg.write_number("volume", 0.75);
-
-	// Reading values with defaults
+	// The second argument is used if the key doesn't exist yet.
 	string name = cfg.read_string("player_name", "Guest");
-	double score = cfg.read_number("high_score", 0);
-	double volume = cfg.read_number("volume", 1.0);
-
-	alert("Loaded", "Name: " + name + ", Score: " + score + ", Volume: " + volume);
-
-	// Check if a value exists
-	if (cfg.exists("player_name"))
-		alert("Info", "Player name is saved");
-
-	cfg.close();
-}
-```
-
-For encrypted settings:
-```nvgt
-#include "settings.nvgt"
-
-void main() {
-	settings cfg;
-	cfg.encryption_key = "my_secret_key_123";
-	cfg.setup("MyCompany", "MyGame", false, "nvgt");
-	cfg.write_string("license_key", "XXXX-YYYY-ZZZZ");
+	double runs = cfg.read_number("runs", 0) + 1;
+	bool music = cfg.read_bool("music", true);
+	alert("Settings", "Hello, " + name + ". You started this " + runs + " times. Music is " + (music ? "on" : "off"));
+	cfg.write_string("player_name", "Alex");
+	cfg.write_number("runs", runs);
+	cfg.write_bool("music", !music);
 	cfg.close();
 }
 ```

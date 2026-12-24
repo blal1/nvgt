@@ -4,7 +4,7 @@ Controls whether the log file is overwritten or appended to.
 `bool logger::overwrite_file;`
 
 ## Remarks:
-When set to true, the log file is completely overwritten each time `write` is called. When false (the default), new entries are appended to the existing file.
+When set to true, the log file is completely overwritten each time `write` is called. When false (the default), new entries are appended to the existing file. If you use a header, set `always_include_header` to true too, or else it is only written if the file didn't exist.
 
 ## Example:
 

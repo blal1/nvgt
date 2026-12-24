@@ -1,13 +1,19 @@
 /**
-	Resets the profiler.
+	Clears the results of the profiler.
 	void reset_profiler();
+	## Remarks:
+		If the profiler is running it keeps running, and starts measuring from this point.
 */
 
 // Example:
+void setup() { wait(500); }
+void play() { wait(1000); }
+
 void main() {
 	start_profiling();
-	wait(1000);
-	reset_profiler(); // Profiler is still running.
-	wait(1000);
+	setup();
+	reset_profiler(); // We don't want the setup in the results.
+	play();
 	alert("Profile", generate_profile());
+	stop_profiling();
 }

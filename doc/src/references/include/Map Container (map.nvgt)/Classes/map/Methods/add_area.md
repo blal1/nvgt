@@ -11,7 +11,7 @@ void map::add_area(const vector&in min, const vector&in max, const string&in dat
 - const vector&in min: The minimum corner of the area's bounding box
 - const vector&in max: The maximum corner of the area's bounding box
 - const string&in data: The data string associated with this area
-- int64 flags: Flags identifying the area type (use `MAP_TILE` or `MAP_ZONE`)
+- int64 flags: Flags identifying the area type (use `MAP_TILE` or `MAP_ZONE`). For types of your own, use the bits above these, starting with `1 << 2`
 
 ## Remarks
 

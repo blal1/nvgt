@@ -1,13 +1,14 @@
 /**
 	Returns the hyperbolic tangent of a value.
-	double tanh(double x);
+	1. double tanh(double x);
+	2. float tanh(float x);
 	## Arguments:
-		* double x: The value whose hyperbolic tangent is to be calculated.
+		* double/float x: The value whose hyperbolic tangent is to be calculated.
 	## Returns:
-		double: the hyperbolic tangent of the given value.
+		double/float: the hyperbolic tangent of the given value, between -1 and 1.
 */
 
 // Example:
 void main() {
-    alert("Example", "The hyperbolic tangent of 2 is " + tanh(2));
+	alert("Example", "The hyperbolic tangent of 2 is " + tanh(2.0));
 }

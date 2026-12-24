@@ -1,15 +1,22 @@
 /**
-	Evaluate a mathematical expression using the tinyexpr library.
+	Evaluate a mathematical expression given as a string, using the tinyexpr library.
 	double tinyexpr(const string&in expression);
 	## Arguments:
 		* const string&in expression: the expression to evaluate.
 	## Returns:
-		double: the result of the expression.
+		double: the result of the expression, or NaN if it isn't valid.
+	## Remarks:
+		Expressions can contain numbers, parentheses, the operators +, -, *, /, ^ (power) and % (remainder), and the constants pi and e.
+		The available functions are abs, acos, asin, atan, atan2, ceil, cos, cosh, exp, fac (factorial), floor, ln, log, log10, ncr, npr, pow, sin, sinh, sqrt, tan and tanh. Function names are written in lowercase. Angles are in radians.
+		Some details differ from the scripting language. In an expression, log is the base 10 logarithm and ln is the natural one. Dividing by zero gives infinity rather than an exception. A series of powers is calculated from left to right, so `2^3^2` is 64, and a leading minus sign belongs to the number, so `-2^2` is 4.
+		The expression can't use the variables or functions of your script. To use the value of a variable, insert it into the string.
 */
 
 // Example:
 void main() {
-	string expression = input_box("Expression", "Enter expression to evaluate");
+	string expression = input_box("Expression", "Enter expression to evaluate", "2 * (3 + 4)");
 	if (expression.is_empty()) exit();
-	alert("Result", expression + "= " + tinyexpr(expression));
+	double result = tinyexpr(expression);
+	if (is_nan(result)) alert("Error", "This expression can't be calculated");
+	else alert("Result", expression + " = " + result);
 }

@@ -1,11 +1,19 @@
 /**
-	Starts the profiler.
+	Clears any earlier results and starts the profiler.
 	void start_profiling();
+	## Remarks:
+		While the profiler runs, NVGT records how much time is spent in each function of your script. Use it when your game is slow and you want to know where the time goes, and get the results with `generate_profile()`. Profiling makes the script itself slower, so compare the functions with each other and don't rely on the exact times.
+		If the profiler is already running, this function does nothing.
 */
 
 // Example:
+void slow() { wait(800); }
+void fast() { wait(200); }
+
 void main() {
 	start_profiling();
-	wait(1000);
+	slow();
+	fast();
 	alert("Profile", generate_profile());
+	stop_profiling();
 }

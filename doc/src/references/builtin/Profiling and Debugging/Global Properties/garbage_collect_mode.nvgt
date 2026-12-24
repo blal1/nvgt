@@ -1,14 +1,17 @@
 /**
-	Set or retrieve the mode for the garbage collector. Default is 2 (see remarks below).
+	How the garbage collector runs.
 	int garbage_collect_mode;
-	# Remarks
-		This has a range of 1 to 3, where:
-		1 is manual (you are responsible for calling the garbage_collect function when convenient).
-		2 is automatic (called every wait() cycle on the main thread before sleeping).
-		3 is asynchronous (same as 2, but called on a dedicated thread).
+	## Remarks:
+		The default is 2. The modes are:
+		* 1: manual. Nothing happens until you call `garbage_collect()`.
+		* 2: automatic. Small steps are done during `wait()` while your game has a window. A script without a window, such as a console program, isn't collected this way, so call `garbage_collect()` now and then if it creates objects that refer to each other.
+		* 3: in a thread. A separate thread does a small step every few milliseconds.
+		Any other value is ignored.
 */
 
 // Example:
 void main() {
+	garbage_collect_mode = 1; // We decide when to collect.
 	alert("GC mode", garbage_collect_mode);
+	garbage_collect(false); // One small step, call this regularly in the main loop.
 }

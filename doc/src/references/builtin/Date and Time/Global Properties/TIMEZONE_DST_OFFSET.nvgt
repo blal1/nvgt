@@ -2,7 +2,7 @@
 	Determine the DST alteration offset in seconds if daylight saving time is active in the system's current timezone.
 	const int TIMEZONE_DST_OFFSET;
 	## Remarks:
-		If daylight saving time usually moves the clock an hour forward in your timezone when it is active, for example, this value will return 3600.
+		If daylight saving time usually moves the clock an hour forward in your timezone when it is active, for example, this value will return 3600 while it is active and 0 during the rest of the year.
 */
 
 // Example:

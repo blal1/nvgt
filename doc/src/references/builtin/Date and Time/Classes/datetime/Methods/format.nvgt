@@ -1,12 +1,14 @@
 /**
 	Formats the contents of a datetime object as a string given any number of format specifiers.
-	string format(string fmt, int timezone_difference = UTC);
+	string datetime::format(const string&in fmt, int tzd = 0xffff);
 	## Arguments:
-		* string fmt: A string describing how the datetime object should be formatted (see remarks).
+		* const string&in fmt: A string describing how the datetime object should be formatted (see remarks).
+		* int tzd = 0xffff: the timezone offset in seconds that the %z and %Z specifiers write into the string. The default value means UTC.
 	## Returns:
 		string: The formatted date/time.
 	## Remarks:
-		The date time formatter in NVGT comes from the Poco C++ libraries, the below remarks other than anything directly mentioning NVGT were copied verbatim from the Poco documentation.
+		The tzd argument only determines what %z and %Z print, it doesn't change the time. If you want a datetime that holds UTC to be shown in local time, call make_local() on it first or convert it to a calendar.
+		The date time formatter in NVGT comes from the Poco C++ libraries, the below remarks other than anything directly mentioning NVGT are based on the Poco documentation.
 		The format string is used as a template to format the date and is copied character by character except for the following special characters, which are replaced by the corresponding value.
 		* %w - abbreviated weekday (Mon, Tue, ...)
 		* %W - full weekday (Monday, Tuesday, ...)
@@ -21,16 +23,16 @@
 		* %y - year without century (70)
 		* %Y - year with century (1970)
 		* %H - hour (00 .. 23)
-		* %h - hour (00 .. 12)
+		* %h - hour on a 12 hour clock (01 .. 12)
 		* %a - am/pm
 		* %A - AM/PM
 		* %M - minute (00 .. 59)
 		* %S - second (00 .. 59)
 		* %s - seconds and microseconds (equivalent to %S.%F)
 		* %i - millisecond (000 .. 999)
-		* %c - centisecond (0 .. 9)
+		* %c - centisecond (00 .. 99)
 		* %F - fractional seconds/microseconds (000000 - 999999)
-		* %z - time zone differential in ISO 8601 format (Z or +NN.NN)
+		* %z - time zone differential in ISO 8601 format (Z or +NN:NN)
 		* %Z - time zone differential in RFC format (GMT or +NNNN)
 		* %% - percent sign
 */

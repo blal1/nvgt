@@ -20,7 +20,7 @@ string: The compiled bytecode, or an empty string if compilation failed.
 
 This is a convenience function that uses the global `g_map_loader` instance.
 
-Compiled bytecode can be saved to files, stored in packs, or transmitted over the network for multiplayer games. Loading from bytecode is significantly faster than compiling source code each time.
+Compiled bytecode can be saved to files or stored in packs, so that the map doesn't have to be compiled each time it is loaded. Bytecode is not checked when it is loaded, so never load any from a source you don't trust, see the introduction to this include.
 
 ## Example
 

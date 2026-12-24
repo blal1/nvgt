@@ -30,7 +30,7 @@ Nothing moves until you call `update()` with the time that has passed, normally 
 To find out when bodies hit each other, call `set_contact_listener()`, whose callbacks run during `update()` on the thread that called it. To find what is in a direction from a point, use `cast_ray()`.
 
 ## Example:
-```
+```NVGT
 void main() {
 	physics_world world;
 	// A floor 1 meter thick, whose top is at z 0, which never moves.

@@ -1,0 +1,21 @@
+/**
+	Add up the distances between two points on each axis.
+	1. double get_3d_distance_circle(double x1, double y1, double z1, double x2, double y2, double z2);
+	2. double get_3d_distance_circle(vector c1, vector c2);
+	## Arguments:
+		* double x1, y1, z1 (1): the first point.
+		* double x2, y2, z2 (1): the second point.
+		* vector c1 (2): the first point.
+		* vector c2 (2): the second point.
+	## Returns:
+		double: the sum of the distances on the x, y and z axes with the first version. The second version returns the same as get_3d_distance().
+	## Remarks:
+		In spite of the name, the first version gives the number of steps between two tiles if a character can't move diagonally.
+*/
+
+// Example:
+#include "rotation.nvgt"
+
+void main() {
+	alert("Steps", get_3d_distance_circle(0, 0, 0, 3, 4, 0)); // 7
+}

@@ -1,13 +1,14 @@
 /**
 	Returns the hyperbolic cosine of a value.
-	double cosh(double x);
+	1. double cosh(double x);
+	2. float cosh(float x);
 	## Arguments:
-		* double x: The value whose hyperbolic cosine is to be calculated.
+		* double/float x: The value whose hyperbolic cosine is to be calculated.
 	## Returns:
-		double: the hyperbolic cosine of the given value.
+		double/float: the hyperbolic cosine of the given value.
 */
 
 // Example:
 void main() {
-    alert("Example", "The hyperbolic cosine of 2 is " + cosh(2));
+	alert("Example", "The hyperbolic cosine of 2 is " + cosh(2.0));
 }

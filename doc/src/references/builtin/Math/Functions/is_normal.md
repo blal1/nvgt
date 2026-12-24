@@ -29,7 +29,7 @@ void main() {
 	double normal = 1.5;
 	double zero = 0.0;
 	double subnormal = 1e-320; // Very small, subnormal for double
-	double inf = 1.0 / 0.0;
+	double inf = -log(0.0); // infinity
 	alert("is_normal", "is_normal(1.5) = " + is_normal(normal) +
 		"\nis_normal(0) = " + is_normal(zero) +
 		"\nis_normal(1e-320) = " + is_normal(subnormal) +

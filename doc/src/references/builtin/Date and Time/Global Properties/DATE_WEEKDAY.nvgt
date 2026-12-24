@@ -1,6 +1,8 @@
 /**
-	Returns the number of the current day through the week.
+	Returns the current day of the week in local time, from 1 for Sunday to 7 for Saturday.
 	const int DATE_WEEKDAY;
+	## Remarks:
+		This differs from BGT, where 1 was Monday and 7 was Sunday. The weekday property of the datetime and calendar classes counts from 0 for Sunday to 6 for Saturday.
 */
 
 // example:

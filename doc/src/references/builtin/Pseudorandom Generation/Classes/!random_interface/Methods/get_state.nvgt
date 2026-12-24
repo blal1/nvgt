@@ -1,0 +1,20 @@
+/**
+	Return the exact position of the generator in its sequence, so that it can be restored later.
+	string get_state() const;
+	## Returns:
+		string: The state of the generator as base64 text.
+	## Remarks:
+		Unlike a seed, which always goes back to the start of a sequence, a state goes back to the point where it was taken. Store it in a save game if you want the same things to happen each time that game is loaded.
+		If this is called through a handle to a default generator that was written in a script, an empty string is returned.
+*/
+
+// Example:
+void main() {
+	random_pcg r;
+	for (int i = 0; i < 10; i++) r.next(); // Use the generator a few times.
+	string state = r.get_state();
+	int a = r.range(1, 1000), b = r.range(1, 1000);
+	r.set_state(state);
+	int c = r.range(1, 1000), d = r.range(1, 1000);
+	alert("The two pairs are the same", a + " and " + b + ", " + c + " and " + d);
+}

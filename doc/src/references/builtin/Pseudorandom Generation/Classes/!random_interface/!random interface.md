@@ -1,35 +1,50 @@
 # random_interface
-Defines the class structure that is available in NVGT's object based pseudorandom number generators. A class specifically called random_interface does not exist in the engine, but instead this reference describes methods available in multiple classes that do exist (see remarks).
-1. `random_interface@` (handle)
-2. `random_interface@ f(uint seed)`
+The methods shared by all of NVGT's random number generator objects, and the handle type that can refer to any one of them.
+
+1. `random_pcg();`
+2. `random_pcg(uint seed);`
+
+`random_well`, `random_gamerand` and `random_xorshift` are created in the same two ways. `random_xorshift` can also be given a `uint64` seed.
+
 ## Arguments (2):
-* uint seed: The number used as the seed/starting point for the RNG, passing the same seed will yield the same sequence of random numbers.
-## Remarks
-NVGT contains several different pseudorandom number generators which can all be instantiated as many times as the programmer needs.
+* uint seed: the starting point of the generator. Two generators of the same class that are created with the same seed produce the same sequence of numbers.
 
-All random generators (`random_pcg`, `random_well`, `random_gamerand`, `random_xorshift`) are reference-counted handle types (use `@` syntax). They share the same interface methods and are interacted with in the same way, documented here. Small topics explaining the differences for each actual generator are documented below this interface.
+## Remarks:
+You can't create a random_interface itself. You create one of the four generators, `random_pcg`, `random_well`, `random_gamerand` or `random_xorshift`, each of which has its own small topic below this one. A handle to any of them can be stored in a `random_interface@` variable, which is useful for a function that should work with whichever generator it is given. `get_default_random()` also returns this type.
 
-You can save and restore the global default random generator using `get_default_random()` and `set_default_random()`. This allows you to temporarily substitute a custom generator for functions like `random()` that use the default.
+A generator created without a seed is seeded with random bytes from the operating system, so it produces different numbers each time the program runs.
 
-These classes all wrap a public domain single header library called [rnd.h](https://github.com/mattiasgustavsson/libs/blob/main/rnd.h) by mattiasgustavsson on Github. The explanations for each generator as well as the following more general explanation about all of them were copied verbatim from the comments in that header, as they are able to describe the generators best and already contain links to more details.
+For simple needs you don't have to create a generator at all: the global functions such as `random()` and `random_bool()` use a default generator that NVGT creates and seeds at startup. Create your own when you want a sequence that you can reproduce, or that isn't disturbed by the rest of the program. For example, a level generated with `random_pcg(level_number)` has the same layout each time it is played, no matter how many times `random()` has been called for footsteps or enemy behaviour in the meantime.
 
-The library includes four different generators: PCG, WELL, GameRand and XorShift. They all have different characteristics, and you might want to use them for different things. GameRand is very fast, but does not give a great distribution or period length. XorShift is the only one returning a 64-bit value. WELL is an improvement of the often used Mersenne Twister, and has quite a large internal state. PCG is small, fast and has a small state. If you don't have any specific reason, you may default to using PCG.
+Generators are reference types. `random_pcg@ b = a;` makes b refer to the same generator as a, it doesn't copy it. To copy the position of a generator into another one of the same class, pass the result of `get_state()` to `set_state()`.
 
-## Example
-```nvgt
+The arrays in NVGT also accept a generator: `array.random(generator)` picks an element and `array.shuffle(generator)` shuffles the array.
+
+To write your own generator in a script, see the `random_generator` interface.
+
+These classes wrap a public domain library called [rnd.h](https://github.com/mattiasgustavsson/libs/blob/main/rnd.h) by Mattias Gustavsson. Its documentation describes the generators this way: GameRand is very fast, but does not give a great distribution or period length. XorShift is the only one returning a 64-bit value. WELL is an improvement of the often used Mersenne Twister, and has quite a large internal state. PCG is small, fast and has a small state. If you don't have any specific reason, you may default to using PCG.
+
+None of them are suitable for security purposes such as generating passwords or keys. Use `random_bytes()` for that.
+
+## Example:
+```NVGT
+string five_numbers(random_interface@ generator) {
+	string result;
+	for (int i = 0; i < 5; i++) result += generator.range(1, 100) + " ";
+	return result;
+}
+
 void main() {
-	// Create a seeded generator for reproducible results
-	random_pcg@ rng = random_pcg(12345);
-	for (int i = 0; i < 5; i++)
-		alert("Random", "" + rng.range(1, 100));
-
-	// Temporarily replace the default random generator
+	// Two generators with the same seed give the same numbers.
+	random_pcg first(12345);
+	random_pcg second(12345);
+	alert("First", five_numbers(first));
+	alert("Second", five_numbers(second));
+	// The default generator can be replaced for a while, so that random() becomes predictable.
 	random_interface@ old_default = get_default_random();
-	random_pcg@ seeded = random_pcg(42);
-	set_default_random(seeded);
-	// Now random() uses our seeded generator
+	set_default_random(random_pcg(42));
 	int predictable = random(1, 100);
-	// Restore the original
 	set_default_random(old_default);
+	alert("Predictable", predictable);
 }
 ```

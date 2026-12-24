@@ -1,74 +1,139 @@
 # Game Programming in Practice
 
-This multi-part tutorial guides you through creating a complete, polished audio game from scratch. By the end, you will have built a playable game with 3D audio, enemies, combat, menus, scoring, and save/load functionality—while learning essential game development concepts along the way.
+This page walks through a complete 3D audio game that is divided into several files. It is aimed at readers who know the language and have written a small game or two, for example by following the three tutorials Memory Train, Windows Attack and The Amulet of Quang.
 
 ## Introduction
 
-The best way to learn game development is by building actual games. This tutorial takes a hands-on approach, introducing programming concepts as we need them to solve real game development challenges.
-
-We will build a game called **Sound Survivor**: a 3D audio survival game where you navigate a hostile environment, avoid or defeat enemies, collect items, and try to achieve the highest score possible.
+The game is called **Sound Survivor**. The player has been dropped into an open field for three minutes. Crystals and medkits are lying around, each making its own sound, and drones appear and close in on the player. Crystals give points, medkits restore health. A drone that reaches the player causes damage until it is shot. At the end, the remaining health is added to the score.
 
 ### What You Will Learn
 
-* Structuring a game project
-* Implementing a game loop with proper timing
-* 3D audio positioning and spatial sound
-* Player movement and input handling
-* Entity management (enemies, items)
-* Combat systems and health
-* Menu systems and UI
-* Score tracking and high scores
-* Saving and loading game state
-* Polishing and packaging for distribution
+* How to divide a game into files
+* How to move things smoothly, at a speed that doesn't depend on the computer
+* How to place sounds around a player who can turn
+* How to use inheritance for the different things in a world
+* How to pause without upsetting any timers
+* How to keep a list of high scores
+* How to save a game in progress and load it again
 
 ### Prerequisites
 
-* Basic understanding of NVGT syntax (variables, functions, loops)
-* NVGT installed on your system
-* A text editor
-* Some sound files (we will use simple placeholder sounds)
+You should be comfortable with functions, arrays, classes and handles. The Audio and 3D Spatialization Tutorial explains the sound features used here in more detail. You will need headphones to play the game.
 
 ## Part I: Core Loop, Player Movement, and 3D Audio
 
-Let us begin by creating the foundation of our game: a window, a game loop, and a player that can move through a 3D audio environment.
-
 ### Project Setup
 
-Create a new folder called `sound_survivor` and create these files:
+Create a folder for the project. It will contain these scripts:
 
-* `main.nvgt` - Entry point
-* `game.nvgt` - Game logic
-* `player.nvgt` - Player class
-* `audio.nvgt` - Audio management
+* `main.nvgt`: the main menu. This is the one you run.
+* `game.nvgt`: the game loop and the rules
+* `player.nvgt`: walking, turning and shooting
+* `entity.nvgt`: crystals, medkits and drones
+* `scores.nvgt`: the list of high scores
+* `savegame.nvgt`: saving and loading
+* `make_sounds.nvgt`: writes placeholder sounds. It isn't part of the game.
+
+The game can only run once all of them exist, because they refer to each other. The order in which functions are defined doesn't matter in NVGT, and neither does the file: `#include` acts as if the other file's text were part of the script. If a file is included twice, the second time is ignored.
+
+Start with the sounds. Save this as `make_sounds.nvgt` and run it once:
+
+```NVGT
+// Writes the placeholder sounds for Sound Survivor into the current folder.
+// A sound consists of short notes, given as frequencies, that follow each other. 0 is a pause.
+void write(string filename, double[]@ frequencies, int length, int waveform, double volume) {
+	tone_synth synth;
+	synth.waveform_type = waveform; // 1 sawtooth, 2 square, 3 sine, 4 triangle.
+	synth.volume = volume;
+	synth.allow_silent_output = true;
+	synth.set_edge_fades(3, length / 3);
+	for (uint i = 0; i < frequencies.length(); i++) {
+		if (frequencies[i] > 0) {
+			synth.freq_ms(frequencies[i], length);
+		}
+		synth.rest_ms(length);
+	}
+	if (!synth.write_wave_file(filename)) alert("Error", "Could not write " + filename);
+}
+
+void main() {
+	write("footstep.wav", {90}, 60, 4, -8);
+	write("wall.wav", {70, 60}, 60, 2, -12);
+	write("crystal.wav", {880, 1175, 0, 0}, 150, 3, -12); // Looped.
+	write("medkit.wav", {523, 523, 0, 0, 0}, 120, 4, -10); // Looped.
+	write("drone.wav", {110, 117}, 90, 1, -12); // Looped.
+	write("pickup.wav", {784, 988, 1319}, 70, 3, -8);
+	write("shot.wav", {1500, 1100, 800, 500}, 30, 2, -14);
+	write("drone_hit.wav", {300, 220}, 70, 1, -8);
+	write("drone_destroyed.wav", {400, 300, 200, 100, 60}, 90, 1, -6);
+	write("hurt.wav", {200, 150, 100}, 90, 2, -8);
+	alert("Done", "The sounds are ready.");
+}
+```
+
+There are three looping sounds, for crystals, medkits and drones. The player finds their way by them, so they have to be easy to tell apart even when several are playing. Ours differ in pitch, rhythm and tone color. When you replace them with recordings, choose sounds with plenty of high frequencies: a dull rumble is hard to locate.
 
 ### The Main Entry Point
 
 **main.nvgt:**
 
 ```NVGT
-#include "speech.nvgt"
+#include "menu.nvgt" // Also provides speak().
 #include "game.nvgt"
+#include "scores.nvgt"
+#include "savegame.nvgt"
 
 void main() {
-    show_window("Sound Survivor");
-    speak("Sound Survivor. Press enter to start, or escape to quit.");
-    
-    while (true) {
-        wait(5);
-        
-        if (key_pressed(KEY_ESCAPE)) {
-            break;
-        }
-        
-        if (key_pressed(KEY_RETURN)) {
-            run_game();
-            speak("Game over. Press enter to play again, or escape to quit.");
-        }
-    }
-    
-    speak("Thanks for playing!");
+	show_window("Sound Survivor");
+	set_sound_global_hrtf(true); // Sounds in front and behind are told apart.
+	load_scores();
+	speak("Welcome to Sound Survivor. Headphones are recommended.");
+	while (true) {
+		menu m;
+		m.intro_text = "Main menu";
+		m.wrap = true;
+		m.add_item("New game", "new");
+		if (save_exists()) {
+			m.add_item("Continue saved game", "continue");
+		}
+		m.add_item("High scores", "scores");
+		m.add_item("Instructions", "help");
+		m.add_item("Exit", "exit");
+		m.run();
+		string choice = m.selected_item_id;
+		if (choice == "new") {
+			new_game();
+			play();
+		} else if (choice == "continue") {
+			if (load_game()) {
+				play();
+			} else {
+				alert("Sound Survivor", "The saved game could not be loaded.");
+			}
+		} else if (choice == "scores") {
+			show_scores();
+		} else if (choice == "help") {
+			show_instructions();
+		} else {
+			break; // Exit, or the escape key.
+		}
+	}
+}
+
+void show_instructions() {
+	alert("Instructions", "Stay alive for three minutes and collect as much as you can.\n"
+		+ "Up and down arrows: walk forward and backward.\n"
+		+ "Left and right arrows: turn.\n"
+		+ "Space: shoot at a drone in front of you.\n"
+		+ "C: position and direction. H: health. T: remaining time. S: score.\n"
+		+ "P or escape: pause.\n"
+		+ "Walk into crystals for points and into medkits for health.");
 }
 ```
+
+The menu is created again each time around, because its contents can change: "Continue saved game" is only there if there is something to continue. That would mix up the numbers returned by `run`, so each item has an ID as well, and we look at `selected_item_id`. If the player presses escape, it is empty.
+
+`set_sound_global_hrtf(true)` is called before any sound is placed. HRTF imitates the way our ears hear direction. Without it, a sound in front of the player and one behind would be the same.
 
 ### The Game State
 
@@ -76,980 +141,635 @@ void main() {
 
 ```NVGT
 #include "player.nvgt"
-#include "audio.nvgt"
+#include "entity.nvgt"
 
-// Game constants
-const int WORLD_SIZE = 100;
-const int GAME_TIME_LIMIT = 120000;  // 2 minutes in milliseconds
+const float world_size = 60; // The world is a square with sides of this length.
+const float time_limit = 180; // In seconds.
 
-// Game state
-bool game_running = false;
-int score = 0;
-timer game_timer;
+int score;
+float game_time; // Seconds played so far, without pauses.
+float next_item; // The game time at which the next item appears.
+float next_drone; // The same for the next drone.
+bool game_running;
+bool game_paused; // Set when the player leaves with "save and quit".
 
-void run_game() {
-    initialize_game();
-    game_loop();
-    cleanup_game();
+void new_game() {
+	score = 0;
+	game_time = 0;
+	next_item = 5;
+	next_drone = 6;
+	entities.resize(0);
+	reset_player();
+	for (int i = 0; i < 4; i++) {
+		entities.insert_last(crystal(random_position(10)));
+	}
 }
 
-void initialize_game() {
-    game_running = true;
-    score = 0;
-    game_timer.restart();
-    
-    initialize_audio();
-    initialize_player();
-    
-    speak("Game started! Use arrow keys to move. Find items and avoid enemies!");
+// Runs a game that new_game or load_game has set up.
+void play() {
+	game_running = true;
+	game_paused = false;
+	speak("Go!");
+	timer frame_timer;
+	while (game_running) {
+		wait(5);
+		float delta = frame_timer.elapsed / 1000.0; // Seconds since the last frame.
+		frame_timer.restart();
+		if (delta > 0.1) {
+			delta = 0.1; // Never move too far at once, even if the computer was busy.
+		}
+		game_time += delta;
+		update_player(delta);
+		update_entities(delta);
+		spawn_entities();
+		report_status();
+		if (player_health <= 0) {
+			speak("You have been destroyed.");
+			game_running = false;
+		} else if (game_time >= time_limit) {
+			score += player_health; // A bonus for getting through in good shape.
+			speak("Time is up. You survived! Health bonus: " + player_health + ".");
+			game_running = false;
+		} else if (key_pressed(KEY_P) or key_pressed(KEY_ESCAPE)) {
+			pause_game();
+			frame_timer.restart(); // The time spent in the menu doesn't count.
+		}
+	}
+	entities.resize(0); // Silences everything.
+	if (!game_paused) {
+		finish_game();
+	}
 }
 
-void game_loop() {
-    timer frame_timer;
-    
-    while (game_running) {
-        float delta = frame_timer.elapsed / 1000.0;
-        frame_timer.restart();
-        
-        wait(5);
-        
-        // Check for quit
-        if (key_pressed(KEY_ESCAPE)) {
-            game_running = false;
-            break;
-        }
-        
-        // Check time limit
-        if (game_timer.elapsed >= GAME_TIME_LIMIT) {
-            speak("Time's up!");
-            game_running = false;
-            break;
-        }
-        
-        // Update game systems
-        update_player(delta);
-        update_audio();
-        
-        // Report time remaining every 30 seconds
-        int remaining = (GAME_TIME_LIMIT - game_timer.elapsed) / 1000;
-        if (key_pressed(KEY_T)) {
-            speak(remaining + " seconds remaining.");
-        }
-    }
+void finish_game() {
+	delete_save();
+	string message = "Your score is " + score + ".";
+	int place = add_score(score);
+	if (place > 0) {
+		message += " That is number " + place + " on the list of high scores.";
+	}
+	speak(message, false); // Wait for the previous message.
 }
 
-void cleanup_game() {
-    cleanup_audio();
-    speak("Final score: " + score + " points.");
+void spawn_entities() {
+	if (game_time >= next_item) {
+		if (random(1, 4) == 1) {
+			entities.insert_last(medkit(random_position(10)));
+		} else {
+			entities.insert_last(crystal(random_position(10)));
+		}
+		next_item = game_time + 5;
+	}
+	if (game_time >= next_drone) {
+		entities.insert_last(drone(random_position(20)));
+		next_drone = game_time + 9 - 5 * game_time / time_limit; // From 9 down to 4 seconds.
+	}
+}
+
+// Returns a random position with at least the given distance to the player.
+vector random_position(float minimum_distance) {
+	vector result;
+	do {
+		result = vector(random(1, int(world_size) - 1), random(1, int(world_size) - 1), 0);
+	} while ((result - player_position).length() < minimum_distance);
+	return result;
+}
+
+void report_status() {
+	if (key_pressed(KEY_T)) {
+		speak(int(time_limit - game_time) + " seconds left.");
+	}
+	if (key_pressed(KEY_S)) {
+		speak(score + " points.");
+	}
+	if (key_pressed(KEY_H)) {
+		speak("Health " + player_health + ".");
+	}
+	if (key_pressed(KEY_C)) {
+		speak(int(player_position.x) + ", " + int(player_position.y) + ", facing " + facing_name() + ".");
+	}
+}
+
+void pause_game() {
+	for (uint i = 0; i < entities.length(); i++) {
+		entities[i].hum.pause();
+	}
+	menu m;
+	m.intro_text = "Paused";
+	m.add_item("Go on", "continue");
+	m.add_item("Save and quit", "save");
+	m.add_item("Give up", "quit");
+	m.run();
+	if (m.selected_item_id == "save") {
+		if (save_game()) {
+			game_running = false;
+			game_paused = true;
+			return;
+		}
+		alert("Sound Survivor", "The game could not be saved.");
+	} else if (m.selected_item_id == "quit") {
+		game_running = false;
+		return;
+	}
+	for (uint i = 0; i < entities.length(); i++) {
+		entities[i].hum.play_looped();
+	}
 }
 ```
+
+The heart of this file is the loop in `play`. In Windows Attack, a virus moved a whole step five times a second. Here everything moves a tiny bit in every frame, which is one pass through the loop. How much is a tiny bit? That depends on how long the last frame took, and this differs between computers, and from one moment to the next. So we measure it. `delta` is the time since the last frame in seconds, and a speed in units per second multiplied by `delta` is the distance to move. The result is the same speed everywhere.
+
+If the computer is busy for a second, `delta` would be 1, and a drone would suddenly jump. That is why it is limited to a tenth of a second.
+
+`game_time` adds up these small amounts. All decisions about time use it instead of a `timer`, and this makes two things easy. While the game is paused, nothing adds to `game_time`, so there are no timers to stop. And to save a game, we only have to write down a number.
+
+`spawn_entities` decides when something new appears. The time between two drones becomes shorter as the game goes on. `random_position` tries positions until it finds one that is not too close, since it would be unfair to have a drone appear right next to the player.
+
+`speak(message, false)` in `finish_game` lets the previous message finish. Without the second argument, `speak` interrupts it.
 
 ### The Player
 
 **player.nvgt:**
 
 ```NVGT
-// Player state
-float player_x = 50.0;
-float player_y = 50.0;
-float player_z = 0.0;
-float player_facing = 0.0;  // Angle in degrees (0 = north)
-int player_health = 100;
-int player_max_health = 100;
+const float walk_speed = 5; // Units per second.
+const float turn_speed = 150; // Degrees per second.
+const float step_length = 2; // A footstep is heard after this distance.
+const float shot_range = 15;
+const float shot_angle = 20; // How far off a shot may be, in degrees to either side.
+const int max_health = 100;
 
-// Movement settings
-const float MOVE_SPEED = 10.0;    // Units per second
-const float TURN_SPEED = 180.0;   // Degrees per second
+vector player_position;
+float player_facing; // In degrees. 0 is north, 90 is east.
+int player_health;
+float walked; // The distance since the last footstep.
+timer shot_timer;
 
-// Footstep timing
-timer footstep_timer;
-const int FOOTSTEP_INTERVAL = 400;  // Milliseconds between footsteps
+void reset_player() {
+	player_position = vector(world_size / 2, world_size / 2, 0);
+	player_facing = 0;
+	player_health = max_health;
+	walked = 0;
+}
 
-// Sounds
-sound footstep_sound;
-
-void initialize_player() {
-    player_x = 50.0;
-    player_y = 50.0;
-    player_z = 0.0;
-    player_facing = 0.0;
-    player_health = player_max_health;
-    
-    footstep_sound.load("footstep.ogg");
-    footstep_timer.restart();
+// Returns a vector of length 1 that points in the given direction.
+vector direction_vector(float degrees) {
+	float radians = degrees * 3.14159265 / 180;
+	return vector(sin(radians), cos(radians), 0);
 }
 
 void update_player(float delta) {
-    bool moved = false;
-    
-    // Turning
-    if (key_down(KEY_LEFT)) {
-        player_facing -= TURN_SPEED * delta;
-        if (player_facing < 0) player_facing += 360;
-    }
-    if (key_down(KEY_RIGHT)) {
-        player_facing += TURN_SPEED * delta;
-        if (player_facing >= 360) player_facing -= 360;
-    }
-    
-    // Movement
-    float move_x = 0, move_y = 0;
-    
-    if (key_down(KEY_UP)) {
-        // Move forward in facing direction
-        float rad = player_facing * 3.14159 / 180.0;
-        move_x = sin(rad) * MOVE_SPEED * delta;
-        move_y = cos(rad) * MOVE_SPEED * delta;
-        moved = true;
-    }
-    if (key_down(KEY_DOWN)) {
-        // Move backward
-        float rad = player_facing * 3.14159 / 180.0;
-        move_x = -sin(rad) * MOVE_SPEED * delta;
-        move_y = -cos(rad) * MOVE_SPEED * delta;
-        moved = true;
-    }
-    
-    // Apply movement with boundary checking
-    float new_x = player_x + move_x;
-    float new_y = player_y + move_y;
-    
-    if (new_x >= 0 and new_x < WORLD_SIZE) {
-        player_x = new_x;
-    }
-    if (new_y >= 0 and new_y < WORLD_SIZE) {
-        player_y = new_y;
-    }
-    
-    // Footstep sounds
-    if (moved and footstep_timer.elapsed >= FOOTSTEP_INTERVAL) {
-        footstep_sound.stop();
-        footstep_sound.play();
-        footstep_timer.restart();
-    }
-    
-    // Report position on request
-    if (key_pressed(KEY_C)) {
-        speak("Position: " + int(player_x) + ", " + int(player_y) + ". Facing: " + get_facing_name());
-    }
-    
-    // Report health on request
-    if (key_pressed(KEY_H)) {
-        speak("Health: " + player_health + " of " + player_max_health);
-    }
+	if (key_down(KEY_LEFT)) {
+		player_facing -= turn_speed * delta;
+	}
+	if (key_down(KEY_RIGHT)) {
+		player_facing += turn_speed * delta;
+	}
+	if (player_facing < 0) {
+		player_facing += 360;
+	}
+	if (player_facing >= 360) {
+		player_facing -= 360;
+	}
+
+	if (key_down(KEY_UP)) {
+		walk(walk_speed * delta);
+	} else if (key_down(KEY_DOWN)) {
+		walk(-walk_speed * delta);
+	}
+	if (key_pressed(KEY_SPACE) and shot_timer.elapsed >= 400) {
+		shot_timer.restart();
+		shoot();
+	}
+
+	// Tell NVGT where our ears are, and where they are pointing.
+	sound_default_engine.set_listener_position(0, player_position);
+	sound_default_engine.set_listener_direction(0, direction_vector(player_facing));
 }
 
-string get_facing_name() {
-    // Convert angle to cardinal direction
-    if (player_facing >= 337.5 or player_facing < 22.5) return "north";
-    if (player_facing >= 22.5 and player_facing < 67.5) return "northeast";
-    if (player_facing >= 67.5 and player_facing < 112.5) return "east";
-    if (player_facing >= 112.5 and player_facing < 157.5) return "southeast";
-    if (player_facing >= 157.5 and player_facing < 202.5) return "south";
-    if (player_facing >= 202.5 and player_facing < 247.5) return "southwest";
-    if (player_facing >= 247.5 and player_facing < 292.5) return "west";
-    return "northwest";
+void walk(float distance) {
+	vector target = player_position + direction_vector(player_facing) * distance;
+	string noise = "footstep.wav";
+	if (target.x < 0 or target.x > world_size or target.y < 0 or target.y > world_size) {
+		noise = "wall.wav";
+		target.x = clamp(target.x, 0.0, world_size);
+		target.y = clamp(target.y, 0.0, world_size);
+	}
+	player_position = target;
+	walked += abs(distance);
+	if (walked >= step_length) {
+		walked = 0;
+		sound_play(noise);
+	}
+}
+
+void shoot() {
+	sound_play("shot.wav");
+	// Find the closest drone that is in range and in front of us.
+	drone@ target;
+	float target_distance = shot_range;
+	for (uint i = 0; i < entities.length(); i++) {
+		drone@ d = cast<drone@>(entities[i]);
+		if (@d == null) {
+			continue; // This is not a drone.
+		}
+		float distance = d.distance_to_player();
+		if (distance <= target_distance and abs(angle_to(d.position)) <= shot_angle) {
+			@target = d;
+			target_distance = distance;
+		}
+	}
+	if (@target != null) {
+		target.hit();
+	}
+}
+
+// How far the player would have to turn to face a position: -180 to 180 degrees, negative is left.
+float angle_to(vector target) {
+	vector difference = target - player_position;
+	float angle = atan2(difference.x, difference.y) * 180 / 3.14159265 - player_facing;
+	while (angle > 180) {
+		angle -= 360;
+	}
+	while (angle < -180) {
+		angle += 360;
+	}
+	return angle;
 }
 
 void damage_player(int amount) {
-    player_health -= amount;
-    if (player_health <= 0) {
-        player_health = 0;
-        game_running = false;
-        speak("You died!");
-    }
+	player_health = clamp(player_health - amount, 0, max_health);
+	sound_play("hurt.wav");
+}
+
+string facing_name() {
+	string[] names = {"north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"};
+	return names[int(player_facing / 45 + 0.5) % 8];
 }
 ```
+
+A position is a `vector`, which has the parts x, y and z. x grows toward the east, y toward the north, and z would be the height, which we don't need. Vectors can be added, subtracted and multiplied by a number, and `length()` tells how long they are, so `(a - b).length()` is the distance between two positions.
+
+The direction is an angle: 0 is north, and it grows clockwise. `direction_vector` turns it into a vector of length 1. Multiply that by a distance, add it to the position, and you have a step in that direction. The functions `sin` and `cos` expect radians rather than degrees, hence the conversion.
+
+At the end of `update_player`, the listener is moved and turned in the same way as the player. The 0 is the number of the listener. From this, NVGT works out where each sound has to be heard. We never have to calculate a panning position ourselves.
+
+A footstep is played after a certain distance rather than a certain time. If you later let the player run, the steps will be faster automatically.
+
+`shoot` looks for the closest drone that is near enough and roughly in front of the player. `angle_to` calculates how far the player would have to turn. The two loops in it make sure that the answer takes the shorter way around: facing 350 degrees, a target at 10 degrees is 20 to the right, not 340 to the left.
 
 ### Audio Management
 
-**audio.nvgt:**
+There is no file for audio, because two features of NVGT do the work:
 
-```NVGT
-#include "sound_pool.nvgt"
-
-sound_pool@ pool;
-sound ambience;
-
-void initialize_audio() {
-    @pool = sound_pool();
-    
-    // Set up listener at player position
-    pool.update_listener_3d(player_x, player_y, player_z);
-    
-    // Start ambient sound
-    ambience.load("ambient.ogg");
-    ambience.volume = -15;
-    ambience.play_looped();
-}
-
-void update_audio() {
-    // Update listener position to match player
-    pool.update_listener_3d(player_x, player_y, player_z);
-}
-
-void cleanup_audio() {
-    ambience.stop();
-    pool.destroy_all();
-}
-
-// Helper to play positioned sounds
-int play_sound_3d(string filename, float x, float y, float z, bool looping = false) {
-    return pool.play_3d(filename, player_x, player_y, player_z, x, y, z, looping);
-}
-```
-
-### Testing Part I
-
-At this point, you can test the basic framework:
-
-1. Create placeholder sound files (`footstep.ogg`, `ambient.ogg`) in your project folder
-2. Run `main.nvgt`
-3. Press Enter to start
-4. Use arrow keys to move and turn
-5. Press C for coordinates, H for health, T for time
-6. Press Escape to quit
-
-You now have a functional game loop with player movement and basic audio!
+* Things in the world that make a continuous sound own a `sound` object. When the thing is removed, so is its sound.
+* Short effects are played with `sound_play`. It loads a sound, plays it, and cleans up when it is over. With a second argument, the sound is placed at that position. Without it, it is heard in the center.
 
 ## Part II: Entities, Enemies, and Combat
 
-Now let us add things to interact with: collectible items and dangerous enemies.
+**entity.nvgt:**
+
+```NVGT
+entity@[] entities; // Everything in the world except the player.
+
+// What crystals, medkits and drones have in common.
+class entity {
+	vector position;
+	sound hum; // The looping sound that tells the player where it is.
+	bool finished = false; // Set to true to have it removed.
+
+	entity(vector position, string filename) {
+		this.position = position;
+		if (!hum.load(filename)) {
+			alert("Sound Survivor", "The sound file " + filename + " could not be loaded.");
+			exit();
+		}
+		hum.set_position_3d(position.x, position.y, position.z);
+		hum.play_looped();
+	}
+
+	float distance_to_player() {
+		return (player_position - position).length();
+	}
+
+	// Called in every frame. Each kind of entity has its own version.
+	void update(float delta) {
+	}
+
+	// A word that identifies the kind of entity in a saved game.
+	string get_kind() {
+		return "";
+	}
+}
+
+class crystal : entity {
+	crystal(vector position) {
+		super(position, "crystal.wav");
+	}
+
+	void update(float delta) override {
+		if (distance_to_player() < 1.5) {
+			score += 10;
+			sound_play("pickup.wav");
+			finished = true;
+		}
+	}
+
+	string get_kind() override {
+		return "crystal";
+	}
+}
+
+class medkit : entity {
+	medkit(vector position) {
+		super(position, "medkit.wav");
+	}
+
+	void update(float delta) override {
+		if (distance_to_player() < 1.5) {
+			player_health = clamp(player_health + 25, 0, max_health);
+			sound_play("pickup.wav");
+			speak("Health " + player_health + ".");
+			finished = true;
+		}
+	}
+
+	string get_kind() override {
+		return "medkit";
+	}
+}
+
+class drone : entity {
+	float speed = 2.5; // Units per second, half as fast as the player.
+	int hits_left = 2;
+	float cooldown = 0; // Seconds until it can attack again.
+
+	drone(vector position) {
+		super(position, "drone.wav");
+	}
+
+	void update(float delta) override {
+		if (cooldown > 0) {
+			cooldown -= delta;
+		}
+		if (distance_to_player() > 1.5) {
+			vector direction = (player_position - position) / distance_to_player();
+			position += direction * speed * delta;
+			hum.set_position_3d(position.x, position.y, position.z);
+		} else if (cooldown <= 0) {
+			damage_player(10);
+			cooldown = 1;
+		}
+	}
+
+	void hit() {
+		hits_left--;
+		if (hits_left > 0) {
+			sound_play("drone_hit.wav", position);
+		} else {
+			sound_play("drone_destroyed.wav", position);
+			score += 25;
+			finished = true;
+		}
+	}
+
+	string get_kind() override {
+		return "drone";
+	}
+}
+
+void update_entities(float delta) {
+	// From the last to the first, so that removing one doesn't make us skip another.
+	for (int i = int(entities.length()) - 1; i >= 0; i--) {
+		if (!entities[i].finished) {
+			entities[i].update(delta);
+		}
+		if (entities[i].finished) {
+			entities.remove_at(i);
+		}
+	}
+}
+```
 
 ### Entity Base Class
 
-Create **entity.nvgt:**
+Crystals, medkits and drones have a lot in common. Each has a position and a looping sound, and each has to be updated in every frame. The class `entity` contains the common part. `class crystal : entity` means that a crystal is an entity: it has everything an entity has, and may add or change things.
 
-```NVGT
-class entity {
-    float x, y, z;
-    bool active;
-    string name;
-    int sound_slot;
-    
-    entity() {
-        x = 0;
-        y = 0;
-        z = 0;
-        active = true;
-        name = "entity";
-        sound_slot = -1;
-    }
-    
-    void update(float delta) {
-        // Override in subclasses
-    }
-    
-    float distance_to_player() {
-        float dx = x - player_x;
-        float dy = y - player_y;
-        float dz = z - player_z;
-        return sqrt(dx*dx + dy*dy + dz*dz);
-    }
-    
-    void destroy() {
-        active = false;
-        if (sound_slot >= 0) {
-            pool.destroy_sound(sound_slot);
-            sound_slot = -1;
-        }
-    }
-}
-```
+`super(...)` calls the constructor of `entity`. `override` marks a method that replaces the one in `entity`. If you misspell its name, NVGT will tell you that there is nothing to replace.
+
+This pays off in `update_entities`. It goes through one array which contains all kinds, and calls `update`. Each object uses its own version. A new kind of entity needs no change here.
 
 ### Collectible Items
 
-Create **item.nvgt:**
-
-```NVGT
-#include "entity.nvgt"
-
-class item : entity {
-    int point_value;
-    string pickup_message;
-    
-    item(float px, float py, int points, string msg) {
-        x = px;
-        y = py;
-        z = 0;
-        point_value = points;
-        pickup_message = msg;
-        name = "item";
-        
-        // Items emit a subtle sound
-        sound_slot = play_sound_3d("item_hum.ogg", x, y, z, true);
-    }
-    
-    void update(float delta) override {
-        if (!active) return;
-        
-        // Check if player is close enough to collect
-        if (distance_to_player() < 2.0) {
-            collect();
-        }
-    }
-    
-    void collect() {
-        score += point_value;
-        speak(pickup_message + " Plus " + point_value + " points!");
-        
-        // Play pickup sound at item location
-        play_sound_3d("pickup.ogg", x, y, z, false);
-        
-        destroy();
-    }
-}
-
-// Item manager
-item@[] items;
-
-void spawn_item() {
-    float ix = random(5, WORLD_SIZE - 5);
-    float iy = random(5, WORLD_SIZE - 5);
-    int points = random(10, 50);
-    
-    item@ new_item = item(ix, iy, points, "Got an item!");
-    items.insert_last(new_item);
-}
-
-void update_items(float delta) {
-    // Update all items
-    for (uint i = 0; i < items.length(); i++) {
-        if (items[i].active) {
-            items[i].update(delta);
-        }
-    }
-    
-    // Remove inactive items
-    for (int i = items.length() - 1; i >= 0; i--) {
-        if (!items[i].active) {
-            items.remove_at(i);
-        }
-    }
-}
-
-void cleanup_items() {
-    for (uint i = 0; i < items.length(); i++) {
-        items[i].destroy();
-    }
-    items.resize(0);
-}
-```
+A crystal checks whether the player is close enough. If so, it gives them points and sets `finished`. It doesn't remove itself from the array, because at that moment the loop in `update_entities` is still busy with it. The loop removes it afterwards. It runs from the end to the beginning, so that the elements that move up to fill the gap are those it has already dealt with.
 
 ### Enemies
 
-Create **enemy.nvgt:**
+A drone works out the direction to the player: the difference between the two positions, divided by its length, is a vector of length 1. It moves that way at its speed, and takes its sound along. When it is close enough, it attacks once a second.
 
-```NVGT
-#include "entity.nvgt"
-
-class enemy : entity {
-    float speed;
-    int damage;
-    timer attack_timer;
-    int attack_cooldown;
-    
-    enemy(float px, float py, float spd, int dmg) {
-        x = px;
-        y = py;
-        z = 0;
-        speed = spd;
-        damage = dmg;
-        attack_cooldown = 1500;  // 1.5 seconds between attacks
-        name = "enemy";
-        
-        // Enemies make noise
-        sound_slot = play_sound_3d("enemy_growl.ogg", x, y, z, true);
-    }
-    
-    void update(float delta) override {
-        if (!active) return;
-        
-        // Move toward player
-        float dx = player_x - x;
-        float dy = player_y - y;
-        float dist = sqrt(dx*dx + dy*dy);
-        
-        if (dist > 0.1) {
-            // Normalize and apply speed
-            x += (dx / dist) * speed * delta;
-            y += (dy / dist) * speed * delta;
-            
-            // Update sound position
-            if (sound_slot >= 0) {
-                pool.update_sound_3d(sound_slot, x, y, z);
-            }
-        }
-        
-        // Attack if close to player
-        if (dist < 3.0 and attack_timer.elapsed >= attack_cooldown) {
-            attack();
-            attack_timer.restart();
-        }
-    }
-    
-    void attack() {
-        damage_player(damage);
-        play_sound_3d("enemy_attack.ogg", x, y, z, false);
-        speak("Hit! " + player_health + " health remaining.");
-    }
-    
-    void take_damage(int amount) {
-        // For now, enemies die in one hit
-        play_sound_3d("enemy_death.ogg", x, y, z, false);
-        speak("Enemy defeated! Plus 100 points!");
-        score += 100;
-        destroy();
-    }
-}
-
-// Enemy manager
-enemy@[] enemies;
-
-void spawn_enemy() {
-    // Spawn at edge of world, away from player
-    float ex, ey;
-    
-    int edge = random(0, 3);
-    switch (edge) {
-        case 0: ex = 0; ey = random(0, WORLD_SIZE); break;
-        case 1: ex = WORLD_SIZE; ey = random(0, WORLD_SIZE); break;
-        case 2: ex = random(0, WORLD_SIZE); ey = 0; break;
-        case 3: ex = random(0, WORLD_SIZE); ey = WORLD_SIZE; break;
-    }
-    
-    float spd = random(3, 6);
-    int dmg = random(5, 15);
-    
-    enemy@ new_enemy = enemy(ex, ey, spd, dmg);
-    enemies.insert_last(new_enemy);
-}
-
-void update_enemies(float delta) {
-    for (uint i = 0; i < enemies.length(); i++) {
-        if (enemies[i].active) {
-            enemies[i].update(delta);
-        }
-    }
-    
-    for (int i = enemies.length() - 1; i >= 0; i--) {
-        if (!enemies[i].active) {
-            enemies.remove_at(i);
-        }
-    }
-}
-
-void cleanup_enemies() {
-    for (uint i = 0; i < enemies.length(); i++) {
-        enemies[i].destroy();
-    }
-    enemies.resize(0);
-}
-```
+At 2.5 units per second, a drone is half as fast as the player. You can always run away from one drone, but while you do, more of them arrive.
 
 ### Player Combat
 
-Add to **player.nvgt:**
+`entities` contains all kinds, and only drones can be shot. In `shoot`, `cast<drone@>(entities[i])` returns a handle to the drone if the entity is one, and null otherwise.
 
-```NVGT
-// Add combat capability
-timer attack_timer;
-const int PLAYER_ATTACK_COOLDOWN = 500;
-const float PLAYER_ATTACK_RANGE = 5.0;
-const int PLAYER_DAMAGE = 25;
-
-void player_attack() {
-    if (attack_timer.elapsed < PLAYER_ATTACK_COOLDOWN) {
-        return;
-    }
-    attack_timer.restart();
-    
-    // Play attack sound
-    sound attack_sound;
-    attack_sound.load("player_attack.ogg");
-    attack_sound.play();
-    
-    // Check for enemies in range and in front of player
-    bool hit_something = false;
-    
-    for (uint i = 0; i < enemies.length(); i++) {
-        if (!enemies[i].active) continue;
-        
-        float dist = enemies[i].distance_to_player();
-        if (dist > PLAYER_ATTACK_RANGE) continue;
-        
-        // Check if enemy is in front of player (within 45 degrees)
-        float dx = enemies[i].x - player_x;
-        float dy = enemies[i].y - player_y;
-        float angle_to_enemy = atan2(dx, dy) * 180.0 / 3.14159;
-        if (angle_to_enemy < 0) angle_to_enemy += 360;
-        
-        float angle_diff = abs(angle_to_enemy - player_facing);
-        if (angle_diff > 180) angle_diff = 360 - angle_diff;
-        
-        if (angle_diff < 45) {
-            enemies[i].take_damage(PLAYER_DAMAGE);
-            hit_something = true;
-            break;  // Only hit one enemy per attack
-        }
-    }
-    
-    if (!hit_something) {
-        speak("Miss!");
-    }
-}
-```
-
-### Updating the Game Loop
-
-Modify **game.nvgt** to include entities:
-
-```NVGT
-#include "item.nvgt"
-#include "enemy.nvgt"
-
-// Spawn timers
-timer item_spawn_timer;
-timer enemy_spawn_timer;
-const int ITEM_SPAWN_INTERVAL = 5000;
-const int ENEMY_SPAWN_INTERVAL = 8000;
-
-void initialize_game() {
-    // ... existing code ...
-    
-    item_spawn_timer.restart();
-    enemy_spawn_timer.restart();
-    
-    // Spawn initial items
-    for (int i = 0; i < 5; i++) {
-        spawn_item();
-    }
-}
-
-void game_loop() {
-    // ... existing loop code, add:
-    
-    update_items(delta);
-    update_enemies(delta);
-    
-    // Spawn new entities
-    if (item_spawn_timer.elapsed >= ITEM_SPAWN_INTERVAL) {
-        spawn_item();
-        item_spawn_timer.restart();
-    }
-    
-    if (enemy_spawn_timer.elapsed >= ENEMY_SPAWN_INTERVAL) {
-        spawn_enemy();
-        enemy_spawn_timer.restart();
-    }
-    
-    // Player attack
-    if (key_pressed(KEY_SPACE)) {
-        player_attack();
-    }
-}
-
-void cleanup_game() {
-    cleanup_items();
-    cleanup_enemies();
-    // ... existing cleanup ...
-}
-```
+The first hit makes one sound, the second another. Note that there is also a sound for the shot itself, and one for being hurt. Each of these events has to be audible, or the player won't understand what is happening to them.
 
 ## Part III: Menus, Scoring, Save/Load, and Polish
 
-Now let us add the finishing touches that make a game feel complete.
-
 ### Menu System
 
-Create **menu.nvgt:**
+You have seen both menus: the main menu in `main.nvgt` and the pause menu in `game.nvgt`. When the player pauses, the humming of all entities is paused too, and `play_looped` lets them go on afterwards.
 
-```NVGT
-#include "form.nvgt"
-
-int show_main_menu() {
-    audio_form menu;
-    
-    menu.create_window("Sound Survivor - Main Menu");
-    int btn_new = menu.create_button("new_game", "New Game");
-    int btn_continue = menu.create_button("continue", "Continue");
-    int btn_high = menu.create_button("high_scores", "High Scores");
-    int btn_help = menu.create_button("help", "How to Play");
-    int btn_quit = menu.create_button("quit", "Quit");
-    
-    menu.focus(btn_new);
-    
-    while (true) {
-        wait(5);
-        menu.monitor();
-        
-        if (menu.is_pressed(btn_new)) return 1;
-        if (menu.is_pressed(btn_continue)) return 2;
-        if (menu.is_pressed(btn_high)) return 3;
-        if (menu.is_pressed(btn_help)) return 4;
-        if (menu.is_pressed(btn_quit)) return 0;
-        
-        if (key_pressed(KEY_ESCAPE)) return 0;
-    }
-    
-    return 0;
-}
-
-void show_help() {
-    string help_text = "Sound Survivor - How to Play\n\n";
-    help_text += "Arrow keys: Move and turn\n";
-    help_text += "Space: Attack\n";
-    help_text += "C: Check coordinates\n";
-    help_text += "H: Check health\n";
-    help_text += "T: Check time remaining\n";
-    help_text += "Escape: Pause or quit\n\n";
-    help_text += "Collect items for points and avoid or defeat enemies!\n";
-    help_text += "Survive as long as possible to get the highest score.";
-    
-    alert("How to Play", help_text);
-}
-```
+A word of warning about names: if one of your own files has the same name as one that comes with NVGT, such as `menu.nvgt`, then your file is used instead. Avoid these names.
 
 ### High Scores
 
-Create **scores.nvgt:**
+**scores.nvgt:**
 
 ```NVGT
-class high_score {
-    string name;
-    int score;
-    string date;
-    
-    high_score() {
-        name = "";
-        score = 0;
-        date = "";
-    }
-    
-    high_score(dictionary@ data) {
-        data.get("name", name);
-        data.get("score", score);
-        data.get("date", date);
-    }
-    
-    dictionary@ opCast() {
-        dictionary d;
-        d["name"] = name;
-        d["score"] = score;
-        d["date"] = date;
-        return d;
-    }
+const int score_count = 5; // The length of the list.
+int[] high_scores; // The best comes first.
+
+string scores_file() {
+	return DIRECTORY_PREFERENCES("NVGT Tutorials", "Sound Survivor") + "scores.txt";
 }
 
-high_score@[] high_scores;
-const int MAX_HIGH_SCORES = 10;
-const string SCORES_FILE = "high_scores.dat";
-
-void load_high_scores() {
-    high_scores.resize(0);
-    
-    file f;
-    if (!f.open(SCORES_FILE, "rb")) return;
-    
-    string data = f.read();
-    f.close();
-    
-    dictionary@ scores_data = deserialize(data);
-    if (scores_data is null) return;
-    
-    high_score@[]@ loaded;
-    scores_data.get("scores", @loaded);
-    
-    if (loaded !is null) {
-        for (uint i = 0; i < loaded.length(); i++) {
-            high_scores.insert_last(loaded[i]);
-        }
-    }
+// The file contains one score per line.
+void load_scores() {
+	high_scores.resize(0);
+	if (!file_exists(scores_file())) {
+		return; // The game is being run for the first time.
+	}
+	string[] lines = file_get_contents(scores_file()).split("\n");
+	for (uint i = 0; i < lines.length(); i++) {
+		int value = parse_int(lines[i]);
+		if (value > 0) {
+			high_scores.insert_last(value);
+		}
+	}
+	high_scores.sort_descending();
 }
 
-void save_high_scores() {
-    dictionary scores_data;
-    scores_data["scores"] = high_scores;
-    
-    string data = scores_data.serialize();
-    
-    file f;
-    f.open(SCORES_FILE, "wb");
-    f.write(data);
-    f.close();
+// Adds a score if it is good enough. Returns its place on the list, or 0.
+int add_score(int value) {
+	if (value <= 0) {
+		return 0;
+	}
+	uint place = 0;
+	while (place < high_scores.length() and high_scores[place] >= value) {
+		place++;
+	}
+	if (place >= uint(score_count)) {
+		return 0;
+	}
+	high_scores.insert_at(place, value);
+	if (high_scores.length() > uint(score_count)) {
+		high_scores.resize(score_count);
+	}
+	string text;
+	for (uint i = 0; i < high_scores.length(); i++) {
+		text += high_scores[i] + "\n";
+	}
+	file_put_contents(scores_file(), text);
+	return place + 1;
 }
 
-bool is_high_score(int new_score) {
-    if (high_scores.length() < MAX_HIGH_SCORES) return true;
-    return new_score > high_scores[high_scores.length() - 1].score;
-}
-
-void add_high_score(string name, int new_score) {
-    high_score@ hs = high_score();
-    hs.name = name;
-    hs.score = new_score;
-    hs.date = timestamp_to_datetime(timestamp());
-    
-    // Insert in sorted position
-    bool inserted = false;
-    for (uint i = 0; i < high_scores.length(); i++) {
-        if (new_score > high_scores[i].score) {
-            high_scores.insert_at(i, hs);
-            inserted = true;
-            break;
-        }
-    }
-    
-    if (!inserted) {
-        high_scores.insert_last(hs);
-    }
-    
-    // Trim to max size
-    while (high_scores.length() > MAX_HIGH_SCORES) {
-        high_scores.remove_last();
-    }
-    
-    save_high_scores();
-}
-
-void show_high_scores() {
-    if (high_scores.length() == 0) {
-        alert("High Scores", "No high scores yet!");
-        return;
-    }
-    
-    string text = "High Scores\n\n";
-    for (uint i = 0; i < high_scores.length(); i++) {
-        text += (i + 1) + ". " + high_scores[i].name + " - " + high_scores[i].score + "\n";
-    }
-    
-    alert("High Scores", text);
+void show_scores() {
+	string text;
+	for (uint i = 0; i < high_scores.length(); i++) {
+		text += (i + 1) + ": " + high_scores[i] + "\n";
+	}
+	if (text == "") {
+		text = "There are no scores yet.";
+	}
+	alert("High scores", text);
 }
 ```
+
+The file is a simple list of numbers. It is stored in the folder which the operating system provides for this purpose. `DIRECTORY_PREFERENCES` returns its path and creates it if necessary. Don't write to the folder of the game itself: once it is installed, it may well be write protected.
+
+`load_scores` ignores everything that isn't a positive number. Files can be damaged, and players can edit them, so never rely on their contents.
 
 ### Save/Load Game State
 
-Create **savegame.nvgt:**
+**savegame.nvgt:**
 
 ```NVGT
-const string SAVE_FILE = "savegame.dat";
+const int save_version = 1;
+
+string save_file() {
+	return DIRECTORY_PREFERENCES("NVGT Tutorials", "Sound Survivor") + "game.sav";
+}
 
 bool save_exists() {
-    file f;
-    return f.open(SAVE_FILE, "rb");
-}
-
-void save_game_state() {
-    dictionary save_data;
-    
-    // Player data
-    save_data["player_x"] = player_x;
-    save_data["player_y"] = player_y;
-    save_data["player_z"] = player_z;
-    save_data["player_facing"] = player_facing;
-    save_data["player_health"] = player_health;
-    
-    // Game state
-    save_data["score"] = score;
-    save_data["time_remaining"] = GAME_TIME_LIMIT - game_timer.elapsed;
-    
-    // Serialize and save
-    string data = save_data.serialize();
-    
-    file f;
-    f.open(SAVE_FILE, "wb");
-    f.write(data);
-    f.close();
-    
-    speak("Game saved.");
-}
-
-bool load_game_state() {
-    file f;
-    if (!f.open(SAVE_FILE, "rb")) {
-        speak("No saved game found.");
-        return false;
-    }
-    
-    string data = f.read();
-    f.close();
-    
-    dictionary@ save_data = deserialize(data);
-    if (save_data is null) {
-        speak("Save file corrupted.");
-        return false;
-    }
-    
-    // Restore player data
-    save_data.get("player_x", player_x);
-    save_data.get("player_y", player_y);
-    save_data.get("player_z", player_z);
-    save_data.get("player_facing", player_facing);
-    save_data.get("player_health", player_health);
-    
-    // Restore game state
-    save_data.get("score", score);
-    
-    int time_remaining = GAME_TIME_LIMIT;
-    save_data.get("time_remaining", time_remaining);
-    // Note: You would need to adjust the timer accordingly
-    
-    speak("Game loaded.");
-    return true;
+	return file_exists(save_file());
 }
 
 void delete_save() {
-    file_delete(SAVE_FILE);
+	if (save_exists()) {
+		file_delete(save_file());
+	}
+}
+
+bool save_game() {
+	dictionary data;
+	data.set("version", save_version);
+	data.set("score", score);
+	data.set("time", game_time);
+	data.set("next_item", next_item);
+	data.set("next_drone", next_drone);
+	data.set("x", player_position.x);
+	data.set("y", player_position.y);
+	data.set("facing", player_facing);
+	data.set("health", player_health);
+	data.set("entities", int(entities.length()));
+	for (uint i = 0; i < entities.length(); i++) {
+		string prefix = "entity" + i + "_";
+		data.set(prefix + "kind", entities[i].get_kind());
+		data.set(prefix + "x", entities[i].position.x);
+		data.set(prefix + "y", entities[i].position.y);
+		drone@ d = cast<drone@>(entities[i]);
+		if (@d != null) {
+			data.set(prefix + "hits", d.hits_left);
+		}
+	}
+	return file_put_contents(save_file(), data.serialize());
+}
+
+bool load_game() {
+	dictionary@ data = deserialize(file_get_contents(save_file()));
+	int version = 0;
+	if (@data == null or !data.get("version", version) or version != save_version) {
+		return false; // Damaged, or written by a different version of the game.
+	}
+	data.get("score", score);
+	data.get("time", game_time);
+	data.get("next_item", next_item);
+	data.get("next_drone", next_drone);
+	data.get("x", player_position.x);
+	data.get("y", player_position.y);
+	player_position.z = 0;
+	data.get("facing", player_facing);
+	data.get("health", player_health);
+	walked = 0;
+	entities.resize(0);
+	int count = 0;
+	data.get("entities", count);
+	for (int i = 0; i < count; i++) {
+		string prefix = "entity" + i + "_";
+		string kind;
+		vector position;
+		data.get(prefix + "kind", kind);
+		data.get(prefix + "x", position.x);
+		data.get(prefix + "y", position.y);
+		if (kind == "crystal") {
+			entities.insert_last(crystal(position));
+		} else if (kind == "medkit") {
+			entities.insert_last(medkit(position));
+		} else if (kind == "drone") {
+			drone d(position);
+			data.get(prefix + "hits", d.hits_left);
+			entities.insert_last(d);
+		}
+	}
+	return true;
 }
 ```
 
-### Updated Main
+A `dictionary` stores values under names. `serialize` turns it into a string that can be written to a file, and the function `deserialize` turns the string back into a dictionary. The Serialization Tutorial covers this in depth.
 
-**main.nvgt** (final version):
+The objects themselves can't be stored in this way, since a `sound` can't be written to a file. We store what is needed to create them again: the kind, the position, and for drones the number of hits left. The numbered names, such as `entity3_x`, keep them apart.
 
-```NVGT
-#include "speech.nvgt"
-#include "game.nvgt"
-#include "menu.nvgt"
-#include "scores.nvgt"
-#include "savegame.nvgt"
+`deserialize` can return an empty dictionary if the text makes no sense, so checking for null isn't enough. The entry `version` tells us two things: that this really is a saved game, and that it was written by a version of the game which stores the same things as this one. If you add something to the game state, raise `save_version`.
 
-void main() {
-    show_window("Sound Survivor");
-    load_high_scores();
-    
-    speak("Sound Survivor");
-    
-    while (true) {
-        int choice = show_main_menu();
-        
-        switch (choice) {
-            case 0:  // Quit
-                speak("Thanks for playing!");
-                return;
-                
-            case 1:  // New Game
-                delete_save();
-                run_game();
-                handle_game_over();
-                break;
-                
-            case 2:  // Continue
-                if (save_exists()) {
-                    if (load_game_state()) {
-                        run_game();
-                        handle_game_over();
-                    }
-                } else {
-                    speak("No saved game found.");
-                }
-                break;
-                
-            case 3:  // High Scores
-                show_high_scores();
-                break;
-                
-            case 4:  // Help
-                show_help();
-                break;
-        }
-    }
-}
+A saved game is deleted when the game has been played to the end. Otherwise the player could go back to it again and again.
 
-void handle_game_over() {
-    if (is_high_score(score)) {
-        speak("New high score! Enter your name.");
-        string name = input_box("High Score!", "Enter your name:", "Player");
-        if (!name.is_empty()) {
-            add_high_score(name, score);
-            speak("High score saved!");
-        }
-    }
-    
-    speak("Final score: " + score + " points.");
-}
-```
+What is missing from the save? The time until a drone can attack again, and the distance since the last footstep. Both are gone after a second, and nobody will notice.
 
 ### Polish and Finishing Touches
 
-Add these improvements for a polished experience:
+Play the game, and look at it with the eyes of someone who has never seen it. Here are some things to work on:
 
-**Volume Control:**
-
-```NVGT
-float master_volume = 0;
-
-void adjust_volume(float change) {
-    master_volume += change;
-    if (master_volume > 0) master_volume = 0;
-    if (master_volume < -40) master_volume = -40;
-    
-    // Apply to all sounds...
-    speak("Volume: " + int(master_volume + 40) + " percent");
-}
-
-// In game loop:
-if (key_pressed(KEY_PAGEUP)) adjust_volume(5);
-if (key_pressed(KEY_PAGEDOWN)) adjust_volume(-5);
-```
-
-**Pause Menu:**
-
-```NVGT
-void show_pause_menu() {
-    speak("Paused. Press escape to resume, S to save, Q to quit.");
-    
-    while (true) {
-        wait(5);
-        
-        if (key_pressed(KEY_ESCAPE)) {
-            speak("Resuming.");
-            return;
-        }
-        
-        if (key_pressed(KEY_S)) {
-            save_game_state();
-        }
-        
-        if (key_pressed(KEY_Q)) {
-            game_running = false;
-            return;
-        }
-    }
-}
-```
+1. **Balance:** All settings are constants or stand at one place in the code. Is a drone too dangerous? Are there enough medkits? Change one value at a time.
+2. **Volume:** Add two settings to the main menu, for effects and for the humming, and store them next to the scores.
+3. **Warnings:** Let the player know when their health is low, for example by a heartbeat that gets faster.
+4. **Aiming help:** Play a quiet click when a drone comes into the line of fire. `angle_to` tells you when that is.
+5. **More enemies:** Create a class that inherits from `drone`, is faster, and needs only one hit. What do you have to change to have it saved correctly?
+6. **Obstacles:** The field is empty. The first person map tutorial, The Flooded Mine, shows a world with walls, and an enemy that finds its way around them.
 
 ## Packaging for Distribution
 
-When your game is complete:
+To give the game to others, compile `main.nvgt`. The included scripts become part of the program, but the sound files don't, so they must be shipped along with it or put into a pack file. The chapter Compiling Your Project for Distribution explains the steps, and the Pack Files and Security Tutorial deals with packs.
 
-1. **Compile**: Right-click your main script and select "Compile script (release)"
-2. **Test the compiled version**: Make sure everything works
-3. **Gather assets**: Ensure all sound files are in the same folder
-4. **Create a readme**: Document controls and system requirements
-5. **Distribute**: Share the executable and assets folder
-
-For encryption and protection of your sounds, see the Pack Files and Security Tutorial.
+Before you publish anything, copy the finished game to a different folder, or better still a different computer, and play it there. That is the quickest way to find a missing file.
 
 ## Summary
 
-Congratulations! You have built a complete audio game with:
+Sound Survivor has six short files, and each has one responsibility. Some of the techniques are worth remembering for any game of this kind:
 
-* A proper game loop with timing
-* 3D audio positioning
-* Player movement and combat
-* Enemies with AI
-* Collectible items
-* Menu system
-* High score tracking
-* Save/load functionality
-
-This foundation can be extended in countless ways:
-
-* Add more enemy types with different behaviors
-* Create power-ups and special abilities
-* Implement levels with increasing difficulty
-* Add multiplayer support
-* Create a story mode
-
-The techniques you have learned here apply to virtually any game you want to create. Keep experimenting, keep building, and most importantly, keep having fun!
+* Measure the time between frames, and multiply speeds by it.
+* Keep the time of the game in a variable, and let nothing else decide when things happen.
+* Put what different things have in common into a base class, and keep them all in one array.
+* Mark things for removal, and remove them in a single place.
+* Save the facts from which the world can be built again, along with a version number.

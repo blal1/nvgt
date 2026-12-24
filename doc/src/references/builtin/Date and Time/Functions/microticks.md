@@ -10,7 +10,7 @@ Get the number of microseconds elapsed since the program started.
 uint64: the number of microseconds since program start.
 
 ## Remarks:
-This function provides a microsecond-resolution monotonic timer, offering 1000 times more precision than `ticks()`. Use this when you need very fine-grained timing measurements.
+This is the same as `ticks()` with 1000 times the precision, for measuring very short durations.
 
 One microsecond is one millionth of a second (0.000001 seconds), or one thousandth of a millisecond.
 

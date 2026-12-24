@@ -1,15 +1,24 @@
 # dgetsl
 Get a string array out of a dictionary.
 
-`string[] dgetsl(dictionary@ the_dictionary, string key, string[] def = []);`
+`string[] dgetsl(dictionary@ the_dictionary, const string&in key, string[] def = {});`
 
 ## Arguments:
 * dictionary@ the_dictionary: a handle to the dictionary to get the value from.
-* string key: the key of the value to look up.
-* string[] def = []: the value to return if the key wasn't found.
+* const string&in key: the key of the value to look up.
+* string[] def = {}: the value to return if the key wasn't found.
 
 ## Returns:
-string[]: the value for the particular key in the dictionary, or the default value if not found.
+string[]: a copy of the array stored under the particular key, or the default value if the key wasn't found or the dictionary is null. If the key holds something other than a string array, an empty array is returned.
 
-## Remarks:
-The default value for this function is a completely empty (but initialized) string array.
+## Example:
+```NVGT
+#include "dget.nvgt"
+
+void main() {
+	string[] items = {"rope", "lantern"};
+	dictionary player;
+	player.set("inventory", items);
+	alert("Inventory", join(dgetsl(player, "inventory"), ", "));
+}
+```

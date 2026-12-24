@@ -1,2 +1,4 @@
 # Token generation include
-Allows you to easily generate random strings of characters of any length in a given mode, and possibly custom function if you want to generate only certain characters.
+This include generates random strings of any length, from letters, digits, symbols or a set of characters that you choose. They are useful as names for temporary files, codes to join a match, or identifiers.
+
+The tokens come from NVGT's normal random number generator, which is meant for games. Don't use them as passwords or for anything else that an attacker must not be able to guess.

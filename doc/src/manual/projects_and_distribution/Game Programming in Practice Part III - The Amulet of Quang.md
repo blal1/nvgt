@@ -1,87 +1,77 @@
 # Game Programming in Practice Part III: The Amulet of Quang
 
-> Adapted for NVGT from Part III of the classic BGT *Game Programming in Practice* tutorial series, updated for NVGT's `show_window`, `sound_pool.nvgt`, `sound::stream()`, `abs()`, and expanded with complete, runnable NVGT reference implementations for the final exercises.
+This is the last of three tutorials in which you build a complete game. It assumes that you have worked through the first two.
 
 ## 1. Introduction
 
-Welcome to the third and final installment of *Game Programming in Practice*, the series of tutorials in which you develop actual playable games while learning the core concepts and techniques of NVGT programming. If you have not completed the first two installments in this series, we strongly recommend that you do so before starting Part III.
+In Part I you met the basic elements of a script. In Part II you learned to find the game state, to write a game loop, and to define a class. Both games fit into a few hundred lines, and you could keep all of it in your head.
 
-Let us briefly review what you learned in the first two parts:
-
-* In **Part I (*Memory Train*)**, you dove straight into NVGT syntax and fundamentals: functions calling other functions, return values, decisions with `if`/`else`, displaying a window, polling keyboard input, loading and playing sounds and music, tracking time with `timer`, and creating accessible menus with `menu.nvgt`.
-* In **Part II (*Windows Attack*)**, you took a systematic approach to game design: extracting a sound list and game state from a design document, writing a driver loop, defining your own script class (`virus`), and harnessing `sound_pool` to position multiple sounds in real time.
-
-This final installment focuses on software architecture and modular design—the techniques that keep larger projects clean, readable, and easy to evolve. Combined with your own imagination and creativity, these patterns will let you build audio games of high software quality and consistent user experience.
+Larger games don't fit in anyone's head. This tutorial is about dividing a program into parts that you can understand one at a time. The result is a small adventure game, but also a set of modules for music, sound, speech, items and maps that you can take along into your next project.
 
 ## 2. The Name of the Game
 
-In ancient and altogether more interesting days—ages before the golden days of yore, the mysterious days of lore, and the ridiculously long-ago days of nevermore—the Kingdom of Quang stood proudly. Proudly indeed it stood, impervious to the ravages of slime, until its two supreme rulers, during one of their regular and excessive drinking binges, got into a fateful and bloody argument about who stole the cookies from the cookie jar. The question was never answered, but such was the monstrosity of the ensuing war that the mighty Kingdom of Quang fell and sank beneath the sea. The wizards of Quang, however, having gazed deeply into their crystal balls, knew that tragedy was afoot, and managed to transfer all the knowledge of their high culture into a powerful magical artifact—**the Amulet of Quang**.
+Long ago, the Kingdom of Quang was swallowed by the sea. The story goes that its two rulers fell out over the last honey cake, that neither would admit to having eaten it, and that the war which followed left nothing standing. The wizards of Quang had seen it coming. Before the end, they stored everything they knew in a single piece of jewelry: **the Amulet of Quang**.
 
-You, a secret agent of the even more secret world government, have been transported to the vast underground empire of Quang. Your mission is to recover the Amulet of Quang and transport it back to the surface of the earth.
+You are an agent of a government so secret that it doesn't know about you either. You have been lowered into the ruins to bring the amulet back.
 
 ## 3. Let's Get Serious
 
-Here is a concrete description of the game:
+Behind the story, there is a program to write. What does it have to do?
 
-*The Amulet of Quang* is an audio adventure in which the player explores their surroundings, walks from place to place, and interacts with objects scattered through the game world. Every area of the game map may provide its own background music, and objects may emit sound. The player is informed by spoken messages whenever they spot a new object. The player can examine an object for a detailed description, pick up takeable objects into an inventory list, cycle through and use inventory items, pause at any time, adjust music volume, and consult built-in help.
+* The player walks through areas, which consist of floor and walls. Each area can have its own music.
+* There are items in the areas. The player is told about items they can see, and can examine them, pick some of them up, and use them.
+* Items that were picked up are kept in an inventory, from which they can be used too.
+* The player can pause the game, change the volume of the music, and ask for help.
 
 ## 4. Designing the Interface
 
 ### Exercise
 
-Analyzing the description in section 3, write a detailed specification of the game's user interface. Consider:
+The list says what the player can do, but not how. Decide the following before you read on:
 
-1. How does the player walk around the map?
-2. When and how is the player informed of visible objects?
-3. Will there be footstep sounds?
-4. How does the player examine, pick up, or interact with an object?
-5. How does the player access the inventory list?
-6. How does the player examine or use an object in the inventory?
-7. How does the player pause and resume the game?
-8. How does the player exit the game?
+1. How does the player walk? What happens if they hold the key down?
+2. How do they know that they have moved, or that they have walked into a wall?
+3. When are they told about an item, and what exactly does the message say?
+4. Which keys examine, take and use an item?
+5. Which keys are for the inventory?
+6. How does the player pause, get help and quit?
 
 ### Interface Specification
 
-The more complete your specification at design time, the less trial and error you will face while coding. Here is the specification we will implement:
+There are many good answers. These are ours:
 
-* **Movement (Arrow keys):** Tapping an arrow key moves the player one step in that direction immediately. Holding an arrow key down moves the player one step every half second (`500 ms`), giving comfortable continuous movement while still letting impatient players tap faster.
-* **Footsteps:** Every step plays a footstep sound (`step.wav`). If the set of walkable directions changes after a step (for example, walking down an east-west corridor and reaching a new opening to the north), a slightly more prominent alert footstep (`step_alert.wav`) is played instead.
-* **Model of visibility:** An object is visible if:
-  1. It shares the player's `x` or `y` coordinate (directly north, south, east, or west), **and**
-  2. No wall stands between the player and the object.
-  Whenever a step brings new objects into view, the game speaks each object's name, distance in steps, and direction. Moving north or south only reveals new objects to the east or west; moving east or west only reveals new objects to the north or south.
-* **Area description (`L`):** Spoken when entering an area and repeated whenever the player presses `L` (*look*).
-* **Interacting with ground objects:** Walking onto an object's tile plays `item.wav` and announces the object. Pressing `X` examines it, `T` attempts to take (pick up) it, and `Space` interacts with it (for example walking through an unlocked door or striking a gong).
-* **Inventory (`Tab`, `I`, `U`):** `Tab` cycles through items in the inventory and announces the selected item. `I` examines the currently selected inventory item, and `U` uses it.
-* **Pause (`P`):** Pauses and resumes the game, pausing music and sound effects cleanly.
-* **Music volume (`Page Up` / `Page Down`):** Smoothly raises or lowers background music volume so it never drowns out spoken messages.
-* **Help (`F1`):** Speaks a summary of all keyboard commands so the game is self-documenting.
-* **Exit (`Escape`):** Exits the game cleanly at any time.
+* **Walking:** The arrow keys walk one step. If a key is held down, another step follows every half second. Pressing the key repeatedly is faster.
+* **Footsteps:** Each step makes a sound. If the directions in which the player can go on have changed, a different footstep is used. So someone walking down a corridor hears that they are passing an opening. Walking into a wall has its own sound.
+* **Seeing:** The player can see an item if it is directly north, east, south or west of them, with no wall in between. The message contains its name, distance and direction, as in "a rusty key, 3 steps north".
+* **Looking:** `L` describes the area and everything in sight. This also happens when the player enters an area. After a step, only what has newly come into view is announced: walking north can only reveal things in the east and west.
+* **Items on the ground:** On reaching an item, the player hears a sound and its name. `X` examines it, `T` takes it, and space uses it.
+* **Inventory:** Tab moves through the items the player carries. `I` examines the selected one, and `U` uses it.
+* **Other keys:** `P` pauses, page up and page down change the volume of the music, `F1` reads out the keys, and escape quits.
+
+The rule about seeing deserves a closer look. The simplest solution would be to read out everything in the area after every step, and the player would quickly stop listening. In an audio game, messages take time. Say what is new, and let the player ask for the rest.
 
 ## 5. Music
 
+When the player enters another area, the music should change, and it sounds better if it fades than if it breaks off.
+
 ### Exercise
 
-Write a `fade` function with the signature:
+Write the following function. It moves the volume of a sound from one value to another over the given number of milliseconds. If the last argument is true, the player can cut it short by pressing space, and the function then returns true.
 
-```nvgt
+```NVGT
 bool fade(sound@ noise, double start_volume, double end_volume, double time, bool interruptable)
 ```
 
-When called, it fades `noise` from `start_volume` to `end_volume` over `time` milliseconds. If `interruptable` is `true`, pressing Space interrupts the fade and returns `true`; otherwise it completes and returns `false`.
-
 ### Solution
 
-```nvgt
+```NVGT
+// Returns true if the player interrupted the fade by pressing space
 bool fade(sound@ noise, double start_volume, double end_volume, double time, bool interruptable) {
-	noise.volume = start_volume;
 	timer t;
-	double elapsed = t.elapsed;
-	while (elapsed < time) {
-		noise.volume = start_volume + (end_volume - start_volume) * elapsed / time;
+	while (t.elapsed < time) {
+		noise.volume = start_volume + (end_volume - start_volume) * t.elapsed / time;
 		wait(10);
-		elapsed = t.elapsed;
-		if (key_pressed(KEY_SPACE) and interruptable) {
+		if (interruptable and key_pressed(KEY_SPACE)) {
 			return true;
 		}
 	}
@@ -90,636 +80,73 @@ bool fade(sound@ noise, double start_volume, double end_volume, double time, boo
 }
 ```
 
-> **NVGT Tip:** In addition to manual fading loops like the one above (which are great when you want blocking or key-interruptible transitions), NVGT's `sound` class also supports native non-blocking fades in the audio thread via `sound::set_fade(start_volume, end_volume, length_ms)` and `sound::set_timed_fade(...)`.
+The timer tells us how far we have got, from 0 to 1, as `t.elapsed / time`. We add that share of the difference to the start volume. Because the volume depends on the time that has really passed, the fade takes the right time even if a `wait` is late.
 
-Now let us build a clean **music module** around a single streaming `sound` object and a `music_volume` setting:
+Now for the module itself. A module is a group of variables and functions that belong together. This one has everything to do with music:
 
-```nvgt
-sound music; // The single sound object used for background music
-int music_volume = -15; // Current player-configured music volume (in dB)
+```NVGT
+sound music; // The one sound object used for all music
+int music_volume = -15; // Chosen by the player, in decibels
 
-// Changes the music track, fading out the old track and fading in the new one
+// Changes the music, fading the old track out and the new one in
 void music_change(string music_file) {
-	if (music.playing) {
-		fade(@music, music_volume, -50, 500, false);
-		music.stop();
+	music_stop();
+	if (music_file.empty() or !music.stream(music_file)) {
+		return; // This area has no music, or the file is missing
 	}
-	if (music_file.empty()) {
-		return;
-	}
-	if (music.stream(music_file)) {
-		music.volume = -50;
-		music.play_looped();
-		fade(@music, -50, music_volume, 500, false);
-	}
+	music.volume = -50;
+	music.play_looped();
+	fade(music, -50, music_volume, 500, false);
 }
 
-// Fades out and stops the music
+// Fades out the music
 void music_stop() {
 	if (music.playing) {
-		fade(@music, music_volume, -50, 500, false);
+		fade(music, music_volume, -50, 500, false);
 		music.stop();
 	}
 }
 
-// Pauses the music immediately
+// Pauses the music abruptly
 void music_pause() {
 	if (music.playing) {
 		music.pause();
 	}
 }
 
-// Resumes paused music
+// Resumes the music where it was paused
 void music_resume() {
-	if (music.active) {
+	if (music.paused) {
 		music.play_looped();
 	}
 }
 
-// Increases music volume smoothly
-void music_volume_up() {
-	if (music_volume <= -5) {
-		int old_volume = music_volume;
-		music_volume += 5;
-		if (music.playing) {
-			fade(@music, old_volume, music_volume, 200, false);
-		}
-	}
-}
-
-// Decreases music volume smoothly
-void music_volume_down() {
-	if (music_volume >= -55) {
-		int old_volume = music_volume;
-		music_volume -= 5;
-		if (music.playing) {
-			fade(@music, old_volume, music_volume, 200, false);
-		}
+// Makes the music louder or quieter by the given number of decibels
+void music_adjust(int change) {
+	int old_volume = music_volume;
+	music_volume = clamp(music_volume + change, -50, 0);
+	if (music.playing) {
+		fade(music, old_volume, music_volume, 200, false);
 	}
 }
 ```
 
-Notice that the rest of the game never touches `music` directly—it only calls `music_change`, `music_stop`, `music_pause`, `music_resume`, `music_volume_up`, and `music_volume_down`. Software engineering calls this **modularization** (or encapsulation): if you later decide to switch from streaming `.ogg`/`.wav` files to dynamic stems, `soundtrack.nvgt`, or non-blocking `set_fade()`, you only change this small module without touching a single line of gameplay code.
+The rest of the game never touches the variable `music`. It calls `music_change`, and doesn't need to know that this involves two fades and an object of the class `sound`. If you later decide on a different way to play music, this is the only place you have to change.
 
-## 6. Sound Effects
+`stream` is a relative of `load`. While `load` reads the whole file into memory, `stream` reads it bit by bit as it is played, which suits long pieces of music.
 
-Using `sound_pool` (`#include "sound_pool.nvgt"`), we apply the same modularization principle to sound effects:
+After `pause`, a call to `play_looped` goes on from the same place. After `stop`, it starts from the beginning. The property `paused` tells us which of the two applies.
 
-```nvgt
-sound_pool pool; // Sound pool used for all sound effects
+You can try the module on its own. Create a folder for the game, and generate the placeholder sounds from section 8 in it. Then run this script. The keys 1 and 2 switch between two pieces of music, and page up and page down change the volume:
 
-// Plays a non-looping sound centered in the stereo field
-void sound_play_centered(string filename) {
-	pool.play_stationary(filename, false);
-}
-
-// Pauses all active sound effects
-void sound_pause_all() {
-	pool.pause_all();
-}
-
-// Resumes all paused sound effects
-void sound_resume_all() {
-	pool.resume_all();
-}
-
-// Destroys all sounds in the pool
-void sound_purge() {
-	pool.destroy_all();
-}
-```
-
-### Exercise
-
-Our starter framework plays centered sound effects. Extend this sound module with `sound_play_2d(string filename, float x, float y, bool looping = false)` and `sound_update_listener(float x, float y)` so objects in an area can emit positional audio as you walk past them.
-
-## 7. Speech
-
-Next, let us wrap speech output in a dedicated module. Using `tts_voice` directly works everywhere, and because it is modularized behind three functions, you can swap in `#include "speech.nvgt"` (`speak(text, interrupt)` and `stop_speech()`) later to gain automatic screen-reader output with a three-line change:
-
-```nvgt
-tts_voice voice; // Voice used for all in-game messages
-
-// Speaks text without interrupting previous speech
-void voice_speak(string text) {
-	voice.speak(text);
-}
-
-// Speaks text immediately, interrupting current speech
-void voice_speak_immediately(string text) {
-	voice.speak_interrupt(text);
-}
-
-// Silences speech immediately
-void voice_stop() {
-	voice.stop();
-}
-```
-
-## 8. Sound Design
-
-### Exercise
-
-From the specification in section 4, extract the list of core sound effects required by the framework.
-
-**Solution:**
-
-* `step.wav` — Standard footstep sound
-* `step_alert.wav` — Modified footstep played when available walkable exits change
-* `item.wav` — Played when the player steps onto a tile containing an item
-* Optional area music files (for example `hall.ogg`, `vault.ogg`)
-
-## 9. Inventory
-
-Now we move from general-purpose audio modules to game-specific modules. The player's inventory is managed as a dynamic array of `item@` handles paired with an `inventory_position` cursor:
-
-```nvgt
-item@[] inventory; // Handles to items carried by the player
-int inventory_position = -1; // Currently selected index (-1 when none selected)
-
-// Adds an entry to the inventory list
-void inventory_add(item@ entry) {
-	inventory.insert_last(@entry);
-}
-
-// Removes an item from the inventory; returns true on success, false if not found
-bool inventory_remove(item@ entry) {
-	for (uint i = 0; i < inventory.length(); i++) {
-		if (inventory[i] is entry) {
-			inventory.remove_at(i);
-			inventory_position = -1;
-			return true;
-		}
-	}
-	return false;
-}
-
-// Returns the currently selected inventory item, or null if none is selected
-item@ inventory_current() {
-	if (inventory_position < 0 or inventory_position >= int(inventory.length())) {
-		return null;
-	}
-	return @inventory[inventory_position];
-}
-
-// Advances the inventory cursor, wrapping cleanly around to index 0
-void inventory_cycle() {
-	if (inventory.length() == 0) {
-		inventory_position = -1;
-		return;
-	}
-	if (inventory_position + 1 >= int(inventory.length())) {
-		inventory_position = 0;
-	} else {
-		inventory_position++;
-	}
-}
-```
-
-> **Note:** Notice how `inventory.insert_last(...)` and `inventory.remove_at(i)` make adding and removing elements much cleaner than manually resizing and shifting arrays, and the `else` branch in `inventory_cycle()` prevents skipping item `0` when wrapping around.
-
-## 10. Items
-
-In an adventure game, an **item** is any interactive object in the world: treasures, keys, doors, levers, or gongs. Each item has a `name` (used when spotting it or cycling the inventory), a `description` (spoken when examined), and a `takeable` flag:
-
-```nvgt
-class item {
-	string name;
-	string description;
-	bool takeable;
-
-	item() {
-		alert("Programming Error", "Cannot make item without parameters.");
-	}
-
-	item(string name, string description, bool takeable) {
-		this.name = name;
-		this.description = description;
-		this.takeable = takeable;
-	}
-}
-```
-
-## 11. Areas
-
-An **area** represents a room or map region with dimensions `(size_x, size_y)`, a 2D grid of `walls`, a 2D grid of `items`, an optional `music_file`, and a `description` spoken on entry or when pressing `L`. Coordinates outside `[0, size_x)` or `[0, size_y)` automatically return `true` from `get_wall()` ("the wall of the universe"), preventing out-of-bounds access:
-
-```nvgt
-class area {
-	int size_x; // East-west size of area
-	int size_y; // North-south size of area
-	bool[][] walls; // true for wall tiles, false for walkable floor
-	item@[][] items; // Items placed on tiles
-	string description; // Spoken when entering or looking around
-	string music_file; // Optional background music track for this area
-
-	area() {
-		alert("Programming Error", "Cannot construct area without parameters.");
-	}
-
-	area(int size_x, int size_y, string description, string music_file = "") {
-		this.size_x = size_x;
-		this.size_y = size_y;
-		this.description = description;
-		this.music_file = music_file;
-		walls.resize(size_x);
-		items.resize(size_x);
-		for (int i = 0; i < size_x; i++) {
-			walls[i].resize(size_y);
-			items[i].resize(size_y);
-			for (int j = 0; j < size_y; j++) {
-				walls[i][j] = false;
-				@items[i][j] = null;
-			}
-		}
-	}
-
-	void add_wall(int x, int y) {
-		if (x >= 0 and x < size_x and y >= 0 and y < size_y) {
-			walls[x][y] = true;
-		}
-	}
-
-	void add_item(item@ entry, int x, int y) {
-		if (x >= 0 and x < size_x and y >= 0 and y < size_y) {
-			@items[x][y] = @entry;
-		}
-	}
-
-	void remove_item(int x, int y) {
-		if (x >= 0 and x < size_x and y >= 0 and y < size_y) {
-			@items[x][y] = null;
-		}
-	}
-
-	bool get_wall(int x, int y) {
-		if (x < 0 or x >= size_x or y < 0 or y >= size_y) {
-			return true; // The wall of the universe
-		}
-		return walls[x][y];
-	}
-
-	item@ get_item(int x, int y) {
-		if (x < 0 or x >= size_x or y < 0 or y >= size_y) {
-			return null;
-		}
-		return @items[x][y];
-	}
-}
-```
-
-## 12. Player Position
-
-The player's current location consists of a handle to the active `area` and integer `(x, y)` coordinates, plus a global `game_over` flag:
-
-```nvgt
-area@ player_area = null;
-int player_x = 0;
-int player_y = 0;
-bool game_over = false;
-```
-
-## 13. Looking Around
-
-The `look(int x_increment, int y_increment)` function scans outward from `(player_x, player_y)` along the given direction vector until it hits a wall, announcing every item it spots along with its distance in steps (using NVGT's built-in `abs()` function) and compass direction:
-
-```nvgt
-void look(int x_increment, int y_increment) {
-	if (player_area is null) return;
-	if (x_increment == 0 and y_increment == 0) return;
-
-	int x = player_x;
-	int y = player_y;
-	string direction;
-
-	if (x_increment < 0) {
-		if (y_increment < 0) direction = "southwest";
-		else if (y_increment == 0) direction = "west";
-		else direction = "northwest";
-	} else if (x_increment == 0) {
-		if (y_increment < 0) direction = "south";
-		else direction = "north";
-	} else {
-		if (y_increment < 0) direction = "southeast";
-		else if (y_increment == 0) direction = "east";
-		else direction = "northeast";
-	}
-
-	while (true) {
-		x += x_increment;
-		y += y_increment;
-		if (player_area.get_wall(x, y)) {
-			break; // Hit a wall
-		}
-		item@ found = player_area.get_item(x, y);
-		if (found is null) {
-			continue; // Empty floor tile, keep scanning
-		}
-		int distance = int(abs(x - player_x) + abs(y - player_y));
-		voice_speak(found.name + ", " + distance + (distance == 1 ? " step " : " steps ") + direction + ".");
-	}
-}
-```
-
-## 14. Moving Around
-
-### Exercise
-
-Write a function `bool move(int x_increment, int y_increment)` that moves the player in the given direction if the target tile is not a wall. It should:
-
-* Return `false` without changing `player_x` or `player_y` if blocked by a wall.
-* Compare available exits before and after moving, playing `step_alert.wav` when the available directions change and `step.wav` otherwise.
-* Scan only the newly exposed perpendicular directions (east and west after moving north/south; north and south after moving east/west).
-* Play `item.wav` and announce the item if the player stepped onto a tile containing an item.
-
-### Reference Solution
-
-```nvgt
-// Encodes which of the 4 cardinal exits are walkable from (x, y) as a bitmask
-int get_exit_mask(int x, int y) {
-	int mask = 0;
-	if (!player_area.get_wall(x, y + 1)) mask |= 1; // North
-	if (!player_area.get_wall(x, y - 1)) mask |= 2; // South
-	if (!player_area.get_wall(x + 1, y)) mask |= 4; // East
-	if (!player_area.get_wall(x - 1, y)) mask |= 8; // West
-	return mask;
-}
-
-bool move(int x_increment, int y_increment) {
-	if (player_area is null) return false;
-	int target_x = player_x + x_increment;
-	int target_y = player_y + y_increment;
-	if (player_area.get_wall(target_x, target_y)) {
-		return false; // Blocked by a wall
-	}
-
-	int old_exits = get_exit_mask(player_x, player_y);
-	player_x = target_x;
-	player_y = target_y;
-	int new_exits = get_exit_mask(player_x, player_y);
-
-	if (new_exits != old_exits) {
-		sound_play_centered("step_alert.wav");
-	} else {
-		sound_play_centered("step.wav");
-	}
-
-	// Announce item reached on the current tile
-	item@ here = player_area.get_item(player_x, player_y);
-	if (here !is null) {
-		sound_play_centered("item.wav");
-		voice_speak_immediately("You reached " + here.name + ".");
-	}
-
-	// Scan perpendicular directions for newly visible items
-	if (y_increment != 0) {
-		look(1, 0);
-		look(-1, 0);
-	}
-	if (x_increment != 0) {
-		look(0, 1);
-		look(0, -1);
-	}
-	return true;
-}
-```
-
-## 15. Object Manipulation
-
-### Exercises
-
-1. Write `examine()` to speak the description of the item at `(player_x, player_y)`, or a message if nothing is there.
-2. Write `take()` to pick up a `takeable` item at `(player_x, player_y)` and move it into the inventory.
-3. Write `use()` to interact with the object at `(player_x, player_y)` (for example stepping through an unlocked door).
-4. Write `use_inventory()` to use the currently selected item in the inventory (for example unlocking a door with a key or activating the Amulet of Quang to win the game).
-
-### Reference Solution
-
-```nvgt
-// World references used by the starter adventure in section 17
-area@ entrance_hall = null;
-area@ treasure_vault = null;
-bool vault_door_unlocked = false;
-
-void enter_area(area@ destination, int start_x, int start_y) {
-	@player_area = @destination;
-	player_x = start_x;
-	player_y = start_y;
-	music_change(player_area.music_file);
-	voice_speak_immediately(player_area.description);
-	look(0, 1);
-	look(0, -1);
-	look(1, 0);
-	look(-1, 0);
-}
-
-void examine() {
-	item@ here = player_area.get_item(player_x, player_y);
-	if (here is null) {
-		voice_speak_immediately("There is nothing here to examine.");
-		return;
-	}
-	voice_speak_immediately(here.description);
-}
-
-void take() {
-	item@ here = player_area.get_item(player_x, player_y);
-	if (here is null) {
-		voice_speak_immediately("There is nothing here to pick up.");
-		return;
-	}
-	if (!here.takeable) {
-		voice_speak_immediately("You cannot pick up " + here.name + ".");
-		return;
-	}
-	inventory_add(@here);
-	player_area.remove_item(player_x, player_y);
-	voice_speak_immediately("You picked up " + here.name + ".");
-}
-
-void use() {
-	item@ here = player_area.get_item(player_x, player_y);
-	if (here is null) {
-		voice_speak_immediately("There is nothing here to interact with.");
-		return;
-	}
-	if (here.name == "heavy bronze door") {
-		if (!vault_door_unlocked) {
-			voice_speak_immediately("The bronze door is locked. Perhaps a key from your inventory will open it.");
-		} else {
-			voice_speak_immediately("You push open the bronze door and step into the vault.");
-			enter_area(@treasure_vault, 2, 0);
-		}
-	} else if (here.name == "return doorway") {
-		voice_speak_immediately("You step back into the entrance hall.");
-		enter_area(@entrance_hall, 2, 4);
-	} else {
-		voice_speak_immediately("You cannot interact directly with " + here.name + ".");
-	}
-}
-
-void use_inventory() {
-	item@ selected = inventory_current();
-	if (selected is null) {
-		voice_speak_immediately("No inventory item selected. Press Tab to cycle your inventory.");
-		return;
-	}
-	if (selected.name == "rusty key") {
-		item@ here = player_area.get_item(player_x, player_y);
-		if (here !is null and here.name == "heavy bronze door") {
-			if (vault_door_unlocked) {
-				voice_speak_immediately("The bronze door is already unlocked.");
-			} else {
-				vault_door_unlocked = true;
-				inventory_remove(@selected);
-				voice_speak_immediately("You unlock the heavy bronze door with the rusty key! Press Space to enter.");
-			}
-		} else {
-			voice_speak_immediately("There is nothing here that fits the rusty key.");
-		}
-	} else if (selected.name == "the Amulet of Quang") {
-		voice_speak_immediately("The Amulet of Quang blazes with ancient energy and teleports you safely back to the surface. Mission accomplished!");
-		game_over = true;
-	} else {
-		voice_speak_immediately("You cannot use " + selected.name + " right now.");
-	}
-}
-```
-
-## 16. Game Loop
-
-### Exercise
-
-Write `game_loop()` (plus `pause_game()` and `show_help()`) so every command from the interface specification in section 4 works smoothly, including tap-and-hold movement on the four arrow keys.
-
-### Reference Solution
-
-```nvgt
-void show_help() {
-	voice_speak_immediately(
-		"Arrow keys to walk. L to look around the area. X to examine an object at your feet. "
-		+ "T to pick up an object. Space to interact with an object. Tab to cycle inventory. "
-		+ "I to inspect the selected inventory item. U to use the selected inventory item. "
-		+ "Page Up and Page Down to adjust music volume. P to pause. Escape to quit."
-	);
-}
-
-void pause_game() {
-	music_pause();
-	sound_pause_all();
-	voice_speak_immediately("Game paused. Press P to resume.");
-	while (true) {
-		if (key_pressed(KEY_P)) {
-			break;
-		}
-		if (key_pressed(KEY_ESCAPE)) {
-			game_over = true;
-			return;
-		}
-		wait(5);
-	}
-	sound_resume_all();
-	music_resume();
-	voice_speak_immediately("Game resumed.");
-}
-
-void game_loop() {
-	timer move_timer;
-	const int hold_delay = 500; // Half a second when holding an arrow key
-
-	while (!game_over) {
-		// Tap-or-hold movement
-		if (key_pressed(KEY_UP) or (key_down(KEY_UP) and move_timer.elapsed >= hold_delay)) {
-			move(0, 1);
-			move_timer.restart();
-		} else if (key_pressed(KEY_DOWN) or (key_down(KEY_DOWN) and move_timer.elapsed >= hold_delay)) {
-			move(0, -1);
-			move_timer.restart();
-		} else if (key_pressed(KEY_RIGHT) or (key_down(KEY_RIGHT) and move_timer.elapsed >= hold_delay)) {
-			move(1, 0);
-			move_timer.restart();
-		} else if (key_pressed(KEY_LEFT) or (key_down(KEY_LEFT) and move_timer.elapsed >= hold_delay)) {
-			move(-1, 0);
-			move_timer.restart();
-		}
-
-		// Area and object commands
-		if (key_pressed(KEY_L)) {
-			voice_speak_immediately(player_area.description);
-			look(0, 1);
-			look(0, -1);
-			look(1, 0);
-			look(-1, 0);
-		} else if (key_pressed(KEY_X)) {
-			examine();
-		} else if (key_pressed(KEY_T)) {
-			take();
-		} else if (key_pressed(KEY_SPACE)) {
-			use();
-		}
-
-		// Inventory commands
-		if (key_pressed(KEY_TAB)) {
-			inventory_cycle();
-			item@ cur = inventory_current();
-			if (cur is null) {
-				voice_speak_immediately("Your inventory is empty.");
-			} else {
-				voice_speak_immediately(cur.name);
-			}
-		} else if (key_pressed(KEY_I)) {
-			item@ cur = inventory_current();
-			if (cur is null) {
-				voice_speak_immediately("No inventory item selected.");
-			} else {
-				voice_speak_immediately(cur.description);
-			}
-		} else if (key_pressed(KEY_U)) {
-			use_inventory();
-		}
-
-		// Music volume, help, pause, and exit
-		if (key_pressed(KEY_PAGEUP)) {
-			music_volume_up();
-		} else if (key_pressed(KEY_PAGEDOWN)) {
-			music_volume_down();
-		} else if (key_pressed(KEY_F1)) {
-			show_help();
-		} else if (key_pressed(KEY_P)) {
-			pause_game();
-		} else if (key_pressed(KEY_ESCAPE)) {
-			game_over = true;
-		}
-
-		wait(5);
-	}
-}
-```
-
-## 17. Use Your Imagination (Complete Starter Game)
-
-### Exercise
-
-Using the adventure framework you built, create multiple interconnected areas, puzzles, ambient positional sounds, and items. Writing a dedicated initializer function for each area keeps your world definitions tidy and easy to expand.
-
-Below is the complete, self-contained `amulet_of_quang.nvgt` starter game with two areas (*Entrance Hall* and *Treasure Vault*), a rusty key, a locked bronze door, and the Amulet of Quang itself:
-
-```nvgt
-#include "sound_pool.nvgt"
-
-// --- Music module ---
-sound music;
-int music_volume = -15;
-
+```NVGT
+// Returns true if the player interrupted the fade by pressing space
 bool fade(sound@ noise, double start_volume, double end_volume, double time, bool interruptable) {
-	noise.volume = start_volume;
 	timer t;
-	double elapsed = t.elapsed;
-	while (elapsed < time) {
-		noise.volume = start_volume + (end_volume - start_volume) * elapsed / time;
+	while (t.elapsed < time) {
+		noise.volume = start_volume + (end_volume - start_volume) * t.elapsed / time;
 		wait(10);
-		elapsed = t.elapsed;
-		if (key_pressed(KEY_SPACE) and interruptable) {
+		if (interruptable and key_pressed(KEY_SPACE)) {
 			return true;
 		}
 	}
@@ -727,93 +154,245 @@ bool fade(sound@ noise, double start_volume, double end_volume, double time, boo
 	return false;
 }
 
+sound music; // The one sound object used for all music
+int music_volume = -15; // Chosen by the player, in decibels
+
+// Changes the music, fading the old track out and the new one in
 void music_change(string music_file) {
-	if (music.playing) {
-		fade(@music, music_volume, -50, 500, false);
-		music.stop();
+	music_stop();
+	if (music_file.empty() or !music.stream(music_file)) {
+		return; // This area has no music, or the file is missing
 	}
-	if (music_file.empty()) return;
-	if (music.stream(music_file)) {
-		music.volume = -50;
-		music.play_looped();
-		fade(@music, -50, music_volume, 500, false);
-	}
+	music.volume = -50;
+	music.play_looped();
+	fade(music, -50, music_volume, 500, false);
 }
 
+// Fades out the music
 void music_stop() {
 	if (music.playing) {
-		fade(@music, music_volume, -50, 500, false);
+		fade(music, music_volume, -50, 500, false);
 		music.stop();
 	}
 }
 
+// Pauses the music abruptly
 void music_pause() {
-	if (music.playing) music.pause();
+	if (music.playing) {
+		music.pause();
+	}
 }
 
+// Resumes the music where it was paused
 void music_resume() {
-	if (music.active) music.play_looped();
-}
-
-void music_volume_up() {
-	if (music_volume <= -5) {
-		int old_volume = music_volume;
-		music_volume += 5;
-		if (music.playing) fade(@music, old_volume, music_volume, 200, false);
+	if (music.paused) {
+		music.play_looped();
 	}
 }
 
-void music_volume_down() {
-	if (music_volume >= -55) {
-		int old_volume = music_volume;
-		music_volume -= 5;
-		if (music.playing) fade(@music, old_volume, music_volume, 200, false);
+// Makes the music louder or quieter by the given number of decibels
+void music_adjust(int change) {
+	int old_volume = music_volume;
+	music_volume = clamp(music_volume + change, -50, 0);
+	if (music.playing) {
+		fade(music, old_volume, music_volume, 200, false);
 	}
 }
 
-// --- Sound effects module ---
-sound_pool pool;
+void main() {
+	show_window("Music test");
+	music_change("hall.wav");
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		if (key_pressed(KEY_1)) {
+			music_change("hall.wav");
+		}
+		if (key_pressed(KEY_2)) {
+			music_change("vault.wav");
+		}
+		if (key_pressed(KEY_PAGEUP)) {
+			music_adjust(5);
+		}
+		if (key_pressed(KEY_PAGEDOWN)) {
+			music_adjust(-5);
+		}
+	}
+	music_stop();
+}
+```
 
+Our `fade` makes the game wait until it is finished. For this game, that is fine: half a second of silence between two areas feels like a transition. In Windows Attack it would have been a disaster, for reasons you know from Part II. There, you would use the method `set_fade` of the class `sound`, which fades in the background. Be aware that it doesn't use decibels. Its volumes are factors, so 1 is the full volume, 0.5 is half the amplitude, and 0 is silence.
+
+## 6. Sound Effects
+
+The next module plays sound effects through a sound pool:
+
+```NVGT
+sound_pool pool; // The sound pool used for all sound effects
+
+// Plays a sound in the center of the stereo field
 void sound_play_centered(string filename) {
-	pool.play_stationary(filename, false);
+	pool.play_stationary(filename, false); // Not looping
 }
 
+// Pauses all sounds
 void sound_pause_all() {
 	pool.pause_all();
 }
 
+// Resumes the looping sounds
 void sound_resume_all() {
 	pool.resume_all();
 }
 
+// Gets rid of all sounds at once
 void sound_purge() {
 	pool.destroy_all();
 }
+```
 
-// --- Speech module ---
-tts_voice voice;
+These functions are so short that you may wonder what they are good for. They keep the decision to use a sound pool in one place. They also give you a place to add things, such as a setting for the volume of all effects.
 
+A limitation to know about: at present, the sound pool continues only looping sounds after a pause. An effect that is playing when the player pauses is not resumed. With sounds as short as footsteps, nobody will notice.
+
+### Exercise
+
+Items could make sounds: a humming amulet, or water dripping by the door. Add a function `sound_play_2d` that plays a looping sound at a position, and a function `sound_move_listener`. Windows Attack shows how both are done. Which existing function has to call the second one?
+
+## 7. Speech
+
+The speech module has three functions:
+
+```NVGT
+tts_voice voice; // The voice used for all in-game messages
+
+// Speaks some text after whatever is being spoken now
 void voice_speak(string text) {
 	voice.speak(text);
 }
 
+// Speaks some text at once, interrupting whatever is being spoken
 void voice_speak_immediately(string text) {
 	voice.speak_interrupt(text);
 }
 
+// Silences the voice
 void voice_stop() {
 	voice.stop();
 }
+```
 
-// --- Items and Areas ---
-class item {
-	string name;
-	string description;
-	bool takeable;
+The first adds a message to the queue, so that it is spoken after the others. The second interrupts everything. When should you use which? Answers to a key press should interrupt, because the player wants to know now. Messages that follow from one event, such as three items that come into view together, should be queued, or only the last would be heard.
 
-	item() {
-		alert("Programming Error", "Cannot make item without parameters.");
+If you prefer to use the player's screen reader, include `speech.nvgt` and use its functions `speak` and `stop_speech` in this module. No other part of the game will need to change. That is what modules are for.
+
+## 8. Sound Design
+
+### Exercise
+
+List the sounds the specification asks for.
+
+**Solution:**
+
+* An ordinary footstep: `step.wav`
+* A footstep when the possible directions have changed: `step_alert.wav`
+* A bump into a wall: `wall.wav`
+* Reaching an item: `item.wav`
+* Music for the two areas we will build: `hall.wav` and `vault.wav`
+
+As before, this script writes placeholders. Save it as `make_sounds.nvgt` in the folder of the game, and run it once:
+
+```NVGT
+// Writes the placeholder sounds for The Amulet of Quang into the current folder.
+void beep(string filename, double frequency, int length, int waveform, double volume) {
+	tone_synth synth;
+	synth.waveform_type = waveform; // 1 sawtooth, 2 square, 3 sine, 4 triangle.
+	synth.volume = volume;
+	synth.set_edge_fades(2, length / 2);
+	synth.freq_ms(frequency, length);
+	if (!synth.write_wave_file(filename)) alert("Error", "Could not write " + filename);
+}
+
+// Writes a row of long notes, each with its fifth, that can be looped as background music.
+void drone(string filename, string[]@ low, string[]@ high) {
+	tone_synth synth;
+	synth.waveform_type = 4;
+	synth.volume = -14;
+	synth.set_edge_fades(400, 400);
+	for (uint i = 0; i < low.length(); i++) {
+		// Writing a note does not move the cursor, so these two sound together.
+		synth.note_ms(low[i], 2000);
+		synth.note_ms(high[i], 2000);
+		synth.rest_ms(2000); // Now step past them.
 	}
+	if (!synth.write_wave_file(filename)) alert("Error", "Could not write " + filename);
+}
+
+void main() {
+	beep("step.wav", 110, 60, 4, -8);
+	beep("step_alert.wav", 165, 90, 4, -3);
+	beep("wall.wav", 70, 150, 2, -10);
+	beep("item.wav", 880, 350, 3, -8);
+	drone("hall.wav", {"D3", "C3", "A2", "D3"}, {"A3", "G3", "E3", "A3"});
+	drone("vault.wav", {"E3", "G3", "F#3", "E3"}, {"B3", "D4", "C#4", "B3"});
+	alert("Done", "The sounds are ready.");
+}
+```
+
+## 9. Inventory
+
+The inventory is an array of handles to items, plus the position of the selected one:
+
+```NVGT
+item@[] inventory; // Handles to the items the player carries
+int inventory_position = -1; // Index of the selected item, -1 if none is selected
+
+void inventory_add(item@ entry) {
+	inventory.insert_last(entry);
+}
+
+// Returns true on success, false if the player does not have the item
+bool inventory_remove(item@ entry) {
+	for (uint i = 0; i < inventory.length(); i++) {
+		if (@inventory[i] == @entry) {
+			inventory.remove_at(i);
+			inventory_position = -1; // The old selection may be gone
+			return true;
+		}
+	}
+	return false;
+}
+
+// Returns the selected item, or null
+item@ inventory_current() {
+	if (inventory_position < 0) {
+		return null;
+	}
+	return inventory[inventory_position];
+}
+
+// Selects the next item, starting over after the last one
+void inventory_cycle() {
+	if (inventory.length() == 0) {
+		return;
+	}
+	inventory_position = (inventory_position + 1) % inventory.length();
+}
+```
+
+Here again, the value -1 stands for "none".
+
+`inventory_cycle` uses the remainder of a division to get back to the start. With three items, the positions run 0, 1, 2, and then (2 + 1) % 3 is 0 again.
+
+`inventory_remove` compares handles with `@` on both sides. That asks whether they refer to the same object, not whether two objects have the same content. If there are two identical keys, we still remove the right one.
+
+## 10. Items
+
+```NVGT
+class item {
+	string name; // Spoken when the item is spotted, reached or selected
+	string description; // Spoken when the item is examined
+	bool takeable; // Whether the player can pick it up
 
 	item(string name, string description, bool takeable) {
 		this.name = name;
@@ -821,18 +400,24 @@ class item {
 		this.takeable = takeable;
 	}
 }
+```
 
+An item is anything the player can do something with. That includes doors, which is why there is a property that says whether it can be picked up.
+
+The class doesn't contain what happens when an item is used, because this is different for each one and has to do with the story. We will deal with that in section 15.
+
+## 11. Areas
+
+An area is a rectangle of tiles. x grows toward the east, y toward the north, and the southwest corner is 0, 0. For each tile we need to know whether it is a wall, and which item is on it, if any:
+
+```NVGT
 class area {
-	int size_x;
-	int size_y;
-	bool[][] walls;
-	item@[][] items;
-	string description;
-	string music_file;
-
-	area() {
-		alert("Programming Error", "Cannot construct area without parameters.");
-	}
+	int size_x; // East-west size
+	int size_y; // North-south size
+	bool[][] walls; // true for a wall, false for floor
+	item@[][] items; // null where there is no item
+	string description; // Spoken when entering or looking around
+	string music_file; // Empty for no music
 
 	area(int size_x, int size_y, string description, string music_file = "") {
 		this.size_x = size_x;
@@ -841,340 +426,913 @@ class area {
 		this.music_file = music_file;
 		walls.resize(size_x);
 		items.resize(size_x);
-		for (int i = 0; i < size_x; i++) {
-			walls[i].resize(size_y);
-			items[i].resize(size_y);
-			for (int j = 0; j < size_y; j++) {
-				walls[i][j] = false;
-				@items[i][j] = null;
+		for (int x = 0; x < size_x; x++) {
+			walls[x].resize(size_y);
+			items[x].resize(size_y);
+			for (int y = 0; y < size_y; y++) {
+				walls[x][y] = false;
 			}
 		}
 	}
 
 	void add_wall(int x, int y) {
-		if (x >= 0 and x < size_x and y >= 0 and y < size_y) walls[x][y] = true;
+		walls[x][y] = true;
 	}
 
-	void add_item(item@ entry, int x, int y) {
-		if (x >= 0 and x < size_x and y >= 0 and y < size_y) @items[x][y] = @entry;
-	}
-
-	void remove_item(int x, int y) {
-		if (x >= 0 and x < size_x and y >= 0 and y < size_y) @items[x][y] = null;
+	// Pass null to remove whatever is there
+	void set_item(int x, int y, item@ entry) {
+		@items[x][y] = entry;
 	}
 
 	bool get_wall(int x, int y) {
-		if (x < 0 or x >= size_x or y < 0 or y >= size_y) return true;
+		if (x < 0 or x >= size_x or y < 0 or y >= size_y) {
+			return true; // Everything outside the area is solid
+		}
 		return walls[x][y];
 	}
 
 	item@ get_item(int x, int y) {
-		if (x < 0 or x >= size_x or y < 0 or y >= size_y) return null;
-		return @items[x][y];
+		return items[x][y];
 	}
 }
+```
 
-// --- Inventory module ---
-item@[] inventory;
-int inventory_position = -1;
+`bool[][]` is an array of arrays, so `walls[x][y]` is a single tile. Every one of the inner arrays has to be given its size, which is why there is a loop in the constructor. The handles in `items` are null to begin with.
 
-void inventory_add(item@ entry) {
-	inventory.insert_last(@entry);
-}
+`get_wall` returns true for everything outside of the area. This saves us from building a wall around each one. It also means that we never have to check anywhere else whether a position is valid: the player can't walk onto a wall, so they can't leave the area.
 
-bool inventory_remove(item@ entry) {
-	for (uint i = 0; i < inventory.length(); i++) {
-		if (inventory[i] is entry) {
-			inventory.remove_at(i);
-			inventory_position = -1;
-			return true;
-		}
-	}
-	return false;
-}
+The argument `music_file` has a default value. If you leave it out, the area has no music.
 
-item@ inventory_current() {
-	if (inventory_position < 0 or inventory_position >= int(inventory.length())) return null;
-	return @inventory[inventory_position];
-}
+## 12. Player Position
 
-void inventory_cycle() {
-	if (inventory.length() == 0) {
-		inventory_position = -1;
-		return;
-	}
-	if (inventory_position + 1 >= int(inventory.length())) {
-		inventory_position = 0;
-	} else {
-		inventory_position++;
-	}
-}
+```NVGT
+area@ player_area; // The area the player is in
+int player_x; // Grows toward the east
+int player_y; // Grows toward the north
+```
 
-// --- Player & World state ---
-area@ player_area = null;
-area@ entrance_hall = null;
-area@ treasure_vault = null;
-int player_x = 0;
-int player_y = 0;
-bool vault_door_unlocked = false;
-bool game_over = false;
+The position alone would not be enough, because every area has a tile 2, 3.
 
+## 13. Looking Around
+
+```NVGT
+// Announces every item in a straight line from the player, up to the first wall
 void look(int x_increment, int y_increment) {
-	if (player_area is null) return;
-	if (x_increment == 0 and y_increment == 0) return;
-
-	int x = player_x;
-	int y = player_y;
 	string direction;
-	if (x_increment < 0) {
-		if (y_increment < 0) direction = "southwest";
-		else if (y_increment == 0) direction = "west";
-		else direction = "northwest";
-	} else if (x_increment == 0) {
-		if (y_increment < 0) direction = "south";
-		else direction = "north";
-	} else {
-		if (y_increment < 0) direction = "southeast";
-		else if (y_increment == 0) direction = "east";
-		else direction = "northeast";
+	if (y_increment > 0) {
+		direction = "north";
+	} else if (y_increment < 0) {
+		direction = "south";
+	}
+	if (x_increment > 0) {
+		direction += "east";
+	} else if (x_increment < 0) {
+		direction += "west";
 	}
 
-	while (true) {
+	int distance = 1;
+	int x = player_x + x_increment;
+	int y = player_y + y_increment;
+	while (!player_area.get_wall(x, y)) {
+		item@ found = player_area.get_item(x, y);
+		if (@found != null) {
+			voice_speak(found.name + ", " + distance + (distance == 1 ? " step " : " steps ") + direction + ".");
+		}
+		distance++;
 		x += x_increment;
 		y += y_increment;
-		if (player_area.get_wall(x, y)) break;
-		item@ found = player_area.get_item(x, y);
-		if (found is null) continue;
-		int distance = int(abs(x - player_x) + abs(y - player_y));
-		voice_speak(found.name + ", " + distance + (distance == 1 ? " step " : " steps ") + direction + ".");
 	}
 }
 
-int get_exit_mask(int x, int y) {
-	int mask = 0;
-	if (!player_area.get_wall(x, y + 1)) mask |= 1;
-	if (!player_area.get_wall(x, y - 1)) mask |= 2;
-	if (!player_area.get_wall(x + 1, y)) mask |= 4;
-	if (!player_area.get_wall(x - 1, y)) mask |= 8;
-	return mask;
+// Describes the area and everything in sight
+void look_around() {
+	voice_speak(player_area.description);
+	look(0, 1);
+	look(1, 0);
+	look(0, -1);
+	look(-1, 0);
 }
+```
 
+`look` can look in any direction. `look(0, 1)` looks north, `look(-1, 0)` west, and `look(1, 1)` would look northeast. It walks from tile to tile in its mind and mentions each item it comes across, until it hits a wall. There is always a wall at some point, because everything outside the area counts as one.
+
+This is where the time spent on `get_wall` pays off. The loop doesn't contain a single check for the edge of the map.
+
+## 14. Moving Around
+
+### Exercise
+
+Write a function `bool move(int x_increment, int y_increment)` that moves the player according to the specification in section 4. If there is a wall in the way, it plays `wall.wav` and returns false. Otherwise it plays the right footstep, announces an item on the new tile, and looks to the left and right of the player's path.
+
+### Reference Solution
+
+```NVGT
+// Returns true if the player moved, false if a wall is in the way
 bool move(int x_increment, int y_increment) {
-	if (player_area is null) return false;
-	int target_x = player_x + x_increment;
-	int target_y = player_y + y_increment;
-	if (player_area.get_wall(target_x, target_y)) return false;
-
-	int old_exits = get_exit_mask(player_x, player_y);
-	player_x = target_x;
-	player_y = target_y;
-	int new_exits = get_exit_mask(player_x, player_y);
-
-	if (new_exits != old_exits) sound_play_centered("step_alert.wav");
-	else sound_play_centered("step.wav");
+	if (player_area.get_wall(player_x + x_increment, player_y + y_increment)) {
+		sound_play_centered("wall.wav");
+		return false;
+	}
+	string old_exits = list_exits();
+	player_x += x_increment;
+	player_y += y_increment;
+	voice_stop(); // What was said about the last step is out of date
+	if (list_exits() == old_exits) {
+		sound_play_centered("step.wav");
+	} else {
+		sound_play_centered("step_alert.wav");
+	}
 
 	item@ here = player_area.get_item(player_x, player_y);
-	if (here !is null) {
+	if (@here != null) {
 		sound_play_centered("item.wav");
-		voice_speak_immediately("You reached " + here.name + ".");
+		voice_speak("You reached " + here.name + ".");
 	}
-
-	if (y_increment != 0) {
+	// A step only reveals what lies to its left and right
+	if (x_increment == 0) {
 		look(1, 0);
 		look(-1, 0);
-	}
-	if (x_increment != 0) {
+	} else {
 		look(0, 1);
 		look(0, -1);
 	}
 	return true;
 }
 
-void enter_area(area@ destination, int start_x, int start_y) {
-	@player_area = @destination;
-	player_x = start_x;
-	player_y = start_y;
-	music_change(player_area.music_file);
-	voice_speak_immediately(player_area.description);
-	look(0, 1);
-	look(0, -1);
-	look(1, 0);
-	look(-1, 0);
+// Returns the directions the player can walk in, for example "NE"
+string list_exits() {
+	string exits;
+	if (!player_area.get_wall(player_x, player_y + 1)) {
+		exits += "N";
+	}
+	if (!player_area.get_wall(player_x + 1, player_y)) {
+		exits += "E";
+	}
+	if (!player_area.get_wall(player_x, player_y - 1)) {
+		exits += "S";
+	}
+	if (!player_area.get_wall(player_x - 1, player_y)) {
+		exits += "W";
+	}
+	return exits;
 }
+
+// Puts the player in an area, changes the music and describes the place
+void enter_area(area@ destination, int x, int y) {
+	@player_area = destination;
+	player_x = x;
+	player_y = y;
+	music_change(destination.music_file);
+	look_around();
+}
+```
+
+To find out whether the possible directions have changed, we compare two short strings: the exits before the step, and those after it. In an empty hall, `list_exits` returns "NESW". Along the north wall it returns "ESW".
+
+`voice_stop` at the beginning of a step cuts off messages about the previous one. Someone who walks quickly would otherwise hear about items they passed long ago.
+
+`enter_area` doesn't interrupt the voice. The description of the new area is queued behind a message like "You push open the bronze door", which was spoken just before.
+
+## 15. Object Manipulation
+
+### Exercises
+
+Write these functions:
+
+1. `examine` speaks the description of the item the player is standing on.
+2. `take` moves that item to the inventory, if it can be taken.
+3. `use` does something with the item the player is standing on, such as going through a door.
+4. `use_inventory` does something with the selected item in the inventory, such as unlocking a door with a key.
+
+Don't forget that there may be no item, and that the player always needs an answer.
+
+### Reference Solution
+
+The first two work for any game. The other two contain our story: there is a locked door, a key, and an amulet, which ends the game when it is used.
+
+```NVGT
+// The world of our story
+area@ entrance_hall;
+area@ treasure_vault;
+item@ rusty_key;
+item@ bronze_door;
+item@ doorway;
+item@ amulet;
+bool door_unlocked = false;
+bool game_over = false;
 
 void examine() {
 	item@ here = player_area.get_item(player_x, player_y);
-	if (here is null) {
+	if (@here == null) {
 		voice_speak_immediately("There is nothing here to examine.");
-		return;
+	} else {
+		voice_speak_immediately(here.description);
 	}
-	voice_speak_immediately(here.description);
 }
 
 void take() {
 	item@ here = player_area.get_item(player_x, player_y);
-	if (here is null) {
+	if (@here == null) {
 		voice_speak_immediately("There is nothing here to pick up.");
-		return;
-	}
-	if (!here.takeable) {
+	} else if (!here.takeable) {
 		voice_speak_immediately("You cannot pick up " + here.name + ".");
-		return;
+	} else {
+		inventory_add(here);
+		player_area.set_item(player_x, player_y, null);
+		voice_speak_immediately("You picked up " + here.name + ".");
 	}
-	inventory_add(@here);
-	player_area.remove_item(player_x, player_y);
-	voice_speak_immediately("You picked up " + here.name + ".");
 }
 
+// Interacts with the item at the player's position
 void use() {
 	item@ here = player_area.get_item(player_x, player_y);
-	if (here is null) {
-		voice_speak_immediately("There is nothing here to interact with.");
-		return;
-	}
-	if (here.name == "heavy bronze door") {
-		if (!vault_door_unlocked) {
-			voice_speak_immediately("The bronze door is locked. Perhaps a key from your inventory will open it.");
-		} else {
+	if (@here == null) {
+		voice_speak_immediately("There is nothing here to use.");
+	} else if (@here == @bronze_door) {
+		if (door_unlocked) {
 			voice_speak_immediately("You push open the bronze door and step into the vault.");
-			enter_area(@treasure_vault, 2, 0);
+			enter_area(treasure_vault, 2, 0);
+		} else {
+			voice_speak_immediately("The door is locked. There is a rusty keyhole.");
 		}
-	} else if (here.name == "return doorway") {
-		voice_speak_immediately("You step back into the entrance hall.");
-		enter_area(@entrance_hall, 2, 4);
+	} else if (@here == @doorway) {
+		voice_speak_immediately("You step back into the hall.");
+		enter_area(entrance_hall, 2, 4);
 	} else {
-		voice_speak_immediately("You cannot interact directly with " + here.name + ".");
+		voice_speak_immediately("You cannot do anything with " + here.name + " while it lies there.");
 	}
 }
 
+// Uses the selected item in the inventory
 void use_inventory() {
 	item@ selected = inventory_current();
-	if (selected is null) {
-		voice_speak_immediately("No inventory item selected. Press Tab to cycle your inventory.");
-		return;
-	}
-	if (selected.name == "rusty key") {
-		item@ here = player_area.get_item(player_x, player_y);
-		if (here !is null and here.name == "heavy bronze door") {
-			if (vault_door_unlocked) {
-				voice_speak_immediately("The bronze door is already unlocked.");
-			} else {
-				vault_door_unlocked = true;
-				inventory_remove(@selected);
-				voice_speak_immediately("You unlock the heavy bronze door with the rusty key! Press Space to enter.");
-			}
+	if (@selected == null) {
+		voice_speak_immediately("No item selected. Press tab to go through what you carry.");
+	} else if (@selected == @rusty_key) {
+		if (@player_area.get_item(player_x, player_y) == @bronze_door) {
+			door_unlocked = true;
+			inventory_remove(selected);
+			voice_speak_immediately("The key turns with a groan, then snaps. The door is unlocked. Press space to go through it.");
 		} else {
-			voice_speak_immediately("There is nothing here that fits the rusty key.");
+			voice_speak_immediately("There is no lock here.");
 		}
-	} else if (selected.name == "the Amulet of Quang") {
-		voice_speak_immediately("The Amulet of Quang blazes with ancient energy and teleports you safely back to the surface. Mission accomplished!");
+	} else if (@selected == @amulet) {
+		voice_speak_immediately("The amulet blazes with ancient light, and you find yourself on the surface of the earth. Mission accomplished!");
 		game_over = true;
-	} else {
-		voice_speak_immediately("You cannot use " + selected.name + " right now.");
 	}
+}
+```
+
+The items that matter to the story are kept in global variables, so that we can ask `if (@here == @bronze_door)`. Comparing names would work too, but only until someone corrects a spelling mistake in one of them.
+
+The game state now has one more element: `door_unlocked`. Whenever something in the world can change, there has to be a variable for it.
+
+## 16. Game Loop
+
+### Exercise
+
+Write the game loop, so that every command in the specification works.
+
+### Reference Solution
+
+```NVGT
+void game_loop() {
+	timer move_timer; // Time since the last step
+	while (!game_over) {
+		wait(5);
+		if (wants_to_walk(KEY_UP, move_timer)) {
+			move(0, 1);
+		} else if (wants_to_walk(KEY_DOWN, move_timer)) {
+			move(0, -1);
+		} else if (wants_to_walk(KEY_RIGHT, move_timer)) {
+			move(1, 0);
+		} else if (wants_to_walk(KEY_LEFT, move_timer)) {
+			move(-1, 0);
+		}
+
+		if (key_pressed(KEY_L)) {
+			voice_stop();
+			look_around();
+		}
+		if (key_pressed(KEY_X)) {
+			examine();
+		}
+		if (key_pressed(KEY_T)) {
+			take();
+		}
+		if (key_pressed(KEY_SPACE)) {
+			use();
+		}
+		if (key_pressed(KEY_TAB)) {
+			inventory_cycle();
+			item@ selected = inventory_current();
+			voice_speak_immediately(@selected == null ? "You carry nothing." : selected.name);
+		}
+		if (key_pressed(KEY_I)) {
+			item@ selected = inventory_current();
+			voice_speak_immediately(@selected == null ? "No item selected." : selected.description);
+		}
+		if (key_pressed(KEY_U)) {
+			use_inventory();
+		}
+		if (key_pressed(KEY_PAGEUP)) {
+			music_adjust(5);
+		}
+		if (key_pressed(KEY_PAGEDOWN)) {
+			music_adjust(-5);
+		}
+		if (key_pressed(KEY_F1)) {
+			show_help();
+		}
+		if (key_pressed(KEY_P)) {
+			pause_game();
+		}
+		if (key_pressed(KEY_ESCAPE)) {
+			voice_stop();
+			game_over = true;
+		}
+	}
+}
+
+// True when the key was just pressed, or has been held for another half second
+bool wants_to_walk(int key, timer@ move_timer) {
+	if (key_pressed(key) or (key_down(key) and move_timer.elapsed >= 500)) {
+		move_timer.restart();
+		return true;
+	}
+	return false;
 }
 
 void show_help() {
-	voice_speak_immediately(
-		"Arrow keys to walk. L to look around the area. X to examine an object at your feet. "
-		+ "T to pick up an object. Space to interact with an object. Tab to cycle inventory. "
-		+ "I to inspect the selected inventory item. U to use the selected inventory item. "
-		+ "Page Up and Page Down to adjust music volume. P to pause. Escape to quit."
-	);
+	voice_speak_immediately("Use the arrow keys to walk, and L to look around. "
+		+ "X examines the item you are standing on, T takes it and space uses it. "
+		+ "Tab goes through the items you carry, I examines the selected one and U uses it. "
+		+ "Page up and page down change the volume of the music. "
+		+ "P pauses the game and escape quits.");
 }
 
 void pause_game() {
 	music_pause();
 	sound_pause_all();
-	voice_speak_immediately("Game paused. Press P to resume.");
-	while (true) {
-		if (key_pressed(KEY_P)) break;
+	voice_speak_immediately("Paused. Press P to go on.");
+	while (!key_pressed(KEY_P)) {
+		wait(5);
 		if (key_pressed(KEY_ESCAPE)) {
 			game_over = true;
 			return;
 		}
-		wait(5);
 	}
 	sound_resume_all();
 	music_resume();
-	voice_speak_immediately("Game resumed.");
+	voice_speak_immediately("Resumed.");
+}
+```
+
+Walking is the only command for which holding the key down makes a difference. The four directions share the same rule, so it goes into a function, `wants_to_walk`. The timer is restarted with every step, no matter which key caused it.
+
+While the game is paused, the program is inside `pause_game`, in a small loop of its own. The game loop doesn't run, so nothing can move.
+
+## 17. Use Your Imagination (Complete Starter Game)
+
+What remains is a world to explore. Ours has two areas:
+
+```NVGT
+void create_entrance_hall() {
+	@entrance_hall = area(5, 5, "You stand in the damp entrance hall of the sunken Kingdom of Quang. Press F1 for help.", "hall.wav");
+	entrance_hall.add_wall(1, 2);
+	entrance_hall.add_wall(3, 2);
+	@rusty_key = item("a rusty key", "A heavy iron key, green with age and sea salt.", true);
+	entrance_hall.set_item(0, 3, rusty_key);
+	@bronze_door = item("a bronze door", "An ornate bronze door. Whatever lies behind it was worth locking up.", false);
+	entrance_hall.set_item(2, 4, bronze_door);
 }
 
-void game_loop() {
-	timer move_timer;
-	const int hold_delay = 500;
+void create_treasure_vault() {
+	@treasure_vault = area(5, 5, "You are in the treasure vault of the wizards of Quang. The air hums.", "vault.wav");
+	@doorway = item("the doorway to the hall", "The open bronze door, leading south.", false);
+	treasure_vault.set_item(2, 0, doorway);
+	@amulet = item("the Amulet of Quang", "A golden amulet, warm to the touch. It wants to be used.", true);
+	treasure_vault.set_item(4, 3, amulet);
+}
+```
 
-	while (!game_over) {
-		if (key_pressed(KEY_UP) or (key_down(KEY_UP) and move_timer.elapsed >= hold_delay)) {
-			move(0, 1);
-			move_timer.restart();
-		} else if (key_pressed(KEY_DOWN) or (key_down(KEY_DOWN) and move_timer.elapsed >= hold_delay)) {
-			move(0, -1);
-			move_timer.restart();
-		} else if (key_pressed(KEY_RIGHT) or (key_down(KEY_RIGHT) and move_timer.elapsed >= hold_delay)) {
-			move(1, 0);
-			move_timer.restart();
-		} else if (key_pressed(KEY_LEFT) or (key_down(KEY_LEFT) and move_timer.elapsed >= hold_delay)) {
-			move(-1, 0);
-			move_timer.restart();
+The main function creates both, puts the player into the hall, and starts the game loop. You will find it at the end of the listing below.
+
+### Exercise
+
+Before you play, find out from the code what the player has to do to win. Where is the key? Where are the walls? Then see whether it feels the way you expected.
+
+Here is the complete game. Save it as `amulet_of_quang.nvgt` in the folder with the sounds:
+
+```NVGT
+#include "sound_pool.nvgt"
+
+// Music
+
+// Returns true if the player interrupted the fade by pressing space
+bool fade(sound@ noise, double start_volume, double end_volume, double time, bool interruptable) {
+	timer t;
+	while (t.elapsed < time) {
+		noise.volume = start_volume + (end_volume - start_volume) * t.elapsed / time;
+		wait(10);
+		if (interruptable and key_pressed(KEY_SPACE)) {
+			return true;
 		}
+	}
+	noise.volume = end_volume;
+	return false;
+}
 
-		if (key_pressed(KEY_L)) {
-			voice_speak_immediately(player_area.description);
-			look(0, 1);
-			look(0, -1);
-			look(1, 0);
-			look(-1, 0);
-		} else if (key_pressed(KEY_X)) {
-			examine();
-		} else if (key_pressed(KEY_T)) {
-			take();
-		} else if (key_pressed(KEY_SPACE)) {
-			use();
-		}
+sound music; // The one sound object used for all music
+int music_volume = -15; // Chosen by the player, in decibels
 
-		if (key_pressed(KEY_TAB)) {
-			inventory_cycle();
-			item@ cur = inventory_current();
-			if (cur is null) voice_speak_immediately("Your inventory is empty.");
-			else voice_speak_immediately(cur.name);
-		} else if (key_pressed(KEY_I)) {
-			item@ cur = inventory_current();
-			if (cur is null) voice_speak_immediately("No inventory item selected.");
-			else voice_speak_immediately(cur.description);
-		} else if (key_pressed(KEY_U)) {
-			use_inventory();
-		}
+// Changes the music, fading the old track out and the new one in
+void music_change(string music_file) {
+	music_stop();
+	if (music_file.empty() or !music.stream(music_file)) {
+		return; // This area has no music, or the file is missing
+	}
+	music.volume = -50;
+	music.play_looped();
+	fade(music, -50, music_volume, 500, false);
+}
 
-		if (key_pressed(KEY_PAGEUP)) music_volume_up();
-		else if (key_pressed(KEY_PAGEDOWN)) music_volume_down();
-		else if (key_pressed(KEY_F1)) show_help();
-		else if (key_pressed(KEY_P)) pause_game();
-		else if (key_pressed(KEY_ESCAPE)) game_over = true;
-
-		wait(5);
+// Fades out the music
+void music_stop() {
+	if (music.playing) {
+		fade(music, music_volume, -50, 500, false);
+		music.stop();
 	}
 }
 
-void init_world() {
-	@entrance_hall = area(5, 5, "You stand in the damp entrance hall of the sunken Kingdom of Quang. Press F1 for help.", "hall.ogg");
+// Pauses the music abruptly
+void music_pause() {
+	if (music.playing) {
+		music.pause();
+	}
+}
+
+// Resumes the music where it was paused
+void music_resume() {
+	if (music.paused) {
+		music.play_looped();
+	}
+}
+
+// Makes the music louder or quieter by the given number of decibels
+void music_adjust(int change) {
+	int old_volume = music_volume;
+	music_volume = clamp(music_volume + change, -50, 0);
+	if (music.playing) {
+		fade(music, old_volume, music_volume, 200, false);
+	}
+}
+
+// Sound effects
+
+sound_pool pool; // The sound pool used for all sound effects
+
+// Plays a sound in the center of the stereo field
+void sound_play_centered(string filename) {
+	pool.play_stationary(filename, false); // Not looping
+}
+
+// Pauses all sounds
+void sound_pause_all() {
+	pool.pause_all();
+}
+
+// Resumes the looping sounds
+void sound_resume_all() {
+	pool.resume_all();
+}
+
+// Gets rid of all sounds at once
+void sound_purge() {
+	pool.destroy_all();
+}
+
+// Speech
+
+tts_voice voice; // The voice used for all in-game messages
+
+// Speaks some text after whatever is being spoken now
+void voice_speak(string text) {
+	voice.speak(text);
+}
+
+// Speaks some text at once, interrupting whatever is being spoken
+void voice_speak_immediately(string text) {
+	voice.speak_interrupt(text);
+}
+
+// Silences the voice
+void voice_stop() {
+	voice.stop();
+}
+
+// Inventory
+
+item@[] inventory; // Handles to the items the player carries
+int inventory_position = -1; // Index of the selected item, -1 if none is selected
+
+void inventory_add(item@ entry) {
+	inventory.insert_last(entry);
+}
+
+// Returns true on success, false if the player does not have the item
+bool inventory_remove(item@ entry) {
+	for (uint i = 0; i < inventory.length(); i++) {
+		if (@inventory[i] == @entry) {
+			inventory.remove_at(i);
+			inventory_position = -1; // The old selection may be gone
+			return true;
+		}
+	}
+	return false;
+}
+
+// Returns the selected item, or null
+item@ inventory_current() {
+	if (inventory_position < 0) {
+		return null;
+	}
+	return inventory[inventory_position];
+}
+
+// Selects the next item, starting over after the last one
+void inventory_cycle() {
+	if (inventory.length() == 0) {
+		return;
+	}
+	inventory_position = (inventory_position + 1) % inventory.length();
+}
+
+// Items
+
+class item {
+	string name; // Spoken when the item is spotted, reached or selected
+	string description; // Spoken when the item is examined
+	bool takeable; // Whether the player can pick it up
+
+	item(string name, string description, bool takeable) {
+		this.name = name;
+		this.description = description;
+		this.takeable = takeable;
+	}
+}
+
+// Areas
+
+class area {
+	int size_x; // East-west size
+	int size_y; // North-south size
+	bool[][] walls; // true for a wall, false for floor
+	item@[][] items; // null where there is no item
+	string description; // Spoken when entering or looking around
+	string music_file; // Empty for no music
+
+	area(int size_x, int size_y, string description, string music_file = "") {
+		this.size_x = size_x;
+		this.size_y = size_y;
+		this.description = description;
+		this.music_file = music_file;
+		walls.resize(size_x);
+		items.resize(size_x);
+		for (int x = 0; x < size_x; x++) {
+			walls[x].resize(size_y);
+			items[x].resize(size_y);
+			for (int y = 0; y < size_y; y++) {
+				walls[x][y] = false;
+			}
+		}
+	}
+
+	void add_wall(int x, int y) {
+		walls[x][y] = true;
+	}
+
+	// Pass null to remove whatever is there
+	void set_item(int x, int y, item@ entry) {
+		@items[x][y] = entry;
+	}
+
+	bool get_wall(int x, int y) {
+		if (x < 0 or x >= size_x or y < 0 or y >= size_y) {
+			return true; // Everything outside the area is solid
+		}
+		return walls[x][y];
+	}
+
+	item@ get_item(int x, int y) {
+		return items[x][y];
+	}
+}
+
+// The player
+
+area@ player_area; // The area the player is in
+int player_x; // Grows toward the east
+int player_y; // Grows toward the north
+
+// Announces every item in a straight line from the player, up to the first wall
+void look(int x_increment, int y_increment) {
+	string direction;
+	if (y_increment > 0) {
+		direction = "north";
+	} else if (y_increment < 0) {
+		direction = "south";
+	}
+	if (x_increment > 0) {
+		direction += "east";
+	} else if (x_increment < 0) {
+		direction += "west";
+	}
+
+	int distance = 1;
+	int x = player_x + x_increment;
+	int y = player_y + y_increment;
+	while (!player_area.get_wall(x, y)) {
+		item@ found = player_area.get_item(x, y);
+		if (@found != null) {
+			voice_speak(found.name + ", " + distance + (distance == 1 ? " step " : " steps ") + direction + ".");
+		}
+		distance++;
+		x += x_increment;
+		y += y_increment;
+	}
+}
+
+// Describes the area and everything in sight
+void look_around() {
+	voice_speak(player_area.description);
+	look(0, 1);
+	look(1, 0);
+	look(0, -1);
+	look(-1, 0);
+}
+
+// Returns true if the player moved, false if a wall is in the way
+bool move(int x_increment, int y_increment) {
+	if (player_area.get_wall(player_x + x_increment, player_y + y_increment)) {
+		sound_play_centered("wall.wav");
+		return false;
+	}
+	string old_exits = list_exits();
+	player_x += x_increment;
+	player_y += y_increment;
+	voice_stop(); // What was said about the last step is out of date
+	if (list_exits() == old_exits) {
+		sound_play_centered("step.wav");
+	} else {
+		sound_play_centered("step_alert.wav");
+	}
+
+	item@ here = player_area.get_item(player_x, player_y);
+	if (@here != null) {
+		sound_play_centered("item.wav");
+		voice_speak("You reached " + here.name + ".");
+	}
+	// A step only reveals what lies to its left and right
+	if (x_increment == 0) {
+		look(1, 0);
+		look(-1, 0);
+	} else {
+		look(0, 1);
+		look(0, -1);
+	}
+	return true;
+}
+
+// Returns the directions the player can walk in, for example "NE"
+string list_exits() {
+	string exits;
+	if (!player_area.get_wall(player_x, player_y + 1)) {
+		exits += "N";
+	}
+	if (!player_area.get_wall(player_x + 1, player_y)) {
+		exits += "E";
+	}
+	if (!player_area.get_wall(player_x, player_y - 1)) {
+		exits += "S";
+	}
+	if (!player_area.get_wall(player_x - 1, player_y)) {
+		exits += "W";
+	}
+	return exits;
+}
+
+// Puts the player in an area, changes the music and describes the place
+void enter_area(area@ destination, int x, int y) {
+	@player_area = destination;
+	player_x = x;
+	player_y = y;
+	music_change(destination.music_file);
+	look_around();
+}
+
+// The story
+
+// The world of our story
+area@ entrance_hall;
+area@ treasure_vault;
+item@ rusty_key;
+item@ bronze_door;
+item@ doorway;
+item@ amulet;
+bool door_unlocked = false;
+bool game_over = false;
+
+void examine() {
+	item@ here = player_area.get_item(player_x, player_y);
+	if (@here == null) {
+		voice_speak_immediately("There is nothing here to examine.");
+	} else {
+		voice_speak_immediately(here.description);
+	}
+}
+
+void take() {
+	item@ here = player_area.get_item(player_x, player_y);
+	if (@here == null) {
+		voice_speak_immediately("There is nothing here to pick up.");
+	} else if (!here.takeable) {
+		voice_speak_immediately("You cannot pick up " + here.name + ".");
+	} else {
+		inventory_add(here);
+		player_area.set_item(player_x, player_y, null);
+		voice_speak_immediately("You picked up " + here.name + ".");
+	}
+}
+
+// Interacts with the item at the player's position
+void use() {
+	item@ here = player_area.get_item(player_x, player_y);
+	if (@here == null) {
+		voice_speak_immediately("There is nothing here to use.");
+	} else if (@here == @bronze_door) {
+		if (door_unlocked) {
+			voice_speak_immediately("You push open the bronze door and step into the vault.");
+			enter_area(treasure_vault, 2, 0);
+		} else {
+			voice_speak_immediately("The door is locked. There is a rusty keyhole.");
+		}
+	} else if (@here == @doorway) {
+		voice_speak_immediately("You step back into the hall.");
+		enter_area(entrance_hall, 2, 4);
+	} else {
+		voice_speak_immediately("You cannot do anything with " + here.name + " while it lies there.");
+	}
+}
+
+// Uses the selected item in the inventory
+void use_inventory() {
+	item@ selected = inventory_current();
+	if (@selected == null) {
+		voice_speak_immediately("No item selected. Press tab to go through what you carry.");
+	} else if (@selected == @rusty_key) {
+		if (@player_area.get_item(player_x, player_y) == @bronze_door) {
+			door_unlocked = true;
+			inventory_remove(selected);
+			voice_speak_immediately("The key turns with a groan, then snaps. The door is unlocked. Press space to go through it.");
+		} else {
+			voice_speak_immediately("There is no lock here.");
+		}
+	} else if (@selected == @amulet) {
+		voice_speak_immediately("The amulet blazes with ancient light, and you find yourself on the surface of the earth. Mission accomplished!");
+		game_over = true;
+	}
+}
+
+// Game loop
+
+void game_loop() {
+	timer move_timer; // Time since the last step
+	while (!game_over) {
+		wait(5);
+		if (wants_to_walk(KEY_UP, move_timer)) {
+			move(0, 1);
+		} else if (wants_to_walk(KEY_DOWN, move_timer)) {
+			move(0, -1);
+		} else if (wants_to_walk(KEY_RIGHT, move_timer)) {
+			move(1, 0);
+		} else if (wants_to_walk(KEY_LEFT, move_timer)) {
+			move(-1, 0);
+		}
+
+		if (key_pressed(KEY_L)) {
+			voice_stop();
+			look_around();
+		}
+		if (key_pressed(KEY_X)) {
+			examine();
+		}
+		if (key_pressed(KEY_T)) {
+			take();
+		}
+		if (key_pressed(KEY_SPACE)) {
+			use();
+		}
+		if (key_pressed(KEY_TAB)) {
+			inventory_cycle();
+			item@ selected = inventory_current();
+			voice_speak_immediately(@selected == null ? "You carry nothing." : selected.name);
+		}
+		if (key_pressed(KEY_I)) {
+			item@ selected = inventory_current();
+			voice_speak_immediately(@selected == null ? "No item selected." : selected.description);
+		}
+		if (key_pressed(KEY_U)) {
+			use_inventory();
+		}
+		if (key_pressed(KEY_PAGEUP)) {
+			music_adjust(5);
+		}
+		if (key_pressed(KEY_PAGEDOWN)) {
+			music_adjust(-5);
+		}
+		if (key_pressed(KEY_F1)) {
+			show_help();
+		}
+		if (key_pressed(KEY_P)) {
+			pause_game();
+		}
+		if (key_pressed(KEY_ESCAPE)) {
+			voice_stop();
+			game_over = true;
+		}
+	}
+}
+
+// True when the key was just pressed, or has been held for another half second
+bool wants_to_walk(int key, timer@ move_timer) {
+	if (key_pressed(key) or (key_down(key) and move_timer.elapsed >= 500)) {
+		move_timer.restart();
+		return true;
+	}
+	return false;
+}
+
+void show_help() {
+	voice_speak_immediately("Use the arrow keys to walk, and L to look around. "
+		+ "X examines the item you are standing on, T takes it and space uses it. "
+		+ "Tab goes through the items you carry, I examines the selected one and U uses it. "
+		+ "Page up and page down change the volume of the music. "
+		+ "P pauses the game and escape quits.");
+}
+
+void pause_game() {
+	music_pause();
+	sound_pause_all();
+	voice_speak_immediately("Paused. Press P to go on.");
+	while (!key_pressed(KEY_P)) {
+		wait(5);
+		if (key_pressed(KEY_ESCAPE)) {
+			game_over = true;
+			return;
+		}
+	}
+	sound_resume_all();
+	music_resume();
+	voice_speak_immediately("Resumed.");
+}
+
+// The world
+
+void create_entrance_hall() {
+	@entrance_hall = area(5, 5, "You stand in the damp entrance hall of the sunken Kingdom of Quang. Press F1 for help.", "hall.wav");
 	entrance_hall.add_wall(1, 2);
 	entrance_hall.add_wall(3, 2);
-	entrance_hall.add_item(item("rusty key", "A heavy iron key covered in green sea salt.", true), 0, 3);
-	entrance_hall.add_item(item("heavy bronze door", "An ornate bronze door sealing the northern vault.", false), 2, 4);
+	@rusty_key = item("a rusty key", "A heavy iron key, green with age and sea salt.", true);
+	entrance_hall.set_item(0, 3, rusty_key);
+	@bronze_door = item("a bronze door", "An ornate bronze door. Whatever lies behind it was worth locking up.", false);
+	entrance_hall.set_item(2, 4, bronze_door);
+}
 
-	@treasure_vault = area(5, 5, "You have entered the quiet treasure vault of the wizards of Quang.", "vault.ogg");
-	treasure_vault.add_item(item("return doorway", "The open bronze doorway leading south back to the entrance hall.", false), 2, 0);
-	treasure_vault.add_item(item("the Amulet of Quang", "A glowing golden amulet humming with ancient knowledge.", true), 2, 4);
+void create_treasure_vault() {
+	@treasure_vault = area(5, 5, "You are in the treasure vault of the wizards of Quang. The air hums.", "vault.wav");
+	@doorway = item("the doorway to the hall", "The open bronze door, leading south.", false);
+	treasure_vault.set_item(2, 0, doorway);
+	@amulet = item("the Amulet of Quang", "A golden amulet, warm to the touch. It wants to be used.", true);
+	treasure_vault.set_item(4, 3, amulet);
 }
 
 void main() {
 	show_window("The Amulet of Quang");
-	init_world();
-	enter_area(@entrance_hall, 2, 0);
+	create_entrance_hall();
+	create_treasure_vault();
+	enter_area(entrance_hall, 2, 0);
 	game_loop();
 	music_stop();
 	sound_purge();
 	voice.speak_wait("Thanks for playing The Amulet of Quang.");
 }
 ```
+
+The engine works. The adventure is up to you. Some ideas:
+
+1. **More places:** Add a third area with a puzzle of its own. You will need a function that creates it, and new branches in `use` or `use_inventory`.
+2. **Items with behavior:** With twenty items, `use` becomes a very long function. Give the class `item` a method `use`, and create classes that inherit from `item` and replace it, for example `door`. Inheritance is explained in the AngelScript Language Reference.
+3. **Dropping items:** Add a key which puts the selected item on the ground. What if there is already something there?
+4. **Sounds in the world:** Use the functions from the exercise in section 6 to give some items a sound that can be heard from a distance.
+5. **Saving:** Write down the game state of this game. The tutorial about the turn based game Lantern Road shows how to put it into a file.

@@ -34,9 +34,7 @@ void main() {
 	double x = 1.0;
 	double next = nextafter(x, 2.0);
 	double prev = nextafter(x, 0.0);
-	alert("nextafter", "After 1.0: " + next + "\nBefore 1.0: " + prev);
-	// The gap between 1.0 and the next representable value
-	double gap = next - x;
-	alert("Gap", "Gap at 1.0: " + gap); // This is DOUBLE_EPSILON
+	// Converting these to a string would just give 1, because they are too close to it. Show the differences instead.
+	alert("nextafter", "Gap after 1.0: " + (next - x) + "\nGap before 1.0: " + (x - prev)); // These are DOUBLE_EPSILON and DOUBLE_NEG_EPSILON
 }
 ```

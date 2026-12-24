@@ -6,7 +6,7 @@
 	## Returns:
 		quaternion@: the combined rotation.
 	## Remarks:
-		When more than one angle is given the order the rotations are combined in matters. If you only need to turn around one axis, `quaternion_from_axis_angle()` is simpler.
+		When more than one angle is given, the rotation around the x axis is applied first, then the one around the y axis and finally the one around the z axis. All three are the axes of the world, they don't turn along with the object. If you only need to turn around one axis, `quaternion_from_axis_angle()` is simpler.
 */
 
 // Example:

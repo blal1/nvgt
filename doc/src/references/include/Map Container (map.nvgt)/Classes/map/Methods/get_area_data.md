@@ -9,7 +9,7 @@ string map::get_area_data(const vector&in point, int64 flags);
 ## Arguments
 
 - const vector&in point: The point to query
-- int64 flags: The flags to filter by (use `MAP_TILE` or `MAP_ZONE`)
+- int64 flags: The flags to filter by (use `MAP_TILE` or `MAP_ZONE`). If several bits are given, an area must have all of them
 
 ## Returns
 

@@ -2,7 +2,7 @@
 	Change the vector's length to 1 while keeping the direction it points in.
 	void vector::normalize();
 	## Remarks:
-		Unlike `normalized()`, this changes the vector itself rather than returning a copy. A vector of length 0 has no direction, so it is left unchanged instead of being filled with invalid numbers.
+		Unlike `normalized()`, this changes the vector itself rather than returning a copy. A vector of length 0, or so short that it might as well be, has no direction, so it is left unchanged instead of being filled with invalid numbers.
 */
 
 // Example:

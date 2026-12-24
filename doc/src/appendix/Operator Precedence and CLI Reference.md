@@ -1,71 +1,71 @@
 # Operator Precedence and CLI Reference
 
-This appendix covers AngelScript operator precedence rules and the NVGT command line interface options.
+This appendix lists the order in which the operators of the scripting language are evaluated, then describes every command line option of NVGT.
 
 ## Operator Precedence
 
-Operators in AngelScript (and thus NVGT) are evaluated according to the following precedence rules, from highest (evaluated first) to lowest (evaluated last). Operators at the same level are evaluated left to right, except for assignment operators which are right to left.
+When an expression contains several operators, those that come first in this list are evaluated first. Operators on the same level are evaluated from left to right, except where noted.
 
-### Precedence Table
+### Operators that take one value
 
-| Precedence | Operator(s) | Description | Associativity |
-|------------|-------------|-------------|---------------|
-| 1 (highest) | `()` `[]` `.` `::` | Parentheses, subscript, member access, scope resolution | Left to right |
-| 2 | `!` `not` `~` `-` (unary) `+` (unary) `++` `--` `@` | Logical NOT, bitwise NOT, unary minus/plus, increment/decrement, handle-of | Right to left |
-| 3 | `**` | Exponentiation | Right to left |
-| 4 | `*` `/` `%` | Multiplication, division, modulo | Left to right |
-| 5 | `+` `-` | Addition, subtraction | Left to right |
-| 6 | `<<` `>>` `>>>` | Bitwise shift left, shift right, arithmetic shift right | Left to right |
-| 7 | `&` | Bitwise AND | Left to right |
-| 8 | `^` | Bitwise XOR | Left to right |
-| 9 | `\|` | Bitwise OR | Left to right |
-| 10 | `<` `<=` `>` `>=` | Relational comparisons | Left to right |
-| 11 | `==` `!=` `is` `!is` | Equality, identity | Left to right |
-| 12 | `and` `&&` | Logical AND | Left to right |
-| 13 | `or` `\|\|` | Logical OR | Left to right |
-| 14 | `? :` | Ternary conditional | Right to left |
-| 15 (lowest) | `=` `+=` `-=` `*=` `/=` `%=` `**=` `&=` `\|=` `^=` `<<=` `>>=` `>>>=` | Assignment operators | Right to left |
+These bind tighter than all operators that take two values.
+
+1. Scope resolution `::`.
+2. What follows a value: indexing `[]`, calls `()`, member access `.`, and the postfix `++` and `--`.
+3. What precedes a value: `not` or `!`, `-`, `+`, `~`, the prefix `++` and `--`, and `@` to refer to a handle.
+
+### Operators that take two values
+
+1. `**`: power.
+2. `*`, `/`, `%`: multiplication, division, remainder.
+3. `+`, `-`: addition and joining of strings, subtraction.
+4. `<<`, `>>`, `>>>`: left shift, logical right shift, arithmetic right shift.
+5. `&`: bitwise and.
+6. `^`: bitwise exclusive or.
+7. `|`: bitwise or.
+8. `<=`, `<`, `>=`, `>`: comparison.
+9. `==`, `!=`, `is`, `!is`, `xor` or `^^`: equality, identity of handles, logical exclusive or.
+10. `and` or `&&`: logical and.
+11. `or` or `||`: logical or.
+12. `?:`: conditional expression.
+13. `=`, `+=`, `-=`, `*=`, `/=`, `%=`, `**=`, `&=`, `|=`, `^=`, `<<=`, `>>=`, `>>>=`: assignment, evaluated from right to left, so that `a = b = 5` sets both variables.
 
 ### Notes on Operators
 
-**Logical vs Bitwise:** The keywords `and`/`or`/`not` are equivalent to `&&`/`||`/`!` for readability. Use logical operators for boolean conditions and bitwise operators (`&`/`|`/`~`) for bit manipulation.
+The words `and`, `or`, `not` and `xor` mean exactly the same as `&&`, `||`, `!` and `^^`. Do not confuse them with `&`, `|`, `~` and `^`, which work on the individual bits of integers.
 
-**Short-circuit evaluation:** Logical `and` and `or` use short-circuit evaluation: the right operand is not evaluated if the left operand determines the result.
+`and` and `or` stop as soon as the result is known. In `@enemy != null and enemy.health > 0`, the health is not looked at if there is no enemy.
 
-**Exponentiation:** Unlike many languages, AngelScript has a built-in exponentiation operator `**`, so `2 ** 3` equals 8.
+Several rules differ from what you may know from other languages:
 
-**Identity operators:** `is` and `!is` test whether two handles refer to the same object instance, not whether two objects have equal values.
+* The bitwise operators are evaluated before comparisons. `flags & 4 != 0` means `(flags & 4) != 0`, unlike in C.
+* `**` is evaluated from left to right, so `2 ** 3 ** 2` is 64, and a minus sign in front of the first number belongs to that number: `-2.0 ** 2.0` is 4.
+* `>>` fills the vacated bits with zeros even if the number is negative: `-8 >> 1` is 2147483644. Use `>>>` to keep the sign.
+* Dividing two integers gives an integer without the fraction: `7 / 2` is 3. Make one of them a floating point number, as in `7 / 2.0`, to get 3.5.
+* `+` joins from left to right, so `1 + 2 + " lives"` is "3 lives" and `"Lives: " + 1 + 2` is "Lives: 12". Use parentheses around a calculation inside a message.
+
+When you have to think about the order, add parentheses.
 
 ### Example
 
 ```NVGT
+#pragma console
 void main() {
-    // Precedence demonstration
-    int a = 2 + 3 * 4;        // 14, not 20 (multiplication first)
-    int b = (2 + 3) * 4;      // 20 (parentheses override)
-    
-    // Exponentiation has high precedence
-    int c = 2 ** 3 * 4;       // 32 (8 * 4)
-    int d = 2 ** (3 * 4);     // 4096 (2^12)
-    
-    // Bitwise vs logical
-    bool x = true or false and false;   // true (and evaluated first)
-    bool y = (true or false) and false; // false
-    
-    // Assignment is right-to-left
-    int e, f, g;
-    e = f = g = 5;  // All set to 5
-    
-    // Ternary operator
-    int max = (a > b) ? a : b;
-    
-    alert("Results", "a=" + a + ", b=" + b + ", c=" + c + ", d=" + d);
+	println("2 + 3 * 4 = " + (2 + 3 * 4)); // 14: multiplication first.
+	println("(2 + 3) * 4 = " + ((2 + 3) * 4)); // 20.
+	println("2 ** 3 * 4 = " + (2 ** 3 * 4)); // 32: power first.
+	println("true or false and false = " + (true or false and false)); // true: and first.
+	println("(true or false) and false = " + ((true or false) and false)); // false.
+	println("6 & 3 == 2 = " + (6 & 3 == 2)); // true: bitwise and first.
+	println("7 / 2 = " + (7 / 2)); // 3: both are integers.
+	println("Score: " + 1 + 2); // 12: two strings are added one after the other.
+	println("Score: " + (1 + 2)); // 3.
 }
 ```
 
 ## NVGT Command Line Interface
 
-The NVGT compiler and runtime accept various command line options for running and compiling scripts.
+The same program runs scripts, debugs them and compiles them.
 
 ### Basic Usage
 
@@ -73,198 +73,127 @@ The NVGT compiler and runtime accept various command line options for running an
 nvgt [options] script.nvgt [-- arg1 arg2 ...]
 ```
 
-The double dash (`--`) separates NVGT options from arguments passed to your script.
+On Windows there are two programs: nvgt.exe is a console application, and nvgtw.exe is the same thing without a console. nvgtw shows errors in a window. Use nvgt in a terminal, in build scripts, and for the `-d` option, which nvgtw refuses.
 
-### Command Line Options
+Options can be written in a short form with one dash or a long form with two. The value of a short option may follow it directly or after a space (`-w1` or `-w 1`); that of a long option follows an equals sign (`--warnings=1`). The exception is `-P`, whose value is optional and must be attached.
 
-| Short | Long | Description |
-|-------|------|-------------|
-| `-c` | `--compile` | Compile script in release mode |
-| `-C` | `--compile-debug` | Compile script in debug mode |
-| `-p <platform>` | `--platform=<platform>` | Target platform (auto, windows, linux, mac, android, ios) |
-| `-q` | `--quiet` | Do not output anything upon successful compilation |
-| `-Q` | `--silent` | Do not output anything; check exit code for status |
-| `-d` | `--debug` | Run with the AngelScript debugger |
-| `-w <level>` | `--warnings=<level>` | Warning level: 0=ignore (default), 1=print, 2=treat as error |
-| `-a <path>` | `--asset=<path>` | Bundle an asset (repeatable) |
-| `-A <path>` | `--asset-document=<path>` | Bundle a document asset (repeatable) |
-| `-i <script>` | `--include=<script>` | Include an additional script (repeatable) |
-| `-I <dir>` | `--include-directory=<dir>` | Add include search directory (repeatable) |
-| `-s <name=value>` | `--set=<name=value>` | Set a configuration property (repeatable) |
-| `-S <path>` | `--settings=<path>` | Load configuration from file (repeatable) |
-| `-P [path]` | `--generate-predefined[=path]` | Generate an `as.predefined` file for IDE / VS Code code completion |
-| | `--callbacks` | Run script in modern SDL3 callback mode (`app_init`/`app_iterate`/`app_event`/`app_quit`) |
-| | `--legacy` | Run script in legacy `main()` mode |
-| `-V` | `--version` | Print version information and exit |
-| `-h` | `--help` | Display help and exit |
+### Options for running and compiling
+
+* `-c`, `--compile`: compile the script in release mode.
+* `-C`, `--compile-debug`: compile the script in debug mode.
+* `-p platform`, `--platform=platform`: the platform to compile for: auto (the default, meaning the current one), windows, windows_arm64, linux, linux_arm64, mac, android or ios.
+* `-d`, `--debug`: run the script in the debugger. See Debugging Scripts.
+* `-w level`, `--warnings=level`: what to do with compiler warnings. 0 ignores them, which is the default, 1 prints them, 2 treats them as errors.
+* `-i script`, `--include=script`: include another script, as `#include` does. Repeatable.
+* `-I directory`, `--include-directory=directory`: also search this directory for included scripts. Repeatable.
+* `--callbacks`: run the script in callback mode, with `app_init`, `app_iterate`, `app_event` and `app_quit`.
+* `--legacy`: run the script in the ordinary mode, with `main`. Without either option NVGT uses `main` if the script has one, otherwise callback mode if it has `app_iterate`.
+
+### Options for bundling and configuration
+
+* `-a path`, `--asset=path`: bundle a file or directory with the compiled program, as `#pragma asset` does. Repeatable.
+* `-A path`, `--asset-document=path`: bundle a document, as `#pragma document` does. Repeatable.
+* `-s name=value`, `--set=name=value`: set a configuration property. Repeatable.
+* `-S path`, `--settings=path`: load configuration properties from a file. Repeatable.
+
+### Other options
+
+* `-q`, `--quiet`: do not show anything when a compilation succeeds.
+* `-Q`, `--silent`: do not show anything at all. The exit code tells whether it worked.
+* `-P`, `-Ppath`, `--generate-predefined`, `--generate-predefined=path`: write an as.predefined file, which editors such as VS Code can use for code completion.
+* `-V`, `--version`: print version information and exit.
+* `-h`, `--help`: list the options and exit.
 
 ### Running Scripts
-
-To run a script directly:
 
 ```
 nvgt mygame.nvgt
 ```
 
-To pass arguments to your script:
+Everything after the script's name is passed to the script. If an argument for the script begins with a dash, put two dashes before the first one, or NVGT takes it for an option of its own:
 
 ```
 nvgt mygame.nvgt -- --level 5 --difficulty hard
 ```
 
-Your script receives these arguments via the `ARGS` array and `COMMAND_LINE` string.
-
-### Compiling Scripts
-
-Compile for release (optimized, no debug symbols):
-
-```
-nvgt -c mygame.nvgt
-```
-
-Compile for debug (includes debug symbols):
-
-```
-nvgt -C mygame.nvgt
-```
-
-Cross-compile for a specific platform:
-
-```
-nvgt -c -p linux mygame.nvgt
-nvgt -c --platform=mac mygame.nvgt
-```
-
-Available platforms:
-* `auto` - Detect based on current system (default)
-* `windows` - Windows executable
-* `linux` - Linux executable
-* `mac` - macOS application
-* `android` - Android APK
-* `ios` - iOS application
-
-### Bundling Assets
-
-Include assets in the compiled executable:
-
-```
-nvgt -c -a sounds/footstep.ogg -a sounds/music.ogg mygame.nvgt
-```
-
-Include document assets (placed alongside executable on extraction):
-
-```
-nvgt -c -A readme.txt -A license.txt mygame.nvgt
-```
-
-Alternatively, use `#pragma asset` and `#pragma document` directives in your script.
-
-### Warning Levels
-
-Control how compiler warnings are handled:
-
-```
-nvgt -w 0 mygame.nvgt  # Ignore warnings (default)
-nvgt -w 1 mygame.nvgt  # Print warnings
-nvgt -w 2 mygame.nvgt  # Treat warnings as errors
-```
-
-### Configuration Files
-
-NVGT automatically loads configuration from files named after your script:
-
-* `mygame.properties`
-* `mygame.ini`
-* `mygame.json`
-
-You can also load additional configuration:
-
-```
-nvgt -S custom_config.properties mygame.nvgt
-```
-
-Or set individual properties:
-
-```
-nvgt -s build.windows_bundle=0 -c mygame.nvgt
-```
-
-### Configuration via .nvgtrc
-
-Place a `.nvgtrc` file (INI format) in your script's directory or any parent directory. NVGT searches upward from the script location and loads the first `.nvgtrc` it finds.
-
-### UI Launcher
-
-If NVGT is launched without command line arguments and without a terminal (for example, by double-clicking the executable on Windows), it displays a graphical menu allowing you to:
-
-* Run a script
-* Compile a script in release mode
-* Compile a script in debug mode
-* View version information
-* View command line options
-* Visit nvgt.dev
-
-### Exit Codes
-
-NVGT returns standard exit codes:
-
-| Code | Meaning |
-|------|---------|
-| 0 | Success |
-| 1 | General error |
-| 64 | Usage error (bad command line) |
-
-For silent mode (`-Q`), check the exit code to determine success or failure.
-
 ### Accessing Arguments in Scripts
 
+`ARGS` is an array of strings. Its first element, `ARGS[0]`, is the path of the script when running from source and an empty string in a compiled program, so the arguments themselves start at index 1 in both cases. `COMMAND_LINE` is a single string with the arguments separated by spaces and without the script's path. It can't tell where an argument that contains spaces begins and ends, so prefer `ARGS`.
+
 ```NVGT
+#pragma console
 void main() {
-    // COMMAND_LINE contains all arguments as one string
-    alert("Command Line", COMMAND_LINE);
-    
-    // ARGS is an array of individual arguments
-    for (uint i = 0; i < ARGS.length(); i++) {
-        alert("Argument " + i, ARGS[i]);
-    }
+	println("Everything: " + COMMAND_LINE);
+	for (uint i = 1; i < ARGS.length(); i++) println("Argument " + i + ": " + ARGS[i]);
 }
 ```
 
-### Example: Complete Build Script
+### Compiling Scripts
 
 ```
-# Development run
-nvgt mygame.nvgt
-
-# Run with debugger
-nvgt -d mygame.nvgt
-
-# Release build with assets
-nvgt -c -q -a data/sounds.dat -A readme.txt -A changelog.txt mygame.nvgt
-
-# Cross-compile for Linux
+nvgt -c mygame.nvgt
+nvgt -C mygame.nvgt
 nvgt -c -p linux mygame.nvgt
+```
 
-# Strict compilation (warnings as errors)
+The first command makes a release build, the second a debug build, and the third a Linux build from any system. Compiling for a platform requires its stub, a file named nvgt_ followed by the platform's name and .bin in the stub directory of the NVGT installation. See Compiling your Project for Distribution.
+
+### Bundling Assets
+
+```
+nvgt -c -a sounds.dat -a music -A readme.txt mygame.nvgt
+```
+
+Assets are copied into the bundle next to the executable, or inside the application for mac, Android and iOS. They are not merged into the executable itself; that is what `#pragma embed` does with pack files. To give a file another name in the bundle, write both separated by a semicolon and quote the whole argument: `-a "build/sounds.dat;sounds.dat"`.
+
+### Warnings
+
+```
+nvgt -w 1 mygame.nvgt
 nvgt -c -w 2 mygame.nvgt
+```
+
+Warnings are ignored unless you ask for them, and they often point at real mistakes, such as a number that loses its sign, so it is a good habit to look at them from time to time.
+
+### Configuration Files
+
+Any configuration property can be given with `-s`, for example `-s build.windows_bundle=0`, or kept in a file. NVGT looks for the following:
+
+* config.ini, config.properties and config.json in the directory of the NVGT executable, for all projects on this computer.
+* Files with the name of the NVGT executable and the same extensions, for example nvgt.ini or nvgtw.ini, in its directory or a directory above it.
+* A file with the name of the script and the extension .properties, .ini or .json, for example mygame.ini beside mygame.nvgt.
+* The nearest file named .nvgtrc, in INI format, in the directory of the script or a directory above it. This is handy when a project has several scripts.
+* Files given with `-S`.
+
+The properties, and which file wins if several set the same one, are described in Toolkit Configuration.
+
+### UI Launcher
+
+If you start nvgtw on Windows, or the application on a Mac, without telling it what to run, it shows a small menu with which you can run a script, compile one in release or debug mode, read the version and the command line options, visit nvgt.dev, or exit.
+
+### Exit Codes
+
+* 0: success.
+* 64: no script was given.
+* 65: the script contains errors and could not be run.
+* 70: the script could not be compiled into an executable, stopped because of an unhandled exception, or returned a negative number.
+* 73: the as.predefined file could not be written.
+* 78: there is a mistake in the options or configuration, for example an unknown option or a script file that doesn't exist.
+
+If the script runs to its end, the exit code is what `int main()` returned, or what was passed to `exit()`, or 0 if `main` returns nothing. A compiled program ends with 65 instead of 70 when an exception isn't handled.
+
+In a build script:
+
+```
+nvgt -c -q mygame.nvgt || echo The build failed
 ```
 
 ## Debug vs Release Builds
 
-### Debug Mode (`-C`)
+A script that is run from source or compiled with `-C` is in debug mode. A script can find out whether it runs as a compiled program with `SCRIPT_COMPILED`, but not in which of the two modes it was compiled.
 
-* Includes debug symbols
-* Slower execution
-* Better error messages with line numbers
-* Suitable for development and testing
+A debug build keeps the names of functions and variables, the file names and the line numbers, so the message shown when an exception isn't caught says where it happened. This is useful for a tester's copy, but it also shows the players some of the structure of your script, and the additional information makes the bytecode larger.
 
-### Release Mode (`-c`)
+A release build (`-c`) leaves this information out, and leaves out the check that normally happens at each statement. An exception that isn't caught is still reported with the name of the function, but the file and line are no longer known.
 
-* Optimized for performance
-* Smaller executable size
-* Stripped debug information
-* Suitable for distribution
-
-### Recommendation
-
-Always test your release builds before distribution. Debug and release modes can occasionally behave differently due to timing variations and optimization effects.
+Before you give your game to others, test the release build itself, from its own folder or, better, on another computer. Most problems that only appear there are not caused by the compiler but by a missing file, for example a sound that is on your computer but was not listed as an asset.

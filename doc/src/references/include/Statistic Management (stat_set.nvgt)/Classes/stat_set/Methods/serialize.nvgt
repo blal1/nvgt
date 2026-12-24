@@ -5,7 +5,7 @@
 		string: the serialized stat values, to be loaded with `deserialize()`.
 	## Remarks:
 		Only the names and values of the stats are saved. Text templates, callbacks and user data are not, because they belong to your code rather than to the player's progress.
-		String, whole number and decimal values are saved. Values of any other type are skipped.
+		Strings, whole numbers and decimal numbers are saved. A boolean comes back as the number 1 or 0. Values of any other type are skipped.
 */
 
 // Example:

@@ -9,4 +9,4 @@ Set a key/value entry inside a TOML section (creating the section if needed).
 * `const var&in value`: Value to store (string, integer, float/double, bool, or `json_array`).
 
 ## Returns:
-`bool`: `true` if stored successfully, `false` otherwise.
+`bool`: `true` if stored successfully, `false` if the key or the value is empty.

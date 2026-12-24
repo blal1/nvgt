@@ -1,0 +1,21 @@
+/**
+	Get the distance between a point and the nearest part of a box.
+	double get_clamped_3d_distance(vector current, vector min, vector max);
+	## Arguments:
+		* vector current: the point, such as the position of the player.
+		* vector min: the corner of the box with the lowest coordinates.
+		* vector max: the corner of the box with the highest coordinates.
+	## Returns:
+		double: the distance, or 0 if the point is inside the box.
+	## Remarks:
+		Use this for objects larger than one tile, for which the distance to the center would be misleading.
+*/
+
+// Example:
+#include "rotation.nvgt"
+
+void main() {
+	vector player(0, 0, 0);
+	// A long wall that begins 3 meters to the east.
+	alert("Distance", get_clamped_3d_distance(player, vector(3, -5, 0), vector(4, 5, 2))); // 3
+}

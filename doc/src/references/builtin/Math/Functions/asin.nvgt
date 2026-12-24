@@ -1,13 +1,16 @@
 /**
-	Returns the arc sine of a value in radians.
+	Returns the arc sine of a value, in radians.
 	double asin(double x);
 	## Arguments:
-		* double x: The value whose arc sine is to be calculated.
+		* double x: The value whose arc sine is to be calculated, between -1 and 1.
 	## Returns:
-		double: the arc sine of the given value.
+		double: the arc sine of the given value, between -pi/2 and pi/2, or NaN if x is not between -1 and 1.
+	## Remarks:
+		The arc sine is the inverse of the sine: it returns the angle whose sine is x.
 */
 
 // Example:
 void main() {
-    alert("Example", "The arc sine of 0.5 is " + asin(0.5) + " radians");
+	double angle = asin(0.5);
+	alert("Example", "The arc sine of 0.5 is " + angle + " radians, or " + round(angle * 180 / 3.14159265, 2) + " degrees"); // 30 degrees
 }

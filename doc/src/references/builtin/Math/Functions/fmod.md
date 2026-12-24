@@ -20,6 +20,8 @@ Mathematically, fmod(a, b) = a - trunc(a/b) * b, where trunc rounds toward zero.
 
 This differs from the `remainder` function, which rounds to the nearest integer instead of truncating.
 
+In a script the `%` operator does the same thing with floating-point values, except that it throws a "Divide by zero" exception if b is zero.
+
 Special cases:
 * fmod(x, y) = NaN if y is zero
 * fmod(x, y) = NaN if x is infinite

@@ -1,0 +1,23 @@
+/**
+	Restore a position that was returned by the get_state method.
+	bool set_state(const string&in state);
+	## Arguments:
+		* const string&in state: A state from a generator of the same class. If it is empty, the generator is seeded again with random bytes from the operating system.
+	## Returns:
+		bool: True on success, or false if the string doesn't hold a state of the right size, in which case the generator is unchanged.
+	## Remarks:
+		Only the size of the state is checked. The random_pcg and random_xorshift classes have states of the same size, so passing one the state of the other succeeds, but doesn't give meaningful results.
+*/
+
+// Example:
+void main() {
+	random_well original(5);
+	original.next();
+	// Make a second generator that continues from the same point.
+	random_well copy;
+	if (!copy.set_state(original.get_state())) {
+		alert("Error", "This isn't a valid state");
+		return;
+	}
+	alert("Same number twice", original.range(1, 100) + ", " + copy.range(1, 100));
+}

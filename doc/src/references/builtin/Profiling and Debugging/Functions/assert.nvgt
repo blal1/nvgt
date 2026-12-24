@@ -1,16 +1,29 @@
 /**
-	Evaluates an expression and terminates the script execution if the result is false.
-	void assert(bool expression, string message = "");
-	## Arguments
-		* expression: The expression to evaluate.
-		* message: The message to display if false.
-	## Remarks
-		This is useful for testing and debugging scenarios, allowing you to report a problem.
-		In the event that the evaluated expression returns false, an exception is thrown, using the message parameter in the event that the exception is unhandled.
-		Please note that, unlike BGT, asserts can actually trigger in release builds.
+	Throws an exception if an expression is false.
+	void assert(bool expression, const string&in fail_text = "");
+	## Arguments:
+		* bool expression: the expression that you expect to be true.
+		* const string&in fail_text = "": extra text to include in the exception, such as what was expected.
+	## Remarks:
+		Use this to state something that must always be true at a certain point in your code, so that a mistake is reported where it happens and not much later. If the expression is true, nothing happens.
+		The exception can be caught with a try and catch block like any other. If it isn't caught, NVGT shows it with the call stack and the script ends.
+		This differs from BGT in 2 ways. The function doesn't return a value, and it also works in compiled games, so don't write an assert for a condition that your players could cause.
 */
 
 // Example:
+int average(int[]@ values) {
+	assert(values.length() > 0, "average needs at least one value");
+	int total = 0;
+	for (uint i = 0; i < values.length(); i++) total += values[i];
+	return total / values.length();
+}
+
 void main() {
-	assert(false, "I am an assertion violation. I love causing chaos!");
+	alert("Average", average({10, 20, 30}));
+	try {
+		int[] nothing;
+		average(nothing);
+	} catch {
+		alert("Assertion failed", get_exception_info());
+	}
 }

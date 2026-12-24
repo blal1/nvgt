@@ -1,210 +1,226 @@
 # Game Programming in Practice Part I: Memory Train
 
-In this first tutorial we will develop a game called **Memory Train**. No, it will not involve motorized strolls down Memory Lane, and neither will we deal with wagonloads of microchips. This game will train your memory, hence the title.
+This is the first of three tutorials in which you build a complete game from an empty file. The game is called **Memory Train**: the computer plays a growing series of tones, and you have to play it back from memory. You need no programming experience. If a word such as "function" or "variable" is new to you, it is explained when it first comes up, and the AngelScript Language Reference in this manual covers each of them in more depth.
 
-> Adapted for NVGT from the classic three-part BGT *Game Programming in Practice* tutorial series, updated throughout to use modern NVGT APIs (`show_window`, `menu.nvgt`, `sound`, `tts_voice`, and cross-platform timing).
+The series follows the plan of the *Game Programming in Practice* tutorials that came with BGT, the engine that inspired NVGT. The games are the same, but the code uses NVGT's own classes. Notes for BGT users point out where the two engines differ.
 
 ## 1. An Overview of the Game Creation Process
 
-The story of every game begins with an idea, an initial metaphorical spark in the designer's brain. This is the one creative impulse out of which the entire project evolves. It is vital that we hold on to that initial idea throughout the entire process of designing, implementing, and testing. Only when we hold on to that first creative impulse will we later be able to determine if we are still on track and take corrective measures if it turns out that we are not. Such an initial idea will usually fit into one small paragraph of text, often a single sentence.
+A game starts as an idea that fits in a sentence or two. Write that sentence down before anything else. Weeks later, when you wonder whether a new feature belongs in the game, it is the sentence you compare the feature with.
 
-Before we dive into programming tasks, let us talk briefly about the process that leads from that initial idea to the finished game. This process involves a number of activities, including gameplay design, story design, sound design, implementation, and testing. For the purposes of describing the game creation process, let us assume that each of these activities is carried out by another person.
+Between the idea and the finished game lie several kinds of work:
 
-The central role is played by the gameplay designer because her job is to create the high-level design of how the game will operate. If we were to design a card game, for instance, the gameplay designer would primarily concern herself with creating the rules of the game. Here are some questions the gameplay designer would need to ask herself: How many cards does the game use? Will it be a trump game? Will there be suits and ranks? How will the score be determined? How long should the typical game take? Will it be possible to play against the computer? Against a human opponent at the same computer? Over the network? All of these questions can be answered without drawing a single picture, without recording a single sound effect, and without writing a single line of code.
+* **Gameplay design** decides the rules. What can the player do? What makes the game harder? How does it end, and how is the score worked out? For a card game, this would be the number of cards, the value of each suit, and the number of players. None of it requires code or sound.
+* **Story design** decides who and where the player is, if the game has a story at all.
+* **Sound design** decides what the player hears. In an audio game this is also the whole user interface, so every fact the player needs must have a sound or a spoken message.
+* **Implementation** turns the rules into a program.
+* **Testing** finds out whether the program does what the rules say, and whether the rules are any fun.
 
-In determining the high-level design, the gameplay designer generates the input required by most of the other team members. For example, the programmer needs to know the exact rules of the game in order to be able to translate them into code.
+In a team, different people do these jobs. If you work alone, you do all of them, and it still pays to keep them apart. When you know the rules before you start to code, you only have to think about one problem at a time.
 
-Eventually, the combined effort of programmer and sound designer will culminate in a finished prototype. This is in turn closely inspected by the gameplay designer to ensure that the finished product will meet her expectations. In case the prototype does not live up to the gameplay designer's expectations, the appropriate changes will be performed by the various team members and a new prototype is created. This loop continues until the gameplay designer determines that the resulting prototype is in fact the game she designed. Finally, as with any piece of software, the game will have to go through the various stages of alpha and beta testing to ensure its quality. Alpha testing is performed behind closed doors by a dedicated team of testers, while beta testing is performed by potential players volunteering to give your product a try before it is finally released.
+The work goes around in circles. You build a rough version, called a prototype, play it, notice what is wrong, change the design, and build again. Once you are happy with it, a few people you know test it (alpha testing), and then a larger group of volunteers (beta testing). Listen to them carefully: you know how your game is meant to be played, and they don't.
 
 ## 2. Designing Memory Train
 
-For this project the initial idea is as follows:
+The idea in one sentence:
 
-> The objective in our game is to repeat sequences of tones which get more complex as the game progresses.
+> The player repeats sequences of tones, which get one tone longer each time.
 
-Here is how it works: The game is played using the arrow keys, and each of the four arrow keys is associated with a specific tone. When the game begins, the computer randomly plays one of the four tones, and the player has to hit the corresponding arrow key. Next, the computer plays that first tone again and then adds a second tone, and the player has to hit the two corresponding arrow keys in sequence. If the player gets it right, the computer adds yet a third tone, and the player has to repeat all three tones in sequence by hitting the corresponding keys. This process continues until the player makes a mistake by either pressing the wrong key or failing to react within a certain amount of time. When the player makes a mistake the computer will play a special sound after which the final score will be announced. The final score is the number of tones which the player was able to repeat in sequence.
+That is not yet enough to program from, so let us fill in the rules.
 
-Here is an example:
+* There are four tones, and each belongs to one arrow key.
+* The computer picks a tone at random and plays it. The player answers by pressing the matching arrow key.
+* The computer then plays the same tone again, followed by a second random one. The player repeats both, in order.
+* This goes on, one tone more in every round, until the player presses a wrong key or hesitates too long.
+* The game then plays an error sound and announces the score, which is the length of the longest sequence repeated correctly.
+* After every five tones, the computer plays a little faster.
 
-* The computer plays the tone for the up arrow key.
-* The player hits the up arrow key.
-* The computer plays the tones for up arrow and left arrow, one after the other.
-* The player hits up arrow then left arrow.
-* The computer plays the tones for up arrow, left arrow, left arrow.
-* The player hits up arrow, left arrow, left arrow.
-* The computer plays the tones for up, left, left, down.
-* The player presses up arrow, right arrow, thereby making a mistake.
-* The game ends, and the final score is 3 points because the longest sequence the player successfully repeated consisted of three tones.
+Playing an example through on paper is a good way to find gaps in the rules:
 
-A key aspect of successfully playing this game is memorizing which arrow key is tied to which tone. To make this as easy as possible we will implement a keyboard practice mode in which the player can press the arrow keys and listen to the tones they generate without any time constraints. To enter this practice mode, the player selects the appropriate option from a menu. Not only will this make our game look considerably more professional, it will also introduce how to create accessible menus in NVGT. And our menu will also have background music.
+* The computer plays up. The player presses up.
+* The computer plays up, left. The player presses up, left.
+* The computer plays up, left, left. The player presses up, left, left.
+* The computer plays up, left, left, down. The player presses up, then right. That is a mistake.
+* The score is 3, because three tones were the longest sequence without a mistake.
+
+The example raises a question: how does the player learn which tone belongs to which key? Losing the first few games just to find out would be annoying. So we add a practice mode, where the arrow keys play their tones and nothing can go wrong. And since there are now two things to choose from, we need a menu, which we will give some background music.
 
 ### Exercise: Sound List
 
-Reread the game design above and create a list of the sounds the game will contain.
+Go through the design again and list every sound the game needs. Then compare your list with this one.
 
 **Solution:**
 
-* Four sounds for the four different tones (`1.wav`, `2.wav`, `3.wav`, `4.wav`)
-* An error sound to play when the player makes a mistake (`error.wav`)
-* A music loop to play when the menu is active (`music.wav`)
+* Four tones: `1.wav`, `2.wav`, `3.wav` and `4.wav`
+* A sound for a mistake: `error.wav`
+* Music for the menu that can be looped: `music.wav`
 
-Since this is a tutorial about programming rather than sound design, you will need to create or supply the sounds that you wish to use for the game. NVGT natively supports `.wav`, `.ogg`, `.mp3`, and `.flac` files, so you can substitute `.ogg` if you prefer—just make sure the filenames match the ones in your script.
+If you have sounds of your own, give them these names. If not, NVGT can make placeholders for you. Section 3.1 shows how.
 
 ## 3. Implementing Memory Train
 
 ### 3.1 Preparations
 
-Before diving into source code, let us get a few preliminaries out of the way:
+1. Install NVGT if you haven't done so yet.
+2. Create a new, empty folder for the game.
+3. In that folder, create a text file called `make_sounds.nvgt` with the following content, and run it once. It uses the `tone_synth` class to write the six sound files into the folder. You don't need to understand this script yet.
 
-1. Ensure NVGT is installed on your computer.
-2. Create a new, empty directory for this project, and place the six sound files (`1.wav`, `2.wav`, `3.wav`, `4.wav`, `error.wav`, `music.wav`) inside this directory.
-3. Open your favorite text editor and create an empty text file called `memory_train.nvgt` in the newly created directory.
+```NVGT
+// Writes the placeholder sounds for Memory Train into the current folder.
+void beep(string filename, double frequency, int length, int waveform, double volume) {
+	tone_synth synth;
+	synth.waveform_type = waveform; // 1 sawtooth, 2 square, 3 sine, 4 triangle.
+	synth.volume = volume; // In decibels, 0 is the loudest.
+	synth.set_edge_fades(5, 60); // Fade in and out, in milliseconds.
+	synth.freq_ms(frequency, length);
+	if (!synth.write_wave_file(filename)) alert("Error", "Could not write " + filename);
+}
 
-> **Tip:** Some text editors, including Notepad on Windows, may append a `.txt` extension to filenames unless you wrap the filename in double quotes (`"memory_train.nvgt"`) or select **All Files** in the Save dialog.
+void make_music(string filename) {
+	tone_synth synth;
+	synth.waveform_type = 4;
+	synth.volume = -12;
+	synth.tempo = 120; // Beats per minute.
+	string[] tune = {"C3", "G3", "E4", "G3", "A2", "E3", "C4", "E3"};
+	for (uint i = 0; i < tune.length(); i++) {
+		synth.note(tune[i], 0.5); // Half a beat. This does not move the cursor...
+		synth.rest(0.5); // ...so step over the note before writing the next one.
+	}
+	if (!synth.write_wave_file(filename)) alert("Error", "Could not write " + filename);
+}
+
+void main() {
+	beep("1.wav", 262, 400, 3, -6); // Left arrow.
+	beep("2.wav", 330, 400, 3, -6); // Down arrow.
+	beep("3.wav", 392, 400, 3, -6); // Right arrow.
+	beep("4.wav", 523, 400, 3, -6); // Up arrow.
+	beep("error.wav", 98, 700, 1, -10);
+	make_music("music.wav");
+	alert("Done", "The sounds are ready.");
+}
+```
+
+4. Create a second, empty text file called `memory_train.nvgt`. This will be the game.
+
+To run a script, press Enter on it in your file manager if `.nvgt` files are associated with NVGT, or type `nvgt memory_train.nvgt` in a terminal.
+
+Some editors, such as Notepad, add `.txt` to the name of a new file. To prevent this, type the name in quotes when saving, or choose "All files" as the type.
+
+You are free to replace the placeholders with better sounds later. NVGT also loads `.ogg`, `.mp3` and `.flac` files. If you use one of these, change the name in the script too.
 
 ### 3.2 The Smallest Possible NVGT Script
 
-Every NVGT script contains one or more functions. The word "function" comes from the Latin *functio*, which means "execution" or "performance." In programming, a function is a block of code that performs a well-defined task.
+A script is made of **functions**. A function is a named piece of code that does one job. It can ask other functions to do part of that job, which is known as **calling** them. The caller waits until the function it called is finished, and then carries on where it left off. It is like sending someone out for bread while you are cooking: you can't make the sandwiches until they come back.
 
-A function, in performing its task, can call other functions to carry out subtasks. The important thing to keep in mind here is that when one function calls another, the calling function is not finished. Several functions may be active at the same time, but only one of them is currently in control. As an example from daily life, suppose the function `get_dressed` calls the function `put_on_socks`. While `put_on_socks` is in control, `get_dressed` is patiently waiting for `put_on_socks` to finish. As soon as that happens, `get_dressed` resumes right after the call to `put_on_socks`.
+When it is finished, a function may hand a result back to its caller. This is the **return value**, the bread in our comparison.
 
-Once a function finishes it may also return a value to its caller. This is called the function's **return value** (or result).
+This is the shortest script that NVGT will run:
 
-Here is the smallest possible NVGT script. Although it does nothing at all, it provides the skeleton of every NVGT program, including Memory Train:
-
-```nvgt
+```NVGT
 void main() {
 }
 ```
 
-This defines a single function called `main`. The word `void` specifies that this function has no return value. The name `main` is special: execution of every NVGT script begins at the opening brace of `main` and ends when `main` reaches its closing brace.
+It defines one function, called `main`, that does nothing. The word `void` in front of it means that it has no return value. The name matters: NVGT starts every script by calling `main`, and the script ends when `main` does. Everything between the braces is the body of the function.
 
 ### 3.3 A Script That Does Something
 
-Let us make our script actually do something by placing an instruction between those braces.
+**Exercise:** Look up the function `alert` in the reference, in the User Interface section. Then write a script which shows a message box with the title "Important Information" and a message that introduces you as a programmer.
 
-**Exercise:** Look up the `alert` function in the Builtin API Reference (under **User Interface**), and modify your script to display a message box with the title `"Important Information"` and the message `"Hello, I am <Your Name>, and I am a programmer."`.
+One solution is:
 
-Your script should look like this:
-
-```nvgt
+```NVGT
 void main() {
-	alert("Important Information", "Hello, I am Jane Smith, and I am a programmer.");
+	alert("Important Information", "Hello, I am Sam, and I am a programmer.");
 }
 ```
 
-Save the file and run it (for example by running `nvgt memory_train.nvgt` from a terminal, or pressing Enter on `memory_train.nvgt` if `.nvgt` files are associated with NVGT).
+The line in the middle is a **function call**. After the function's name come its **arguments** in parentheses, separated by commas: here the title and the message. The line ends with a semicolon, as nearly every instruction does.
 
-The line `alert("Important Information", "Hello, I am Jane Smith, and I am a programmer.");` is a **function call**. The function being called is `alert`, and the calling function is `main`. We pass two pieces of information inside the parentheses—a title and a message—called **arguments** (or parameters), and end the statement with a semicolon.
+Instructions are carried out from top to bottom. Add a second call, and the second box appears once the first is closed:
 
-Now add a second call to `alert`:
-
-```nvgt
+```NVGT
 void main() {
-	alert("Important Information", "Hello, I am Jane Smith, and I am a programmer.");
-	alert("How many roads must a man walk down?", "The answer is 42.");
+	alert("Important Information", "Hello, I am Sam, and I am a programmer.");
+	alert("One more thing", "I have just written my second instruction.");
 }
 ```
-
-When you run this script, it displays two message boxes one after the other. As soon as the first `alert` finishes, control returns to `main`, which then calls `alert` a second time.
 
 ### 3.4 Making Decisions
 
-Interactive scripts need to make decisions based on what the user does. Look at the following script:
+A game has to react to the player. The simplest way to get an answer from someone is the function `question`, which shows a box with a Yes and a No button. According to the reference, it returns 1 for yes and 2 for no.
 
-```nvgt
+To do something with that answer, we have to keep it somewhere. That is what a **variable** is for: a named place that holds a value. This script stores the answer in a variable called `answer`, and then shows it:
+
+```NVGT
 void main() {
-	question("A personal question", "Do you believe in the flying spaghetti monster?");
+	int answer;
+	answer = question("A personal question", "Do you talk to your computer?");
+	alert("Thank you", "Your answer was number " + answer + ".");
 }
 ```
 
-Instead of a solitary OK button, `question` displays **Yes** and **No** buttons.
+The word `int` means that the variable holds an integer, which is a whole number. The `=` sign puts the value on its right into the variable on its left.
 
-**Exercise:** Read the entry for `question` in the **User Interface** section of the Builtin API Reference.
+The `+` sign glues the pieces of text and the number together. With two numbers, the same sign would add them up.
 
-As documented in the reference, `question` returns `1` when the user chooses Yes, `2` when the user chooses No, and `0` if an error occurs. To store that return value, we define a **variable**—a named container for a value that can change:
+Now we can let the script take a different path for each answer:
 
-```nvgt
-int answer;
-```
-
-Here `int` stands for integer (a whole number without a decimal point), and `answer` is the variable's name. We assign the return value of `question` to `answer` using `=`:
-
-```nvgt
+```NVGT
 void main() {
-	int answer;
-	answer = question("A personal question", "Do you believe in the flying spaghetti monster?");
-	alert("Thank you!", "Your answer was " + answer + ". See you later.");
-}
-```
-
-Notice how the `+` operator joins `"Your answer was "`, the integer `answer`, and `". See you later."` into a single **string** (a sequence of characters). Because `+` both adds numbers and concatenates strings depending on context, it is called an **overloaded operator**.
-
-Now let us react differently depending on which button the user clicked, using an `if` / `else if` / `else` statement:
-
-```nvgt
-void main() {
-	int answer;
-	answer = question("A personal question", "Do you believe in the flying spaghetti monster?");
+	int answer = question("A personal question", "Do you talk to your computer?");
 	if (answer == 1) {
-		alert("How interesting!", "Thank you for being that honest.");
+		alert("Good", "It gets lonely in here.");
 	} else if (answer == 2) {
-		alert("I thought so!", "Now don't tell me the invisible pink unicorn got you first.");
+		alert("I see", "Then who typed this script?");
 	} else {
-		alert("Whoops!", "Something is dreadfully wrong here! Maybe it's the monster taking revenge.");
+		alert("Odd", "You managed to choose neither yes nor no.");
 	}
 }
 ```
 
-Keep these rules in mind:
+Three things to remember:
 
-* The keyword `if` is always followed by a condition in parentheses, and never followed directly by a semicolon before the body.
-* Testing whether two values are equal uses the double equals sign `==`, because the single equals sign `=` is reserved for assignment.
-* Always enclosing every branch in braces `{ ... }` is a good habit even for single-line branches, because adding a second statement later will never accidentally break the logic.
+* The condition after `if` is always in parentheses. There is no semicolon after it.
+* `==` asks whether two values are equal, while `=` stores a value. Mixing them up is one of the most common mistakes there is.
+* The braces may be left out if a branch has only one instruction. Write them anyway. Sooner or later you will add a second instruction, and without the braces it would not belong to the branch.
 
-**Exercise:** What is the single equal sign `=` used for? Also review the `if`, `while`, and `for` statements in the **AngelScript Language Reference** tutorial, as all three will be used below.
+**Exercise:** We will also use the loops `while`, `do` and `for`. Read about them in the AngelScript Language Reference if you haven't met them before.
 
 ### 3.5 A Menu for Memory Train
 
-Now let us return to building Memory Train and give it a proper main menu.
+NVGT comes with a set of scripts you can use in your own, known as includes. One of them, `menu.nvgt`, provides a menu which is operated with the arrow keys, speaks through the player's screen reader if there is one, and lets the player jump to an item by its first letter.
 
-NVGT includes a modern, screen-reader-aware menu class in the bundled include **`menu.nvgt`** (built on top of `audio_form` and `speech.nvgt`). It automatically supports arrow-key navigation, first-letter navigation, wrapping, Escape handling, and both screen readers and TTS.
+A menu is an **object**. An object bundles data with the functions that work on it. The data are its **properties**, the functions its **methods**, and you reach both by writing the object's name, a dot, and the name of the property or method. What properties and methods an object has is determined by its type, which is called its **class**.
 
-> **BGT Upgrader Note:** If you are porting an older BGT script directly, NVGT also bundles `bgt_dynamic_menu.nvgt` (`dynamic_menu`), which preserves the 1-based BGT interface (`add_item_tts`, `run(intro, is_tts)`). For new NVGT games, however, `menu.nvgt` is strongly recommended.
-
-Before writing the menu code, let us summarize what we know about **objects**:
-
-* An **object** is a value that bundles variables (**properties**) and functions (**methods**) together inside a single variable.
-* An object gets its methods and properties from its **class** (type).
-* To access a method or property of an object, write the object name, a dot `.`, and the member name (for example `m.add_item("Start game")`).
-
-Examine the following script:
-
-```nvgt
+```NVGT
 #include "menu.nvgt"
 
 void main() {
 	show_window("Memory Train");
 	menu m;
+	m.intro_text = "Please choose a menu item with the arrow keys, then hit enter to activate it.";
+	m.wrap = true;
 	m.add_item("Start game");
 	m.add_item("Keyboard practice");
 	m.add_item("Exit game");
-	m.allow_escape = true;
-	m.wrap = true;
-	m.intro_text = "Please choose a menu item with the arrow keys, then hit enter to activate it.";
-	m.run();
+	int choice = m.run();
+	alert("Your choice", "The menu returned " + choice + ".");
 }
 ```
 
-Let us examine each part:
+* `#include "menu.nvgt"` makes the `menu` class available.
+* `show_window` opens the game's window. There is nothing to see in it, but only a window can receive key presses, so every game needs one.
+* `menu m;` creates an object of the class `menu` and names it `m`.
+* `intro_text` is what the menu says when it opens. With `wrap` set to true, moving down from the last item leads back to the first.
+* `add_item` adds an item to the end of the menu.
+* `run` lets the player use the menu, and returns the position of the item they chose. Positions start at 0, so "Start game" is 0 and "Exit game" is 2. If the player presses escape, the result is -1.
 
-* `#include "menu.nvgt"` pulls in NVGT's bundled `menu` class (along with `form.nvgt` and `speech.nvgt`).
-* `show_window("Memory Train");` creates and displays the game window. Even for a purely audio game, a window is required by the operating system so your game receives keyboard focus and players can switch cleanly between your game and other applications.
-* `menu m;` defines an object variable named `m` of class `menu`.
-* `m.add_item(...)` adds items to the menu. Unlike BGT's 1-based `dynamic_menu`, NVGT's `menu` uses **0-based indices**: `"Start game"` is index `0`, `"Keyboard practice"` is index `1`, `"Exit game"` is index `2`, and pressing Escape returns `-1`.
-* `m.run()` runs the menu loop until the user selects an item or presses Escape, and returns the selected index.
+Counting from zero takes some getting used to, but nearly everything in NVGT does it.
 
-**Exercise:** Consider the object definition `file saved_game;`. Consulting the `file` class in the **Streams** API reference, which of the following lines are valid in NVGT?
+> **BGT note:** BGT's `dynamic_menu` counted from 1 and returned 0 for escape. If you are porting an old script, the include `bgt_dynamic_menu.nvgt` still behaves that way. For a new game, use `menu.nvgt`.
+
+**Exercise:** Suppose a script contains the line `file saved_game;`. Look up the `file` class in the reference. Which of these lines are correct?
 
 * `saved_game.open("test.dat", "w");`
 * `saved_game.print("Hello, world!");`
@@ -212,110 +228,99 @@ Let us examine each part:
 * `saved_game.close();`
 * `saved_game.open("test2.dat");`
 
-*(Answer: `open("test.dat", "w")`, `write("Hello again!")`, and `close()` are valid; `file` has no `print` method, and `open` requires the second `open_mode` argument.)*
+**Solution:** The first, third and fourth. A file has no method called `print`, and `open` also needs to be told whether you want to read or write.
 
 ### 3.6 Sound and Speech
 
-Two more building blocks are required for Memory Train: playing audio and speaking text.
+A sound is an object of the class `sound`. Its `load` method reads a sound file, and `play` starts it. This script plays the menu music once:
 
-In NVGT, a sound is represented by a `sound` object. Think of it like a media player with `load()`, `play()`, `pause()`, and `stop()` methods, a `volume` property (in decibels, where `0` is full volume and negative values are quieter), and a `playing` property that is `true` while audio is playing:
-
-```nvgt
+```NVGT
 void main() {
-	sound intro; // Creates the sound object.
-	intro.load("intro.wav"); // Loads the sound into memory.
-	intro.play(); // Starts playing.
-	while (intro.playing) {
-		// Do something while the intro is playing.
-		wait(5); // Yield 5 milliseconds to the OS and other apps.
+	show_window("Sound test");
+	sound music;
+	if (!music.load("music.wav")) {
+		alert("Error", "The music could not be loaded.");
+		return;
 	}
-	// The sound has stopped.
+	music.volume = -10;
+	music.play();
+	while (music.playing) {
+		wait(5);
+	}
 }
 ```
 
-For spoken feedback, NVGT provides the built-in `tts_voice` class (as well as the higher-level `speak()` helper in `speech.nvgt`, which speaks through an active screen reader first and automatically falls back to `tts_voice`). The two key methods of `tts_voice` are:
+* `load` returns true if it worked. The `!` means "not", so the message appears if loading failed. If you ignore the result, a misspelled file name leads to silence and nothing else, and in an audio game that is hard to track down.
+* `volume` is measured in decibels. 0 is the loudest, and -100 is silence.
+* `play` returns at once, while the sound goes on in the background. If the script ended here, the sound would be cut off, so the loop waits for as long as `playing` is true.
+* `stop` ends the sound, `play_looped` repeats it until it is stopped, and `play_wait` does the waiting for you.
 
-* `speak(text)`: starts speaking asynchronously in the background while your script continues executing.
-* `speak_wait(text)`: speaks the text and waits until speech finishes before moving to the next instruction.
+To make the game talk, we use an object of the class `tts_voice`. Its method `speak` starts to speak and returns at once. `speak_wait` returns when the text has been spoken.
 
 ### 3.7 Time
 
-Games need to track time accurately. NVGT provides the `timer` object with two essential members:
+Our game has to notice when the player takes too long. For this there is the class `timer`. A timer starts running when it is created. Its property `elapsed` tells you how many milliseconds have gone by, and `restart` sets it back to zero.
 
-* `restart()`: resets the timer back to zero milliseconds.
-* `elapsed`: returns the number of milliseconds that have passed since the timer was created or last restarted.
+You have already met the function `wait`, which does nothing for the given number of milliseconds. Every loop that waits for something needs a call to it. It gives other programs a turn, and it is also the moment at which NVGT finds out about key presses. A loop without `wait` never notices the keyboard and uses all the processing power it can get.
 
-Always call `wait(5)` inside busy loops. Not only does `wait` let other applications run smoothly and save CPU/battery, it also pumps NVGT's window and input events! However, never rely on `wait()` alone for precise game timing—always measure elapsed time with a `timer`.
+Don't use `wait` to measure time, though. A `wait(5)` can take somewhat longer than 5 milliseconds, and in a loop these small errors add up. Use a timer.
 
 ### 3.8 Keyboard Input
 
-NVGT provides two primary functions for polling keyboard keys:
+There are two basic ways to ask about a key:
 
-* `key_down(key)`: returns `true` for as long as the key is held down.
-* `key_pressed(key)`: returns `true` only once when the key transitions from up to down; it will not return `true` again until the key is released and pressed anew.
+* `key_down(KEY_LEFT)` is true for as long as the left arrow is held down.
+* `key_pressed(KEY_LEFT)` is true once for every press. Ask again right afterwards, and the answer is false until the key has been released and pressed again.
 
-Key constants such as `KEY_LEFT`, `KEY_RIGHT`, `KEY_UP`, `KEY_DOWN`, `KEY_SPACE`, and `KEY_ESCAPE` are listed in **Key Codes and Constants** in the Appendix.
+Memory Train is about single presses, so we will use `key_pressed`. The names of all keys are listed in the appendix, under Key Codes and Constants.
 
 ### 3.9 The `main` Function
 
-We are ready to write the core of Memory Train. The `main` function has five responsibilities:
+Now we know enough to write the main function. It has to:
 
-1. Load the four tones, error sound, and menu music into memory.
-2. Configure the main menu.
-3. Show the game window and speak a short welcome message.
-4. Loop the menu and call `play_round()` or `keyboard_practice()` based on the player's choice.
-5. Exit cleanly when the player presses Escape (`-1`) or chooses **Exit game** (`2`).
+1. Load the six sounds.
+2. Set up the menu.
+3. Show the window and greet the player.
+4. Run the menu again and again, and start whatever the player chooses.
+5. Say goodbye once they choose to leave.
 
-```nvgt
+Two of the menu items lead to parts of the game that don't exist yet. NVGT won't run a script that calls a missing function, so we write placeholders for them. This is a useful habit: the script can be run and tested at every stage, and you never have to look for a mistake in more than the last few lines you wrote.
+
+Put this into `memory_train.nvgt` and try it:
+
+```NVGT
 #include "menu.nvgt"
 
 // Sound objects.
 sound music;
 sound error_sound;
 sound[] tone(4); // The four tones used for sequences.
+tts_voice voice; // Speaks every message in the game.
 
 void main() {
-	// Load the four tones.
-	tone[0].load("1.wav");
-	tone[0].volume = -10;
-	tone[1].load("2.wav");
-	tone[1].volume = -10;
-	tone[2].load("3.wav");
-	tone[2].volume = -10;
-	tone[3].load("4.wav");
-	tone[3].volume = -10;
+	// Load the four tones: 1.wav, 2.wav, 3.wav and 4.wav.
+	for (uint i = 0; i < tone.length(); i++) {
+		load_sound(tone[i], (i + 1) + ".wav");
+	}
+	load_sound(error_sound, "error.wav");
+	load_sound(music, "music.wav");
 
-	// Load the error sound.
-	error_sound.load("error.wav");
-	error_sound.volume = -10;
-
-	// Load the music.
-	music.load("music.wav");
-	music.volume = -10;
-
-	// Set up voice.
-	tts_voice voice;
-
-	// Set up menu.
+	// Set up the menu.
 	menu m;
-	m.allow_escape = true;
 	m.wrap = true;
 	m.intro_text = "Please choose a menu item with the arrow keys, then hit enter to activate it.";
 	m.add_item("Start game");
 	m.add_item("Keyboard practice");
 	m.add_item("Exit game");
 
-	// Show game window and speak welcome message.
+	// Show the game window and speak a welcome message.
 	show_window("Memory Train");
 	voice.speak_wait("Welcome to Memory Train!");
 
-	// Loop the music in the background before running the menu.
 	music.play_looped();
-
-	int choice; // Stores the user's menu selection (0-based, or -1 on Escape).
-
+	int choice; // The position of the chosen item, or -1 for escape.
 	do {
-		m.automatic_intro = true;
+		m.automatic_intro = true; // Speak the introduction again every time.
 		choice = m.run();
 		if (choice == 0) {
 			music.stop();
@@ -328,212 +333,235 @@ void main() {
 		}
 	} while (choice != -1 and choice != 2);
 
-	// The user pressed escape or chose to exit.
 	music.stop();
 	voice.speak_wait("Thanks for playing.");
 }
+
+// Loads a sound, or explains what is missing and quits.
+void load_sound(sound@ s, string filename) {
+	if (!s.load(filename)) {
+		alert("Memory Train", "The sound file " + filename + " could not be loaded.");
+		exit();
+	}
+	s.volume = -10;
+}
+
+// Placeholders. We will replace these two functions in the next sections.
+void play_round() {
+	voice.speak_wait("The game is not written yet.");
+}
+
+void keyboard_practice() {
+	voice.speak_wait("Keyboard practice is not written yet.");
+}
 ```
+
+Some of this is new.
+
+The variables at the top are defined outside of any function. They are **global**, which means that all functions can use them. A variable defined inside a function is **local**: it exists only while that function runs.
+
+`sound[] tone(4);` defines an **array**, a numbered row of variables of the same type. This one holds four sounds, `tone[0]` to `tone[3]`. Because they have numbers, a `for` loop can load them all, and later we can say "play tone number `i`" without having to care which one it is. The file names start at 1, hence the `i + 1`.
+
+Loading a sound takes the same steps every time, so they have a function of their own. `load_sound` receives the sound to load as a `sound@`. The `@` stands for a **handle**, which refers to an existing object instead of copying it. The function works on the very sound you pass to it. If the file is missing, it says so and calls `exit`, which ends the program.
+
+A `do` loop checks its condition at the end, so its body runs at least once. That suits a menu: we have to show it before we can know whether the player wants to leave.
+
+A menu speaks its introduction only the first time. Setting `automatic_intro` to true before every run makes it do so again after each game.
 
 ### 3.10 Keyboard Practice
 
-When the player chooses **Keyboard practice**, `main` calls `keyboard_practice()`. It speaks brief instructions, listens for the four arrow keys, plays the matching tone for each, and returns when the player presses Escape:
+Practice mode listens for the arrow keys and plays their tones until the player presses escape. Replace the placeholder `keyboard_practice` with these two functions:
 
-```nvgt
+```NVGT
 void keyboard_practice() {
-	tts_voice voice;
 	voice.speak_wait("Press the arrow keys to find out which key generates which tone.");
 	voice.speak_wait("Press escape to stop practicing.");
 	while (!key_pressed(KEY_ESCAPE)) {
-		if (key_pressed(KEY_LEFT)) {
-			play_tone(0);
-		} else if (key_pressed(KEY_DOWN)) {
-			play_tone(1);
-		} else if (key_pressed(KEY_RIGHT)) {
-			play_tone(2);
-		} else if (key_pressed(KEY_UP)) {
-			play_tone(3);
+		int input = read_arrow_key();
+		if (input >= 0) {
+			play_tone(input);
 		}
 		wait(5);
 	}
 }
+
+// Returns the number of the tone that belongs to the arrow key which was just pressed, or -1.
+int read_arrow_key() {
+	if (key_pressed(KEY_LEFT)) {
+		return 0;
+	} else if (key_pressed(KEY_DOWN)) {
+		return 1;
+	} else if (key_pressed(KEY_RIGHT)) {
+		return 2;
+	} else if (key_pressed(KEY_UP)) {
+		return 3;
+	}
+	return -1;
+}
 ```
+
+The arrow keys will be needed again in the game itself. So instead of dealing with them right in the practice loop, we give the job to a function which turns a key press into a tone number. It returns -1 if no arrow key was pressed. This works because -1 can never be the number of a tone.
+
+The script won't run until we have added `play_tone`, which is next.
 
 ### 3.11 Playing a Tone
 
-Notice how `keyboard_practice()` delegates tone playback to a small helper function `play_tone(int i)`. Stopping the tone before replaying ensures rapid keypresses always restart cleanly from the beginning:
-
-```nvgt
+```NVGT
 void play_tone(int i) {
 	tone[i].stop();
 	tone[i].play();
 }
 ```
 
+Why the call to `stop`? If the same key is pressed twice in quick succession, the tone may still be playing. Stopping it first makes it start from the beginning. Without this, two quick presses would sound like one.
+
+Run the script now. Keyboard practice should work.
+
 ### 3.12 Playing the Game
 
-When the player chooses **Start game**, `main` calls `play_round()`. Each turn adds one random tone (`0` through `3`) to the `sequence` array, plays the whole sequence back, and tests whether the player can repeat it. Every five tones mastered, the gap between tones shrinks by 10% down to a minimum of `150` milliseconds:
+Next, replace the placeholder `play_round`:
 
-```nvgt
+```NVGT
 void play_round() {
-	// Initialize game state.
-	bool game_over = false; // The game continues while this is false.
-	int[] sequence; // The running sequence.
-	int sequence_length = 0;
-	float time_between_tones = 500; // Initial speed between tones, in milliseconds.
-	float time_between_inputs = 2000; // Maximum time to input next key.
+	int[] sequence; // The running sequence. It starts out empty.
+	int score = 0; // The length of the longest sequence repeated so far.
+	float time_between_tones = 500; // In milliseconds. This shrinks as the player gets better.
+	float time_between_inputs = 2000; // The longest the player may hesitate, in milliseconds.
 
-	do {
-		// Add another tone to the sequence.
-		sequence_length++;
-		sequence.resize(sequence_length);
-		sequence[sequence_length - 1] = random(0, 3);
+	while (true) {
+		// Add one random tone, then play everything from the start.
+		sequence.insert_last(random(0, 3));
+		output_sequence(sequence, time_between_tones);
 
-		// Play back the sequence from start to finish.
-		output_sequence(@sequence, time_between_tones);
+		if (!input_sequence(sequence, time_between_inputs)) {
+			break; // A mistake, a timeout or the escape key.
+		}
+		score = sequence.length();
 
-		// Let the player repeat it.
-		game_over = input_sequence(@sequence, time_between_inputs);
-
-		// Every five tones mastered, increase the speed slightly.
-		if ((sequence_length % 5) == 0) {
-			time_between_tones = time_between_tones * 0.9;
+		// Every five tones mastered, speed up by ten percent, down to 150 milliseconds.
+		if (score % 5 == 0) {
+			time_between_tones *= 0.9;
 			if (time_between_tones < 150) {
 				time_between_tones = 150;
 			}
 		}
-	} while (!game_over);
-
-	int score = sequence_length - 1; // Minus 1 because they failed on the last sequence.
-	tts_voice voice;
+		pause_for(1000); // Let the player catch their breath.
+	}
 	voice.speak_wait("Your final score was " + score + ".");
 }
-```
 
-### 3.13 Playing a Sequence
-
-The `output_sequence` function iterates through `sequence`, pauses `time_between_tones` milliseconds between tones using a `timer`, plays each tone, and waits for the last tone to finish playing before handing control to the player:
-
-```nvgt
-void output_sequence(int[]@ sequence, float time_between_tones) {
+// Waits for the given number of milliseconds.
+void pause_for(int milliseconds) {
 	timer clock;
-	int current = 0;
-	for (uint i = 0; i < sequence.length(); i++) {
-		// For every tone after the first, wait before playing.
-		if (i > 0) {
-			clock.restart();
-			while (clock.elapsed < time_between_tones) {
-				wait(5);
-			}
-		}
-		current = sequence[i];
-		play_tone(current);
-	}
-	// Wait for the final sound to finish.
-	while (tone[current].playing) {
+	while (clock.elapsed < milliseconds) {
 		wait(5);
 	}
 }
 ```
 
+This function contains the rules from our design, and leaves the details to two other functions: `output_sequence` plays the tones, and `input_sequence` lets the player repeat them. We will write both in a moment.
+
+The sequence is an array that starts out empty. `insert_last` appends an element to it, and `random(0, 3)` returns 0, 1, 2 or 3.
+
+`while (true)` would go on forever. The way out is `break`, which leaves the loop at once. We reach it when `input_sequence` returns false. The score is updated only after a sequence has been repeated, so when the loop ends, it is the length of the last sequence without a mistake.
+
+The `%` operator gives the remainder of a division. `score % 5` is 0 for 5, 10, 15 and so on, which is how we find every fifth round. `time_between_tones *= 0.9` is short for `time_between_tones = time_between_tones * 0.9`. It is a `float`, a number that can have a fractional part. The lower limit of 150 milliseconds keeps the tones from running into each other.
+
+### 3.13 Playing a Sequence
+
+```NVGT
+void output_sequence(int[]@ sequence, float time_between_tones) {
+	for (uint i = 0; i < sequence.length(); i++) {
+		if (i > 0) { // No pause before the first tone.
+			pause_for(time_between_tones);
+		}
+		play_tone(sequence[i]);
+	}
+	// Let the last tone finish.
+	while (tone[sequence[sequence.length() - 1]].playing) {
+		wait(5);
+	}
+}
+```
+
+The loop goes through the array and plays each tone, with a pause before every tone except the first. The pause starts when the tone does, not when it ends.
+
+At the end, the function waits for the last tone to finish. If it returned sooner, the player's time would already be running while the computer is still playing.
+
 ### 3.14 Testing the Player's Memory
 
-The final puzzle piece is `input_sequence`. For every tone in `sequence`, it gives the player up to `time_between_inputs` milliseconds to press the matching arrow key. Pressing Escape, pressing the wrong arrow key, or running out of time plays `error_sound` and returns `true` (game over). Repeating the full sequence pauses one second to let the player catch their breath and returns `false`:
-
-```nvgt
+```NVGT
+// Returns true if the player repeated the whole sequence, false if the game is over.
 bool input_sequence(int[]@ sequence, float time_between_inputs) {
 	timer clock;
 	for (uint i = 0; i < sequence.length(); i++) {
 		clock.restart();
-		int input = -1; // Invalid until a key is pressed.
-		while (clock.elapsed < time_between_inputs) {
+		int input = -1; // Nothing pressed yet.
+		while (input == -1 and clock.elapsed < time_between_inputs) {
 			if (key_pressed(KEY_ESCAPE)) {
-				return true;
-			} else if (key_pressed(KEY_LEFT)) {
-				input = 0;
-			} else if (key_pressed(KEY_DOWN)) {
-				input = 1;
-			} else if (key_pressed(KEY_RIGHT)) {
-				input = 2;
-			} else if (key_pressed(KEY_UP)) {
-				input = 3;
+				return false;
 			}
-			if (input >= 0) {
-				break; // Stop waiting as soon as a valid key is pressed.
-			}
+			input = read_arrow_key();
 			wait(5);
 		}
-		// Game is over if timed out or wrong key.
+		// After a timeout, input is still -1, which never matches a tone.
 		if (input != sequence[i]) {
 			error_sound.play_wait();
-			return true;
+			return false;
 		}
-		// Play back successful tone as audio feedback.
 		play_tone(input);
 	}
-
-	// The player replayed the entire sequence; pause one second before next round.
-	clock.restart();
-	while (clock.elapsed < 1000) {
-		wait(5);
-	}
-	return false;
+	return true;
 }
 ```
 
+For each tone in the sequence, the inner loop runs until the player presses an arrow key or the time is up. Then there are three possibilities:
+
+* The key was right. Its tone is played as a confirmation, and the outer loop moves on to the next tone.
+* The key was wrong. The error sound is played, and the function returns false.
+* No key was pressed. Then `input` is still -1, which isn't equal to any tone, so this case is dealt with in the same way as a wrong key.
+
+Escape ends the round as well, but without the error sound, because leaving isn't a mistake.
+
+If the loop gets through the whole sequence, every key was right, and the function returns true.
+
 ### 3.15 Putting It All Together
 
-Below is the complete, self-contained `memory_train.nvgt` script assembled from sections 3.9 through 3.14. Save it alongside your six sound files and run `nvgt memory_train.nvgt`:
+This is the complete game. If yours doesn't work, compare it with this one:
 
-```nvgt
+```NVGT
 #include "menu.nvgt"
 
 // Sound objects.
 sound music;
 sound error_sound;
 sound[] tone(4); // The four tones used for sequences.
+tts_voice voice; // Speaks every message in the game.
 
 void main() {
-	// Load the four tones.
-	tone[0].load("1.wav");
-	tone[0].volume = -10;
-	tone[1].load("2.wav");
-	tone[1].volume = -10;
-	tone[2].load("3.wav");
-	tone[2].volume = -10;
-	tone[3].load("4.wav");
-	tone[3].volume = -10;
+	// Load the four tones: 1.wav, 2.wav, 3.wav and 4.wav.
+	for (uint i = 0; i < tone.length(); i++) {
+		load_sound(tone[i], (i + 1) + ".wav");
+	}
+	load_sound(error_sound, "error.wav");
+	load_sound(music, "music.wav");
 
-	// Load the error sound.
-	error_sound.load("error.wav");
-	error_sound.volume = -10;
-
-	// Load the music.
-	music.load("music.wav");
-	music.volume = -10;
-
-	// Set up voice.
-	tts_voice voice;
-
-	// Set up menu.
+	// Set up the menu.
 	menu m;
-	m.allow_escape = true;
 	m.wrap = true;
 	m.intro_text = "Please choose a menu item with the arrow keys, then hit enter to activate it.";
 	m.add_item("Start game");
 	m.add_item("Keyboard practice");
 	m.add_item("Exit game");
 
-	// Show game window and speak welcome message.
+	// Show the game window and speak a welcome message.
 	show_window("Memory Train");
 	voice.speak_wait("Welcome to Memory Train!");
 
-	// Loop the music in the background before running the menu.
 	music.play_looped();
-
-	int choice;
-
+	int choice; // The position of the chosen item, or -1 for escape.
 	do {
-		m.automatic_intro = true;
+		m.automatic_intro = true; // Speak the introduction again every time.
 		choice = m.run();
 		if (choice == 0) {
 			music.stop();
@@ -550,22 +578,39 @@ void main() {
 	voice.speak_wait("Thanks for playing.");
 }
 
+// Loads a sound, or explains what is missing and quits.
+void load_sound(sound@ s, string filename) {
+	if (!s.load(filename)) {
+		alert("Memory Train", "The sound file " + filename + " could not be loaded.");
+		exit();
+	}
+	s.volume = -10;
+}
+
 void keyboard_practice() {
-	tts_voice voice;
 	voice.speak_wait("Press the arrow keys to find out which key generates which tone.");
 	voice.speak_wait("Press escape to stop practicing.");
 	while (!key_pressed(KEY_ESCAPE)) {
-		if (key_pressed(KEY_LEFT)) {
-			play_tone(0);
-		} else if (key_pressed(KEY_DOWN)) {
-			play_tone(1);
-		} else if (key_pressed(KEY_RIGHT)) {
-			play_tone(2);
-		} else if (key_pressed(KEY_UP)) {
-			play_tone(3);
+		int input = read_arrow_key();
+		if (input >= 0) {
+			play_tone(input);
 		}
 		wait(5);
 	}
+}
+
+// Returns the number of the tone that belongs to the arrow key which was just pressed, or -1.
+int read_arrow_key() {
+	if (key_pressed(KEY_LEFT)) {
+		return 0;
+	} else if (key_pressed(KEY_DOWN)) {
+		return 1;
+	} else if (key_pressed(KEY_RIGHT)) {
+		return 2;
+	} else if (key_pressed(KEY_UP)) {
+		return 3;
+	}
+	return -1;
 }
 
 void play_tone(int i) {
@@ -574,90 +619,83 @@ void play_tone(int i) {
 }
 
 void play_round() {
-	bool game_over = false;
-	int[] sequence;
-	int sequence_length = 0;
-	float time_between_tones = 500;
-	float time_between_inputs = 2000;
+	int[] sequence; // The running sequence. It starts out empty.
+	int score = 0; // The length of the longest sequence repeated so far.
+	float time_between_tones = 500; // In milliseconds. This shrinks as the player gets better.
+	float time_between_inputs = 2000; // The longest the player may hesitate, in milliseconds.
 
-	do {
-		sequence_length++;
-		sequence.resize(sequence_length);
-		sequence[sequence_length - 1] = random(0, 3);
+	while (true) {
+		// Add one random tone, then play everything from the start.
+		sequence.insert_last(random(0, 3));
+		output_sequence(sequence, time_between_tones);
 
-		output_sequence(@sequence, time_between_tones);
-		game_over = input_sequence(@sequence, time_between_inputs);
+		if (!input_sequence(sequence, time_between_inputs)) {
+			break; // A mistake, a timeout or the escape key.
+		}
+		score = sequence.length();
 
-		if ((sequence_length % 5) == 0) {
-			time_between_tones = time_between_tones * 0.9;
+		// Every five tones mastered, speed up by ten percent, down to 150 milliseconds.
+		if (score % 5 == 0) {
+			time_between_tones *= 0.9;
 			if (time_between_tones < 150) {
 				time_between_tones = 150;
 			}
 		}
-	} while (!game_over);
-
-	int score = sequence_length - 1;
-	tts_voice voice;
+		pause_for(1000); // Let the player catch their breath.
+	}
 	voice.speak_wait("Your final score was " + score + ".");
 }
 
-void output_sequence(int[]@ sequence, float time_between_tones) {
+// Waits for the given number of milliseconds.
+void pause_for(int milliseconds) {
 	timer clock;
-	int current = 0;
-	for (uint i = 0; i < sequence.length(); i++) {
-		if (i > 0) {
-			clock.restart();
-			while (clock.elapsed < time_between_tones) {
-				wait(5);
-			}
-		}
-		current = sequence[i];
-		play_tone(current);
-	}
-	while (tone[current].playing) {
+	while (clock.elapsed < milliseconds) {
 		wait(5);
 	}
 }
 
+void output_sequence(int[]@ sequence, float time_between_tones) {
+	for (uint i = 0; i < sequence.length(); i++) {
+		if (i > 0) { // No pause before the first tone.
+			pause_for(time_between_tones);
+		}
+		play_tone(sequence[i]);
+	}
+	// Let the last tone finish.
+	while (tone[sequence[sequence.length() - 1]].playing) {
+		wait(5);
+	}
+}
+
+// Returns true if the player repeated the whole sequence, false if the game is over.
 bool input_sequence(int[]@ sequence, float time_between_inputs) {
 	timer clock;
 	for (uint i = 0; i < sequence.length(); i++) {
 		clock.restart();
-		int input = -1;
-		while (clock.elapsed < time_between_inputs) {
+		int input = -1; // Nothing pressed yet.
+		while (input == -1 and clock.elapsed < time_between_inputs) {
 			if (key_pressed(KEY_ESCAPE)) {
-				return true;
-			} else if (key_pressed(KEY_LEFT)) {
-				input = 0;
-			} else if (key_pressed(KEY_DOWN)) {
-				input = 1;
-			} else if (key_pressed(KEY_RIGHT)) {
-				input = 2;
-			} else if (key_pressed(KEY_UP)) {
-				input = 3;
+				return false;
 			}
-			if (input >= 0) {
-				break;
-			}
+			input = read_arrow_key();
 			wait(5);
 		}
+		// After a timeout, input is still -1, which never matches a tone.
 		if (input != sequence[i]) {
 			error_sound.play_wait();
-			return true;
+			return false;
 		}
 		play_tone(input);
 	}
-
-	clock.restart();
-	while (clock.elapsed < 1000) {
-		wait(5);
-	}
-	return false;
+	return true;
 }
 ```
 
 ### Final Exercises
 
-1. **Two-player mode:** Extend the game so two players sit at the same keyboard. Player 1 uses the arrow keys and Player 2 uses `A`, `S`, `D`, and `W`. Sequences are no longer generated randomly: Player 1 starts with one tone, Player 2 repeats that tone and adds a second, Player 1 repeats two tones and adds a third, and so on. A player loses by timing out, pressing the wrong key, or pressing a key out of turn; the other player wins with a score equal to the longest sequence they successfully typed.
-2. **Difficulty levels:** Extend the game with selectable difficulty levels (for example Easy, Normal, and Hard) adjusting `time_between_tones`, `time_between_inputs`, and speed scaling. Note that this is both a design and an implementation exercise.
-3. **Screen reader support:** Replace `tts_voice` calls with `speak()` from `speech.nvgt` (already pulled in by `menu.nvgt`) so players running NVDA, JAWS, VoiceOver, or Orca hear messages through their preferred screen reader.
+1. **Tuning:** Play the game a few times. Is two seconds a fair time limit? Is the speed noticeable? Change the numbers until you like the result. This is the part of the work that turns a program into a game.
+2. **Difficulty levels:** Add a menu with three levels that differ in the time between tones, the time limit, and how much faster the game gets. `play_round` could receive these values as arguments.
+3. **Two players:** Let two players share a keyboard, one with the arrow keys and one with W, A, S and D. The first player presses one key. The second repeats it and adds another. The first repeats both and adds a third, and so on until someone makes a mistake. Write down the rules first. What happens if someone presses a key out of turn?
+4. **Screen reader support:** The menu speaks through a screen reader if one is running, but our own messages always use a separate voice. `menu.nvgt` also gives you the function `speak`, which works the way the menu does. Replace `voice.speak_wait` with it. Note that `speak` doesn't wait for the message to end, so you will have to think about what may interrupt what.
+
+In Part II, Windows Attack, several things will happen at the same time.

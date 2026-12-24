@@ -14,7 +14,7 @@ Define or update the acoustic properties of a material.
 * float trans_high: transmission at high frequencies.
 
 ## Remarks:
-This function sets the acoustic properties for a material. If no material with that name exists, a new one is created with default physical properties.
+This function sets the acoustic properties for a material. If no material with that name exists, a new one is created with a friction of 0.5 and a restitution of 0.1, and can be retrieved with `physics_material_get()`.
 
 Absorption values range from 0 (no absorption, fully reflective) to 1 (full absorption). Transmission values control how much sound passes through the material.
 
@@ -23,7 +23,7 @@ The frequency bands correspond to Steam Audio's bands: low (400 Hz), mid (2500 H
 ## Example:
 ```NVGT
 void main() {
-	// Make carpet more absorbent at high frequencies
+	// A new material that absorbs more than the built in carpet.
 	physics_material_define_acoustics("thick_carpet", 0.3, 0.7, 0.9, 0.3, 0.02, 0.005, 0.003);
 }
 ```

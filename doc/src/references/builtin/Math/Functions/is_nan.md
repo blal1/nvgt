@@ -13,22 +13,22 @@ bool is_nan(double x);
 bool: true if x is NaN, false otherwise.
 
 ## Remarks
-NaN (Not a Number) results from undefined operations like 0/0, infinity - infinity, or sqrt(-1). NaN has the special property that it is not equal to anything, including itself.
+NaN (Not a Number) results from undefined operations like infinity - infinity, sqrt(-1) or acos(2). Dividing zero by zero with the `/` operator throws a "Divide by zero" exception in a script rather than giving NaN. NaN has the special property that it is not equal to anything, including itself.
 
-Because NaN != NaN, you cannot check for NaN using `x != x` reliably in all cases (though it often works). Using `is_nan` is the recommended way to check for NaN values.
+This means that `x == NaN` can't be used to find out if a value is NaN, so use `is_nan` instead. The comparison operators can also surprise: in a script, `x > y` and `x >= y` are true if either value is NaN.
 
 NaN can propagate through calculations: any arithmetic operation involving NaN produces NaN.
 
 ## Example
 ```NVGT
 void main() {
-	double a = 0.0 / 0.0;  // NaN
+	double a = acos(2.0); // NaN
 	double b = sqrt(-1.0); // NaN
 	double c = 1.5;
-	alert("is_nan", "is_nan(0/0) = " + is_nan(a) +
+	alert("is_nan", "is_nan(acos(2)) = " + is_nan(a) +
 		"\nis_nan(sqrt(-1)) = " + is_nan(b) +
 		"\nis_nan(1.5) = " + is_nan(c));
 	// NaN is not equal to itself
-	alert("NaN comparison", "NaN == NaN: " + (a == a)); // false
+	alert("NaN comparison", "NaN == NaN: " + (a == a ? "true" : "false")); // false
 }
 ```

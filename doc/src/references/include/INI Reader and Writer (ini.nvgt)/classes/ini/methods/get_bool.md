@@ -12,4 +12,4 @@ Fetch a boolean value from the INI data given a section and key.
 bool: the value at the particular key if found, the default value if not.
 
 ## Remarks:
-All getters will use this format, and if one returns a default value (blank string, an int that equals 0, a boolean that equals false etc), and if you want to know whether the key actually existed, use the error checking system.
+If the default value could also be a real one and you want to know whether the key exists, use `key_exists()`. The words 1, t, true, on, enabled and yes count as true, in upper or lower case. Any other text counts as false.

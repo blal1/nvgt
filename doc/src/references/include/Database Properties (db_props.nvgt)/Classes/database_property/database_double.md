@@ -16,18 +16,17 @@ Stored as FLOAT in the database. Supports standard arithmetic operators.
 ## Example:
 
 ```NVGT
+#pragma console
+#pragma plugin nvgt_sqlite
 #include "db_props.nvgt"
 
 class measurement : database_object {
-	database_int id;
-	database_double temperature;
-	database_double humidity;
-	
+	database_int id("id", "auto");
+	database_double temperature("temperature", 0.0);
+	database_double humidity("humidity", 0.0);
+
 	measurement(sqlite3@ db) {
 		super(db, "measurements", "id");
-		id = database_int("id", "auto");
-		temperature = database_double("temperature", 0.0);
-		humidity = database_double("humidity", 0.0);
 		postconstruct();
 	}
 }
@@ -35,14 +34,14 @@ class measurement : database_object {
 void main() {
 	sqlite3 db;
 	db.open(":memory:");
-	
+
 	measurement m(db);
 	db.execute(m.schema);
-	
+
 	m.temperature = 23.5;
 	m.humidity = 65.2;
 	m.commit();
-	
+
 	println("Temperature: " + m.temperature);
 }
 ```

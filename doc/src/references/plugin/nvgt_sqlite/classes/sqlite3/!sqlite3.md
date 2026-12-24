@@ -1,37 +1,43 @@
 # sqlite3
 Represents a connection to a SQLite database.
 
-```nvgt
-sqlite3@ sqlite3();
-sqlite3@ sqlite3(const string&in filename, int mode = 6);
-```
+1. `sqlite3();`
+2. `sqlite3(const string&in filename, int mode = 6);`
 
-## Arguments (second overload):
-* const string&in filename: the path to the database file. Use ":memory:" for an in-memory database.
-* int mode = 6: open flags. The default (6) is SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE.
+## Arguments (2):
+* const string&in filename: the path to the database file. Use ":memory:" for a database that only exists in memory.
+* int mode = 6: open flags. The default is SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE.
 
 ## Remarks:
-The sqlite3 class provides methods for opening and closing database connections, executing SQL statements, and managing prepared statements.
-
-If using the second constructor, the database is opened immediately. Use the first constructor followed by open() for more control over error handling.
+The second constructor opens the database immediately, but can't return an error. Check that `get_last_error()` returns SQLITE_OK afterwards, or use the first constructor and check what `open()` returns. The `active` property is true even if opening the file has failed, so it doesn't help here.
 
 Common open modes (from sqlite3constants.nvgt):
-* SQLITE_OPEN_READONLY (1): open in read-only mode
-* SQLITE_OPEN_READWRITE (2): open for reading and writing
-* SQLITE_OPEN_CREATE (4): create the file if it doesn't exist
-* SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE (6): typical mode for a writable database
+* SQLITE_OPEN_READONLY (1): open an existing database for reading.
+* SQLITE_OPEN_READWRITE (2): open an existing database for reading and writing.
+* SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE (6): the same, but create the file if it doesn't exist.
+
+The database is closed when the object is destroyed.
+
+SQLite saves to disk after each statement that changes something, which takes time. If you have many changes, put them between `db.execute("BEGIN");` and `db.execute("COMMIT");`, so that they are saved together.
 
 ## Example:
-```nvgt
-// Open an existing database
-sqlite3@ db1 = sqlite3("existing.db", SQLITE_OPEN_READWRITE);
-// Create a new database
-sqlite3@ db2 = sqlite3("new.db", SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE);
-// In-memory database
-sqlite3@ db3 = sqlite3(":memory:");
-// Using open() for error checking
-sqlite3@ db4 = sqlite3();
-int result = db4.open("data.db");
-if (result != SQLITE_OK)
-	println("Error: " + db4.get_last_error_text());
+```NVGT
+#pragma console
+#pragma plugin nvgt_sqlite
+#include "sqlite3constants.nvgt"
+
+void main() {
+	sqlite3 db;
+	if (db.open(":memory:") != SQLITE_OK) {
+		println("Error: " + db.get_last_error_text());
+		return;
+	}
+	db.execute("CREATE TABLE numbers (value INTEGER)");
+	db.execute("BEGIN");
+	for (int i = 1; i <= 100; i++) db.execute("INSERT INTO numbers VALUES (" + i + ")");
+	db.execute("COMMIT");
+	string[][] rows;
+	db.execute("SELECT sum(value) FROM numbers", rows);
+	println("The sum is " + rows[0][0]);
+}
 ```

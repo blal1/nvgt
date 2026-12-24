@@ -1,26 +1,22 @@
 # c_debug_break
-Triggers a breakpoint in an attached native debugger.
+Triggers a breakpoint in a native debugger attached to NVGT.
 
 1. `void c_debug_break();`
 2. `void c_debug_break(const string& in message);`
 
 ## Arguments (2):
-* const string& in message: an optional message to display when the breakpoint is hit.
+* const string& in message: text to send to the debugger before breaking.
 
 ## Remarks:
-Unlike `debug_break()` which works with the NVGT script debugger, this function triggers a breakpoint in a native C/C++ debugger such as Visual Studio, GDB, or LLDB. It calls the system's native debug break mechanism.
+Unlike `debug_break()`, which works with NVGT's own script debugger, this function is for a C++ debugger such as Visual Studio, GDB or LLDB. It is useful to people who work on the engine or on a plugin and want to stop at a known place in a script.
 
-This is primarily useful for NVGT developers debugging the engine itself, or for advanced users who need to debug at the native code level.
-
-If no debugger is attached, the behavior is platform-dependent - it may be ignored, cause the program to terminate, or trigger a system error dialog.
+It only does something in debug builds of NVGT. In the released builds it normally does nothing, whether a debugger is attached or not.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
-	// Trigger native debugger break
-	c_debug_break();
-	
-	// Or with a message
-	c_debug_break("Reached critical section");
+	if (is_debugger_present())
+		c_debug_break("About to load the map");
+	alert("Example", "The script goes on after the breakpoint.");
 }
 ```

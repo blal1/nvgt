@@ -1,29 +1,26 @@
 # debug_add_file_breakpoint
-Adds a breakpoint at a specific line in a source file for the NVGT script debugger.
+Adds a breakpoint at a line of a source file, for the NVGT script debugger.
 
 `void debug_add_file_breakpoint(const string& in filename, int line);`
 
 ## Arguments:
-* const string& in filename: the name of the source file where the breakpoint should be set.
-* int line: the line number for the breakpoint.
+* const string& in filename: the name of the source file, without its directory.
+* int line: the line number to stop at.
 
 ## Remarks:
-When running with the NVGT debugger attached, execution will pause when it reaches the specified line in the specified file, allowing you to inspect the program state.
+When the script runs in the NVGT debugger, it pauses each time it reaches that line and you can inspect it. If the debugger isn't running, such as in a compiled game, this function does nothing.
 
-If the debugger is not attached, this function does nothing.
-
-This allows you to programmatically set breakpoints from within your script, which can be useful for conditional debugging or for setting breakpoints based on runtime conditions.
+Setting breakpoints from the script is useful when you only want them under certain conditions, or when you don't want to type them again on each run.
 
 ## Example:
-```nvgt
+```NVGT
+// Save this as main.nvgt and run it with the --debug option.
 void main() {
-	// Set a breakpoint in another file
-	debug_add_file_breakpoint("game.nvgt", 150);
-	
-	// Or in the current file
-	debug_add_file_breakpoint("main.nvgt", 25);
-	
-	// Continue execution - debugger will pause when those lines are reached
-	run_game();
+	debug_add_file_breakpoint("main.nvgt", 6);
+	int total = 0;
+	for (int i = 1; i <= 3; i++) {
+		total += i; // This is line 6, the debugger stops here 3 times.
+	}
+	alert("Total", total);
 }
 ```

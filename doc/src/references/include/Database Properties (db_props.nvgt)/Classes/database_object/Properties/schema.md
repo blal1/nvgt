@@ -15,19 +15,18 @@ The generated SQL uses "CREATE TABLE IF NOT EXISTS" so it's safe to execute mult
 ## Example:
 
 ```NVGT
+#pragma console
+#pragma plugin nvgt_sqlite
 #include "db_props.nvgt"
 
 class player : database_object {
-	database_int id;
-	database_string name;
-	database_int level;
-	
+	database_int id("id", "auto");
+	database_string name("name");
+	database_int level("level", 1);
+
 	player(sqlite3@ db) {
 		super(db, "players", "id");
-		id = database_int("id", "auto");
-		name = database_string("name");
 		name.type_extra = "NOT NULL";
-		level = database_int("level", 1);
 		postconstruct();
 	}
 }
@@ -35,11 +34,11 @@ class player : database_object {
 void main() {
 	sqlite3 db;
 	db.open(":memory:");
-	
+
 	player p(db);
 	println(p.schema);
 	// Output: CREATE TABLE IF NOT EXISTS 'players' (id INTEGER PRIMARY KEY, name TEXT NOT NULL, level INTEGER);
-	
+
 	db.execute(p.schema);
 }
 ```
