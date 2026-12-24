@@ -1,0 +1,121 @@
+// AI generated tests for the music and sound_pool includes. The default engine is replaced with one without a device while they run, so that nothing is played.
+#include "music.nvgt"
+#include "sound_pool.nvgt"
+
+class silent_default_engine {
+	audio_engine@ previous, engine;
+	string filename = "tmp/sound_includes.wav";
+	silent_default_engine() {
+		@previous = sound_default_engine;
+		@engine = audio_engine(AUDIO_ENGINE_NO_DEVICE | AUDIO_ENGINE_PERCENTAGE_ATTRIBUTES, 44100, 2);
+		@sound_default_engine = engine;
+		tone_synth t;
+		t.freq_ms(440, 4000);
+		t.rest_ms(4000);
+		assert(t.write_wave_file(filename), "writing the test sound");
+	}
+	~silent_default_engine() {
+		@sound_default_engine = previous;
+		file_delete(filename);
+	}
+	void advance(uint ms) { engine.read(uint64(ms) * 441 / 10); }
+}
+void sound_includes_wait(sound@ s) {
+	timer t;
+	while (!s.load_complete and t.elapsed < 5000) wait(1);
+}
+void test_music_start_position() { // Was once converted to milliseconds twice, so that it was always past the end and ignored.
+	silent_default_engine d;
+	music_track t(d.filename + "; startpos=1.5");
+	assert(t.track.active, "loading the track");
+	sound_includes_wait(t.track);
+	assert(abs(t.track.position - 1500) < 20, "the track should start 1.5 seconds in, got " + t.track.position);
+}
+void test_music_pause() { // Paused music once kept playing silently, and so resumed further along.
+	silent_default_engine d;
+	music_track t(d.filename + "; loop");
+	sound_includes_wait(t.track);
+	t.play();
+	d.advance(500);
+	t.loop(1);
+	assert(t.playing, "the track plays");
+	t.pause(100);
+	d.advance(50);
+	t.loop(2);
+	assert(t.playing and t.track.playing, "the track is still fading out");
+	d.advance(150);
+	t.loop(3);
+	assert(!t.playing and !t.track.playing, "the track stops once it has faded out");
+	uint64 position = t.track.position;
+	d.advance(1000);
+	t.loop(4);
+	assert(t.track.position == position, "a paused track stays where it is, moved from " + position + " to " + t.track.position);
+	t.play(0);
+	d.advance(200);
+	t.loop(5);
+	assert(t.playing and t.track.current_fade_volume > -1, "resuming at full volume, got " + t.track.current_fade_volume);
+	assert(abs(double(t.track.position) - position) < 300, "resuming from where it was paused, " + position + ", got " + t.track.position);
+	assert(t.track.looping, "the resumed track still loops");
+	t.stop(0);
+	d.advance(100);
+	t.loop(6);
+	t.loop(7);
+	assert(!t.playing, "stopping");
+}
+void test_music_pause_during_intro() {
+	silent_default_engine d;
+	music_track t(d.filename + "; stinger; intro=" + d.filename);
+	sound_includes_wait(t.track);
+	t.track.seek(3720);
+	t.play();
+	for (uint i = 0; i < 500 and t.track.position < 3750; i++) { // Streams seek on another thread.
+		wait(1);
+		d.advance(5);
+	}
+	t.pause(0);
+	d.advance(50);
+	t.loop(1);
+	assert(!t.playing and !t.track.playing, "pausing near the end of the intro");
+	sound@ upcoming = t.next_track;
+	t.loop(2);
+	assert(t.next_track is upcoming, "the main track isn't loaded over and over while paused");
+	t.play(0);
+	d.advance(20);
+	t.loop(3);
+	assert(t.playing and t.track.playing, "resuming the intro");
+	for (uint i = 0; i < 60 and t.intro_end > 0; i++) {
+		if (t.next_track !is null) sound_includes_wait(t.next_track);
+		d.advance(4);
+		t.loop(4 + i);
+	}
+	d.advance(500);
+	t.loop(100);
+	d.advance(20);
+	assert(t.playing and t.track.playing and t.next_track is null, "the main track follows the intro");
+	assert(t.track.current_fade_volume > -1, "and can be heard, got " + t.track.current_fade_volume);
+}
+void test_sound_pool_resume() { // Sounds that don't loop once stayed paused, though resume_sound claimed to have resumed them.
+	silent_default_engine d;
+	sound_pool pool;
+	for (uint i = 0; i < 2; i++) {
+		bool looping = i == 1;
+		int slot = pool.play_stationary(d.filename, looping);
+		assert(slot >= 0, "playing a sound");
+		sound@ s = pool.items[slot].handle;
+		sound_includes_wait(s);
+		d.advance(500);
+		assert(pool.sound_is_playing(slot), "the sound plays");
+		assert(pool.pause_sound(slot) and !s.playing, "pausing it");
+		uint64 position = s.position;
+		assert(pool.resume_sound(slot), "resuming it");
+		assert(s.playing and s.looping == looping, "the sound plays again, looping " + looping);
+		d.advance(100);
+		assert(s.position >= position and s.position < position + 300, "from where it was paused, " + position + ", got " + s.position);
+		assert(!pool.resume_sound(slot), "a playing sound can't be resumed");
+		pool.pause_all();
+		assert(!s.playing, "pausing all sounds");
+		pool.resume_all();
+		assert(s.playing, "resuming all sounds");
+	}
+	pool.destroy_all();
+}

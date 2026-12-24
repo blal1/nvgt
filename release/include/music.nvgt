@@ -104,7 +104,7 @@ class music_track {
 		if (track.active) {
 			track.pitch = track_pitch;
 			track.volume = track_volume;
-			track.seek(start_position * 1000);
+			track.seek(start_position); // set_option already converted it to milliseconds.
 		}
 	}
 	bool get_playing() property {
@@ -161,7 +161,7 @@ class music_track {
 		}
 		if (!stopping and start_playing >= 0 and !playing and !paused and t >= start_playing)
 			play();
-		if (intro_end > 0 and @track != null) {
+		if (intro_end > 0 and @track != null and (!paused or track.playing)) {
 			int cur_ms = track.position;
 			if (track.length - cur_ms < intro_end + 300) {
 				@next_track = sound();
@@ -180,9 +180,10 @@ class music_track {
 				intro_end = 0;
 			}
 		}
-		if (paused and @track != null and track.volume == -100) track.pause();
-		if (paused and @next_track != null and next_track.volume == -100) next_track.pause();
-		if (!prerepeat and @track != null and @next_track != null and !track.playing and next_track.playing) {
+		// Once a pause has finished fading out, stop so that the music resumes from where it was left.
+		if (paused and @track != null and track.playing and track.current_fade_volume <= -100) track.pause();
+		if (paused and @next_track != null and next_track.playing and next_track.current_fade_volume <= -100) next_track.pause();
+		if (!paused and !prerepeat and @track != null and @next_track != null and !track.playing and next_track.playing) {
 			track.close();
 			@track = next_track;
 			@next_track = null;
