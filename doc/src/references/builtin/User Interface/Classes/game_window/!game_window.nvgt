@@ -22,6 +22,7 @@ void main() {
 	w.draw_circle(320, 300, 60, 0, 200, 0, true);
 	w.draw_line(0, 400, 640, 400, 255, 255, 255);
 	uint64 size = w.measure_text("Hello from NVGT!");
+	wait(50); // Give screen readers time to speak the window title.
 	screen_reader_output("The greeting is " + (size >> 32) + " pixels wide. Press escape to exit.", true);
 	while (!key_pressed(KEY_ESCAPE)) wait(5);
 }

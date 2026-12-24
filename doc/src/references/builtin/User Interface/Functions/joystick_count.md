@@ -1,22 +1,22 @@
 # joystick_count
-Returns the number of gamepads currently connected.
+Returns the number of gamepads or joysticks currently connected.
 
 `int joystick_count(bool gamepads_only = true);`
 
 ## Arguments:
-* bool gamepads_only = true: if true, only count devices recognized as standard gamepads. If false, count all joystick devices.
+* bool gamepads_only = true: if true, only count devices with a known gamepad layout. If false, count every joystick device, including flight sticks, steering wheels and unrecognized gamepads.
 
 ## Returns:
-int: the number of connected joysticks/gamepads.
+int: the number of connected devices.
 
 ## Remarks:
-This function provides a quick way to check how many controllers are connected without creating a joystick object. With `gamepads_only` set to true (the default), it counts only devices that SDL recognizes as standard gamepads with known button mappings. Set it to false to count all joystick devices, including those that might not have standard mappings.
+This is a quick way to find out whether a controller is connected without creating a joystick object. The joystick class can only open the devices that are counted when gamepads_only is true. If the number is higher with false, the user has a device that NVGT can detect but not read.
 
 ## Example:
 ```NVGT
 void main() {
-	int pads = joystick_count(true);
+	int pads = joystick_count();
 	int all = joystick_count(false);
-	alert("Controllers", "Gamepads: " + pads + "\nAll joysticks: " + all);
+	alert("Controllers", "Usable gamepads: " + pads + "\nAll joystick devices: " + all);
 }
 ```

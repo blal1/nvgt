@@ -7,3 +7,5 @@ Switch to the next keyboard layout on the system.
 This function switches to the next keyboard input layout on Windows. It is equivalent to pressing the keyboard layout switching key combination.
 
 On non-Windows platforms, this function does nothing.
+
+The layout affects the text returned by `get_characters()`. It doesn't affect functions such as `key_pressed()`, because key codes describe the position of a key.

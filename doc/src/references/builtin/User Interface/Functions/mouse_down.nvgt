@@ -1,24 +1,27 @@
 /**
-Determine if a particular mouse button is being held down.
-bool mouse_down(uint8 button);
+	Determine if a particular mouse button is being held down.
+	bool mouse_down(uint8 button);
 	## Arguments:
-*uint8 button: The button to check.
+		* uint8 button: the button to check. 1 is the left button, 2 the middle button, 3 the right button, and 4 and 5 are the extra side buttons that some mice have.
 	## Returns:
-bool: True if the mouse button is being held, false otherwise.
+		bool: true for as long as the button is held, false otherwise or if no window has been shown.
+	## Remarks:
+		This is the mouse equivalent of `key_down()`. To react once per click, use `mouse_pressed()` instead.
+		Buttons are numbered from 1. In BGT, 0 was the left button, 1 the right button and 2 the middle button.
 */
+
 // Example:
-void main()
-{
-while(true)
-{
-wait(5);
-if(mouse_down(1))
-{
-screen_reader_output("Left click is being held!");
-}
-if(key_pressed(KEY_ESCAPE))
-{
-exit();
-}
-}
+void main() {
+	int fuel = 100;
+	timer engine;
+	show_window("Example");
+	wait(50); // Give screen readers time to speak the window title.
+	screen_reader_output("Hold the left mouse button to use the engine, or press escape to exit.", true);
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		if (!mouse_down(1) || engine.elapsed < 500) continue;
+		engine.restart();
+		fuel = clamp(fuel - 5, 0, 100);
+		screen_reader_output(fuel == 0 ? "Out of fuel" : fuel + " percent fuel", true);
+	}
 }

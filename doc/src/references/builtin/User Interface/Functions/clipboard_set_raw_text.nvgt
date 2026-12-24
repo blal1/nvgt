@@ -4,16 +4,18 @@
 	## Arguments:
 		* const string&in text: the text to copy, assumed to be in the system's encoding.
 	## Returns:
-		Bool: true on success, false on failure.
+		bool: true on success, false on failure or on platforms other than Windows.
 	## Remarks:
-		To copy UTF-8 text, see clipboard_set_text().
+		This function only works on Windows and is provided for old scripts whose text isn't UTF-8. As strings in NVGT are normally UTF-8, use clipboard_set_text() in new code, or accented and non-Latin characters will be copied incorrectly.
+		Passing an empty string clears the clipboard.
 */
 
 // Example:
 void main() {
 	string text = input_box("Text", "Enter the text to copy.");
-	clipboard_set_raw_text(text);
-	if (text == "")
+	if (!clipboard_set_raw_text(text))
+		alert("Error", "The text could not be copied.");
+	else if (text == "")
 		alert("Info", "Your clipboard has been cleared.");
 	else
 		alert("Info", "Text copied");

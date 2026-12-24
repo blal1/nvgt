@@ -1,8 +1,10 @@
 /**
-	Gets the height of the game window in pixels.
+	Gets the height of the game window.
 	int get_window_height();
 	## Returns:
-		int: The height of the window in pixels, or 0 if no window is currently open.
+		int: The height of the window without its title bar and borders, or 0 if no window is currently open.
+	## Remarks:
+		The height is in screen coordinates, the same unit as `MOUSE_ABSOLUTE_Y`. On some high resolution displays, one screen coordinate covers more than one pixel. See `game_window::get_size_in_pixels()` for the size in pixels.
 */
 
 // Example:
@@ -11,5 +13,5 @@ void main() {
 	wait(50); // Give the window time to appear
 	int width = get_window_width();
 	int height = get_window_height();
-	alert("Window Size", "The window is " + width + " pixels wide and " + height + " pixels high.");
+	alert("Window Size", "The window is " + width + " units wide and " + height + " units high.");
 }

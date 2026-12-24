@@ -5,7 +5,7 @@
 	int[]@: a handle to an array containing the mouse buttons that were just released.
 	## Remarks:
 	This is the mouse equivalent of keys_released(). Buttons are numbered like in mouse_released(): 1 is the left button, 2 the middle button, 3 the right button, and 4 and 5 are the extra side buttons.
-	Like mouse_released(), calling this function consumes the releases it returns.
+	Like mouse_released(), calling this function consumes the releases it returns by default. See legacy_input_mode for a way to avoid this.
 */
 
 // Example:

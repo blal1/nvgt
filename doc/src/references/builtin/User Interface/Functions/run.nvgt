@@ -1,17 +1,20 @@
 /**
-Allows for running executable files from within your program.
-`bool run(const string&in filename, const string&in arguments, bool wait_for_completion, bool background);`
-## Arguments:
-* const string&in filename: The executable to run.
-* const string&in arguments: The arguments to provide to the executable. Arguments are separated by spaces; enclose an argument that contains spaces in double quotes.
-* bool wait_for_completion: Determines if the program pauses until the run function completes before continuing.
-* bool background: Determines if a window is displayed.
-## Returns:
-bool: True if the executable was launched successfully.
+	Runs another program from within your program.
+	bool run(const string&in filename, const string&in arguments, bool wait_for_completion, bool background);
+	## Arguments:
+		* const string&in filename: the executable to run.
+		* const string&in arguments: the arguments to give to the program. They are separated by spaces, so enclose an argument that contains spaces in double quotes.
+		* bool wait_for_completion: if true, your program is paused until the other one has ended.
+		* bool background: if true, the other program is started without showing its window.
+	## Returns:
+		bool: true if the program was launched successfully, false otherwise. This doesn't tell you whether it did its work successfully.
+	## Remarks:
+		Never pass text that comes from the internet or from other players to this function, as it could be used to run anything on the user's computer.
+		To open a website or a document in the program the user prefers, use `urlopen()` instead.
 */
+
 // Example:
-void main()
-{
-//Opens notepad.
-run("notepad.exe","",false,false);
+void main() {
+	// Open Notepad on Windows without waiting for it.
+	if (!run("notepad.exe", "", false, false)) alert("Error", "Notepad could not be started.");
 }

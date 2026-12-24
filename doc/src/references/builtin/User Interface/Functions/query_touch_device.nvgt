@@ -4,11 +4,11 @@
 	## Arguments:
 		* uint64 device_id = 0: The device to query, 0 for the last device that received input.
 	## Returns:
-		touch_finger[]@: An array of structures containing touch coordinates and pressure (see remarks).
+		touch_finger[]@: An array of structures containing touch coordinates and pressure (see remarks). It is empty if nothing touches the device or if no touch device has been used yet.
 	## Remarks:
 		Each structure in the returned array represents a finger, thus the length of the array indicates how many fingers are touching the device.
-		Touch_finger objects contain only 4 properties. Int64 id is a unique identifier of the finger that will remain the same as long as the finger touches the devices, float x and float y contain the coordinates of the finger on the device, and the float pressure property indicates how much force or pressure the finger is being applied to the device with.
-		Usage of this structure other than to receive touch input is not endorsed by the NVGT developers and may lead to unexpected results, most notably creating a touch_finger instance manually will likely set it's properties to random uninitialized memory on the stack. You have been warned.
+		See the touch_finger class for what each structure contains. The coordinates go from 0 to 1 across the device, not in pixels.
+		This function tells you where the fingers are at this moment, so a quick tap between two calls can be missed. The touch events, such as `on_touch_finger_down`, report every touch. For complete gesture recognition, such as swipes and double taps, see the touch.nvgt include.
 */
 
 // Example:

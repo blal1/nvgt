@@ -2,7 +2,8 @@
 	Gets or sets the modifier keys, such as shift, control and the lock keys, that are currently active.
 	key_modifier keyboard_modifiers;
 	## Remarks:
-		The value is a combination of the flags in the `key_modifier` enum. To check for a particular modifier, combine this value with the flag using the & operator and compare the result against 0, for example `(keyboard_modifiers & KEYMOD_SHIFT) != 0`. Remember the parentheses, because comparison operators are evaluated before &.
+		The value is a combination of the flags in the `key_modifier` enum. To check for a particular modifier, combine this value with the flag using the & operator and compare the result against 0, for example `(keyboard_modifiers & KEYMOD_SHIFT) != 0`. The result is not a bool, so it can't be used as a condition without the comparison.
+		KEYMOD_NUM, KEYMOD_CAPS and KEYMOD_SCROLL tell you whether the lock is on, not whether the key is held.
 		The KEYMOD_CTRL, KEYMOD_SHIFT, KEYMOD_ALT and KEYMOD_GUI values match either the left or the right version of their key.
 		Setting this property changes the modifier state that NVGT reports, but does not press or release any keys on the user's keyboard. This can be useful to clear a modifier that your game no longer wants to treat as held, for example after showing a dialog.
 */

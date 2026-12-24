@@ -1,5 +1,5 @@
 # refresh_joystick_list
-Updates the internal list of connected gamepads.
+Does nothing, and is only provided for compatibility with BGT code.
 
 `bool refresh_joystick_list();`
 
@@ -7,22 +7,6 @@ Updates the internal list of connected gamepads.
 bool: always returns true.
 
 ## Remarks:
-Call this method before `list_joysticks` if you want to detect gamepads that were connected or disconnected while your game was running. NVGT automatically handles hotplugging through SDL's event system, so this method is primarily provided for compatibility with BGT code.
+In BGT, this method had to be called to detect gamepads that were connected or disconnected while the game was running. NVGT does this automatically whenever events are processed, which happens in `wait()` and `refresh_window()`. The `joysticks` property and the `list_joysticks` method are always up to date.
 
-In most cases, you don't need to call this method explicitly as NVGT's joystick system automatically tracks controller connections and disconnections.
-
-## Example:
-```NVGT
-void main() {
-	show_window("Refresh Test");
-	joystick pad;
-	screen_reader_output("Connect or disconnect a controller, then press space.", true);
-	while (!key_pressed(KEY_ESCAPE)) {
-		wait(5);
-		if (key_pressed(KEY_SPACE)) {
-			pad.refresh_joystick_list();
-			screen_reader_output("Found " + pad.joysticks + " controller(s)", true);
-		}
-	}
-}
-```
+Unlike in BGT, calling this method doesn't close the gamepad that is open. To open a newly connected gamepad, call `set`.

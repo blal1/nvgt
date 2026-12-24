@@ -2,7 +2,7 @@
 	Attempts to install NVGT's JAWS keyhook.
 	bool install_keyhook();
 	## Returns:
-		bool: true if the keyhook was successfully installed, false otherwise.
+		bool: true if the keyhook was successfully installed, false otherwise or on platforms other than Windows.
 	## Remarks:
 		This keyhook allows NVGT games to properly capture keyboard input while the JAWS for Windows screen reader is running.
 		If the keyhook is already installed, it is uninstalled and then installed again.

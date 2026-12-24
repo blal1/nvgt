@@ -1,11 +1,13 @@
 # joystick_power_info
 A value type that holds battery status information for a gamepad.
 
-```NVGT
-joystick_power_info();
-joystick_power_info(int state, int percentage);
-joystick_power_info(const joystick_power_info&in other);
-```
+1. `joystick_power_info();`
+2. `joystick_power_info(int state, int percentage);`
+3. `joystick_power_info(const joystick_power_info&in other);`
+
+## Arguments (2):
+* int state: one of the values in the `joystick_power_state` enum.
+* int percentage: the battery level from 0 to 100, or -1 if it isn't known.
 
 ## Remarks:
 This structure is returned by the `joystick.power_info` property and provides information about whether a controller is running on battery power, how much charge remains, or whether it is plugged in.

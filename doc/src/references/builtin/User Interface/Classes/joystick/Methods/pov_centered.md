@@ -4,30 +4,28 @@ Checks if a POV hat (d-pad) is in the centered position.
 `bool pov_centered(int pov);`
 
 ## Arguments:
-* int pov: the index of the POV hat to check (0-3).
+* int pov: the index of the POV hat to check, from 0 to 3. Note that BGT numbered hats from 1.
 
 ## Returns:
-bool: true if the POV hat is centered (not being pressed in any direction), false otherwise.
+bool: true if the POV hat is centered (not being pressed in any direction) or if the controller doesn't have this hat, false otherwise.
 
 ## Remarks:
-POV (Point of View) hats are typically the d-pad on modern controllers. When no direction is pressed, the POV is considered centered. Use this method to check if the user has released the d-pad.
-
-Most controllers only have one POV hat (index 0), which is the d-pad.
+Many controllers report their d-pad as four buttons and have no POV hat at all, in which case this method always returns true. Check the `povs` property to find out. To read the d-pad on every controller, use the button methods with `JOYSTICK_CONTROL_DPAD_UP`, `JOYSTICK_CONTROL_DPAD_DOWN`, `JOYSTICK_CONTROL_DPAD_LEFT` and `JOYSTICK_CONTROL_DPAD_RIGHT`.
 
 ## Example:
 ```NVGT
 void main() {
-	show_window("D-pad Test");
+	show_window("POV hat test");
 	joystick pad;
-	if (!pad.active) return;
+	if (!pad.active || pad.povs == 0) {
+		alert("Info", "No gamepad with a POV hat is connected.");
+		return;
+	}
 	bool was_centered = true;
 	while (!key_pressed(KEY_ESCAPE)) {
 		wait(5);
 		bool centered = pad.pov_centered(0);
-		if (centered && !was_centered)
-			screen_reader_output("D-pad released", true);
-		else if (!centered && was_centered)
-			screen_reader_output("D-pad pressed", true);
+		if (centered != was_centered) screen_reader_output(centered ? "Released" : "Pressed", true);
 		was_centered = centered;
 	}
 }

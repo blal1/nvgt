@@ -2,7 +2,7 @@
 	Returns the text currently on the user's clipboard.
 	string clipboard_get_text();
 	## Returns:
-		string: The text on the user's clipboard, as UTF_8.
+		string: The text on the user's clipboard, encoded as UTF-8, or an empty string if the clipboard is empty or contains something other than text.
 */
 
 // Example:

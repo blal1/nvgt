@@ -9,20 +9,22 @@ Activates the controller's rumble motors.
 * int duration: how long to vibrate in milliseconds.
 
 ## Returns:
-bool: true if vibration was started successfully, false otherwise.
+bool: true if vibration was started successfully, false if the controller doesn't support it or no controller is open.
 
 ## Remarks:
 Most modern controllers have two rumble motors: a heavy one that creates deep, powerful vibrations, and a lighter one for subtle feedback. By adjusting the intensity of each motor independently, you can create a wide variety of haptic effects.
 
-Pass 0 for both frequencies to stop any ongoing vibration. Check the `can_vibrate` property to see if rumble is supported.
+This method returns at once, while the controller continues to vibrate. Each call replaces the previous vibration. Pass 0 for both frequencies to stop any ongoing vibration.
+
+Vibration needs your game to call `wait()` regularly, or it might not stop at the right time.
 
 ## Example:
 ```NVGT
 void main() {
 	show_window("Rumble Test");
 	joystick pad;
-	if (!pad.active || !pad.can_vibrate) {
-		alert("Info", "No controller with rumble support.");
+	if (!pad.active || !pad.vibrate(20000, 20000, 200)) {
+		alert("Info", "No controller with rumble support is connected.");
 		return;
 	}
 	screen_reader_output("Press A for light rumble, B for heavy, X to stop.", true);

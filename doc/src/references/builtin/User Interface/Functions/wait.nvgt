@@ -1,18 +1,28 @@
 /**
-	Waits for a specified number of milliseconds.
+	Waits for a specified number of milliseconds, and processes input and window events.
 	void wait(int milliseconds);
 	## Arguments:
 		* int milliseconds: the number of milliseconds to wait for.
 	## Remarks:
-		This function blocks the calling thread, meaning no other work can happen on that thread until the wait period is over.
-		On the main thread, it performs other essential tasks, such as incremental garbage collection, internal event processing, and refreshing the window.
+		This function blocks the calling thread, meaning no other code of your script runs on that thread until the wait period is over. Sounds continue to play.
+		On the main thread, it performs other essential tasks as well, such as incremental garbage collection, internal event processing, and refreshing the window. Once a window has been shown, each call ends by collecting all input that has arrived, which updates functions such as `key_pressed()` and calls the listeners of events such as `on_key_press`. See `refresh_window()` for details.
 		It is strongly advised to always put `wait(5);` in your main loops. This prevents your game from hogging the CPU, and also makes sure that the window remains responsive and has been updated with the latest input events from the user.
-		Please note that, due to low-level operating system scheduling behaviors, the millisecond parameter is not an exact value, but rather a guaranteed minimum. This is even more important to remember when calling from the main thread given the additional tasks performed. It should therefore never be used as a time marker where accuracy is required.
+		Avoid long waits in a game, because it can't react to the player until they are over. To do something after a delay while the game continues, check a timer in your loop, as the example does.
+		Please note that, due to low-level operating system scheduling behaviors, the millisecond parameter is not an exact value, but rather a guaranteed minimum. This is even more important to remember when calling from the main thread given the additional tasks performed. It should therefore never be used to measure time. Don't count loop iterations to find out how much time has passed either, use a timer.
 */
 
 // Example:
 void main() {
-	alert("Info", "Once you press OK, I will wait for 2000 milliseconds (2 seconds).");
-	wait(2000);
-	alert("Info", "2000 milliseconds passed!");
+	show_window("Example");
+	wait(50); // Give screen readers time to speak the window title.
+	screen_reader_output("A bell rings every 3 seconds. Press space to clap, or escape to exit.", true);
+	timer bell;
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5); // A long wait here, such as wait(3000), would make the space key respond very late.
+		if (bell.elapsed >= 3000) {
+			bell.restart();
+			screen_reader_output("Ding!", false);
+		}
+		if (key_pressed(KEY_SPACE)) screen_reader_output("Clap!", true);
+	}
 }

@@ -1,0 +1,50 @@
+/**
+	The type of the events that report mouse buttons, which holds a list of listeners and calls them with a button and a number of clicks.
+	## Remarks:
+		You can't create an object of this type. NVGT provides two of them as global properties: `on_mouse_button_down` and `on_mouse_button_up`. They fire while NVGT processes events, which happens in `wait()` and `refresh_window()`.
+		See the Events topic for a general introduction to events, including the order in which listeners are called and how a listener can stop the ones after it.
+	## Listener types:
+		Every method below that has a listener argument accepts any of these three types:
+		* `funcdef void engine_mouse_button_event_passthrough_callback(int button, int clicks);` A function or method that returns nothing. The event always continues to the next listener.
+		* `funcdef bool engine_mouse_button_event_callback(int button, int clicks);` A function or method that returns true to stop the event, or false to let it continue to the next listener.
+		* `interface engine_mouse_button_event_listener` An object of a class that implements this interface. The class needs a method that returns void or bool and is named after the property it is added to:
+			* `on_mouse_button_down(int button, int clicks)`, for `on_mouse_button_down`.
+			* `on_mouse_button_up(int button, int clicks)`, for `on_mouse_button_up`.
+		Usually you only write the name of a function, and NVGT finds the right type by itself. To use a method of an object as a listener, wrap it in one of the types, as in `engine_mouse_button_event_callback(object.method)`.
+	## Arguments passed to listeners:
+		* int button: 1 for the left button, 2 for the middle button, 3 for the right button, and 4 and 5 for the side buttons found on some mice.
+		* int clicks: 1 for a single click, 2 for a double click, and so on.
+	## Methods:
+		* `bool opAddAssign(listener@ listener);` The += operator. Adds a listener to the end of the list. Returns false if it is already there.
+		* `bool opSubAssign(listener@ listener);` The -= operator. Removes a listener. Returns false if it isn't in the list.
+		* `bool insert(listener@ listener, int index = -1);` Adds a listener at a position in the list, where 0 is the first to be called and -1 means the end. Returns false if the listener is already in the list or the index is out of range.
+		* `bool remove(listener@ listener);` Does the same as the -= operator.
+		* `bool remove(uint index);` Removes the listener at a position. Returns false if the index is out of range.
+		* `int find(listener@ listener) const;` Returns the position of a listener, or -1 if it isn't in the list.
+		* `void clear();` Removes every listener, including those added by includes that your script uses.
+		* `void opCall(int button, int clicks);` Calls the listeners as if the event had happened, for example `on_mouse_button_down(1, 1);`. This only calls listeners, so it doesn't change what functions such as `key_pressed()` return.
+	## Properties:
+		* `const uint count;` The number of listeners in the list.
+*/
+
+// Example:
+// Divides the window into four areas. A click names an area, and a double click chooses it.
+string[] areas = {"North west", "North east", "South west", "South east"};
+int area_at(float x, float y) {
+	int index = 0;
+	if (x >= get_window_width() / 2) index++;
+	if (y >= get_window_height() / 2) index += 2;
+	return index;
+}
+void on_click(int button, int clicks) {
+	if (button != 1) return;
+	string name = areas[area_at(MOUSE_ABSOLUTE_X, MOUSE_ABSOLUTE_Y)];
+	screen_reader_output(clicks == 2 ? "You travel to the " + name : name, true);
+}
+void main() {
+	show_window("Example");
+	on_mouse_button_down += on_click;
+	wait(50); // Give screen readers time to speak the window title.
+	screen_reader_output("Click in the window to explore the map, double click to travel, or press escape to exit.", true);
+	while (!key_pressed(KEY_ESCAPE)) wait(5);
+}

@@ -24,7 +24,7 @@ void main() {
 		wait(100);
 		if (pad.button_up(JOYSTICK_BUTTON_A)) {
 			counter++;
-			screen_reader_output(counter, false);
+			screen_reader_output(counter + "", false);
 		}
 	}
 }

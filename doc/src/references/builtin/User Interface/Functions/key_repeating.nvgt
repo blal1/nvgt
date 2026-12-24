@@ -1,23 +1,30 @@
 /**
-	Determine if a particular key is repeating (i.e. it's being held, but wasn't just pressed).
-	bool key_repeating(uint key);
+	Determine if a particular key was just pressed, or was repeated by the operating system because it is being held.
+	bool key_repeating(int key);
 	## Arguments:
-		* uint key: the key to check.
+		* int key: the key to check, one of the values in the `key_code` enum.
 	## Returns:
-		bool: true if the key is repeating, false otherwise.
+		bool: true when the key is first pressed and again for each automatic repeat, false otherwise.
 	## Remarks:
-		For a complete list of keys that can be passed to this function, see input constants.
-		By default, querying a key resets this state so that a second call returns false until the key generates another event. See `legacy_input_mode` to make every call within one frame return the same result instead.
+		This function behaves like holding a letter in a text editor. It returns true at once when the key goes down, then after a short delay it returns true again and again until the key is released. The delay and the speed come from the user's keyboard settings. This makes it a good choice for moving through a menu or a list, where holding an arrow should keep moving. For movement in a game, use `key_down()` with a timer instead, so that the speed is the same for every player.
+		By default, reading the state also resets it. As the first press is included, calling this function also uses up the state that `key_pressed()` reads for the same key. Don't use both functions for one key in the same loop.
+		See `legacy_input_mode` to make every call within one frame return the same result instead.
+		To be notified of the repeats alone, without the first press, see `on_key_repeat`.
 */
 
 // Example:
 void main() {
-	show_window("Example");
-	while (true) {
+	string[] items = {"Sword", "Shield", "Bow", "Arrows", "Potion", "Rope", "Torch", "Map"};
+	int position = 0;
+	show_window("Inventory");
+	wait(50); // Give screen readers time to speak the window title.
+	screen_reader_output("Press or hold the up and down arrows to browse. Press escape to exit.", true);
+	while (!key_pressed(KEY_ESCAPE)) {
 		wait(5);
-		if (key_repeating(KEY_SPACE))
-			screen_reader_output("space", true);
-		if (key_pressed(KEY_ESCAPE))
-			exit();
+		int old_position = position;
+		if (key_repeating(KEY_DOWN)) position++;
+		if (key_repeating(KEY_UP)) position--;
+		position = clamp(position, 0, items.length() - 1);
+		if (position != old_position) screen_reader_output(items[position], true);
 	}
 }

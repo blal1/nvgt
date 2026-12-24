@@ -4,6 +4,7 @@
 	## Returns:
 		bool: true if the window was successfully focused, false otherwise.
 	## Remarks:
+		This is useful when something important happens while the user is in another program, but taking the focus away from what the user is doing is rarely welcome. The operating system may refuse, and flash the window's taskbar button instead. See also `game_window::flash()`.
 		This function must only be called on your application's main thread. Running it on another thread, for example with the async class, can crash the program, particularly on MacOS.
 */
 

@@ -2,7 +2,9 @@
 	Returns the title of your window.
 	string get_window_text();
 	## Returns:
-		string: the title of your window.
+		string: the title of your window, or an empty string if there is no window.
+	## Remarks:
+		To change the title, call `show_window()` again with the new one.
 */
 
 // Example:

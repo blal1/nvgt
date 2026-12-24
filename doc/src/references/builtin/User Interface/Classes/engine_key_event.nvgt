@@ -1,0 +1,70 @@
+/**
+	The type of the events that report keys, which holds a list of listeners and calls them with the code of a key.
+	## Remarks:
+		You can't create an object of this type. NVGT provides three of them as global properties: `on_key_press`, `on_key_repeat` and `on_key_release`. They fire while NVGT processes events, which happens in `wait()` and `refresh_window()`.
+		See the Events topic for a general introduction to events, including the order in which listeners are called and how a listener can stop the ones after it.
+	## Listener types:
+		Every method below that has a listener argument accepts any of these three types:
+		* `funcdef void engine_key_event_passthrough_callback(int key);` A function or method that returns nothing. The event always continues to the next listener.
+		* `funcdef bool engine_key_event_callback(int key);` A function or method that returns true to stop the event, or false to let it continue to the next listener.
+		* `interface engine_key_event_listener` An object of a class that implements this interface. The class needs a method that returns void or bool and is named after the property it is added to:
+			* `on_key_press(int key)`, for `on_key_press`.
+			* `on_key_repeat(int key)`, for `on_key_repeat`.
+			* `on_key_release(int key)`, for `on_key_release`.
+		Usually you only write the name of a function, and NVGT finds the right type by itself. To use a method of an object as a listener, wrap it in one of the types, as in `engine_key_event_callback(object.method)`.
+	## Arguments passed to listeners:
+		* int key: the code of the key, one of the values in the `key_code` enum.
+	## Methods:
+		* `bool opAddAssign(listener@ listener);` The += operator. Adds a listener to the end of the list. Returns false if it is already there.
+		* `bool opSubAssign(listener@ listener);` The -= operator. Removes a listener. Returns false if it isn't in the list.
+		* `bool insert(listener@ listener, int index = -1);` Adds a listener at a position in the list, where 0 is the first to be called and -1 means the end. Returns false if the listener is already in the list or the index is out of range.
+		* `bool remove(listener@ listener);` Does the same as the -= operator.
+		* `bool remove(uint index);` Removes the listener at a position. Returns false if the index is out of range.
+		* `int find(listener@ listener) const;` Returns the position of a listener, or -1 if it isn't in the list.
+		* `void clear();` Removes every listener, including those added by includes that your script uses.
+		* `void opCall(int key);` Calls the listeners as if the event had happened, for example `on_key_press(KEY_SPACE);`. This only calls listeners, so it doesn't change what functions such as `key_pressed()` return.
+	## Properties:
+		* `const uint count;` The number of listeners in the list.
+*/
+
+// Example:
+// Shows how a menu can take over the keyboard while it is open, without the rest of the game knowing about it.
+class pause_menu : engine_key_event_listener {
+	string[] items = {"Continue", "Exit"};
+	int position = 0;
+	bool open = false;
+	bool exit_chosen = false;
+	void show() {
+		open = true;
+		position = 0;
+		::on_key_press.insert(this, 0); // Be called before the game's own listener. The two colons mean the global event rather than the method below.
+		screen_reader_output("Paused. " + items[position], true);
+	}
+	void hide() {
+		open = false;
+		::on_key_press -= this;
+	}
+	bool on_key_press(int key) {
+		if (key == KEY_DOWN || key == KEY_UP) {
+			position = clamp(position + (key == KEY_DOWN ? 1 : -1), 0, items.length() - 1);
+			screen_reader_output(items[position], true);
+		} else if (key == KEY_RETURN) {
+			exit_chosen = position == 1;
+			hide();
+			if (!exit_chosen) screen_reader_output("Game continued", true);
+		}
+		return true; // The game must not react to any key while the menu is open.
+	}
+}
+pause_menu menu;
+void on_game_key(int key) {
+	if (key == KEY_SPACE) screen_reader_output("Jump!", true);
+	else if (key == KEY_ESCAPE) menu.show();
+}
+void main() {
+	show_window("Example");
+	on_key_press += on_game_key;
+	wait(50); // Give screen readers time to speak the window title.
+	screen_reader_output("Press space to jump or escape to pause the game.", true);
+	while (!menu.exit_chosen) wait(5);
+}

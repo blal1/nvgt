@@ -5,7 +5,7 @@
 	int[]@: a handle to an array containing the mouse buttons that were just pressed.
 	## Remarks:
 	This is the mouse equivalent of keys_pressed(). Buttons are numbered like in mouse_pressed(): 1 is the left button, 2 the middle button, 3 the right button, and 4 and 5 are the extra side buttons.
-	Like mouse_pressed(), calling this function consumes the presses it returns, so a later call to mouse_pressed() for the same button will return false until the button is pressed again.
+	Like mouse_pressed(), calling this function consumes the presses it returns by default, so a later call to mouse_pressed() for the same button will return false until the button is pressed again. See legacy_input_mode for a way to avoid this.
 */
 
 // Example:

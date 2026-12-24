@@ -2,8 +2,8 @@
 	Determines how long the pressed, released and repeating states of keys and mouse buttons last.
 	bool legacy_input_mode = true;
 	## Remarks:
-		This property affects key_pressed, key_released, key_repeating, keys_pressed, keys_released, mouse_pressed, mouse_released, mouse_buttons_pressed and mouse_buttons_released.
-		When it is true (the default, and how BGT behaves), such a state lasts until something queries it. Only the first call to `key_pressed(KEY_SPACE)` returns true for each press of space, no matter how many times wait is called before you check.
+		This property affects key_pressed, key_released, key_repeating, keys_pressed, keys_released, total_keys_down, mouse_pressed, mouse_released, mouse_buttons_pressed and mouse_buttons_released. It doesn't affect the joystick class, whose pressed and released states always last until the next call to wait at most.
+		When it is true (the default, and how BGT behaves), such a state lasts until something queries it. A press or repeat that nothing has queried is also forgotten when the key or button is released. Only the first call to `key_pressed(KEY_SPACE)` returns true for each press of space, no matter how many times wait is called before you check.
 		When it is false, such a state lasts for exactly one frame. You can query it as many times as you like and get the same answer, until the next call to wait or refresh_window forgets it and collects new events. In callback mode, a frame is one call to `app_iterate` along with the events that came before it, unless you call wait or refresh_window yourself.
 		This means that when it is false, input is strongly attached to the wait function. Keep the following in mind:
 		* You must check for input after every call to wait. If you or any include that you use calls wait twice in a row, for example to show a message or to speak with a blocking voice, anything pressed during the first call is lost to code that only checks after the second one.

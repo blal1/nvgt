@@ -5,15 +5,18 @@
 		* const string&in title: the title of the dialog.
 		* const string&in label: the text to display above the text field.
 		* const string&in text: the text to display in the text field.
-		* uint64 flags = 0: a combination of flags, see message_box_flags for more information.
+		* uint64 flags = 0: reserved, currently ignored.
 	## Returns:
-		bool: true if the user pressed the close button, false otherwise.
+		bool: true once the user has closed the dialog, false if it couldn't be shown.
 	## Remarks:
+		The user can move through the text with the arrow keys and copy it, which makes this function better than `alert()` for longer texts such as instructions, a list of changes or an error report.
+		On Windows, lines must be separated with \r\n rather than just \n.
 		This function must only be called on your application's main thread. Running it on another thread, for example with the async class, can crash the program, particularly on MacOS.
 		On Linux, this function requires either zenity or kdialog to be installed on the user's system, zenity being used if both are available, and the label appears at the beginning of the text field.
 */
 
 // Example:
 void main() {
-	info_box("Test", "Information", "this is a\r\nlong string\r\nthat can be split\r\nacross lines");
+	string help = "Left and right arrows: walk\r\nSpace: jump\r\nEscape: exit";
+	info_box("Help", "Keys", help);
 }

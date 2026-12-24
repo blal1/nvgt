@@ -7,14 +7,14 @@ Opens a specific gamepad by index.
 * int index: the zero-based index of the gamepad to open, corresponding to the array returned by `list_joysticks`.
 
 ## Returns:
-bool: true if the gamepad was successfully opened, false otherwise.
+bool: true if the gamepad was successfully opened, false if the index is out of range or the gamepad couldn't be opened.
 
 ## Remarks:
 Use this method to switch to a specific controller when multiple are connected. The index corresponds to the position in the array returned by `list_joysticks`, ranging from 0 to `joysticks - 1`.
 
-When a joystick object is created, it automatically opens the user's preferred controller (if any are connected). Call this method only if you need to switch to a different one.
+When a joystick object is created, it automatically opens the preferred controller if it is connected. Call this method to switch to a different one, or to open a controller that was connected later.
 
-If the specified controller cannot be opened (for example, if the index is out of range or the controller was disconnected), this method returns false and the `active` property will be false.
+The controller that was open before is always closed, even if this method fails. After a failure, the `active` property is false. You can pass -1 on purpose to close the controller.
 
 ## Example:
 ```NVGT

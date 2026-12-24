@@ -1,8 +1,8 @@
 /**
-	Uninstall's NVGT's JAWS keyhook.
+	Uninstalls NVGT's JAWS keyhook.
 	void uninstall_keyhook();
 	## Remarks:
-		This keyhook allows NVGT games to properly capture keyboard input while the JAWS for Windows screen reader is running.
+		This keyhook allows NVGT games to properly capture keyboard input while the JAWS for Windows screen reader is running. This function does nothing if the keyhook isn't installed or on platforms other than Windows. It isn't necessary to call it before your program ends.
 */
 
 // Example:

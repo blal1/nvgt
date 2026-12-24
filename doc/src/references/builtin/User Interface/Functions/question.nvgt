@@ -1,5 +1,5 @@
 /**
-	Display a yes/no dialog box to the user.
+	Display a yes/no dialog box to the user, and wait for the answer.
 	int question(const string&in title, const string&in text, bool can_cancel = false, uint flags = 0);
 	## Arguments:
 		* const string&in title: the title of the dialog.
@@ -7,13 +7,18 @@
 		* bool can_cancel = false: determines if a cancel button is present alongside the other buttons.
 		* uint flags = 0: a combination of flags (see message_box_flags for more information).
 	## Returns:
-		int: the number of the button that was pressed (1 for yes, 2 for no).
+		int: 1 for yes, 2 for no, 3 for cancel, or -1 if the dialog couldn't be shown.
 	## Remarks:
+		Don't use the result as if it was a bool, because no is not 0. Compare it with the number of the answer you expect, and treat everything else as no when the action can't be undone.
+		The escape key is only connected to a button when there is a cancel button.
+		In BGT, this function returned 0 if it failed.
 		This function must only be called on your application's main thread. Running it on another thread, for example with the async class, can crash the program, particularly on MacOS.
 */
 
 // Example:
 void main() {
-	int res = question("Hello there", "Do you like pizza?");
-	alert("Info", "You clicked " + (res == 1 ? "yes" : "no"));
+	int answer = question("Exit", "Do you want to save your game before you exit?", true);
+	if (answer == 1) alert("Exit", "The game would be saved now.");
+	else if (answer == 2) alert("Exit", "The game would exit without saving.");
+	else alert("Exit", "You decided to continue playing.");
 }

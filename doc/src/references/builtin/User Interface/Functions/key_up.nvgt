@@ -1,25 +1,22 @@
 /**
-	Determine if a particular key is up.
-	bool key_up(uint key);
+	Determine if a particular key is not being held down.
+	bool key_up(int key);
 	## Arguments:
-		* uint key: the key to check.
+		* int key: the key to check, one of the values in the `key_code` enum.
 	## Returns:
-		bool: true if the key is up, false otherwise.
+		bool: true if the key is up, false if it is held.
 	## Remarks:
-		For a complete list of keys that can be passed to this function, see input constants.
+		This is the exact opposite of `key_down()`. It returns true all the time the key isn't held, so to react once at the moment a key is let go, use `key_released()`.
+		It is handy for waiting until the user lets go of a key before continuing.
 */
 
 // Example:
 void main() {
-	int last_spoken = ticks(); // Speak periodically to avoid overwhelming the user (or their screen reader).
 	show_window("Example");
-	while (true) {
-		wait(5);
-		if (key_up(KEY_SPACE) && (ticks() - last_spoken) >= 500) {
-			last_spoken = ticks();
-			screen_reader_output("space is up", true);
-		}
-		if (key_pressed(KEY_ESCAPE))
-			exit();
-	}
+	wait(50); // Give screen readers time to speak the window title.
+	screen_reader_output("Hold space for as long as you dare, then let go.", true);
+	while (key_up(KEY_SPACE)) wait(5); // Wait for the key to go down.
+	timer held;
+	while (!key_up(KEY_SPACE)) wait(5); // Wait for it to come up again.
+	alert("Finished", "You held space for " + held.elapsed + " milliseconds.");
 }

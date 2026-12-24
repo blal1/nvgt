@@ -1,7 +1,7 @@
 # can_vibrate
-Indicates whether the controller supports rumble/vibration.
+Indicates whether the controller might support vibration.
 
 `bool can_vibrate { get; }`
 
 ## Remarks:
-Check this property before calling the `vibrate` method. Most modern controllers support vibration, but some third-party or older controllers may not.
+At the moment, this property is true whenever a gamepad is open, even if it has no vibration motors. To find out whether vibration really works, check the return value of the `vibrate` method.

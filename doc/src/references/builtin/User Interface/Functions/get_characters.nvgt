@@ -1,27 +1,33 @@
 /**
-	Determine any printable characters typed into the games window since this function's lass call.
+	Get the text the user has typed into the game's window since the last call to this function.
 	string get_characters();
 	## Returns:
-		string: Any characters typed since this function was last called, or an empty string if none are available.
+		string: the text typed since this function was last called, encoded as UTF-8, or an empty string if nothing was typed.
 	## Remarks:
-		This is the function one would use if they wished to integrate a virtual text field of any sort into their games or applications.
-		Unlike functions such as key_down or keys_pressed, this function focuses specifically on textual content which has been input to the application. A character returned from this function, for example, could be anything from the space bar to an emoticon inserted using the windows emoji picker.
-		A typical use case would involve calling this function once per iteration of your game loop and storing any new characters that are typed into a buffer that composes a chat message or a username or anything else requiring virtual text input.
+		Use this function for anything where the user types text, such as a name or a chat message. Functions such as `key_pressed()` tell you which physical key went down, while this one tells you what text it produced, taking the keyboard layout, shift, caps lock, accents and input methods into account. The text could be anything from a space to an emoji inserted with the Windows emoji picker.
+		Call it once per iteration of your loop and add the result to a string. More than one character can arrive at once. As the text is UTF-8, a single character can take up several bytes, which matters if you count or remove characters. See the example of the engine_character_event class for a way to handle backspace.
+		Keys that don't produce text, such as enter, backspace and the arrows, are not included, so check for them with `key_pressed()` or `key_repeating()`.
+		Everything typed since the last call is returned, even if it was typed long ago in another part of your game. Call the function once and ignore the result before a text field opens to start with nothing.
+		Text input must be active. This is automatic, except on platforms with a screen keyboard, where you must call `start_text_input()` first.
+		For complete text fields with a cursor, selection and clipboard support, see the audio form include, and for a simple dialog see `input_box()`.
 */
 
 // Example:
 void main() {
 	string buffer;
-	show_window("get_characters example");
+	show_window("Example");
+	wait(50); // Give screen readers time to speak the window title.
+	screen_reader_output("Type something, then press enter to hear all of it. Press escape to exit.", true);
+	get_characters(); // Forget anything typed earlier.
 	while (!key_pressed(KEY_ESCAPE)) {
 		wait(5);
-		string char = get_characters();
-		if (!char.empty()) {
-			buffer += char;
-			screen_reader_speak(char, true); // You need to process this further for screen readers, such as replacing . with period and other punctuation.
+		string typed = get_characters();
+		if (!typed.empty()) {
+			buffer += typed;
+			screen_reader_speak(typed, true); // Screen readers might stay silent for some punctuation, so a real text field would replace . with period and so on.
 		}
 		if (key_pressed(KEY_RETURN)) {
-			screen_reader_speak("You typed " + (!buffer.empty()? buffer : "nothing"), true);
+			screen_reader_speak(buffer.empty() ? "You typed nothing" : "You typed " + buffer, true);
 			buffer = "";
 		}
 	}

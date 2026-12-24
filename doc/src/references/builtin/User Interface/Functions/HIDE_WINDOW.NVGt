@@ -4,14 +4,15 @@
 	## Returns:
 		bool: true if the window was successfully hidden, false otherwise.
 	## Remarks:
-		You can reshow the window by using show_window().
+		You can show the window again by using show_window(). A hidden window receives no input, so make sure that something else brings it back, such as a timer or an item in a system_tray.
 		This function must only be called on your application's main thread. Running it on another thread, for example with the async class, can crash the program, particularly on MacOS.
 */
 
 // Example:
 void main() {
-	alert("Info", "Press space to hide the window. It should come back shortly.");
 	show_window("Example");
+	wait(50); // Give screen readers time to speak the window title.
+	screen_reader_output("Press space to hide the window for a second, or escape to exit.", true);
 	while (true) {
 		wait(5); // Prevent CPU hogging.
 		if (key_pressed(KEY_SPACE)) {

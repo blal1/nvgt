@@ -1,5 +1,9 @@
 # key_code
-This is a complete list of possible keycodes in NVGT, as well as a short description of what they are. These are registered in the key_code enum, meaning you can use this type to pass any value listed here around though it is also safe to use unsigned integers.
+This is a complete list of possible keycodes in NVGT, as well as a short description of what they are. These are registered in the key_code enum, meaning you can use this type to pass any value listed here around. Functions such as `key_pressed()` take and return these values as an int, so you can store them in an int as well.
+
+A key code describes the position of a key, named after what is printed there on a US keyboard, and not what the key types with the user's layout. On a French AZERTY keyboard, for example, KEY_Q is the key that types an a. This keeps groups of keys such as W, A, S and D together on every keyboard. To find out what the user typed, use `get_characters()` instead.
+
+Some names differ from those in BGT, for example KEY_LMENU is KEY_LALT and KEY_PRIOR is KEY_PAGEUP here. The bgt_compat.nvgt include defines the old names.
 
 ## Letter keys
 * KEY_UNKNOWN: unknown.
@@ -60,6 +64,7 @@ This is a complete list of possible keycodes in NVGT, as well as a short descrip
 * KEY_COMMA: the Comma key.
 * KEY_PERIOD: the Period key.
 * KEY_SLASH: the Slash key.
+* KEY_NONUSBACKSLASH: the extra key that many non-US keyboards have between the left shift key and Z.
 * KEY_CAPSLOCK: the Caps Lock key.
 
 ## Function keys
@@ -112,6 +117,10 @@ This is a complete list of possible keycodes in NVGT, as well as a short descrip
 * KEY_NUMPAD_9: the Numpad 9 key.
 * KEY_NUMPAD_0: the Numpad 0 key.
 * KEY_NUMPAD_PERIOD: the Numpad Period key.
+* KEY_NUMPAD_EQUALS: the Numpad Equals key, found on many Mac keyboards.
+* KEY_NUMPAD_COMMA: the Numpad Comma key, found on some keyboards such as Brazilian ones.
+
+These codes don't depend on whether num lock is on.
 
 ## Modifier keys
 * KEY_LCTRL: the Left Control key.
@@ -145,7 +154,6 @@ This is a complete list of possible keycodes in NVGT, as well as a short descrip
 * KEY_MEDIA_PREVIOUS_TRACK: the previous track key.
 * KEY_MEDIA_STOP: the stop media key.
 * KEY_MEDIA_PLAY: the play media key.
-* KEY_MUTE: the mute key.
 * KEY_MEDIA_SELECT: the media select key.
 
 ## Browser and Application keys
@@ -166,10 +174,68 @@ This is a complete list of possible keycodes in NVGT, as well as a short descrip
 * KEY_SOFTRIGHT: the Soft Right key.
 * KEY_CALL: the Call key.
 * KEY_ENDCALL: the End Call key.
-* KEY_AC_SEARCH: the AC Search key.
-* KEY_AC_HOME: the AC Home key.
-* KEY_AC_BACK: the AC Back key.
-* KEY_AC_FORWARD: the AC Forward key.
-* KEY_AC_STOP: the AC Stop key.
-* KEY_AC_REFRESH: the AC Refresh key.
-* KEY_AC_BOOKMARKS: the AC Bookmarks key.
+* KEY_EXECUTE: the Execute key.
+* KEY_HELP: the Help key.
+* KEY_MENU: the Menu key. The key that opens the context menu on most PC keyboards is KEY_APPLICATION instead.
+* KEY_SELECT: the Select key.
+* KEY_STOP: the Stop key.
+* KEY_AGAIN: the Again (redo) key.
+* KEY_UNDO: the Undo key.
+* KEY_CUT: the Cut key.
+* KEY_COPY: the Copy key.
+* KEY_PASTE: the Paste key.
+* KEY_FIND: the Find key.
+
+## Keys of international keyboards
+* KEY_INTERNATIONAL1 to KEY_INTERNATIONAL9: extra keys, used mainly by Japanese and some other Asian keyboards.
+* KEY_LANG1 to KEY_LANG9: keys that switch the input language, used mainly by Korean and Japanese keyboards.
+
+## Rare keys
+These codes exist because the USB standard defines them, but hardly any keyboard has such keys. Don't use them as default keys in a game.
+* KEY_ALTERASE: the Alternate Erase key.
+* KEY_SYSREQ: the System Request key.
+* KEY_CANCEL: the Cancel key.
+* KEY_CLEAR: the Clear key.
+* KEY_SDL_PRIOR: the Prior key. This is not the Page Up key, which is KEY_PAGEUP.
+* KEY_RETURN2: a second Return key.
+* KEY_SEPARATOR: the Separator key.
+* KEY_OUT: the Out key.
+* KEY_OPER: the Oper key.
+* KEY_CLEARAGAIN: the Clear/Again key.
+* KEY_CRSEL: the CrSel key.
+* KEY_EXSEL: the ExSel key.
+* KEY_THOUSANDSSEPARATOR: the thousands separator key.
+* KEY_DECIMALSEPARATOR: the decimal separator key.
+* KEY_CURRENCYUNIT: the currency unit key.
+* KEY_CURRENCYSUBUNIT: the currency subunit key.
+
+The following keys are only found on special keypads:
+* KEY_NUMPAD_EQUALSAS400: the equals key of AS/400 keyboards.
+* KEY_NUMPAD_00 and KEY_NUMPAD_000: keys that type several zeros.
+* KEY_NUMPAD_A, KEY_NUMPAD_B, KEY_NUMPAD_C, KEY_NUMPAD_D, KEY_NUMPAD_E and KEY_NUMPAD_F: hexadecimal digits.
+* KEY_NUMPAD_LEFTPAREN, KEY_NUMPAD_RIGHTPAREN, KEY_NUMPAD_LEFTBRACE and KEY_NUMPAD_RIGHTBRACE: parentheses and braces.
+* KEY_NUMPAD_TAB, KEY_NUMPAD_BACKSPACE and KEY_NUMPAD_SPACE: tab, backspace and space.
+* KEY_NUMPAD_XOR, KEY_NUMPAD_POWER, KEY_NUMPAD_PERCENT, KEY_NUMPAD_LESS, KEY_NUMPAD_GREATER, KEY_NUMPAD_AMPERSAND, KEY_NUMPAD_DBLAMPERSAND, KEY_NUMPAD_VERTICALBAR, KEY_NUMPAD_DBLVERTICALBAR, KEY_NUMPAD_COLON, KEY_NUMPAD_HASH, KEY_NUMPAD_AT and KEY_NUMPAD_EXCLAM: operators and symbols.
+* KEY_NUMPAD_MEMSTORE, KEY_NUMPAD_MEMRECALL, KEY_NUMPAD_MEMCLEAR, KEY_NUMPAD_MEMADD, KEY_NUMPAD_MEMSUBTRACT, KEY_NUMPAD_MEMMULTIPLY and KEY_NUMPAD_MEMDIVIDE: the memory keys of a calculator.
+* KEY_NUMPAD_PLUSMINUS, KEY_NUMPAD_CLEAR and KEY_NUMPAD_CLEARENTRY: change the sign, clear, and clear the last entry.
+* KEY_NUMPAD_BINARY, KEY_NUMPAD_OCTAL, KEY_NUMPAD_DECIMAL and KEY_NUMPAD_HEXADECIMAL: choose the number system.
+
+## Example:
+```NVGT
+// Moves a player with the arrows or with W, A, S and D.
+void main() {
+	int x = 0, y = 0;
+	show_window("Example");
+	wait(50); // Give screen readers time to speak the window title.
+	screen_reader_output("Move with the arrows or with W, A, S and D. Press escape to exit.", true);
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		int old_x = x, old_y = y;
+		if (key_pressed(KEY_LEFT) || key_pressed(KEY_A)) x--;
+		if (key_pressed(KEY_RIGHT) || key_pressed(KEY_D)) x++;
+		if (key_pressed(KEY_UP) || key_pressed(KEY_W)) y++;
+		if (key_pressed(KEY_DOWN) || key_pressed(KEY_S)) y--;
+		if (x != old_x || y != old_y) screen_reader_output(x + ", " + y, true);
+	}
+}
+```

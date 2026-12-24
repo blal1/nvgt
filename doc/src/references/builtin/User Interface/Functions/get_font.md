@@ -14,3 +14,17 @@ text_font@: the font. If it couldn't be loaded its methods fail and its family_n
 
 ## Remarks:
 Shared fonts stay loaded until NVGT exits. Changing the settings of a shared font, such as its size or style, changes it for everything that uses it.
+
+## Example:
+```NVGT
+void main() {
+	game_window@ win = show_window("Example");
+	text_font@ big = get_font("arial", 40);
+	if (big.is_valid) @win.font = big; // Otherwise, keep the default font.
+	win.clear(0, 0, 0);
+	win.draw_text("Large text", 20, 20, 255, 255, 255);
+	wait(50); // Give screen readers time to speak the window title.
+	screen_reader_output("The window shows large text. Press escape to exit.", true);
+	while (!key_pressed(KEY_ESCAPE)) wait(5);
+}
+```

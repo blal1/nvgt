@@ -17,6 +17,9 @@
 	* KEYMOD_SHIFT: either shift key.
 	* KEYMOD_ALT: either alt key.
 	* KEYMOD_GUI: either windows/command/super key.
+	## Remarks:
+		Use these values with the `keyboard_modifiers` property. KEYMOD_NUM, KEYMOD_CAPS and KEYMOD_SCROLL tell you whether the lock is on, not whether the key is held.
+		Pressing alt+F4 or the window's close button doesn't close your window by itself in a script with a `main()` function. Your loop must check for the keys you want to support, as the example does.
 */
 
 // Example:
@@ -26,7 +29,7 @@ void main() {
 	screen_reader_output("Press alt+f4 to close this window.", true);
 	while (true) {
 		wait(5);
-		if (keyboard_modifiers & KEYMOD_ALT > 0 && key_pressed(KEY_F4))
+		if ((keyboard_modifiers & KEYMOD_ALT) != 0 && key_pressed(KEY_F4))
 			exit();
 	}
 }

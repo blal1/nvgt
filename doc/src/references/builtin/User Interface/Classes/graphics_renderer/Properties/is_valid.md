@@ -4,4 +4,4 @@ Whether the renderer was created successfully (read only).
 `bool is_valid { get; }`
 
 ## Remarks:
-Check this after creating a renderer to ensure it is usable.
+If this is false, all drawing methods of the renderer fail.

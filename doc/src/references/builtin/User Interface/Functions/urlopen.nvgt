@@ -4,9 +4,10 @@
 	## Arguments:
 		* const string&in url: The URL to open.
 	## Returns:
-		bool: true if the URl was successfully opened, false otherwise.
+		bool: true if the URL was successfully opened, false otherwise.
 	## Remarks:
-		What application this function opens depends on what the user has set on their system; there's no way for you to control it.
+		What application this function opens depends on what the user has set on their system; there's no way for you to control it. It usually opens in front of your game, so only call this function when the user asks for it, for example by choosing a menu item.
+		Don't open addresses received from the internet or from other players without asking the user first.
 */
 
 // Example:

@@ -4,4 +4,4 @@ The direction of the fourth POV hat, if available.
 `int pov_4 { get; }`
 
 ## Remarks:
-Most controllers only have one POV hat. This property returns -1 if the controller doesn't have a fourth POV hat.
+Most controllers have no fourth POV hat, in which case this property is -1. See `pov_1` for the meaning of the other values.

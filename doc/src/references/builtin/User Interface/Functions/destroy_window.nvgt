@@ -1,22 +1,21 @@
 /**
-	Destroys the currently shown window, if it exists.
+	Destroys the main window, if it exists.
 	bool destroy_window();
 	## Returns:
-		bool: true if the window was successfully destroyed, false otherwise.
+		bool: true if the window was successfully destroyed, false if there was no window.
 	## Remarks:
+		You don't need to call this function before your program ends, because the window is destroyed automatically. It is useful for a program that continues to work without a window. If you only want the window to disappear for a while, use `hide_window()`.
+		Without a window, no more input arrives and the global window property is null. Any handle to the old window that you have stored must not be used anymore. Call `show_window()` to create a new window.
 		This function must only be called on your application's main thread. Running it on another thread, for example with the async class, can crash the program, particularly on MacOS.
 */
 
 // Example:
 void main() {
-	alert("Info", "Pressing SPACE will destroy the window");
 	show_window("Example");
-	while (true) {
-		wait(5); // Don't hog all the CPU time.
-		if (key_pressed(KEY_SPACE)) {
-			destroy_window();
-			wait(2000); // Simulate doing things while the window isn't active.
-			exit();
-		}
-	}
+	wait(50); // Give screen readers time to speak the window title.
+	screen_reader_output("Press space to destroy the window.", true);
+	while (!key_pressed(KEY_SPACE)) wait(5);
+	destroy_window();
+	wait(2000); // Simulate doing things without a window.
+	alert("Finished", "The program continued for 2 seconds without its window.");
 }

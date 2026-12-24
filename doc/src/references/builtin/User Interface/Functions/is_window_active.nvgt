@@ -2,16 +2,29 @@
 	Determines if your game's window is active (i.e. has the keyboard focus).
 	bool is_window_active();
 	## Returns:
-		bool: true if your game window has the keyboard focus, false if not.
+		bool: true if your game window has the keyboard focus, false if it doesn't or if there is no window.
+	## Remarks:
+		No keyboard input arrives while the window isn't active, but your loop and your sounds continue. Use this function to pause the game when the player switches to another program.
 */
 
 // Example:
 void main() {
-	show_window("Test");
-	wait(1000); // Give the user time to alt+tab away if they so choose.
-	bool active = is_window_active();
-	if (active)
-		alert("Info", "Your game window is active.");
-	else
-		alert("Info", "Your game window is not active.");
+	int seconds = 0;
+	bool was_active = true;
+	timer clock;
+	show_window("Example");
+	wait(50); // Give screen readers time to speak the window title.
+	screen_reader_output("Switch to another window to pause the clock, then come back. Press escape to exit.", true);
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		bool active = is_window_active();
+		if (active != was_active) {
+			was_active = active;
+			if (active) screen_reader_output("Welcome back. The clock was paused at " + seconds + " seconds.", true);
+		}
+		if (clock.elapsed < 1000) continue;
+		clock.restart();
+		if (active) seconds++;
+	}
+	alert("Result", "The window was active for about " + seconds + " seconds.");
 }

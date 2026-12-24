@@ -8,3 +8,11 @@ Convert a 4 character code, such as an ISO 15924 script code like `Latn` or `Ara
 
 ## Returns:
 uint: the code as a number.
+
+## Example:
+```NVGT
+void main() {
+	uint tag = font_string_to_tag("Latn");
+	alert("Tag", font_tag_to_string(tag) + " is the number " + tag + ".");
+}
+```

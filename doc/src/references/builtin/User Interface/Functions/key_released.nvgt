@@ -1,23 +1,36 @@
 /**
 	Determine if a particular key was just released.
-	bool key_released(uint key);
+	bool key_released(int key);
 	## Arguments:
-		* uint key: the key to check.
+		* int key: the key to check, one of the values in the `key_code` enum.
 	## Returns:
-		bool: true if the key was just released, false otherwise.
+		bool: true once each time the key is released, false otherwise.
 	## Remarks:
-		For a complete list of keys that can be passed to this function, see input constants.
-		By default, querying a key resets this state so that a second call returns false until the key generates another event. See `legacy_input_mode` to make every call within one frame return the same result instead.
+		This is useful for actions that begin when a key goes down and end when it goes up, such as drawing a bow or charging a jump.
+		By default, reading the state also resets it, so a second call returns false until the key is pressed and released again. Unlike a press, a release that nobody reads is remembered until the key is pressed again. If a release from an earlier part of your game could confuse the current one, call the function once and ignore its result before you start.
+		See `legacy_input_mode` to make every call within one frame return the same result instead.
+		Keys that are held when your window loses focus are reported as released.
 */
 
 // Example:
 void main() {
+	timer charge;
+	bool charging = false;
 	show_window("Example");
+	wait(50); // Give screen readers time to speak the window title.
+	screen_reader_output("Hold space to draw your bow and release it to shoot, or press escape to exit.", true);
 	while (true) {
 		wait(5);
-		if (key_released(KEY_SPACE))
-			screen_reader_output("you just released the space key", true);
-		if (key_pressed(KEY_ESCAPE))
-			exit();
+		if (key_pressed(KEY_ESCAPE)) exit();
+		if (key_pressed(KEY_SPACE)) {
+			charging = true;
+			charge.restart();
+			screen_reader_output("Drawing", true);
+		}
+		if (key_released(KEY_SPACE) && charging) {
+			charging = false;
+			int power = clamp(int(charge.elapsed / 20), 0, 100); // Full power after 2 seconds.
+			screen_reader_output("Shot with " + power + " percent power", true);
+		}
 	}
 }

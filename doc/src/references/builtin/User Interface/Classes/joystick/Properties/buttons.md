@@ -1,7 +1,7 @@
 # buttons
-The total number of buttons on the gamepad.
+The total number of buttons in the standard gamepad layout.
 
 `uint buttons { get; }`
 
 ## Remarks:
-For SDL gamepads, this returns the standard gamepad button count. Use constants from the `joystick_control_type` enum rather than raw indices for better cross-controller compatibility.
+This is the same number for every gamepad, not how many buttons the controller really has, or 0 if no gamepad is open. Valid button indices go from 0 to this number minus 1. Use constants from the `joystick_control_type` enum rather than raw indices where possible.

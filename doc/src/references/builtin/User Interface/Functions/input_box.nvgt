@@ -5,20 +5,28 @@
 		* const string&in title: the title of the input box.
 		* const string&in text: the text to display above the text field.
 		* const string&in default_text = "": the contents to populate the text box with by default.
-		* uint64 flags = 0: a combination of flags, see message_box_flags for more information.
+		* uint64 flags = 0: reserved, currently ignored.
 	## Returns:
 		string: the text that the user typed, or an empty string if they canceled the dialog or it could not be shown.
 	## Remarks:
+		An empty result can also mean that the user pressed OK without typing anything. If you need to tell the difference, call `get_last_error()` right after this function. It returns -12 if the user canceled.
+		The result is always a string. To ask for a number, check it with `is_digits()` and convert it with `parse_int()`, as the example does.
 		This function must only be called on your application's main thread. Running it on another thread, for example with the async class, can crash the program, particularly on MacOS.
 		On Linux, this function requires either zenity or kdialog to be installed on the user's system, zenity being used if both are available. Most desktop environments include one of them.
 */
 
 // Example:
 void main() {
-	string name = input_box("Name", "What is your name?", "John Doe");
-	if (name.is_empty()) {
-		alert("Error", "You didn't type a name, unidentified person!");
-		exit();
+	int age = 0;
+	while (age == 0) {
+		get_last_error(); // Forget any earlier error.
+		string answer = input_box("Age", "How old are you?");
+		if (get_last_error() == -12) {
+			alert("Age", "You canceled the dialog.");
+			return;
+		}
+		if (answer.is_digits()) age = parse_int(answer);
+		if (age == 0) alert("Age", "Please enter a number greater than 0.");
 	}
-	alert("Hi", name + "!");
+	alert("Age", "Next year you will be " + (age + 1) + ".");
 }

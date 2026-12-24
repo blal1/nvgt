@@ -1,23 +1,39 @@
 /**
-	Determine if a particular key is pressed.
-	bool key_pressed(uint key);
+	Determine if a particular key was just pressed.
+	bool key_pressed(int key);
 	## Arguments:
-		* uint key: the key to check.
+		* int key: the key to check, one of the values in the `key_code` enum.
 	## Returns:
-		bool: true if the key was just pressed, false otherwise.
+		bool: true once for each press of the key, false otherwise.
 	## Remarks:
-		For a complete list of keys that can be passed to this function, see input constants.
-		By default, querying a key resets this state so that a second call returns false until the key generates another event. See `legacy_input_mode` to make every call within one frame return the same result instead.
+		Use this function for actions that should happen once each time the user presses a key, such as jumping, firing a single shot or choosing a menu item. Holding the key does not make it return true again. To know whether a key is being held, use `key_down()`, and to react to the keyboard's automatic repeat as well, use `key_repeating()`.
+		By default, reading the state also resets it, so only the first call returns true for each press. If two parts of your code need to know about the same press, store the result in a variable and use that:
+		`bool confirm = key_pressed(KEY_RETURN);`
+		Alternatively, turn off `legacy_input_mode` to make every call return the same result until the next call to `wait()`.
+		By default, a press that nobody reads is remembered until the key is released. If your game is busy while the user presses and releases a key, the press is forgotten.
+		New presses are only noticed when NVGT processes events, which happens in `wait()` and `refresh_window()`, and only while your window is active.
+		To be called back when a key is pressed instead of asking for each key, see `on_key_press`.
 */
 
 // Example:
 void main() {
+	int shots = 5;
 	show_window("Example");
+	wait(50); // Give screen readers time to speak the window title.
+	screen_reader_output("Press space to fire, r to reload, or escape to exit.", true);
 	while (true) {
 		wait(5);
-		if (key_pressed(KEY_SPACE))
-			screen_reader_output("You just pressed space!", true);
-		if (key_pressed(KEY_ESCAPE))
-			exit();
+		if (key_pressed(KEY_ESCAPE)) exit();
+		if (key_pressed(KEY_R)) {
+			shots = 5;
+			screen_reader_output("Reloaded", true);
+		}
+		if (key_pressed(KEY_SPACE)) {
+			if (shots == 0) screen_reader_output("Click! Press r to reload.", true);
+			else {
+				shots--;
+				screen_reader_output("Bang! " + shots + " left.", true);
+			}
+		}
 	}
 }

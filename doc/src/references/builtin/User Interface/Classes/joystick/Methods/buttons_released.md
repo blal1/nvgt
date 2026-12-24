@@ -4,10 +4,10 @@ Returns an array of all buttons that were just released.
 `int[]@ buttons_released();`
 
 ## Returns:
-int[]@: an array containing the indices of all buttons that were just released since the last check.
+int[]@: an array containing the indices of all buttons that went up during the last update.
 
 ## Remarks:
-This method returns all buttons that transitioned from pressed to unpressed since the last time you checked. Reading this clears the released state for all returned buttons.
+Reading this clears the released state for all returned buttons, just like calling `button_released` for each one. The state is also cleared by the next update of the gamepad, which happens in `wait()` and `refresh_window()`.
 
 ## Example:
 ```NVGT

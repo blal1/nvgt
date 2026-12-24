@@ -14,12 +14,17 @@ This method returns every button that is currently in the pressed state. The arr
 void main() {
 	show_window("Buttons Down");
 	joystick pad;
-	if (!pad.active) return;
+	if (!pad.active) {
+		alert("Error", "Please connect a gamepad and try again.");
+		return;
+	}
+	uint last_count = 0;
 	while (!key_pressed(KEY_ESCAPE)) {
-		wait(100);
+		wait(5);
 		int[]@ held = pad.buttons_down();
-		if (held.length() > 0)
-			screen_reader_output(held.length() + " button(s) held", false);
+		if (held.length() == last_count) continue; // Only speak when something changes.
+		last_count = held.length();
+		screen_reader_output(last_count + (last_count == 1 ? " button held" : " buttons held"), true);
 	}
 }
 ```

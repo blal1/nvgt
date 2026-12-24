@@ -1,5 +1,5 @@
 /**
-	Display a message box with an OK button to the user.
+	Display a message box with an OK button to the user, and wait until it is closed.
 	int alert(const string&in title, const string&in text, bool can_cancel = false, uint flags = 0);
 	## Arguments:
 		* const string&in title: the title of the dialog.
@@ -7,13 +7,19 @@
 		* bool can_cancel = false: determines if a cancel button is present.
 		* uint flags = 0: a combination of flags (see message_box_flags for more information).
 	## Returns:
-		int: the number of the button that was pressed, either OK or cancel.
+		int: 1 if the user chose OK, 2 if they chose cancel, or -1 if the dialog couldn't be shown.
 	## Remarks:
+		In BGT, this function returned a bool. As both 1 and 2 mean that the dialog was shown, compare the result with 1 to find out whether the user agreed.
+		Your script is paused while the dialog is open, though sounds that are playing continue. A window isn't required, so this function can also be used before `show_window()` or in a program that has no window. Your own window loses focus while the dialog is open, so keys that were held are considered released.
+		The text can contain several lines, separated with \n.
+		In the middle of a game, speaking a message is usually less disruptive than a dialog. For text that the user might want to read line by line or copy, see `info_box()`.
 		This function must only be called on your application's main thread. Running it on another thread, for example with the async class, can crash the program, particularly on MacOS.
 */
 
 // Example:
 void main() {
-	alert("Hello", "I am a standard alert");
-	alert("Hi", "And I'm a cancelable one", true);
+	alert("Welcome", "This dialog only has an OK button.");
+	int result = alert("New game", "Your old game will be deleted.", true);
+	if (result == 1) alert("New game", "A new game would start now.");
+	else alert("New game", "Your old game was kept.");
 }

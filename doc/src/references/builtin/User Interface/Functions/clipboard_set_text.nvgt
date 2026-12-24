@@ -2,11 +2,11 @@
 	Sets the text on the user's clipboard.
 	bool clipboard_set_text(const string&in text);
 	## Arguments:
-		* const string&in text: the text to copy, assumed to be UTF_8.
+		* const string&in text: the text to copy, encoded as UTF-8 like all normal strings in NVGT.
 	## Returns:
-		Bool: true on success, false on failure.
+		bool: true on success, false on failure.
 	## Remarks:
-		To copy text in the system encoding, see clipboard_set_raw_text().
+		This replaces anything that was on the clipboard before, so only do it when the user asks for it. Passing an empty string clears the clipboard.
 */
 
 // Example:

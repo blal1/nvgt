@@ -10,3 +10,6 @@ Create a new, blank graphic.
 
 ## Returns:
 graphic@: the new image, or null if the size is negative or the format is PIXELFORMAT_UNKNOWN.
+
+## Remarks:
+See the graphic class for an example.

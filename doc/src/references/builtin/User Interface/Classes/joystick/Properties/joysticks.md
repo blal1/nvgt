@@ -4,4 +4,4 @@ The number of gamepads currently connected to the system.
 `uint joysticks { get; }`
 
 ## Remarks:
-This property returns the count of gamepads recognized by SDL's gamepad system. This may differ from the total number of joystick devices if some connected devices are not recognized as standard gamepads.
+Only gamepads that this class can open are counted. This is the same number that `joystick_count()` returns. Other devices, such as flight sticks, are only included in the result of `joystick_count(false)`.

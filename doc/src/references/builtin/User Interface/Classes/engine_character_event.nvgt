@@ -1,0 +1,63 @@
+/**
+	The type of the event that reports typed text, which holds a list of listeners and calls them with the text.
+	## Remarks:
+		You can't create an object of this type. NVGT provides one of them as a global property: `on_characters`. It fires while NVGT processes events, which happens in `wait()` and `refresh_window()`.
+		See the Events topic for a general introduction to events, including the order in which listeners are called and how a listener can stop the ones after it.
+	## Listener types:
+		Every method below that has a listener argument accepts any of these three types:
+		* `funcdef void engine_character_event_passthrough_callback(string character);` A function or method that returns nothing. The event always continues to the next listener.
+		* `funcdef bool engine_character_event_callback(string character);` A function or method that returns true to stop the event, or false to let it continue to the next listener.
+		* `interface engine_character_event_listener` An object of a class that implements this interface. The class needs a method that returns void or bool and is named after the property it is added to:
+			* `on_characters(string character)`, for `on_characters`.
+		Usually you only write the name of a function, and NVGT finds the right type by itself. To use a method of an object as a listener, wrap it in one of the types, as in `engine_character_event_callback(object.method)`.
+	## Arguments passed to listeners:
+		* string character: the text that was typed, encoded as UTF-8. It can contain more than one character.
+	## Methods:
+		* `bool opAddAssign(listener@ listener);` The += operator. Adds a listener to the end of the list. Returns false if it is already there.
+		* `bool opSubAssign(listener@ listener);` The -= operator. Removes a listener. Returns false if it isn't in the list.
+		* `bool insert(listener@ listener, int index = -1);` Adds a listener at a position in the list, where 0 is the first to be called and -1 means the end. Returns false if the listener is already in the list or the index is out of range.
+		* `bool remove(listener@ listener);` Does the same as the -= operator.
+		* `bool remove(uint index);` Removes the listener at a position. Returns false if the index is out of range.
+		* `int find(listener@ listener) const;` Returns the position of a listener, or -1 if it isn't in the list.
+		* `void clear();` Removes every listener, including those added by includes that your script uses.
+		* `void opCall(string character);` Calls the listeners as if the event had happened, for example `on_characters("hello");`. This only calls listeners, so it doesn't change what functions such as `key_pressed()` return.
+	## Properties:
+		* `const uint count;` The number of listeners in the list.
+*/
+
+// Example:
+// A small text field. Letters arrive through on_characters, while backspace doesn't produce text and arrives as a key.
+class text_field : engine_character_event_listener, engine_key_event_listener {
+	string text;
+	bool finished = false;
+	text_field() {
+		::on_characters += this; // The two colons are needed because this class has a method with the same name.
+		::on_key_press += this;
+		::on_key_repeat += this;
+	}
+	void on_characters(string character) {
+		text += character;
+		screen_reader_output(character == " " ? "space" : character, true);
+	}
+	void on_key_press(int key) {
+		if (key == KEY_RETURN) finished = true;
+		else if (key == KEY_BACK) erase();
+	}
+	void on_key_repeat(int key) {
+		if (key == KEY_BACK) erase(); // Keep erasing while backspace is held.
+	}
+	void erase() {
+		if (text.empty()) return;
+		int start = utf8prev(text, text.length()); // The beginning of the last character, which can take up several bytes.
+		screen_reader_output(text.substr(start) + " deleted", true);
+		text = text.substr(0, start);
+	}
+}
+void main() {
+	show_window("Example");
+	text_field field;
+	wait(50); // Give screen readers time to speak the window title.
+	screen_reader_output("Type your name and press enter.", true);
+	while (!field.finished) wait(5);
+	alert("Hello", field.text.empty() ? "You didn't type anything." : "Welcome, " + field.text + "!");
+}

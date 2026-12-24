@@ -1,25 +1,27 @@
 # simulate_key_up
-Simulates releasing a key.
+Makes NVGT behave as if the user had released a key.
 
 `bool simulate_key_up(int key);`
 
 ## Arguments:
-* int key: the key code to simulate releasing.
+* int key: the key to release, one of the values in the `key_code` enum.
 
 ## Returns:
-bool: true if the key event was successfully posted, false otherwise.
+bool: true if the release was added to the events waiting to be processed, false if the key code is invalid, no window has been shown or the event was refused.
 
 ## Remarks:
-This function posts a key-up event to SDL's event queue, making it appear as if the user released the specified key. Use this after `simulate_key_down()` to complete a simulated key press.
+Call this function after `simulate_key_down()` to finish the simulated key press, otherwise the key stays held. The release is reported by `key_released()` and the `on_key_release` event once events are processed, which happens in `wait()` or `refresh_window()`.
 
 ## Example:
 ```NVGT
 void main() {
-	show_window("Key Simulation");
-	// Simulate a quick press and release of the A key
+	show_window("Example");
+	wait(50); // Give screen readers time to speak the window title.
 	simulate_key_down(KEY_A);
-	wait(50);
+	wait(500);
+	bool was_held = key_down(KEY_A);
 	simulate_key_up(KEY_A);
-	screen_reader_output("Simulated pressing A", true);
+	wait(5); // Process the release.
+	alert("Result", "While simulated: " + (was_held ? "held" : "up") + ". Afterwards: " + (key_down(KEY_A) ? "held" : "up") + ".");
 }
 ```

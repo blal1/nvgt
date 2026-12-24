@@ -3,12 +3,13 @@
 	string save_file_dialog(string filters = "", string default_location = "")
 	## Arguments:
 		* string filters = "": A list of file extension filters (see remarks).
-		* string default_location = "": The absolute initial directory to select from (empty for OS default).
+		* string default_location = "": The absolute path of the folder or file to start at (empty for OS default). Not all platforms support this.
 	## Returns:
 		string: The path to save to or an empty string on failure/cancelation.
 	## Remarks:
 		The file extension filters are specified in the format description:extension|description:extension|description:extension1;extension2;extension3... You can also use the filter \* as an all files filter. for example: audio files:mp3;wav;ogg|text files:txt;rtf;md|all files:* would produce 3 items in the file type combo box, those being audio files, text files and all files.
-		Keep in mind that the user may select a file that already exists if they wish to overwrite it.
+		This function only returns a path, it doesn't create the file. Open the path with the file class to write to it.
+		Keep in mind that the user may select a file that already exists if they wish to overwrite it, and that the path might not end with the extension you expect.
 		This function is blocking, though we plan to add a version of the API in the future that uses a callback function or an event you can wait on if you wish to use this dialog asynchronously.
 		You should only call this function on your application's main thread, which is what happens by default unless you use any of NVGT's threading facilities.
 */
@@ -17,5 +18,12 @@
 void main() {
 	string location = save_file_dialog("text files (*.txt):txt|all files:*");
 	if (location.empty()) return;
-	alert("example", "you selected " + location);
+	file f;
+	if (!f.open(location, "wb")) {
+		alert("Error", "The file could not be created.");
+		return;
+	}
+	f.write("Hello from NVGT!");
+	f.close();
+	alert("Example", "Saved to " + location);
 }

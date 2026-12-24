@@ -1,7 +1,7 @@
 # can_vibrate_triggers
-Indicates whether the controller has rumble motors in its triggers.
+Intended to indicate whether the controller has vibration motors in its triggers.
 
 `bool can_vibrate_triggers { get; }`
 
 ## Remarks:
-Trigger rumble is a feature found primarily in Xbox One and newer Xbox controllers. Check this property before calling `vibrate_triggers`.
+At the moment, this property is always false, even for controllers that support it. Call the `vibrate_triggers` method and check its return value instead.

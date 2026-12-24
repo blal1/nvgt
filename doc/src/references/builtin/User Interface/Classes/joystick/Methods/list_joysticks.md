@@ -7,9 +7,9 @@ Returns a list of names of all connected gamepads.
 string[]@: an array of gamepad names. The index in this array corresponds to the index used by the `set` method.
 
 ## Remarks:
-Use this method to let users choose which controller to use when multiple are connected. The array index matches the index parameter for the `set` method.
+Use this method to let users choose which controller to use when multiple are connected. Only gamepads that the joystick class can open are listed.
 
-If a gamepad is unplugged or plugged in while your game is running, call `refresh_joystick_list` before calling this method again to get an updated list.
+The list is up to date each time you call this method, as long as your game calls `wait()` regularly. If a gamepad is unplugged or plugged in, the indices of the others can change, so get a new list just before you call `set`.
 
 ## Example:
 ```NVGT

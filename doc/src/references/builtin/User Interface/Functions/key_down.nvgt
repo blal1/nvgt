@@ -1,22 +1,35 @@
 /**
-	Determine if a particular key is held down.
-	bool key_down(uint key);
+	Determine if a particular key is being held down at this moment.
+	bool key_down(int key);
 	## Arguments:
-		* uint key: the key to check.
+		* int key: the key to check, one of the values in the `key_code` enum.
 	## Returns:
-		bool: true if the key is down at all, false otherwise.
+		bool: true for as long as the key is held, false otherwise.
 	## Remarks:
-		For a complete list of keys that can be passed to this function, see input constants.
+		Use this function for actions that continue while a key is held, such as walking, running or keeping an engine going. It returns true on every iteration of your loop until the key is released, so an action that should happen only once per press must use `key_pressed()` instead.
+		Because your loop runs many times per second, limit how often the action is repeated, usually with a timer, as the example does with its footsteps.
+		This function does not use up the press. A single press of a key makes both `key_down()` and `key_pressed()` return true.
+		When your window loses focus, every key is considered released, so a player who switches to another window in the middle of a step doesn't keep walking.
+		`simulate_key_down()` makes this function return true for a key that isn't physically held, and `insure_key_up()` can make it ignore one that is.
 */
 
 // Example:
 void main() {
+	int position = 10;
+	timer step_timer;
 	show_window("Example");
-	while (true) {
+	wait(50); // Give screen readers time to speak the window title.
+	screen_reader_output("Hold the left or right arrow to walk, add shift to run, or press escape to exit.", true);
+	while (!key_pressed(KEY_ESCAPE)) {
 		wait(5);
-		if (key_down(KEY_SPACE))
-			screen_reader_output("space", true);
-		if (key_pressed(KEY_ESCAPE))
-			exit();
+		bool running = key_down(KEY_LSHIFT) || key_down(KEY_RSHIFT);
+		if (step_timer.elapsed < (running ? 200 : 400)) continue; // It is too early for the next step.
+		int direction = 0;
+		if (key_down(KEY_LEFT)) direction--;
+		if (key_down(KEY_RIGHT)) direction++;
+		if (direction == 0) continue; // Holding both arrows cancels out.
+		position = clamp(position + direction, 0, 20);
+		step_timer.restart();
+		screen_reader_output(position + "", true);
 	}
 }

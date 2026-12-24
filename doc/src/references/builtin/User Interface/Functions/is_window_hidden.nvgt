@@ -2,7 +2,9 @@
 	Determines if your game's window is hidden or not.
 	bool is_window_hidden();
 	## Returns:
-		bool: true if your game window is hidden, false if it's shown.
+		bool: true if your game window is hidden, false if it's shown or if there is no window.
+	## Remarks:
+		A window that is minimized or covered by another one isn't hidden. To find out whether the user is in your window, use `is_window_active()`.
 */
 
 // Example:
