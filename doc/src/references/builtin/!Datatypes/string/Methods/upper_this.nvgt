@@ -1,8 +1,10 @@
 /**
 	Converts a string to uppercase, modifying the calling string.
-	string& string::upper();
+	string& string::upper_this();
 	## Returns:
-		string&: a reference to the specified string in uppercase.
+		string&: a reference to the calling string, now in uppercase.
+	## Remarks:
+		Letters outside of ASCII are converted too, provided that the string is encoded in UTF-8.
 */
 
 // Example:
@@ -12,6 +14,6 @@ void main() {
 		alert("Info", "You typed a blank string.");
 		exit(1);
 	}
-	text = text.upper_this();
+	text.upper_this();
 	alert("Your string uppercased is", text);
 }

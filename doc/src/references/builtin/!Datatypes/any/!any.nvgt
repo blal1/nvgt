@@ -2,21 +2,24 @@
 	A class that can hold one object of any type, most similar to a dictionary in terms of usage but with only one value and thus no keys.
 	1. any();
 	2. any(?&in value);
-	## Arguments (2):
-		* ?&in value: The default value stored in this object.
+	3. any(const int64&in value);
+	4. any(const double&in value);
+	## Arguments (2 to 4):
+		* value: the value to store in the new object.
 	## Remarks:
-		Though NVGT uses Angelscript which is a statically typed scripting language, there are sometimes occasions when one may not know the type of value that could be stored in a variable, or may want to create a function that can accept an argument of any type. While this isn't the only way to do so, the any object provides a safe way to accomplish this task, possibly the safest / least restrictive of all available such options. There should be no type that this object can't store.
+		Though NVGT uses Angelscript which is a statically typed scripting language, there are sometimes occasions when one may not know the type of value that could be stored in a variable, or may want to create a function that can accept an argument of any type. While this isn't the only way to do so, the any object provides a safe way to accomplish this task, possibly the safest / least restrictive of all available such options. It can store numbers, enums, strings, objects and handles.
 		The biggest downside to this class is simply that storing and retrieving values from it is just as bulky as the usual way of doing so from dictionary objects. That is, when retrieving a value one must first create a variable then call the any::retrieve() method passing a reference to that variable.
-		something to note is that the constructor of this class is not marked explicit, meaning that if you create a function that takes an any object as it's argument, the user would then be able to directly pass any type to that argument of your function without any extra work.
+		Something to note is that the constructor of this class is not marked explicit, meaning that if you create a function that takes an any object as it's argument, the user would then be able to directly pass any type to that argument of your function without any extra work.
+		Whole numbers of every size are stored as int64, and floating-point numbers as double. The retrieve method converts between them, so a stored double can be retrieved as an int, which cuts off the fraction. This means that a successful retrieval of a number doesn't tell you which of the two was stored.
 		Again just like with dictionaries, there is no way to determine the type of a stored value. Instead if one wants to print the value contained within one of these variables, they must carefully attempt the retrieval with different types until it succeeds where the value can then be printed.
 */
 
 // Example:
 // Lets create a version of the join function that accepts an array of any objects and supports numbers, strings, and vectors.
 string anyjoin(any@[]@ args, const string&in delimiter) {
-	if (@args == null) return ""; // Nobody should ever be passing the null keyword to this function, but if they do this line prevents an exception.
+	if (args is null) return ""; // Nobody should ever be passing the null keyword to this function, but if they do this line prevents an exception.
 	string[] args_as_strings;
-	for (uint i = 0; i < args.length() && args[i] != null; i++) {
+	for (uint i = 0; i < args.length() and args[i] !is null; i++) {
 		// We must attempt retrieving each type we wish to support.
 		int64 arg_int;
 		double arg_double;

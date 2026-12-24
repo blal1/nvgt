@@ -1,1606 +1,1807 @@
 # Effective Programming and Game Development with NVGT
 
+This is a beginner's course. It assumes that you have never programmed, and it ends with a small audio game that you can play and extend. Along the way you will write a guessing game and a calculator in three versions, each better than the last.
+
+If you already program in another language, skim the examples here and use the AngelScript Language Reference for the details.
+
 ## What is Game Development?
-If you are an experienced programmer looking to get skilled up with NVGT as fast as possible, you can safely skip this section.
 
-To someone who has never programmed before, the development of games might seem like an insurmountable task. This manual hopes to help with the steep learning curve of programming, and to get you ready to make the games of your dreams all on your own.
+A game is a long list of very exact instructions for a computer: when this key is pressed, play that sound; when the monster is close enough, take away some health. Writing these instructions is called programming, and the text you write is called code, or a script. A computer does exactly what the script says, never what you meant. Much of learning to program is getting used to being that exact.
 
-There are many things that need to be considered carefully in the development of a game. One of the most curious is programming; very quickly, programming stops aligning with real-world concepts. The precise instructions and rigid syntactic rules are often the bane of a new programmer's existence.
+Programming is only one of the jobs. Somebody also has to decide the rules of the game, find or create the sounds, write the story if there is one, test everything, and fix what goes wrong after the release. In audio games, one person often does it all. This course is mainly about the programming, but the last chapters also talk about planning.
 
-As you learn, you will begin to "speak" programming more intuitively. You will eventually realize that programming languages are nothing more than a readable abstraction over common paradigms: variables, functions, conditions, loops, data structures, and many more. Start thinking of programming as a new way to think and construct new ideas, rather than a way of expressing already-imagined thoughts and ideas.
+### How to Use This Tutorial
 
-And if you don't understand these paradigms yet, don't worry - reading this manual, my hope is that you will learn to make games with nvgt, but I have a secondary goal: by the end of this text, I hope that you will also be confident with programming in general, as well!
+Read the chapters in order, since each one builds on the earlier ones. Type the examples yourself, or copy them, and run every one of them. Then change something and run it again: another number, another text, one line removed. You learn far more from breaking a working program and repairing it than from reading.
 
-Especially in the world of audiogames, whose developers are often small teams at most, skill in game design is correlated with skill in programming; this manual will attempt to teach you both. However, game designing itself can also be made into a career!
+Nobody remembers all of this after reading it once. It is normal to come back to a chapter several times.
 
-When making games, you must first consider what your game will be: what are the rules of the game? What is the lore, if it has a story? Plan out your project in detail, so that it's easier to turn it into code later on. This is especially true of projects that have a plot, or at least backstory.
-
-As well as coding and designing the game, sounds must also be found or created; many high-quality resources can be found for this, be they free or paid.
-
-It is also the case that a released game is not necessarily a finished one: multiplayer games need administration to keep them running, and games might need to be maintained or updated to fix bugs that you did not encounter until post-launch.
 ## Your First NVGT Script
-A script can also be considered one "unit" of code. You have probably seen many of these before: .py, .js, .vbs, perhaps .bgt, and now .nvgt. A script can be executed, meaning that the code contained within will be run by nvgt.
 
-Usually, one game will consist of not just one, but many scripts, each of which has some specific function or purpose. For now, though, a single script will be sufficient for our needs.
+You need NVGT, installed as described on the Fresh Start page, and a text editor. Notepad works, although an editor made for programmers, such as Notepad++ or Visual Studio Code, can jump to a line number and helps you more. A word processor isn't suitable, because it stores more than plain text.
 
-A common tradition among programmers is to write a program that outputs "hello, world!" to the screen, to make sure whichever language they're using is working properly.
+Create a new file with this content:
 
-Let's do that now and say hello to NVGT!
-Open a file in your text editor of choice (I recommend notepad++) and paste the following code inside:
-```
-void main(){
-    alert("hello", "Hello, world!");
+```NVGT
+void main() {
+	alert("Hello", "Hello, world!");
 }
 ```
-Now, save this file as hello.nvgt, and head over to it in your file explorer.
 
-Press enter on it, and you should see a dialog box appear, with our message inside!
+Save it as hello.nvgt. Make sure that your editor doesn't turn this into hello.nvgt.txt. Then find the file in your file manager and press enter on it. On Linux, or if you like the command line, type `nvgt hello.nvgt`. A message box appears, with the title "Hello" and the text "Hello, world!". Press enter to close it, and the program ends.
 
-Congratulations - you've just written your first nvgt script!
+Let us look at the three lines.
 
-This script might look simple, but there's actually quite a bit going on here. Let's analyze our various lines:
+`void main() {` begins a function. A function is a piece of code with a name. This one is called main, and that name is special: NVGT starts every program by running the function main. What void and the parentheses mean is explained in the chapter about functions. For now, just write this line as it is.
 
-void main(){ - this is the beginning of a function (more on those later) which doesn't return anything, and takes no arguments, or parameters.
+The character `{` is an opening brace, and the `}` in the last line is a closing brace. Everything between them belongs to the function. Such a group of instructions between braces is called a block. The instructions in it are carried out from top to bottom, and when the closing brace of main is reached, the program is over.
 
-The { afterwards opens a code block. It's customary in many codebases to put the { on the line which opens the block, and to put the closing brace on a new blank line after the block ends.
+`alert("Hello", "Hello, world!");` is the only instruction, or statement. It uses another function, alert, that is built into NVGT and shows a message box. Using a function is called calling it. To call a function, you write its name and then, in parentheses, the things it needs to know. These are called arguments, and they are separated by commas. Here there are two: the title and the text of the message. The semicolon marks the end of the statement, much like the period at the end of a sentence.
 
-Inside our block, we have one line: alert("hello", "Hello, world!");
+Pieces of text always stand between quotes. Without them, NVGT would try to understand the words as code.
 
-Let's break it down:
+### Details That Matter
 
-alert() is a function in nvgt that opens a dialog box containing a message. It supports many arguments, but most are optional. Here, we have used the two that are not: title, and text.
+* Capital and small letters are different. `Alert` isn't `alert`, and NVGT doesn't know the first one.
+* Every opening parenthesis, brace and quote needs its closing partner.
+* A statement ends with a semicolon. The lines with braces don't need one.
+* Spaces and line breaks between words are up to you. By convention, everything inside a block is moved to the right with one tab, so that people can hear or see what belongs together. NVGT doesn't care, but you will when you search for a missing brace. Many screen readers can announce this indentation.
 
-We've separated our parameters by a comma and a space, similar to what we do when listing items in English, although we don't need to use "and" like we do in English, and there is only one rule to remember: a comma after every item, except the last.
+### When Something Goes Wrong
 
-Our parameters are enclosed in parentheses () but why? This tells NVGT what we'd like to do with the alert function: we would like to call it (calling meaning running the code inside based on some values). Finally, we end the line with a semicolon ; that tells NVGT this piece of code is finished.
+Before a script runs, NVGT translates it, which is called compiling. If it can't make sense of something, it doesn't run the program at all and shows an error message instead. This happens to every programmer, every day. Let us cause an error on purpose. Remove the semicolon after the alert and run the script again. You get a message similar to this:
 
-Together, alert("hello", "Hello, world!"); is known as one statement, the smallest unit of code that can be executed.
-As you can see, functions aren't so daunting after all!
+```
+file: hello.nvgt
+line: 3 (1)
+ERROR: Expected ';'
+```
 
-However, there's one missing piece of this puzzle: what's the deal with the main() function?
+It tells you the file, the line, the position in the line, and what is wrong. Notice that it says line 3, although the semicolon is missing in line 2. NVGT only noticed the problem when it found the closing brace instead of the semicolon it was waiting for. So remember: the mistake is in the reported line or somewhat before it.
 
-Actually, it's arbitrary, although extremely common. Many programming languages (rust, c, c++, java, and NVGT, to name a few) require you to use the main() function as what's called the "entry point": in other words, NVGT will call the main function, just as we called the alert function. If it doesn't find the main function, it won't know where to start, and will simply give you an error stating as much.
+If there are many errors, repair the first one and try again. The others are often only consequences of the first.
 
-It's very possible to write scripts without a main function. These are sometimes called modules, and sometimes called include scripts, helper scripts, or any number of other names. In NVGT, since a module is quite a different (and advanced) concept, we call them include scripts.
+Here are the messages that beginners meet most often:
 
-There's something interesting which nvgt can do with this script: not only can you run it, but you can also pack it into an exe file, ready to be shared with whoever you wish to have it. The advantage is that the exe will obfuscate your code and protect it from bad actors, which is especially useful for multiplayer projects!
+* "Expected" and some character: something is missing before this place, usually a semicolon or a parenthesis.
+* "No matching symbol": NVGT doesn't know this name. You probably mistyped it, used the wrong capital letters, or forgot to declare it.
+* "No matching signatures to": the function exists, but you gave it the wrong number or the wrong kind of arguments.
+* "Unexpected end of file": a closing brace is missing somewhere.
 
-Not just that, but anyone can run your game if you compile it, whether or not they have nvgt installed on their computers.
+There are also errors that only show up while the program runs, and programs that run without any error but do the wrong thing. We will get to those.
 
-It's easy to do: when you've selected your script in windows explorer, don't run it. Instead, press the applications key (alternatively shift+f10 if you don't have one of those) and a "compile script (release)" option should appear.
+### Sharing a Program
 
-Click it, and a new file should appear next to the script: hello.exe.
+As long as you are working on a program, you simply run the script. To give a game to someone who doesn't have NVGT, you compile it to a program file: open the context menu of the script in Windows Explorer and choose "Compile script (release)", or type `nvgt -c hello.nvgt` on the command line. The result is a program such as hello.exe that no longer contains the text of your script. The page about compiling your project for distribution has all the details.
 
-Running this file, you should get a similar effect to just running the script, but the code is now protected and can no longer be accessed.
+### comments
 
-Now that we've learned the basics of nvgt scripts, let's move on and create a simple program!
+Sometimes you want to leave a note in the code. Anything after two slashes is ignored until the end of the line:
+
+```NVGT
+// This program greets the world.
+void main() {
+	alert("Hello", "Hello, world!"); // The first text is the title.
+	/* This kind of comment can go on
+	over several lines, until these characters: */
+}
+```
+
+Notes like these are called comments. Use them to explain why you did something, because in three months you will have forgotten. They are also handy for switching off a line while you search for an error: put two slashes before it, and it no longer exists for NVGT.
+
+## variables
+
+A program has to remember things: the player's score, the name of the current level, the position of a monster. For this it uses variables. A variable is a place in memory with a name, and holds one value at a time.
+
+```NVGT
+void main() {
+	int score = 10;
+	alert("Score", score);
+	score = 25;
+	alert("Score", score);
+}
+```
+
+The line `int score = 10;` creates, or declares, a variable. It says three things. `int` is the type: this variable holds a whole number. `score` is the name, which you choose. `= 10` puts a first value into it.
+
+The line `score = 25;` puts a new value into the variable, and the old one is gone. The type isn't repeated, because the variable already exists. The equal sign here doesn't say that two things are equal. It is a command: take what is on the right and store it in the variable on the left.
+
+Notice that the second argument of alert is written without quotes. `"score"` would be the word score, but `score` is the variable, and the alert shows its content.
+
+A name can contain letters, digits and underscores, and can't begin with a digit. It can't contain spaces, so two words are usually joined by an underscore, as in `high_score`. Words that have a meaning in the language, such as `int` or `if`, can't be used. Choose names that say what the variable is for. `h` might be health, height or hour, and you will have to guess every time you read it.
+
+### Variables of Type int
+
+`int` is short for integer, a whole number. Integers can be calculated with, using these signs, which are called operators:
+
+* `+` adds
+* `-` subtracts
+* `*` multiplies
+* `/` divides
+* `%` gives the remainder of a division
+
+```NVGT
+void main() {
+	int coins = 17;
+	int players = 5;
+	int share = coins / players;
+	int rest = coins % players;
+	alert("Coins", "Everyone gets " + share + ", and " + rest + " are left over.");
+}
+```
+
+This program says "Everyone gets 3, and 2 are left over." When two integers are divided, the result is an integer too, and the fraction is thrown away. This isn't rounding: `19 / 5` is 3 as well.
+
+As in school, multiplication and division come before addition and subtraction, so `2 + 3 * 4` is 14. Parentheses change the order: `(2 + 3) * 4` is 20. If you aren't sure, use parentheses. They cost nothing.
+
+Dividing by zero is impossible, and a program that tries it stops with an error.
+
+Very often you want to change a variable based on its old value:
+
+```NVGT
+void main() {
+	int score = 10;
+	score = score + 5; // Take the old value, add 5, store the result. Now 15.
+	score += 5; // A shorter way to write the same. Now 20.
+	score -= 2; // 18
+	score *= 2; // 36
+	score++; // Add 1: 37.
+	score--; // Subtract 1: 36.
+	alert("Score", score);
+}
+```
+
+If you only declare a variable, as in `int score;`, and read it before you have stored anything, you get some random number that happened to be in memory. So always give a number its first value right away.
+
+### Other Kinds of Integers
+
+An `int` can hold numbers from about minus two billion to plus two billion, which is enough for nearly everything. For special cases there are others. `uint` can't be negative, but goes up to about 4 billion. `int64` is for huge numbers. `int8`, `int16`, `uint8` and `uint16` are small and save memory when you need millions of them.
+
+You will meet `uint` often, because functions that count something return it. Be careful with subtraction there: if a `uint` contains 0 and you subtract 1, the result isn't -1, but wraps around to the largest possible number, 4294967295. For your own variables, prefer `int`.
+
+### Variables of Type float and double
+
+For numbers with a fraction, use `float` or `double`. They differ in precision: a float keeps about 7 digits, a double about 15. The decimal separator is always a period.
+
+```NVGT
+void main() {
+	double price = 2.5;
+	int amount = 3;
+	alert("Total", price * amount); // 7.5
+	double half = 1 / 2; // Careful!
+	double real_half = 1.0 / 2;
+	alert("Halves", half + " and " + real_half); // 0 and 0.5
+}
+```
+
+The surprise in the last lines is a classic. In `1 / 2`, both numbers are integers, so the result is the integer 0. It doesn't matter that it is stored in a double afterwards. As soon as one of the two numbers has a fraction, as in `1.0 / 2`, the calculation is done with fractions. If you have two int variables, write `double(a) / b`.
+
+The other direction works too: when you store 3.7 in an `int`, it becomes 3. The function `round` rounds properly: `round(3.7, 0)` is 4, and `round(3.14159, 2)` is 3.14. The second argument is the number of digits after the period.
+
+### string variables
+
+Text is stored in variables of type `string`.
+
+```NVGT
+void main() {
+	string first = "Ada";
+	string last = "Lovelace";
+	string full = first + " " + last;
+	alert("Name", full);
+	int age = 36;
+	alert("Age", full + " became " + age + " years old.");
+}
+```
+
+With strings, `+` doesn't add but joins. If one side is a string and the other a number, the number is turned into text. Watch the spaces: the program joins exactly what you give it, so " became " needs a space at both ends.
+
+This leads to another classic surprise. `"Total: " + 2 + 3` is "Total: 23", because NVGT works from left to right: first "Total: 2", then a 3 is attached. Write `"Total: " + (2 + 3)` to get 5.
+
+A string that begins with a quote ends at the next one. So how do you put a quote into it? With a backslash before it, `\"`. A backslash and the following character together stand for something that can't be written directly:
+
+* `\"` is a quote
+* `\n` is a line break
+* `\\` is one backslash
+
+So `"She said \"hello\" and left.\nThen it was quiet."` contains two quotes and two lines. You can also put the whole string between single quotes; then double quotes inside need no backslash.
+
+### Asking the Player
+
+The function `input_box` shows a window with a text field, and gives back what was typed. A function that gives something back can be used wherever a value is expected:
+
+```NVGT
+void main() {
+	string name = input_box("Welcome", "What is your name?");
+	alert("Welcome", "Hello, " + name + "!");
+}
+```
+
+What comes back is always a string, even if the player types digits, and you can't calculate with a string. The functions `parse_int` and `parse_float` turn text into numbers:
+
+```NVGT
+void main() {
+	string answer = input_box("Age", "How old are you?");
+	int age = parse_int(answer);
+	alert("Age", "In ten years you will be " + (age + 10) + ".");
+}
+```
+
+If the text doesn't begin with a number, `parse_int` returns 0. If the player presses cancel, `input_box` returns an empty string, written as `""`.
+
+### boolean variables (bool)
+
+The type `bool` has only two possible values, `true` and `false`. It is named after the mathematician George Boole. A bool answers a question with yes or no: is the door open? Is the game over? You will see in a moment how useful that is.
+
+```NVGT
+void main() {
+	bool door_open = false;
+	door_open = true;
+	alert("Is the door open?", door_open); // true
+}
+```
+
+### Const Keyword
+
+Some values never change while the program runs, such as the greatest possible health. If you write `const` before the declaration, NVGT makes sure that nobody changes the value by mistake:
+
+```NVGT
+const int MAX_HEALTH = 100;
+
+void main() {
+	alert("Health", "You can have up to " + MAX_HEALTH + " points.");
+	// MAX_HEALTH = 200; // Without the slashes, this would be a compile error.
+}
+```
+
+Constants are usually written in capital letters. Using them instead of plain numbers has two advantages: the name explains the number, and if you want to change it, you have to do so in one place only.
+
+This constant is declared outside of main. The difference is explained in the chapter about functions.
+
 ## Learning Project: Calculator
 
-Let's make a calculator program with nvgt. We should be able to type mathematical expressions into it, and then get results out. We'll then build on our program by adding more features, and hopefully learn lots along the way!
+It is time for the first version of our calculator. It asks for two numbers and adds them.
 
-You'll encounter many new programming concepts at once, so don't feel discouraged if you are lost. All will be explained!
-
-In this chapter, we'll learn about many of the fundamental concepts of nvgt, and of programming as well! I will try to make this interesting, but learning the basics can admittedly be boring. It is not shameful if you need a coffee or two reading through this.
-
-And once we've learned the basics, we'll create several versions of our project, each one better than the last!
-
-I will first explain the nvgt and programming concepts we'll need to understand it, using some short examples. They are called snippets, and won't all actually run. They are just to demonstrate.
-### comments
-Sometimes, you might want to document what a particularly complex bit of code does, or perhaps remind yourself to make it better later.
-
-For these reasons and more, programming languages usually have some way of keeping some notes in your code that they will not attempt to execute.
-
-These are usually called comments, and nvgt has three types of them:
-
-The single-line comment is written with a //, and looks like this:
-```
-// Hello!
-```
-The multi-line comment is written slightly differently, enclosed by a /* and a */. It looks like this.
-```
-/*
-Hello!
-This is a multiline comment
-Lorem ipsum
-Dolor sit amet
-*/
-```
-Lastly, the end-of-line comment is sort of like a single-line comment, but goes after a line of code. For example:
-```
-int drink_price=5; // should this be able to store fractional values?
-```
-
-As well as documenting your code, comments (especially multi-line ones) can be used to surround code which temporarily doesn't need to be run, or is broken for some reason.
-
-This is called "commenting out" code. Code which is commented out will be ignored by the compiler, just like regular textual comments.
-
-Example:
-```
-void main(){
-//alert("hello", "hello, world!")
-alert("how are you", "My name is NVGT!");
-}
-```
-If you run this, you will only see the "how are you" dialog box, and not our "hello" one. You see, I made a little error when I was writing that line - can you spot why we might have commented it out?
-
-### include scripts
-The truth about programming, as with anything, is that organization is the most important thing. Always remember this: reading code is more difficult than writing it.
-
-As a programmer, your highest-priority task is to get the code working. But arguably just as important is to keep it working.
-
-Imagine you are a version of yourself, with similar programming experience. However, you have never read your project's code before. If you can intuitively understand what all of its components do, then you have succeeded in writing readable code!
-
-Another thing experienced programmers like to have is modularity. This philosophy dictates that as little of your code as possible should depend on other code.
-
-I'll explain more about this later, but an include script is how one achieves modularity in nvgt: by using the #include directive at the top of your program, you can load in another file of code, adding its code to your own in doing so.
-
-NVGT ships with a host of include scripts (or includes for short), which you are free to use to speed up the process of game development.
-
-For example, the speech.nvgt include has functions for making your game speak out text, without needing to worry about what screen reader or sapi voice the user has.
-
-If you wanted to use the speech.nvgt include, you would put it at the very top of your script, like this:
-```
-#include "speech.nvgt"
-```
-
-Why the #? In nvgt, # signifies what's called a preprocessor directive: usually one line of code, these are used before your program is run to change something about it.
-
-NVGT has what's called an include path. It searches multiple folders for your include scripts, and if it can't find them, it will give you an error. It works a bit like this:
-1. Search the directory of the script from which another script was included
-2. Search the include folder in nvgt, in which all the built-in includes are stored.
-[add more later here maybe]
-
-Here is a full code example, which you can copy into an nvgt script and run.
-```
-#include "speech.nvgt"
-void main(){
-    speak("Hello from the NVGT speech include!");
-}
-```
-
-### variables
-If you know about variables in algebra, then you will have a similar concept in your head to those in programming. They are, at their core, names of data.
-
-Quite a few things in nvgt are variables: functions, normal variables, classes and many more.
-
-In this section we will learn about how to make some simple variables, and how to change them.
-#### integers (ints) and unsigned integers (uints)
-In NVGT, there are two main types of numbers, integers and floating-point numbers.
-
-The easiest to understand is an integer, otherwise known as a discrete number. We'll learn about those first, then move on to floats, the type we will make the most use of in our calculator project.
-
-Here are some examples of declaring the two kinds of integers:
-```
-int x = 3;
-x = -3;
-uint y = 3;
-y=-3; // Oh no!
-```
-As you can see, we used both kinds of integers. One is called an int, as we'd expect, but the other is called a uint. What does the u mean? You might have already guessed!
-
-We'll talk about that in a second. And if you don't want to learn about binary now, it's enough to know that unsigned ints sacrifice the ability to store negative values for double+1 the positive number range.
-
-First, let's break down our int declaration statement
-
-`int` is the type of variable (int)
-
-`x` and `y` are the "identifier" of a variable. In other words, its name.
-
-`=` is the assignment operator. The first time you assign a value to a variable, it is called initialization.
-
-After the =, a value is assigned to the variable. Then, the ; is used to end our statement, making it complete and ending the line.
-
-You'll notice that only the first reference of a variable needs its type; this is because this is the declaration of the variable, whereas the second line is a reassignment of the same variable and does not need to be re-declared.
-
-You can also declare what are called global variables. I'll give a full example to demonstrate this.
-```
-int unread_emails = 20;
-void main(){
-    alert("important", "You have " +unread_emails + " unread emails!");
-}
-```
-As you can see, despite the fact that the global variable was not declared within the function (or its scope), we can still use it. This is because it's not declared in any function, and can thus be used from all functions in your program.
-
-This author personally does not recommend much usage of globals. A more elegant way to use variables in lots of different functions at once will be demonstrated shortly. The exception is consts, which will also be discussed later.
-
-To create the message, I used the string concatenation operator to glue one string, one variable, and another string together. This will be further explained in the section on Strings.
-
-As we know, inside a function (but not outside) variables can be changed, or re-assigned. You might have realized that changing a variable's value in relation to itself (like giving the player some money or points) is a handy side effect, since you can simply reference a variable when re-assigning it, like this:
-```
-int level = 2;
-level = level + 1;
-```
-But there is a simpler, more readable way of doing this, which saves lots of time (and cuts down on typos!). 
-
-If you want to change a variable in relation to itself like this, you use what's called compound assignment.
-
-This combines an operator, like an arithmetic operation or string concatenation, with the assignment operator.
-
-For example, we could rewrite our previous code using compound assignment:
-```
-int level = 2;
-level +=1;
-```
-As you can see, it's much cleaner!
-
-Here's a full example to consolidate what we've learned. You can copy and paste it into an nvgt script and run it. We'll also demonstrate includes and comments again!
-```
-#include "speech.nvgt"
-int g = 3; // a global variable
-void main(){
-    /*
-    This program demonstrates integers in NVGT, by declaring one (a) and performing a variety of arithmetic operations.
-    After each operation, the value of a will be spoken.
-    */
-    int a = 0; // This is the variable we'll use. 
-    speak("a is now " + a);
-    a+=2;
-    speak("After adding 2, a is now " + a);
-    a*=6;
-    speak("After multiplying by 6, a is now " + a);
-    a /=3;
-    speak("After dividing by 3, a is now " + a);
-    //something new!
-    a -= g;
-    speak("After subtracting g, a is now " + a);
-}
-```
-
-#### bonus: binary 1100101 (or 101)
-To understand signed and unsigned integers (and to understand integers) we must first understand binary. Otherwise known as base 2, it is a system based on 0s and 1s. It's most well known for appearing on terminals in poorly written movies about hackers, but it is integral to understand it as a programmer, so let's talk about it.
-
-The unsigned integer version of binary is actually easier to explain, so we'll start with that one.
-
-Consider a row of bits. In base 2, we can already surmise that the maximum possible value is 2^bits-1. NVGT's ints are 32-bit, although it does also support int64 and uint64 types if you want them.
-
-The unsigned integer (uint) type in nvgt, thus, can store a maximum value of 4.294 billion. This is a huge number, and is suitable for most, if not all, requirements. The unsigned 64-bit integer type can store a value of up to 18.446 quintillion, which is more than two billion times the world population and more than a thousand times the amount of money in circulation in the entire economy, in US cents.
-
-The first bit on the left is worth 2 raised to the n-1th power, where n is the number of bits.
-
-If the bit is set to 0, it means no value is added to the total in base 10. If it's set to 1, you add its worth.
-
-From left to right, each bit is worth half the bit before it. Let's give examples with 8 bits, since that's much easier to think about than 32 bits.
-
-Consider this set of bits: 01100101
-
-The leftmost bit in this group would be worth 128, since that's the value of 2^(8-1).
-
-But it's set to 0, so we don't do anything
-
-Right another bit, and we get a bit of worth 64, set to 1. So, we add 64.
-
-Next, another 1 bit, with a value of 32, which we add, giving us 96.
-
-Next, two 0 bits, each worth 16 and 8. We will ignore them.
-
-Another 1 bit, worth 4. Let's add it, for a total of 100.
-
-Then, a 0 bit, worth 2, and another 1 bit, worth 1. Adding the last 1 bit, we have our final total, 101.
-
-This is all you need to know about unsigned binary representation.
-
-#### float variables
-
-The main difference between ints and floats is that floats can store fractional values, whereas ints are restricted to exclusively whole numbers. Although they do come with some drawbacks, this makes floats more suitable for tasks where a high level of precision is needed. They are also useful for dealing with imprecise, but extremely large, numbers.
-
-There are two main types of floats in nvgt: float and double.
-
-Float is a 32-bit (or single-precision) variable, and double is a 64-bit variant which can store a greater number of decimal digits and higher exponents.
-
-In most cases, you should be okay to use a double, but this is not always required and is often not a good choice anyway.
-
-The inner workings of floats are beyond the scope of this tutorial, but it's enough to know that computers don't think about fractional values like we do: the concept of decimal does not exist to them.
-
-Instead, they use a binary representation, called the IEEE754 standard.
-
-You cannot rely on floats storing a number perfectly. Sometimes, the IEEE754 standard has no exact representation for a number, and its closest equivalent must be used instead.
-
-To demonstrate this, run this script. The result should be 1.21, but it isn't.
-```
-#include "speech.nvgt"
-void main(){
-    double result = 1.1 * 1.1;
-    screen_reader_speak(result, false); // implicit cast from double to string
-}
-```
-As you  can see, the value is very close, but not quite right. We even used the double type, with 64 bits of precision, but it wasn't enough.
-
-There are several ways to get around this, but we don't need to worry about them for this project, so let's learn about another very useful type of variable: strings!
-
-#### string variables
-The easiest and most reliable way to think about string variables is that they are text. "hello" is a string, "this is a test" is a string, and "1" is a string (this last one is confusing but will be explained shortly).
-
-We have actually seen string variables before. When we were making our hello world program, we used two of them for the title and text parameter to the alert function.
-
-Now knowing about variables and their identifiers, you can probably see why we used quotes (") around them, and why that is necessary.
-
-If we hadn't, "hello, world!" would've ended up being interpreted as two function parameters, the variable identifiers hello and world, neither of which existed in the program.
-
-NVGT would not have liked this at all; in fact, it would've thrown numerous errors our  way in response.
-
-So, quotes must enclose strings to let NVGT know that it should ignore the text inside - the computer doesn't need to know that it's text, only that it's data like text, which it can then show to the user for them to interpret.
-
-It's almost, if not quite,  like delivering letters: you don't know or care about the information in a letter (and if you did, then your manager probably needs to talk to you!) but the letter's recipient does.
-
-In the same way, NVGT will happily place text in quotes in strings, which can then be passed to functions, put into variables, or concatenated onto other variables or strings.
-
-In this case, it was assigning them to the title and text variables, arguments of the alert function.
-
-String variables are created using a similar syntax to the int variable we just saw:
-```
-string name = "Rory";
-```
-You can also create a string with multiple words:
-```
-string message = "How are you today?";
-```
-Or even a string with non-ascii characters:
-```
-string message2 = "Hello, and 你好 👋";
-```
-Just like integer variables, strings also have operations which can be performed on them. By far, the most common is concatenation.
-
-Concatenation is the process of stringing strings together. The + symbol is used for this, and compound assignment with += is also supported.
-
-Let's see how it works:
-```
-string sentence = "The quick brown fox";
-sentence += " jumps over the lazy dog";
-```
-To give you some familiarity with string concatenation, let's go over a full example. Copy this into an NVGT script, and run it:
-```
-#include "speech.nvgt"
-void main(){
-    int a = 1;
-    int b = 2;
-    string c = "1";
-    int d = 2;
-    string result1 = a + b;
-    string result2 = c + d;
-    speak("a + b is " + result1);
-    speak("c + d is " + result2);
-}
-```
-The output should be:
-
-a + b is 3
-
-c + d is 12
-
-Is that what you expected?
-
-What's happening here is called casting, specifically implicit or automatic casting. In programming, casting means converting some value of one type (int) to another type (string).
-
-When we calculate result1, we perform addition on a + b (1 + 2) and get 3, which makes sense.
-
-But when we calculate result2, NVGT automatically converts d, an int, into a string, making it "2", so it can be concatenated.
-
-It then ignores the data inside, and just adds it together. So, instead of having 1 + 2, you get "1" + "2" - which is just two pieces of data combined together into one string, making "12".
-
-This is why strings are so useful: they can hold any data in a text-like form, and then the meaning of that data can be interpreted by something else. In this case, it is output to our screen readers, and we can interpret it; the sound waves by themselves do not hold any semantic information.
-
-#### boolean variables (bool)
-Leading up to a powerful idea called conditionals, boolean variables are another fundamental datatype in programming, and are usually present in some form in programming languages.
-
-Named in honour of the mathematician and logician George Boole, the variables can store only two possible values: true or false - or 1 or 0, on or off, yes or no.
-
-They are extremely powerful and there are quite a few things you can do with them, but most of them don't really make sense without conditionals. Still, we can give a basic example, using not (!), a logical operator:
-```
-void main(){
-    bool state = true;
-    speak("State is: " + state);
-    state = !state;
-    speak("Flipped, state is: " + state);
-}
-```
-This shows how to declare a bool: it's fairly similar to other variables. Unlike strings, the values true or false do not need to be put in quotes, despite the fact that they are not variables in the traditional sense. These variables are actually consts, which means you can never accidentally overwrite their values; trying will yield an error.
-
-That's all we'll learn about variables for now. We'll come back to them later on, but for our calculator project, this is all that we'll need to know.
-
-#### Const Keyword
-For this project, the last thing we will explore regarding variables is consts.
-
-Const variables (or constants) are variables which can never change after they are first assigned. This must be done when they are initialized.
-
-They are particularly useful in avoiding "magic numbers": using numbers directly in our code is bad!
-
-Let's write some code to demonstrate:
-```
-#include "speech.nvgt"
-void main(){
-    speak("Welcome to the camping store! You need to have 30 dollars to buy a folding chair.");
-}
-```
-
-This looks fine, but we're using this value in only one area of our code (mostly because there is only one place in which to use it, but that's beside the point).
-
-Suppose, now, that we use the value 30 in many areas: not just telling the user how much it is to buy a chair, but also for the logic of buying and selling them itself.
-
-This is also valid in that it works, but it is frowned upon.
-
-Consider this: inflation is making everything more expensive these days, so what if we need to raise this price to 35 dollars next year?
-
-The answer to that question is that it would be a coding nightmare! We would have to go through our code, painstakingly changing every reference of the value 30 to 35. But we could get it wrong: we might accidentally make one of the values 53, or change the number of centimeters in a foot from 30 to 35 in our frantic search - wouldn't it be much better if we only had to change the value once?
-
-This is where consts will save the day!
-
-Using them , we could rewrite our code like this:
-```
-#include "speech.nvgt"
-const int price_folding_chair = 30;
-void main(){
-    speak("Welcome to the camping store! You need to have " + price_folding_chair + " dollars to buy a folding chair.");
-}
-```
-Much better! Now we can use this value wherever we want to, and all we have to do to change it is update the one declaration at the top of the file!
-
-### conditionals and the if statement
-The if statement is perhaps one of the most overwhelmingly useful pieces of code. Its ubiquity is almost unparalleled and a variation of it can be found in just about every programming language in use today.
-
-Say you want to run some code, but only if a specific thing is true - the if statement is what you use. Let's give a full example:
-```
-#include "speech.nvgt"
-void main(){
-    int dice = random(1, 6);
-    if(dice == 1)
-        speak("Wow, you got " + dice + "! That's super lucky!");
-    else if(dice < 4 )
-        speak("You got " + dice + " - that's still pretty lucky, but aim for a 1 next time!");
-    else
-        speak("Ah, better luck next time. You got a " + dice + ".");
-}
-```
-This small dice game is very simple. Roll a dice, and see how low a number you can get.
-
-There are three options: you get a 1 (the luckiest roll), 2 or 3 (the 2nd luckiest), or 4-6 (which means you lose).
-
-We can express these three options using the "if", "else if", and optional "else" constructions. They work like this:
-
-if(conditional)
-
-statement/block
-
-else if(conditional)
-
-statement/block
-
-else if(conditional)
-
-statement/block
-
-else
-
-statement/block
-
-These are slightly different than normal statements, because they do not always have the ; where you would expect, at the end: if multiple lines are to be run (a block, surrounded by braces) then you use the ; on the last line of the block, before the }.
-
-But what is a conditional?
-A condition is any value that returns either true or false. This can be something which is already a bool variable, or the result of a comparison operator.
-There are six comparison operators in nvgt, each of which takes two values and returns true or false based on their relationship.
-| Operator | Purpose                                              | Opposite |
-|----------|------------------------------------------------------|----------|
-| ==       | Checks if two values are exactly equal               | !=       |
-| !=       | Checks if two values are not exactly equal           | ==       |
-| <=       | Checks if a value is less than or equal to another   | >        |
-| >=       | Checks if a value is greater than or equal to another| <        |
-| >        | Checks if a value is greater than another            | <=       |
-| <        | Checks if a value is less than another               | >=       |
-
-There are also four logical operators which work on bools, one of which we explored in the section on booleans. They are:
-* && (and) returns true if the bools on the left and right are both true, but not neither or just one
-* || (or) returns true if either or both of the bools on the left or right are true
-* ^^ (xor) returns true only if one of the left and right bools is true, but not neither or both
-* ! (not) returns the opposite of the bool on the right (it takes only one bool and nothing on the left)
-
-Using these comparison operators and logical operators is how one creates conditionals to use in if statements, though remember that bools themselves can already be used directly.
-
-This is all a lot of information at once, so here's a full example to demonstrate:
-```
-#include "speech.nvgt"
-void main(){
-    int your_level = 5;
-    int monster_level=10;
-    int your_xp=50;
-    bool alive=true;
-    if(alive)
-        speak("You are alive!");
-    if(monster_level<=your_level){
-        speak("You manage to kill the monster!");
-    }
-    else{
-        speak("The monster is higher level than you, so it kills you!");
-        alive=false;
-    }
-    if(!alive)
-        speak("You are no longer alive!");
-    if(your_level*10==your_xp)
-        speak("Your level is equal to a tenth of your experience points.");
-}   
-```
-This example demonstrates an important distinction we touched upon earlier: if statements which use a block instead of a single statement need to have the block surrounded by braces.
-
-Where a block might be used, a single statement can usually be used as well; the exception is functions, which must always use a block, whether or not it is a single line.
-
-### loops
-While the if statement is used to create conditional checks for whether certain pieces of code will be run, loops are used to repeat sections of code more than once.
-
-Loops have many uses, including infinite loops (which are already a well-known concept), loops that run a known number of times, and loops that we use to run through certain data structures like arrays.
-
-For advanced programmers, NVGT does not support iterators; the traditional c-style for loop must be used to iterate through arrays, although this is substantially more convenient because one can query their length.
-
-NVGT has three main types  of loop, which we will discuss in this section: while loops, while-do loops, and for loops. We will also discuss the break and continue statements.
-
-#### While Loops
-The most simple form of loop is the while loop. It is written almost exactly the same as the if statement, and runs exactly the same, except that it will check the condition and run the code over and over, checking before each run, until the condition is determined to be false.
-
-Here is an example which you can run:
-```
-#include "speech.nvgt"
-void main(){
-    int counter = 1;
-    while(counter <6){
-        speak(counter);
-        wait(1000);
-        counter+=1;
-    }
-}
-```
-This should speak out the numbers 1 through 5, with a second's delay between each.
-
-Just like if statements (as well as other types of loops), a while loop can also be written with only one line of code inside. If so, it does not need to be surrounded by braces.
-
-The while loop is the standard way to write an infinite loop: a piece of code that will run forever, perhaps until broken out of with the break keyword.
-
-To make an infinite loop, we simply use
-```
-true
-```
-as the condition, since it will logically always return true, every time.
-
-#### Do-While Loops
-In while loops, the condition is checked before the code is run. This means that, just like an if statement, there is always the possibility that the code may never run at all.
-
-On the other hand, in do-while loops, the condition is checked after the code has run. As a result, code will always run at least one time.
-
-It's often up to the programmer which type they think is best, and there is no real standard. Whichever is more convenient and maps best to the situation can be used, and neither has a performance advantage over the other.
-
-Let's rewrite our counter example using a do-while loop:
-```
-#include "speech.nvgt"
-void main(){
-    int counter = 1;
-    do{
-        speak(counter);
-        wait(1000);
-        counter+=1;
-    } while(counter < 6);
-}
-```
-As you can see, since the condition is at the end, we need to check it based on the value after the counter as updated, instead of before.
-
-If we had used
-```
-while(counter < 5);
-```
-as we had done with our while loop, the code would have only counted to 4, since the counter gets updated after it speaks its current value.
-
-#### For Loops
-One of the most-used types of loop is something similar to our counter example from earlier in this chapter.
-
-There are a lot of lines here which for loops can compress into just one line; they make code easier to write as well as read later on.
-
-For loops also have an additional unique property, which is extremely useful, but will be discussed in a moment after some background.
-
-However, they are  admittedly difficult to grasp at first, because they're very different than both the while and do-while loops.
-
-Consisting of four parts, a for loop might look like this:
-```
-for(declarations; condition; final)
-statement/block
-```
-
-How it works:
-
-1. The declarations code is run, and a variable (or more) is declared.
-2. The loop starts to run.
-3. At the beginning of each loop iteration, the condition is checked. If false, the loop stops, potentially even before it has run once.
-4. Assuming the condition is true, The code inside the for loop is run.
-5. After that code has finished, the final step is run.
-6. Repeat steps 3-5
-
-Note: all three parts of a for-loop are optional. For instance, you may omit the declaration by simply writing nothing before the first ;
-
-As you can imagine, a for loop would help us rewrite our counter example in a much more readable way.
-
-Let's go ahead and do this now:
-```
-void main(){
-    for(uint i = 1; i < 6; i ++){
-        screen_reader_speak(i, false);
-        wait(1000);
-    }
-}
-```
-
-This example will yield the same results as the previous one, but it does it in a way which is more concise. Pretty code is very important for your sanity!
-
-#### Break And Continue Statements
-There are times when you might want to get out of loops completely. This is called "breaking out", and it's very easy to do:
-
-```
-break;
-```
-There are no additional components to this statement, as there are in some other languages such as rust.
-
-This is particularly useful in infinite loops (typically created by simply using true as the condition in a while loop)
-
-When this is done, the loop immediately ends, and will iterate no longer.
-
-If you want to break out of a loop, but still want it to try and run again (IE. not run the rest of this iteration), the continue statement can help.
-
-As is the break statement, the continue statement is simply written on a line by itself:
-```
-continue;
-```
-This immediately ends the current iteration. For while and do-while loops, nothing more happens, and the final component in a for loop is run. Then, the next iteration may begin.
-
-The reason that for loops behave differently is by design. It is not possible to achieve this behaviour in any other way.
-
-### functions
-Functions in nvgt are pieces of code that can be "called" or executed by other parts of the code. They take parameters (or arguments) as input, and output a value, called the "return value".
-
-The return value is so named because it gives some critical piece of information back to the calling function, without which work cannot continue.
-
-Let's use baking a cake as an example: in the process of baking a cake (simplifying greatly) you put the batter in the oven. The oven cooks the cake, and then you open it up and take a cooked cake out.
-
-You can't do something else related to baking a cake while the oven is baking, because you don't have the cake: the oven does. In the same vein, only one function can be running at once, and we say that function is currently executing.
-
-When a function ends, execution returns to the function from which it was called, just like taking the cake back out of the oven. It returns, along with execution, whatever is specified using a return statement (discussed shortly).
-
-Here is a snippet for the purpose of example:
-```
-int add(int a, int b){
-    return a + b;
-}
-```
-Frankly, this code is a needless abstraction over an already-simple task (the addition operator) and you should almost never do it like this in production. Nonetheless, it's a good example of what a function can do. It takes data in, and then outputs some other data.
-
-The way we declare functions is a little bit strange, and this example is packed with new ideas, so let's break it down piece by piece:
-
-int add(
-
-The beginning of the function's declaration, letting the compiler know that it is a function with the return datatype (int), the name (add) and the left parenthesis
-
-int
-
-the type of the first variable
-
-a, 
-
-the name (identifier) of the first parameter/argument variable, and a comma and space to separate it from the next variable, just as we use when calling functions
-
-int b)
-
-The declaration of the second parameter/argument variable, another integer, and a right parenthesis to tell the compiler there are no more parameter variables
-
-{
-
-The beginning of our function (remember, there must always be braces enclosing functions, even if the execution step is only one line in length.)
-
-Then, the next line:
-
-    return a + b;
-
-This is the only line in our function, and returns an expression evaluating to an int variable. It adds the a and b variables' values together.
-
-}
-
-The end of our function, which lets the compiler know that we're back in the outer scope (probably global)
-
-#### Bonus: Some notes About References (Advanced)
-
-If you are new, you can skip this brief section for now, as it's discussed in another article in great depth for easier understanding.
-
-There are a couple of  common misconceptions and mistakes made by even experienced coders when it comes to function parameters.
-
-For performance, it may seem intuitive to declare your primitive functions as const x&in references, but this is almost always useless, except in the case of strings.
-
-The reason for this is the fundamental property of a reference: a pointer itself is a value of 8 bytes storing a memory address. As opposed to most primitives (ints etc), there is no advantage, as the new bytes still need to be allocated - it is just a different value that is placed into them (the address instead of a copy of the value).
-
-### Arrays (Lists)
-If you have programmed prior to reading this manual, you may have seen them before: an array is angelscript's equivalent to a vector or a list.
-
-Via this powerful data structure, we can store lots of the same type of variable in one neat package.
-
-In NVGT, arrays are dynamic. This means that you can add and remove from them at any time you'd like, as opposed to arrays in c or rust, which are trickier to expand or remove from.
-
-Before we move on, here is a quick example:
-```
-void main(){
-    int[] scores = {20, 30};
-    scores.insert_last(50);
-    screen_reader_speak("The scores of the players in this game are:", false);
-    for(uint i = 0; i < scores.length(); i ++)
-        screen_reader_speak(scores[i], false);
-}
-```
-
-The variables in an array are called "items" or "elements", and you can imagine them as being stored in a line (ordered).
-
-As a consequence, we can access the 1st, 2nd, or any other item in our line of elements, via "indexing".
-
-Slightly more complicated to think about, however, is that arrays in NVGT use "0-based indexing".
-
-This is true of most programming languages, with a notable exception being lua.
-
-0-based indexing means that, instead of the 1st item being at index 1, it is at index 0. Item 2 would be at index 1, item 3 at 2, and item 20 at 19.
-
-#### Accessing and Modifying Array Elements
-To access an element at a specific index, use square brackets:
-```
+```NVGT
 void main() {
-	string[] fruits = {"apple", "banana", "cherry"};
-	screen_reader_speak("The first fruit is " + fruits[0], false); // "apple"
-	screen_reader_speak("The second fruit is " + fruits[1], false); // "banana"
-	
-	// Modify an element
-	fruits[1] = "blueberry";
-	screen_reader_speak("Now the second fruit is " + fruits[1], false); // "blueberry"
+	double first = parse_float(input_box("Calculator", "First number:"));
+	double second = parse_float(input_box("Calculator", "Second number:"));
+	alert("Result", first + " plus " + second + " is " + (first + second));
 }
 ```
 
-#### Common Array Methods
-Arrays come with several useful methods for manipulation:
-```
-void main() {
-	int[] numbers = {10, 20, 30};
-	
-	// Add elements
-	numbers.insert_last(40);        // Add to end: {10, 20, 30, 40}
-	numbers.insert_at(0, 5);        // Insert at beginning: {5, 10, 20, 30, 40}
-	
-	// Remove elements
-	numbers.remove_at(2);           // Remove element at index 2: {5, 10, 30, 40}
-	numbers.remove_last();          // Remove last element: {5, 10, 30}
-	
-	// Get information
-	uint count = numbers.length();  // Returns 3
-	
-	// Find an element
-	int index = numbers.find(10);   // Returns 1 (the index where 10 is found)
-	int notFound = numbers.find(99); // Returns -1 (not found)
-	
-	// Clear all elements
-	numbers.resize(0);              // Now empty
-}
-```
+Look at the first line. `input_box` is called inside the parentheses of `parse_float`. NVGT works from the inside to the outside: it first shows the box, then passes the answer to parse_float, then stores the number. You could write it as two statements with a variable in between, and this is a good idea whenever a line becomes hard to read.
 
-#### Looping Through Arrays
-The most common way to process all elements in an array is with a for loop:
-```
-#include "speech.nvgt"
+Exercise: extend the program so that it shows the difference and the product as well.
+
+What this calculator can't do is let the user choose what to calculate. For that it has to make decisions.
+
+## conditionals and the if statement
+
+With `if`, a piece of code runs only under a certain condition:
+
+```NVGT
 void main() {
-	string[] players = {"Alice", "Bob", "Charlie"};
-	
-	// Method 1: Traditional for loop
-	for (uint i = 0; i < players.length(); i++) {
-		speak("Player " + (i + 1) + ": " + players[i]);
+	int age = parse_int(input_box("Age", "How old are you?"));
+	if (age >= 18) {
+		alert("Welcome", "Come in!");
+	} else {
+		alert("Sorry", "Come back in " + (18 - age) + " years.");
 	}
-	
-	// Note: Use uint for the loop counter because length() returns an unsigned integer
 }
 ```
 
-### Dictionaries
-While arrays store elements by numeric index, sometimes you need to associate values with names or keys. That is where dictionaries come in. A dictionary (sometimes called a map or hash table in other languages) stores key-value pairs, where each key is a string.
-```
+The condition stands in parentheses. If it is true, the first block runs, otherwise the block after `else`. The else part can be left out if there is nothing to do in that case.
+
+These operators compare two values, and the result is true or false:
+
+* `==` equal
+* `!=` not equal
+* `<` less than
+* `<=` less than or equal
+* `>` greater than
+* `>=` greater than or equal
+
+Note the double equal sign. One equal sign stores a value, two compare. If you write `if (age = 18)` by mistake, NVGT reports an error, because a number isn't a condition.
+
+For more than two possibilities, chain them:
+
+```NVGT
 void main() {
-	dictionary playerScores;
-	
-	// Set values
-	playerScores.set("Alice", 100);
-	playerScores.set("Bob", 85);
-	playerScores.set("Charlie", 92);
-	
-	// Get values
-	int score;
-	if (playerScores.get("Alice", score)) {
-		screen_reader_speak("Alice's score: " + score, false);
+	int health = 40;
+	if (health <= 0) {
+		alert("Health", "You are dead.");
+	} else if (health < 25) {
+		alert("Health", "You can hardly stand.");
+	} else if (health < 75) {
+		alert("Health", "You are wounded.");
+	} else {
+		alert("Health", "You feel great.");
 	}
-	
-	// Check if a key exists
-	if (playerScores.exists("Bob")) {
-		screen_reader_speak("Bob is in the game!", false);
-	}
-	
-	// Remove a key
-	playerScores.delete("Charlie");
-	
-	// Check how many entries
-	screen_reader_speak("Players remaining: " + playerScores.get_size(), false);
 }
 ```
 
-Dictionaries are extremely useful for things like:
-* Storing game settings by name
-* Mapping item names to their properties
-* Creating lookup tables for game data
+The conditions are tested from top to bottom, and only the first block that fits is executed. The order therefore matters. If the test for less than 75 came first, a player with 10 points would only be "wounded".
 
-### Classes
-So far, we have worked with simple data types like integers and strings. But what if you want to represent something more complex, like a player character with a name, health, and position? This is where classes come in.
+### Combining Conditions
 
-A class is like a blueprint for creating objects. It defines what data an object contains (properties) and what actions it can perform (methods).
+* `and` is true if both conditions are true
+* `or` is true if at least one of them is true
+* `not` turns true into false and the other way round
 
-#### Defining a Simple Class
+You will also see the forms `&&`, `||` and `!`, which mean the same.
+
+```NVGT
+void main() {
+	bool has_key = true;
+	bool door_locked = true;
+	int strength = 30;
+	if (not door_locked) {
+		alert("Door", "It isn't even locked.");
+	} else if (has_key or strength > 80) {
+		alert("Door", "You open the door.");
+	} else {
+		alert("Door", "It doesn't move.");
+	}
+}
 ```
-class player {
-	string name;
-	int health;
-	int x;
-	int y;
+
+A bool is a condition by itself, so there is no need to write `if (has_key == true)`.
+
+Each side of `and` and `or` must be a complete condition. "If the number is 1 or 2" is `if (number == 1 or number == 2)`, not `if (number == 1 or 2)`. If you mix both words in one condition, use parentheses, since `and` is applied before `or`.
+
+### The switch Statement
+
+When you compare one number with many fixed values, `switch` is easier to read than a long chain of `if`:
+
+```NVGT
+void main() {
+	int choice = parse_int(input_box("Menu", "1 for sword, 2 for bow, 3 for running away:"));
+	switch (choice) {
+		case 1:
+			alert("Fight", "You swing your sword.");
+			break;
+		case 2:
+			alert("Fight", "You shoot an arrow.");
+			break;
+		case 3:
+			alert("Fight", "You run.");
+			break;
+		default:
+			alert("Fight", "You hesitate for too long.");
+	}
+}
+```
+
+NVGT jumps to the case with the matching value, or to `default` if there is none. `break` leaves the switch. If you forget it, the program continues into the next case, and a player who swings the sword also shoots an arrow. `switch` works only with whole numbers, not with strings.
+
+## loops
+
+Most games repeat things: the player gets another try, the next monster appears, the program checks the keyboard again. Code that repeats is called a loop.
+
+### While Loops
+
+`while` looks like `if`, but at the end of the block the program goes back and tests the condition again. It continues until the condition is false.
+
+```NVGT
+void main() {
+	int counter = 3;
+	while (counter > 0) {
+		alert("Countdown", counter);
+		counter--;
+	}
+	alert("Countdown", "Liftoff!");
+}
+```
+
+You get four messages: 3, 2, 1, and "Liftoff!".
+
+What happens if you forget the line `counter--;`? The condition stays true forever, and so does the loop. This is called an infinite loop. If your program hangs, that is the first thing to look for. On Windows, you can end such a program with the task manager.
+
+### Do-While Loops
+
+Here the condition is at the end, so the block runs at least once. This suits questions that have to be repeated until the answer is acceptable:
+
+```NVGT
+void main() {
+	int number;
+	do {
+		number = parse_int(input_box("Choose", "Enter a number from 1 to 10:"));
+	} while (number < 1 or number > 10);
+	alert("Choose", "You chose " + number);
+}
+```
+
+This is the only place where a semicolon follows the condition of a loop. After `while (counter > 0)` in the previous example, a semicolon would be a mistake: NVGT would repeat nothing at all, forever.
+
+### For Loops
+
+When you know how often to repeat, `for` puts everything about the counting into one line:
+
+```NVGT
+void main() {
+	string line = "";
+	for (int i = 1; i <= 5; i++) {
+		line += i + " times 7 is " + (i * 7) + ".\n";
+	}
+	alert("Table", line);
+}
+```
+
+There are three parts between the parentheses, separated by semicolons:
+
+1. `int i = 1` is done once, before the loop begins.
+2. `i <= 5` is the condition. It is tested before each round.
+3. `i++` is done after each round.
+
+Variables that only count are traditionally called i, for index. The variable exists only inside the loop.
+
+A loop can contain another one. The inner loop then runs completely in every round of the outer one. This program lists the 36 ways in which two dice can fall:
+
+```NVGT
+void main() {
+	string list = "";
+	for (int first = 1; first <= 6; first++) {
+		for (int second = 1; second <= 6; second++) {
+			list += first + " and " + second + ", ";
+		}
+	}
+	alert("Dice", list);
+}
+```
+
+### Break And Continue Statements
+
+`break` leaves a loop immediately. `continue` skips the rest of the current round and goes on with the next one.
+
+```NVGT
+void main() {
+	string text = "";
+	for (int i = 1; i <= 100; i++) {
+		if (i % 3 == 0) continue; // Leave out multiples of 3.
+		if (i > 10) break; // Enough.
+		text += i + " ";
+	}
+	alert("Numbers", text); // 1 2 4 5 7 8 10
+}
+```
+
+If a block consists of a single statement, the braces can be left out, as in the two lines with `if`. Be careful with this: if you later add a second statement below, it doesn't belong to the `if`.
+
+A loop with the condition `true` runs until a `break`. You will see this often, for example in the next program.
+
+## Learning Project: Guess the Number
+
+Now you know enough for a first game. The computer thinks of a number, and the player has to find it. The function `random(1, 100)` returns a random whole number from 1 to 100, both included.
+
+```NVGT
+void main() {
+	int secret = random(1, 100);
+	int tries = 0;
+	string message = "I am thinking of a number from 1 to 100.";
+	while (true) {
+		string answer = input_box("Guess the Number", message);
+		if (answer == "") break; // The player pressed cancel.
+		int guess = parse_int(answer);
+		tries++;
+		if (guess < secret) {
+			message = guess + " is too low.";
+		} else if (guess > secret) {
+			message = guess + " is too high.";
+		} else {
+			alert("Guess the Number", "Correct! You needed " + tries + " tries.");
+			break;
+		}
+	}
+}
+```
+
+Follow the program line by line with a number in mind, as if you were the computer. Then try to solve these exercises:
+
+* Let the player lose after eight tries.
+* If the guess is less than 5 away from the secret number, add "but you are close". The function `abs` removes the sign of a number: `abs(guess - secret)` is the distance.
+* Ask at the end whether the player wants another round. The function `question("Again?", "Play again?")` shows a box with yes and no, and returns 1 for yes. You will need a loop around the whole game.
+
+## functions
+
+You have already used functions, such as `alert`, `input_box` and `random`, and you have written one: main. As programs grow, you divide them into more functions of your own. There are two reasons: a function can be used many times but is written only once, and a well-chosen name makes the program easier to read.
+
+```NVGT
+void greet(string name) {
+	alert("Welcome", "Hello, " + name + "!");
 }
 
 void main() {
-	player hero;
-	hero.name = "Warrior";
-	hero.health = 100;
-	hero.x = 0;
-	hero.y = 0;
-	
-	screen_reader_speak("Created player: " + hero.name + " with " + hero.health + " health", false);
+	greet("Ann");
+	greet("Bob");
 }
 ```
 
-#### Constructors
-A constructor is a special method that runs when an object is created. It is used to set up initial values:
-```
-class player {
-	string name;
-	int health;
-	int max_health;
-	int x;
-	int y;
-	
-	// Default constructor
-	player() {
-		name = "Unknown";
-		health = 100;
-		max_health = 100;
-		x = 0;
-		y = 0;
-	}
-	
-	// Constructor with parameters
-	player(string player_name, int starting_health) {
-		name = player_name;
-		health = starting_health;
-		max_health = starting_health;
-		x = 0;
-		y = 0;
-	}
+The program begins in main, as always, no matter where main is written. It meets `greet("Ann")`, jumps to the function, stores "Ann" in the variable `name`, runs the block, comes back, and goes on with the next line.
+
+The variables between the parentheses of a function are called parameters. Each one has a type and a name, and they are separated by commas. A function without parameters has empty parentheses, but they can't be left out.
+
+### Returning a Value
+
+The word before the name says what kind of value the function gives back. `void` means nothing at all. Any other type means that the function has to return a value of that type:
+
+```NVGT
+int larger(int a, int b) {
+	if (a > b) return a;
+	return b;
 }
 
 void main() {
-	player hero1;                             // Uses default constructor
-	player hero2("Mage", 80);                 // Uses parameterized constructor
-	
-	screen_reader_speak(hero1.name + " has " + hero1.health + " HP", false);
-	screen_reader_speak(hero2.name + " has " + hero2.health + " HP", false);
+	int best = larger(12, 30);
+	alert("Best", best); // 30
+	alert("Best of three", larger(larger(5, 9), 7)); // 9
 }
 ```
 
-#### Methods
-Methods are functions that belong to a class. They can access and modify the object's properties:
+`return` ends the function at once. That is why no `else` is needed here: if a is greater, the last line is never reached. If there is a way through the function that doesn't end with a return, NVGT reports "Not all paths return a value".
+
+In a void function, `return;` without a value can be used to leave early.
+
+Functions that answer a question with a bool make conditions pleasant to read:
+
+```NVGT
+bool is_even(int number) {
+	return number % 2 == 0;
+}
+
+void main() {
+	int number = parse_int(input_box("Number", "Enter a number:"));
+	if (is_even(number)) alert("Number", "Even.");
+	else alert("Number", "Odd.");
+}
 ```
-class player {
-	string name;
-	int health;
-	int max_health;
-	
-	player(string player_name, int starting_health) {
-		name = player_name;
-		health = starting_health;
-		max_health = starting_health;
+
+### Local and Global Variables
+
+A variable that is declared inside a function belongs to that function. Others can't see it, and it disappears when the function ends. It is called a local variable. Two functions can each have a variable `i` without disturbing each other. More precisely, a variable lives in the block, the pair of braces, in which it was declared.
+
+A variable declared outside of all functions is global. Every function can use it, and it exists for as long as the program runs.
+
+```NVGT
+int gold = 100;
+
+bool buy(string item, int price) {
+	if (price > gold) {
+		alert("Shop", "You can't afford the " + item + ".");
+		return false;
 	}
-	
-	void take_damage(int amount) {
+	gold -= price;
+	alert("Shop", "You buy the " + item + " and have " + gold + " gold left.");
+	return true;
+}
+
+void main() {
+	buy("lamp", 30);
+	buy("sword", 90);
+}
+```
+
+Global variables are practical for things that concern the whole game. But if everything is global, every function can change everything, and errors become hard to find. As a rule, make a variable local if you can, and pass values as arguments.
+
+### Default Values
+
+A parameter can have a default value, which is used when the caller doesn't say anything. Such parameters come last.
+
+```NVGT
+int roll(int dice = 1, int sides = 6) {
+	int total = 0;
+	for (int i = 0; i < dice; i++) total += random(1, sides);
+	return total;
+}
+
+void main() {
+	alert("One die", roll());
+	alert("Three dice", roll(3));
+	alert("Two dice with 20 sides", roll(2, 20));
+}
+```
+
+Two functions may also have the same name if their parameters are different. NVGT chooses the one that fits the arguments. This is called overloading.
+
+### Bonus: Some notes About References (Advanced)
+
+A function normally receives copies. If it changes its parameters, the variables of the caller stay as they were. If you put `&out` after the type, the parameter becomes a way to give something back. This is useful when a function has more than one result:
+
+```NVGT
+bool read_number(string prompt, double &out number) {
+	number = 0;
+	string answer = input_box("Number", prompt);
+	if (answer == "") return false;
+	number = parse_float(answer);
+	return true;
+}
+
+void main() {
+	double number;
+	if (read_number("Enter a number:", number)) alert("Twice", number * 2);
+	else alert("Number", "You entered nothing.");
+}
+```
+
+The function tells through its return value whether there was an answer, and stores the number itself in the caller's variable.
+
+You will also see `const string &in text` in many places. It means that the function may read the text but not change it, and saves the time for copying it. The Language Reference explains all variants.
+
+### Calculator, Second Version
+
+With functions, we can write a calculator that lets the user choose the operation, notices mistakes, and continues until the user has had enough.
+
+```NVGT
+bool calculate(double a, string operation, double b, double &out result) {
+	result = 0;
+	if (operation == "+") result = a + b;
+	else if (operation == "-") result = a - b;
+	else if (operation == "*") result = a * b;
+	else if (operation == "/") {
+		if (b == 0) return false;
+		result = a / b;
+	} else return false;
+	return true;
+}
+
+void main() {
+	while (true) {
+		string answer = input_box("Calculator", "First number, or nothing to quit:");
+		if (answer == "") break;
+		double first = parse_float(answer);
+		string operation = input_box("Calculator", "Operation: +, -, * or /");
+		double second = parse_float(input_box("Calculator", "Second number:"));
+		double result;
+		if (calculate(first, operation, second, result)) {
+			alert("Result", first + " " + operation + " " + second + " = " + result);
+		} else {
+			alert("Error", "This can't be calculated.");
+		}
+	}
+}
+```
+
+See how the work is divided: main talks to the user, and calculate only calculates. We could give the program a completely different interface and use calculate again without a change. That is exactly what we will do.
+
+## Enums
+
+In the chapter about switch, the numbers 1, 2 and 3 stood for a sword, a bow and running away. In a larger program nobody remembers such things. An enum gives names to a list of numbers:
+
+```NVGT
+enum weapon {
+	WEAPON_FIST, // 0
+	WEAPON_SWORD, // 1
+	WEAPON_BOW // 2
+}
+
+int get_damage(weapon w) {
+	switch (w) {
+		case WEAPON_SWORD: return 10;
+		case WEAPON_BOW: return 7;
+	}
+	return 1;
+}
+
+void main() {
+	weapon current = WEAPON_BOW;
+	alert("Damage", get_damage(current));
+}
+```
+
+An enum is declared outside of functions. Its name, here `weapon`, becomes a type of its own. NVGT has many enums and constants like this, for example `KEY_SPACE` for the space bar.
+
+## Arrays (Lists)
+
+Imagine a board game with 40 squares, and for each square you want to store how many coins lie there. Forty variables called square1, square2 and so on would be terrible: you couldn't even say "the square on which the player stands". An array solves this. It is a numbered list of values of the same type.
+
+```NVGT
+void main() {
+	string[] rooms = {"kitchen", "hall", "cellar"};
+	alert("First", rooms[0]);
+	alert("Last", rooms[2]);
+	rooms[1] = "library"; // Replaces the hall.
+	alert("How many?", rooms.length());
+}
+```
+
+The square brackets after the type make it an array: `string[]` is a list of strings, `int[]` a list of integers. The braces contain the starting values.
+
+### Accessing and Modifying Array Elements
+
+A single value in an array is called an element, and its number is the index. Counting begins at 0, so an array with three elements has the indexes 0, 1 and 2. This takes some time to get used to, and is the reason for many errors. If you use an index that doesn't exist, the program stops with "Index out of bounds".
+
+The index can be any calculation, and that is the whole point:
+
+```NVGT
+void main() {
+	int[] coins(40); // 40 squares, each with 0 coins.
+	for (int i = 0; i < 10; i++) {
+		coins[random(0, 39)]++; // Drop a coin on a random square.
+	}
+	int position = 0;
+	int collected = 0;
+	while (position < 40) {
+		collected += coins[position];
+		position += random(1, 6);
+	}
+	alert("Board", "You collected " + collected + " of 10 coins.");
+}
+```
+
+`int[] coins(40);` creates an array with 40 elements. Don't confuse this with `coins[40]`, which would be the element with the index 40, and doesn't exist here.
+
+NVGT also accepts negative indexes, which count from the end: `rooms[-1]` is the last element.
+
+### Common Array Methods
+
+An array can do things by itself. You ask it by writing its name, a period, and the function you want. A function that belongs to a thing in this way is called a method. You have already seen `rooms.length()`. These are the most useful ones:
+
+```NVGT
+void main() {
+	string[] items; // An empty list.
+	items.insert_last("lamp"); // Add at the end.
+	items.insert_last("rope");
+	items.insert_at(0, "sword"); // Add at the beginning: sword, lamp, rope.
+	items.remove_at(1); // Remove the lamp: sword, rope.
+	int where = items.find("rope"); // 1, or -1 if it isn't there.
+	items.sort_ascending(); // Alphabetical order: rope, sword.
+	string text = join(items, ", "); // All elements in one string.
+	alert("Items", text + ". The rope was at " + where + ".");
+	if (items.is_empty()) alert("Items", "You have nothing.");
+}
+```
+
+`join` is a normal function that puts the elements of a string array together, with the given text in between. Its counterpart is the string method `split`: `"a,b,c".split(",")` gives an array with three elements.
+
+### Looping Through Arrays
+
+Arrays and loops belong together. The classic way uses an index that runs from 0 up to, but not including, the length:
+
+```NVGT
+void main() {
+	int[] scores = {120, 45, 300};
+	int total = 0;
+	for (uint i = 0; i < scores.length(); i++) {
+		total += scores[i];
+	}
+	alert("Total", total);
+}
+```
+
+If you only want to look at each element, `foreach` is shorter:
+
+```NVGT
+void main() {
+	string[] items = {"sword", "lamp", "rope"};
+	string text = "You carry:";
+	foreach (string item : items) text += " " + item;
+	alert("Inventory", text);
+}
+```
+
+Read it as "for each string item in items". In each round, `item` contains the next element. It is a copy, so to change the array itself, use the form with the index.
+
+### Calculator, Third Version
+
+Now the calculator learns to understand a whole line such as `2 + 3 * 4`. The idea is this: split the line at the spaces, which gives an array of numbers and operators. First look for a multiplication or division, calculate it, and replace the three parts by the result. When none is left, do the same with addition and subtraction.
+
+```NVGT
+bool calculate(double a, string operation, double b, double &out result) {
+	result = 0;
+	if (operation == "+") result = a + b;
+	else if (operation == "-") result = a - b;
+	else if (operation == "*") result = a * b;
+	else if (operation == "/") {
+		if (b == 0) return false;
+		result = a / b;
+	} else return false;
+	return true;
+}
+
+// Calculates all operations of the two given kinds, from left to right.
+bool reduce(string[]@ parts, string operation1, string operation2) {
+	uint i = 1; // The first operator is the second part.
+	while (i + 1 < parts.length()) {
+		if (parts[i] == operation1 or parts[i] == operation2) {
+			double result;
+			if (!calculate(parse_float(parts[i - 1]), parts[i], parse_float(parts[i + 1]), result)) return false;
+			parts[i - 1] = result; // The result takes the place of the first number.
+			parts.remove_at(i); // Remove the operator.
+			parts.remove_at(i); // The second number has moved to this place.
+		} else i += 2; // Go to the next operator.
+	}
+	return true;
+}
+
+string evaluate(string line) {
+	string[]@ parts = line.split(" ");
+	if (parts.length() % 2 == 0) return "Please separate numbers and operators with spaces.";
+	if (!reduce(parts, "*", "/")) return "This can't be calculated.";
+	if (!reduce(parts, "+", "-")) return "This can't be calculated.";
+	if (parts.length() != 1) return "I only know +, -, * and /.";
+	return parts[0];
+}
+
+void main() {
+	string message = "Type a calculation such as 2 + 3 * 4, or nothing to quit:";
+	while (true) {
+		string line = input_box("Calculator", message);
+		if (line == "") break;
+		message = line + " = " + evaluate(line);
+	}
+}
+```
+
+The `@` in `string[]@` means that the function works on the caller's array itself and not on a copy. This is called a handle, and has its own section later on.
+
+Take your time with the function `reduce`. Take a piece of paper, or an empty text file, write down the array for `2 + 3 * 4`, and carry out each line yourself. This is what programmers do when they don't understand a piece of code, including their own.
+
+## Dictionaries
+
+In an array, you find a value by its number. In a dictionary, you find it by a name, which is called the key. This is practical for things like the inventory of a shop, or the settings of a game.
+
+```NVGT
+void main() {
+	dictionary prices;
+	prices["lamp"] = 30;
+	prices["rope"] = 12;
+	prices["sword"] = 90;
+
+	string wish = input_box("Shop", "What would you like to buy?");
+	int price;
+	if (prices.get(wish, price)) {
+		alert("Shop", "That will be " + price + " gold.");
+	} else {
+		alert("Shop", "We don't sell that. We have: " + join(prices.get_keys(), ", "));
+	}
+}
+```
+
+`get` looks for the key. If it is there, the value is stored in the variable and get returns true. Otherwise it returns false. If you are sure that a key exists, you can also write `int(prices["lamp"])`. The `int` is needed because a dictionary can contain values of any type, and NVGT can't know in advance which one you will find.
+
+`prices.exists("lamp")` tells whether a key exists, `prices.delete("lamp")` removes it, and `prices.size()` returns the number of entries.
+
+## Using Objects
+
+Strings, arrays and dictionaries aren't simple values like numbers. They are objects: things that contain data and have methods to work with it. NVGT has many more types of objects. You create one like a variable, and use its methods with a period.
+
+Some objects also have properties, which are used like variables. An example is the timer, a kind of stopwatch. It starts to run when it is created, and its property `elapsed` is the time that has passed, in milliseconds. A second has 1000 of them.
+
+```NVGT
+void main() {
+	alert("Ready?", "Press enter when you think that ten seconds have passed.");
+	timer clock;
+	alert("Waiting", "Now?");
+	int time = clock.elapsed;
+	alert("Result", "That was " + (time / 1000.0) + " seconds.");
+}
+```
+
+`clock.restart()` sets a timer back to zero, and `clock.pause()` and `clock.resume()` stop it and let it run on. A timer never does anything by itself. It is your program that looks at it from time to time, and you will soon see how.
+
+The reference part of this documentation lists every type with all of its methods and properties. Looking things up there is a normal part of programming, not a sign of weakness.
+
+## include scripts
+
+A script can use code from other files. The line `#include "speech.nvgt"` at the beginning makes everything in speech.nvgt available, as if you had written it yourself. This particular file comes with NVGT and contains the function `speak`. It speaks through the player's screen reader, or through a speech engine of the operating system if no screen reader is running.
+
+```NVGT
+#include "speech.nvgt"
+
+void main() {
+	speak("Hello from the speech include!");
+	wait(3000);
+}
+```
+
+`wait(3000)` pauses the program for three seconds. It is needed here because `speak` doesn't wait until the text has been spoken. Without it, the program would be over before you hear a word.
+
+NVGT looks for the file in the folder of your script first, and then in its own include folder. The reference describes everything that is available there: menus, forms, sound pools and more.
+
+## The Game Loop, Keyboard Input, and Timers
+
+Message boxes are fine for a quiz, but a real game reacts to single keys, and things happen in it even when the player does nothing. For this we need a window and a loop.
+
+### The Basic Game Loop
+
+```NVGT
+#include "speech.nvgt"
+
+void main() {
+	show_window("My Game");
+	speak("Press space to jump, or escape to leave.");
+	while (true) {
+		wait(5);
+		if (key_pressed(KEY_ESCAPE)) break;
+		if (key_pressed(KEY_SPACE)) speak("Hop!");
+	}
+}
+```
+
+`show_window` opens a window with the given title. It stays empty, but the system sends key presses only to the window that has the focus, so without it the game would hear nothing.
+
+Then the loop begins that is at the heart of nearly every game. Many times per second it does the same three things: it looks at the keyboard, updates the world of the game, and presents what has changed, in our case with sound.
+
+`wait(5)` makes the loop rest for 5 milliseconds in each round. Never leave it out. During the wait, NVGT also collects new key presses and takes care of the window. A loop without it uses all the power of the processor and never notices that a key was pressed.
+
+### Keyboard Input Functions
+
+* `key_pressed(KEY_SPACE)` is true once, when the key goes down. Use it for actions like jumping or shooting.
+* `key_down(KEY_SPACE)` is true for as long as the key is held. Use it for walking.
+* `key_released(KEY_SPACE)` is true once, when the key is let go.
+* `key_repeating(KEY_SPACE)` is true when the system repeats a key that is held, as in a text field.
+
+The names of the keys are what you would expect: `KEY_A`, `KEY_1`, `KEY_LEFT`, `KEY_RETURN`, `KEY_ESCAPE`, `KEY_LCTRL`. For a combination such as control and S, check both: `if (key_down(KEY_LCTRL) and key_pressed(KEY_S))`.
+
+### Using Timers
+
+If you use `key_down` alone for walking, the player takes a step in every round of the loop, which can be 200 steps per second. A timer slows this down:
+
+```NVGT
+#include "speech.nvgt"
+
+void main() {
+	show_window("Walking");
+	int position = 0;
+	timer step_timer;
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		if (step_timer.elapsed >= 300) {
+			if (key_down(KEY_RIGHT)) {
+				position++;
+				step_timer.restart();
+				speak(position);
+			} else if (key_down(KEY_LEFT)) {
+				position--;
+				step_timer.restart();
+				speak(position);
+			}
+		}
+	}
+}
+```
+
+A step is possible only if at least 300 milliseconds have passed since the last one. After a step, the timer starts again from zero.
+
+This pattern, "if enough time has passed, do something and restart the timer", is used for everything that happens at regular intervals: a monster that attacks every two seconds, a bomb that ticks, a new enemy every half minute. Each of these gets its own timer. Don't use `wait(2000)` for such things, since the whole game would stand still during the wait.
+
+### Frame-Independent Movement
+
+The pattern also keeps the speed of the game the same on every computer. A loop that moves something in each round runs faster on a fast machine. A loop that asks a timer doesn't.
+
+For very smooth movement, calculate the distance from the time that has passed since the last round:
+
+```NVGT
+#include "speech.nvgt"
+
+const double SPEED = 4.0; // Meters per second.
+
+void main() {
+	show_window("Running");
+	double position = 0;
+	timer frame_timer;
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		double seconds = frame_timer.elapsed / 1000.0;
+		frame_timer.restart();
+		if (key_down(KEY_RIGHT)) position += SPEED * seconds;
+		if (key_down(KEY_LEFT)) position -= SPEED * seconds;
+		if (key_pressed(KEY_SPACE)) speak("You are at " + round(position, 1) + " meters.");
+	}
+}
+```
+
+For a game that works with steps and squares, as most audio games do, the first method is easier.
+
+## Working with Audio and Sound
+
+### Basic Sound Playback
+
+A sound is an object of the type `sound`. If you have a sound file, you load it and play it. NVGT reads wav, ogg, mp3 and flac files. The path begins at the folder of the script:
+
+```NVGT
+void main() {
+	show_window("Sound");
+	sound music;
+	if (!music.load("sounds/music.ogg")) {
+		alert("Error", "The file sounds/music.ogg can't be loaded.");
+		return;
+	}
+	music.play_looped();
+	while (!key_pressed(KEY_ESCAPE)) wait(5);
+}
+```
+
+`load` returns false if it doesn't work, for example because the file doesn't exist. In that case, tell yourself about it, as above. Otherwise you will wonder why your game is silent.
+
+* `play()` plays the sound once and lets your program continue immediately.
+* `play_looped()` repeats it until you stop it.
+* `play_wait()` plays it once and waits until it has finished.
+* `pause()` interrupts it, and `play()` then continues at that point.
+* `stop()` ends it. The next `play()` begins at the start.
+* The property `playing` is true while the sound can be heard.
+
+A sound exists only as long as its variable. If you create one inside a function and return right after `play()`, it is cut off at once. Declare sounds outside of functions, or in main, or inside objects that live long enough.
+
+### Sounds Without Files
+
+So that you can try everything here without looking for sounds, we will create them with the `tone_synth` class. It produces simple tones like those of an old game console. You tell it which notes you want, and in the end it gives you a sound.
+
+```NVGT
+// Creates a sound from notes, separated by spaces, each lasting the given milliseconds.
+sound@ make_tune(string notes, int note_length, int waveform = 3) {
+	tone_synth synth;
+	synth.waveform_type = waveform; // 1 is triangle, 2 square, 3 sine, 4 sawtooth.
+	synth.volume = -10;
+	string[]@ list = notes.split(" ");
+	foreach (string note : list) {
+		synth.note_ms(note, note_length);
+		synth.rest_ms(note_length); // Go on to the time after this note.
+	}
+	return synth.write_wave_sound();
+}
+
+void main() {
+	show_window("Tunes");
+	sound@ start = make_tune("C4 E4 G4 C5", 120);
+	sound@ buzzer = make_tune("C3 C2", 200, 4);
+	start.play_wait();
+	buzzer.play_wait();
+}
+```
+
+A note is a letter from A to G and the number of the octave. C4 is the C in the middle of a piano. The function returns `sound@`, a handle to a sound, and the variables in main are handles too. How handles work comes in the next chapter. For now, copy them as they are.
+
+In a real game, you would later replace these tones by recorded sounds. Everything else in the program can stay the same.
+
+### Sound Properties
+
+You can change a sound even while it is playing:
+
+* `volume` is 0 for the full volume and gets quieter with negative numbers. The unit is the decibel: -10 is clearly quieter, -30 is very quiet, and -100 can't be heard.
+* `pan` is the direction: -100 is left, 0 the middle, 100 right.
+* `pitch` is the speed and with it the height of the sound in percent: 100 is normal, 200 is twice as fast.
+
+This is how you tell the player where things are. In the next program, a beacon stands somewhere on a line. Walk with the arrow keys until it is in the middle and as loud as possible, then press space.
+
+```NVGT
+#include "speech.nvgt"
+
+void main() {
+	show_window("Find the Beacon");
+	tone_synth synth;
+	synth.note_ms("A4", 100);
+	sound@ beacon = synth.write_wave_sound();
+
+	int player = 10;
+	int target = random(0, 20);
+	timer beep_timer;
+	speak("Find the beacon with the left and right arrow keys, then press space.");
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		if (key_pressed(KEY_LEFT) and player > 0) player--;
+		if (key_pressed(KEY_RIGHT) and player < 20) player++;
+		if (key_pressed(KEY_SPACE)) {
+			if (player == target) {
+				speak("You found it!");
+				wait(2000);
+				break;
+			}
+			speak("Not here.");
+		}
+		if (beep_timer.elapsed >= 500) {
+			beep_timer.restart();
+			int distance = target - player; // Negative if the beacon is on the left.
+			beacon.pan = clamp(distance * 10, -100, 100);
+			beacon.volume = -abs(distance);
+			beacon.play();
+		}
+	}
+}
+```
+
+`clamp` keeps a number between two limits. `distance * 10` could become 200, but a pan of more than 100 makes no sense.
+
+This is a complete, if tiny, audio game. Before you go on, change it: let the pitch rise as the player comes closer, or count the steps, or make a new beacon appear when one was found.
+
+### The Sound Pool for Positioned Audio
+
+In larger games with many sounds, you don't have to calculate volume and pan yourself. The include `sound_pool.nvgt` contains a class that manages many sounds at once, places them on a line, a plane or in space, and frees them when they have finished. You tell it where the player is and where the sound is:
+
+```NVGT
+#include "sound_pool.nvgt"
+
+sound_pool pool;
+
+void main() {
+	show_window("Sound Pool");
+	int player = 0;
+	// Arguments: file, position of the listener, position of the sound, looping.
+	int river = pool.play_1d("sounds/river.ogg", player, 10, true);
+	if (river < 0) alert("Error", "sounds/river.ogg can't be played.");
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		if (key_pressed(KEY_LEFT)) player--;
+		if (key_pressed(KEY_RIGHT)) player++;
+		pool.update_listener_1d(player);
+	}
+	pool.destroy_all();
+}
+```
+
+`play_1d` returns a number, the slot, with which you can refer to this sound later, for example in `pool.destroy_sound(river)`. The Audio and 3D Spatialization Tutorial goes deeper into this.
+
+## Classes
+
+Suppose your game has an enemy. You need its name, its health and its position, so you create three variables. With a second enemy you need three more, and with twenty enemies you need arrays and must keep them in order. What you really want is a type `enemy` that contains everything that belongs to one enemy. A class lets you define such a type.
+
+### Defining a Simple Class
+
+```NVGT
+class enemy {
+	string name = "Rat";
+	int health = 10;
+}
+
+void main() {
+	enemy first;
+	enemy second;
+	second.name = "Bat";
+	second.health = 5;
+	alert("Enemies", first.name + " has " + first.health + ", " + second.name + " has " + second.health + ".");
+}
+```
+
+The class is the building plan. It is declared outside of functions and doesn't create anything by itself. `enemy first;` creates an object according to the plan. Each object has its own copy of the variables, which are called properties. You reach them with the name of the object, a period, and the name of the property.
+
+### Methods
+
+A class can also contain functions, called methods. Inside a method, you use the properties directly, and they are those of the object on which the method was called:
+
+```NVGT
+class enemy {
+	string name = "Rat";
+	int health = 10;
+
+	void hurt(int amount) {
 		health -= amount;
 		if (health < 0) health = 0;
-		screen_reader_speak(name + " takes " + amount + " damage! Health: " + health, false);
 	}
-	
-	void heal(int amount) {
-		health += amount;
-		if (health > max_health) health = max_health;
-		screen_reader_speak(name + " heals for " + amount + "! Health: " + health, false);
-	}
-	
+
 	bool is_alive() {
 		return health > 0;
 	}
 }
 
 void main() {
-	player hero("Knight", 100);
-	hero.take_damage(30);    // "Knight takes 30 damage! Health: 70"
-	hero.heal(15);           // "Knight heals for 15! Health: 85"
-	
-	if (hero.is_alive()) {
-		screen_reader_speak(hero.name + " is still standing!", false);
-	}
+	enemy rat;
+	rat.hurt(4);
+	alert(rat.name, "Health: " + rat.health); // 6
+	rat.hurt(30);
+	if (!rat.is_alive()) alert(rat.name, "Defeated!");
 }
 ```
 
-#### The this Keyword
-Inside a method, you can use `this` to explicitly refer to the current object. This is useful when a parameter has the same name as a property:
-```
-class item {
-	string name;
-	int value;
-	
-	item(string name, int value) {
-		this.name = name;    // this.name is the property, name is the parameter
-		this.value = value;
-	}
-}
-```
+The advantage is that the rule "health is never negative" is now written in one place. Whoever hurts an enemy doesn't have to think of it.
 
-#### Handles
-When working with class instances, you will often use handles. A handle is like a reference or pointer to an object. Handles are declared with the `@` character:
-```
+### Constructors
+
+It would be nice to say what kind of enemy we want when we create it. For this, a class can have a constructor. It is a method with the name of the class and without a return type, and it is called when an object is created:
+
+```NVGT
 class enemy {
 	string name;
 	int health;
-	
-	enemy(string n, int h) {
-		name = n;
-		health = h;
+
+	enemy(string enemy_name, int start_health) {
+		name = enemy_name;
+		health = start_health;
 	}
 }
 
 void main() {
-	// Create an enemy object and get a handle to it
-	enemy@ goblin = enemy("Goblin", 30);
-	
-	// Create another handle pointing to the same enemy
-	enemy@ target = @goblin;
-	
-	// Both handles point to the same object
-	target.health -= 10;
-	screen_reader_speak(goblin.name + " health: " + goblin.health, false); // Shows 20
-	
-	// Handles can be null (pointing to nothing)
-	enemy@ nothing = null;
-	if (@nothing == null) {
-		screen_reader_speak("No enemy targeted", false);
-	}
+	enemy rat("Rat", 10);
+	enemy dragon("Dragon", 500);
+	alert("Watch out", "The " + dragon.name + " has " + dragon.health + " health points.");
 }
 ```
 
-Handles are essential when you want:
-* Multiple variables referencing the same object
-* To pass objects to functions without copying them
-* To store objects in arrays
+As soon as you write a constructor with parameters, `enemy e;` without arguments no longer works. If you want both, write a second constructor without parameters: `enemy() {}`.
 
-#### Inheritance
-Sometimes you want to create a class that is similar to another but with some additions or changes. Inheritance allows you to create a new class based on an existing one:
+There is also a counterpart, the destructor, which is called when an object is destroyed. You will rarely need it.
+
+### The this Keyword
+
+Inside a method, `this` means the object itself. You need it when a parameter has the same name as a property:
+
+```NVGT
+class enemy {
+	string name;
+
+	enemy(string name) {
+		this.name = name; // The property gets the value of the parameter.
+	}
+}
+
+void main() {
+	enemy rat("Rat");
+	alert("Name", rat.name);
+}
 ```
-class creature {
+
+### Handles
+
+When you write `enemy b = a;`, b becomes a copy. From then on there are two enemies, and hurting one doesn't affect the other. Sometimes you want something else: a second name for the same object. That is a handle, written with an `@` after the type.
+
+You can think of an object as a house, and of a handle as a piece of paper with its address. Several people can have the same address on their papers. Whoever goes there and paints the door green changes it for all of them, because there is only one house.
+
+```NVGT
+class enemy {
+	string name;
+	int health = 10;
+	enemy(string name) { this.name = name; }
+}
+
+void hurt(enemy@ target) {
+	target.health -= 3; // Changes the original, not a copy.
+}
+
+void main() {
+	enemy rat("Rat");
+	enemy bat("Bat");
+	enemy@ current = rat; // A handle to the rat.
+	hurt(current);
+	alert("Rat", rat.health); // 7
+	@current = bat; // Now the handle refers to the bat.
+	hurt(current);
+	alert("Bat", bat.health); // 7
+}
+```
+
+With `@current = bat;` you change what the handle refers to, as if you wrote another address on the paper. Without the `@`, `current = bat;` would copy the bat's properties into the rat. Forgetting the `@` is a common mistake.
+
+A handle can also refer to nothing. The word for that is `null`:
+
+```NVGT
+class enemy {
+	int health = 10;
+}
+
+void main() {
+	enemy@ target; // Refers to nothing yet.
+	if (target is null) alert("Target", "There is no target.");
+	@target = enemy(); // Create a new enemy and refer to it.
+	if (target !is null) alert("Target", target.health);
+	@target = null; // Forget it again.
+}
+```
+
+If you use a property or method of a handle that is null, the program stops with "Null pointer access". So if a handle might be null, test it first.
+
+You never have to destroy an object yourself. When no variable and no handle refers to it any longer, it disappears. Numbers and strings can't have handles.
+
+### Arrays of Objects
+
+Arrays and classes together make it possible to have any number of enemies. It is best to store handles, because then you can take an element out of the array, pass it on, and still work with the same object:
+
+```NVGT
+class enemy {
 	string name;
 	int health;
-	int x;
-	int y;
-	
-	creature(string n, int h) {
-		name = n;
-		health = h;
-		x = 0;
-		y = 0;
-	}
-	
-	void move(int dx, int dy) {
-		x += dx;
-		y += dy;
-	}
-	
-	void speak_status() {
-		screen_reader_speak(name + " at (" + x + ", " + y + ") with " + health + " HP", false);
-	}
-}
-
-// player inherits from creature
-class player : creature {
-	int score;
-	int level;
-	
-	player(string n) {
-		// Call the parent constructor
-		super(n, 100);
-		score = 0;
-		level = 1;
-	}
-	
-	void add_score(int points) {
-		score += points;
-		screen_reader_speak("Score: " + score, false);
-	}
-}
-
-// monster also inherits from creature
-class monster : creature {
-	int damage;
-	
-	monster(string n, int h, int d) {
-		super(n, h);
-		damage = d;
-	}
-	
-	void attack(player@ target) {
-		target.health -= damage;
-		screen_reader_speak(name + " attacks " + target.name + " for " + damage + " damage!", false);
+	enemy(string name, int health) {
+		this.name = name;
+		this.health = health;
 	}
 }
 
 void main() {
-	player@ hero = player("Hero");
-	monster@ goblin = monster("Goblin", 30, 5);
-	
-	hero.move(1, 0);
-	hero.speak_status();      // Uses inherited method
-	
-	goblin.attack(hero);
-	hero.add_score(10);       // Uses player-specific method
+	enemy@[] enemies;
+	enemies.insert_last(enemy("Rat", 10));
+	enemies.insert_last(enemy("Bat", 5));
+	enemies.insert_last(enemy("Troll", 80));
+
+	// An explosion hurts them all.
+	foreach (enemy@ e : enemies) e.health -= 10;
+
+	// Remove the dead ones.
+	for (int i = enemies.length() - 1; i >= 0; i--) {
+		if (enemies[i].health <= 0) enemies.remove_at(i);
+	}
+	alert("Survivors", enemies.length() + ": " + enemies[0].name);
 }
 ```
 
-### Datastreams and Files
-Games often need to save and load data: player progress, high scores, settings, and more. NVGT provides powerful tools for working with files through the `file` class and the broader `datastream` system.
+Why does the second loop run backwards? When you remove an element, all elements after it move forward by one place. Running forwards, the loop would jump over the one that follows. Running backwards, only elements move that have already been checked. Remember this pattern, because every game with enemies needs it.
 
-#### Reading and Writing Files
-The `file` class is your primary tool for file operations:
-```
-void main() {
-	// Writing to a file
-	file f;
-	if (f.open("savegame.txt", "w")) {
-		f.write("PlayerName: Hero\n");
-		f.write("Score: 1500\n");
-		f.write("Level: 5\n");
-		f.close();
-		screen_reader_speak("Game saved!", false);
-	} else {
-		screen_reader_speak("Failed to save game!", false);
-	}
-	
-	// Reading from a file
-	if (f.open("savegame.txt", "r")) {
-		string contents = f.read();
-		screen_reader_speak("Save file contents: " + contents, false);
-		f.close();
-	}
-}
-```
+### Inheritance
 
-The open modes are:
-* `"r"` - Read (file must exist)
-* `"w"` - Write (creates or overwrites file)
-* `"a"` - Append (adds to end of file)
-* `"r+"` - Read and write
+Often there are several kinds of something that have a lot in common. All enemies have health and can be hurt, but a rat bites while a wizard casts spells. Instead of writing everything twice, you write a general class and derive special ones from it:
 
-#### Checking if Files and Directories Exist
-Before working with files, you often need to check if they exist:
-```
-void main() {
-	if (file_exists("savegame.txt")) {
-		screen_reader_speak("Save file found!", false);
-	} else {
-		screen_reader_speak("No save file exists.", false);
-	}
-	
-	if (directory_exists("saves")) {
-		screen_reader_speak("Saves folder exists!", false);
-	} else {
-		directory_create("saves");
-		screen_reader_speak("Created saves folder.", false);
-	}
-}
-```
-
-#### Binary Data with Datastreams
-For more complex data, the `datastream` class provides methods to read and write specific data types:
-```
-void main() {
-	// Writing binary data
-	file f;
-	if (f.open("game.sav", "w")) {
-		f.write_int(42);           // Write an integer
-		f.write_string("Hero");    // Write a string with length prefix
-		f.write_double(3.14159);   // Write a double
-		f.close();
-	}
-	
-	// Reading binary data
-	if (f.open("game.sav", "r")) {
-		int value = f.read_int();
-		string name = f.read_string();
-		double pi = f.read_double();
-		f.close();
-		
-		screen_reader_speak("Read: " + value + ", " + name + ", " + pi, false);
-	}
-}
-```
-
-#### A Practical Save System Example
-Here is a more complete example of saving and loading game data:
-```
-class game_save {
-	string player_name;
-	int score;
-	int level;
+```NVGT
+class enemy {
+	string name;
 	int health;
-	
-	bool save(string filename) {
-		file f;
-		if (!f.open(filename, "w")) return false;
-		
-		f.write_string(player_name);
-		f.write_int(score);
-		f.write_int(level);
-		f.write_int(health);
-		f.close();
-		return true;
+
+	enemy(string name, int health) {
+		this.name = name;
+		this.health = health;
 	}
-	
-	bool load(string filename) {
-		if (!file_exists(filename)) return false;
-		
-		file f;
-		if (!f.open(filename, "r")) return false;
-		
-		player_name = f.read_string();
-		score = f.read_int();
-		level = f.read_int();
-		health = f.read_int();
-		f.close();
-		return true;
+
+	string attack() {
+		return "The " + name + " stares at you.";
+	}
+}
+
+class rat : enemy {
+	rat() {
+		super("rat", 10); // Calls the constructor of enemy.
+	}
+
+	string attack() override {
+		return "The rat bites!";
+	}
+}
+
+class wizard : enemy {
+	int mana = 20;
+
+	wizard() {
+		super("wizard", 50);
+	}
+
+	string attack() override {
+		if (mana < 10) return enemy::attack(); // The version of the general class.
+		mana -= 10;
+		return "The wizard throws a fireball!";
 	}
 }
 
 void main() {
-	game_save save;
-	save.player_name = "Champion";
-	save.score = 5000;
-	save.level = 10;
-	save.health = 85;
-	
-	if (save.save("mysave.dat")) {
-		screen_reader_speak("Saved: " + save.player_name + " at level " + save.level, false);
-	}
-	
-	// Later, load it back
-	game_save loaded;
-	if (loaded.load("mysave.dat")) {
-		screen_reader_speak("Loaded: " + loaded.player_name + " with score " + loaded.score, false);
+	enemy@[] enemies;
+	enemies.insert_last(rat());
+	enemies.insert_last(wizard());
+	for (int round = 1; round <= 3; round++) {
+		string text = "";
+		foreach (enemy@ e : enemies) text += e.attack() + " ";
+		alert("Round " + round, text);
 	}
 }
 ```
 
-### Working with Audio and Sound
-Audio is the heart of any audio game. NVGT provides a powerful sound system that lets you load, play, and manipulate sounds with ease.
+`class rat : enemy` means: a rat is an enemy. It has everything that an enemy has. By writing `attack` again, the rat replaces the general version. The word `override` isn't necessary, but NVGT then checks that there really is something to replace, and tells you if you mistyped the name.
 
-#### Basic Sound Playback
-The `sound` class is your main tool for audio:
-```
+The best part is in main. The array holds handles to enemies of all kinds, and the loop calls `attack` without knowing which kind it has. Each object does the right thing by itself. If you invent a third kind of enemy tomorrow, this loop stays as it is.
+
+Use inheritance when you can say "is a": a wizard is an enemy. A player isn't a sword, but has one, so the sword is a property of the player and not a base class.
+
+Classes can do much more, such as interfaces, private members, and operators for your own types. All of it is in the Language Reference, and you can write complete games without it.
+
+## Datastreams and Files
+
+Everything a program stores in variables is lost when it ends. To remember a high score, it has to write it to a file.
+
+### Reading and Writing Files
+
+The simplest way uses two functions that write and read a whole file at once:
+
+```NVGT
 void main() {
-	sound s;
-	if (s.load("explosion.ogg")) {
-		s.play();
-		s.play_wait();  // Wait for the sound to finish
-		screen_reader_speak("Sound finished playing!", false);
-	} else {
-		screen_reader_speak("Failed to load sound!", false);
+	int starts = 0;
+	if (file_exists("starts.txt")) starts = parse_int(file_get_contents("starts.txt"));
+	starts++;
+	if (!file_put_contents("starts.txt", starts)) {
+		alert("Error", "The file can't be written.");
 	}
+	alert("Counter", "This program was started " + starts + " times.");
 }
 ```
 
-#### Sound Properties
-Sounds have various properties you can adjust:
-```
+`file_put_contents` replaces the file if it exists, and creates it otherwise. With `true` as a third argument, it adds to the end instead. It returns false if something went wrong.
+
+A file name without a folder means the folder of the script or program. That is fine while you are learning. Finished games may be installed in a place where they aren't allowed to write, so they should store their files in the folder that the function `DIRECTORY_PREFERENCES("Your Name", "Your Game")` returns.
+
+### Checking if Files and Directories Exist
+
+* `file_exists("scores.txt")` tells whether a file exists.
+* `directory_exists("levels")` does the same for a folder.
+* `directory_create("levels")` creates a folder.
+* `file_delete("scores.txt")` deletes a file. There is no way back, and no question is asked.
+
+### Reading a File Line by Line
+
+Levels, word lists and questions for a quiz are often kept in text files with one entry per line. Reading them is easy with `split`:
+
+```NVGT
 void main() {
-	sound music;
-	if (music.load("background.ogg")) {
-		// Volume: 0 is silent, negative values reduce volume in dB
-		music.volume = -10;  // Reduce volume by 10 dB
-		
-		// Pan: -100 (left) to 100 (right), 0 is center
-		music.pan = 0;
-		
-		// Pitch: 100 is normal, 50 is half speed, 200 is double speed
-		music.pitch = 100;
-		
-		music.play_looped();  // Loop continuously
-		
-		// Let it play for a bit
-		wait(5000);
-		music.close();
-	}
+	file_put_contents("words.txt", "lamp\nsword\nrope");
+	string[]@ words = file_get_contents("words.txt").split("\r\n", false);
+	alert("Words", "There are " + words.length() + " words. One of them is " + words[random(0, words.length() - 1)] + ".");
 }
 ```
 
-#### The Sound Pool for Positioned Audio
-For games with spatial audio, the `sound_pool` from `sound_pool.nvgt` manages multiple positioned sounds:
-```
-#include "sound_pool.nvgt"
+The `false` means that each of the characters in `"\r\n"` ends a line on its own. This way it doesn't matter whether the file was written on Windows, where lines end with both, or on another system, where they end with `\n` alone.
 
-sound_pool pool;
-float player_x = 0;
-float player_y = 0;
+### A Practical Save System Example
+
+To save several values, put them into a dictionary. Its method `serialize` turns the whole dictionary into a string that can be written to a file, and the function `deserialize` turns it back:
+
+```NVGT
+bool save_game(string filename, string name, int level, int health) {
+	dictionary data;
+	data["name"] = name;
+	data["level"] = level;
+	data["health"] = health;
+	return file_put_contents(filename, data.serialize());
+}
+
+bool load_game(string filename, string &out name, int &out level, int &out health) {
+	name = "";
+	level = 1;
+	health = 100;
+	if (!file_exists(filename)) return false;
+	dictionary@ data = deserialize(file_get_contents(filename));
+	return data.get("name", name) and data.get("level", level) and data.get("health", health);
+}
 
 void main() {
-	show_window("Sound Pool Demo");
-	
-	// Play a sound at position (5, 0)
-	int sound_id = pool.play_1d("beep.ogg", player_x, 5, false);
-	
-	// The sound will pan based on listener position
-	screen_reader_speak("Use arrow keys to move. Press escape to exit.", false);
-	
-	while (true) {
-		wait(5);
-		
-		if (key_pressed(KEY_ESCAPE)) break;
-		
-		if (key_pressed(KEY_LEFT)) player_x -= 1;
-		if (key_pressed(KEY_RIGHT)) player_x += 1;
-		
-		// Update the sound pool with our new position
-		pool.update_listener_1d(player_x);
-		pool.update_sound_1d(sound_id, 5);  // Sound stays at x=5
+	if (!save_game("save.dat", "Ann", 3, 75)) alert("Error", "The game can't be saved.");
+	string name;
+	int level, health;
+	if (load_game("save.dat", name, level, health)) {
+		alert("Welcome back", name + ", you are in level " + level + " with " + health + " health.");
 	}
 }
 ```
 
-The sound pool handles:
-* 1D positioning (left/right panning)
-* 2D positioning (x, y coordinates with rotation)
-* 3D positioning (full spatial audio)
-* Automatic cleanup of finished sounds
+If the file is damaged, the dictionary is empty, `get` returns false, and so does load_game. Always write loading functions so that they survive a missing or broken file. The Serialization Tutorial shows how to save whole objects and how to protect files from being edited.
 
-### The Game Loop, Keyboard Input, and Timers
-Every game needs a main loop that continuously checks for input and updates the game state. Let us explore how to build one properly.
+### Binary Data with Datastreams
 
-#### The Basic Game Loop
-```
+For full control over what is written, there is the class `file`. It is a datastream, which is an object that you can read from and write to piece by piece:
+
+```NVGT
 void main() {
-	show_window("My Game");
-	
-	bool running = true;
-	while (running) {
-		wait(5);  // Small delay to prevent CPU overuse
-		
-		// Check for input
-		if (key_pressed(KEY_ESCAPE)) {
-			running = false;
-		}
-		
-		// Update game state
-		// (game logic goes here)
-		
-		// Render audio feedback
-		// (play sounds based on game state)
-	}
-	
-	screen_reader_speak("Game ended.", false);
+	file f;
+	if (!f.open("numbers.dat", "wb")) return; // Write, binary.
+	f.write_int(42);
+	f.write_float(2.5f);
+	f.close();
+
+	if (!f.open("numbers.dat", "rb")) return; // Read, binary.
+	int number = f.read_int();
+	float fraction = f.read_float();
+	f.close();
+	alert("Read", number + " and " + fraction);
 }
 ```
 
-#### Keyboard Input Functions
-NVGT provides several functions for detecting keyboard input:
-```
+What you read must have the same types in the same order as what you wrote.
+
+## Finding Errors
+
+You know the errors that prevent a program from starting. Here is how to deal with the other two kinds.
+
+### Exceptions
+
+If something impossible happens while the program runs, such as a division by zero, an index that doesn't exist, or a handle that is null, NVGT stops the program and shows a message. It contains the kind of error, the line where it happened, and the list of functions that were being called at that moment. Read it from the first line on. The first place in your own code is the most likely one.
+
+If you expect that a certain piece of code may fail, you can catch the exception. The program then goes on in the `catch` block:
+
+```NVGT
 void main() {
-	show_window("Input Demo");
-	
-	while (true) {
-		wait(5);
-		if (key_pressed(KEY_ESCAPE)) break;
-		
-		// key_pressed: Returns true once when a key is first pressed
-		if (key_pressed(KEY_SPACE)) {
-			screen_reader_speak("Space pressed!", false);
-		}
-		
-		// key_down: Returns true as long as the key is held
-		if (key_down(KEY_UP)) {
-			screen_reader_speak("Moving up...", false);
-		}
-		
-		// key_repeating: Returns true for initial press and repeat events
-		if (key_repeating(KEY_A)) {
-			screen_reader_speak("A", false);
-		}
+	int[] numbers = {1, 2, 3};
+	try {
+		alert("Number", numbers[10]);
+	} catch {
+		alert("Something went wrong", get_exception_info()); // Index out of bounds
 	}
 }
 ```
 
-Key constants include: `KEY_A` through `KEY_Z`, `KEY_0` through `KEY_9`, `KEY_UP`, `KEY_DOWN`, `KEY_LEFT`, `KEY_RIGHT`, `KEY_SPACE`, `KEY_RETURN`, `KEY_ESCAPE`, `KEY_TAB`, and many more.
+Don't use this to hide errors. It is almost always better to test the index first.
 
-#### Using Timers
-Timers let you track elapsed time, which is essential for game mechanics:
-```
+### Programs That Do the Wrong Thing
+
+The hardest errors are those without a message. The key is to find out where reality first differs from what you expect. Let the program tell you what it is doing: add an `alert` that shows the variables in question. In a running game loop, an alert would disturb too much. Use the console instead. Put `#pragma console` at the top of the script, and start it from a command line:
+
+```NVGT
+#pragma console
+
 void main() {
-	show_window("Timer Demo");
-	
-	timer game_timer;
-	int score = 0;
-	
-	screen_reader_speak("Press space as fast as you can for 10 seconds!", false);
-	wait(1000);
-	screen_reader_speak("Go!", false);
-	
-	game_timer.restart();  // Reset and start the timer
-	
-	while (game_timer.elapsed < 10000) {  // 10 seconds in milliseconds
-		wait(5);
-		
-		if (key_pressed(KEY_SPACE)) {
-			score += 1;
-		}
-	}
-	
-	screen_reader_speak("Time's up! You pressed space " + score + " times.", false);
-}
-```
-
-Timer properties and methods:
-* `elapsed` - Milliseconds since the timer started or was restarted
-* `restart()` - Reset the timer to zero and start counting
-* `pause()` - Stop counting time
-* `resume()` - Continue counting after a pause
-* `running` - Whether the timer is currently counting
-
-#### Frame-Independent Movement
-Using timers, you can make movement consistent regardless of frame rate:
-```
-class entity {
-	float x;
-	float speed;  // Units per second
-	timer move_timer;
-	
-	entity() {
-		x = 0;
-		speed = 100;  // Move 100 units per second
-	}
-	
-	void update() {
-		// Calculate time since last update
-		float delta = move_timer.elapsed / 1000.0;  // Convert to seconds
-		move_timer.restart();
-		
-		// Move based on input, scaled by time
-		if (key_down(KEY_RIGHT)) {
-			x += speed * delta;
-		}
-		if (key_down(KEY_LEFT)) {
-			x -= speed * delta;
-		}
+	int health = 100;
+	for (int hit = 1; hit <= 3; hit++) {
+		health -= hit * 10;
+		println("After hit " + hit + " the health is " + health);
 	}
 }
 ```
 
-### Putting It All Together: A Complete Playable Mini-Game
-Now let us create a complete, playable game that uses everything we have learned. This is a simple treasure hunt game where you navigate a 1D world, collect treasures, and avoid traps.
+`println` writes one line. Remove these lines when you have found the error.
+
+Two more pieces of advice. Test after every small change, so that you always know which change caused a problem. And explain the code to somebody, line by line. It works even if nobody is there.
+
+## Several Script Files
+
+When a script reaches several hundred lines, it is time to divide it. `#include` works with your own files too. Suppose this is the file dice.nvgt:
+
+```NVGT
+int roll(int sides = 6) {
+	return random(1, sides);
+}
+```
+
+Then the main script can use it:
 
 ```
+#include "dice.nvgt"
+
+void main() {
+	alert("Dice", roll() + roll());
+}
+```
+
+There may be only one function main, and you run the file that contains it. A common division is one file for each important class, and one for the menus.
+
+## Planning a Game
+
+Before you write a larger program, write down in normal sentences what the game does. This takes half an hour and saves days. Answer these questions:
+
+* What does the player hear, and what can the player do?
+* How is the game won or lost?
+* What gets harder over time?
+* Which sounds are needed?
+
+Then find the nouns and the verbs. The nouns, such as player, coin and score, often become classes and variables. The verbs, such as fall, catch and lose, often become methods and functions.
+
+Then build the smallest version that can be played, and nothing else. No menu, no story, no high score. If it is fun, add the rest step by step. If it isn't, you have only lost an evening. Many games were never finished because their authors began with the title screen of a huge role-playing game. Start small.
+
+## Putting It All Together: A Complete Playable Mini-Game
+
+Our game is called Coin Rain. Here is the plan:
+
+* The player stands in a field that is 11 steps wide, and moves left and right with the arrow keys.
+* Things fall from the sky. They beep at every step of their fall. The pan tells where they are, seen from the player. The pitch goes down as they come closer to the ground.
+* Coins have a high, clear sound. The player must be exactly below them when they land, and gets a point for each. A missed coin costs a life.
+* Rocks have a low, rough sound. They cost a life if the player stands below them. Otherwise nothing happens.
+* The player has three lives. With every caught coin, everything becomes a little faster.
+* The best score is stored in a file.
+
+The nouns give us the classes: a general `falling_item`, from which `coin` and `rock` are derived, and `game`, which contains everything that belongs to one round. The game needs no sound files, since it uses the function `make_tune` from above.
+
+This is the whole program. Save it as coin_rain.nvgt and play it, preferably with headphones. The explanation follows below.
+
+```NVGT
 #include "speech.nvgt"
 
-// Game constants
-const int WORLD_SIZE = 20;
-const int NUM_TREASURES = 5;
-const int NUM_TRAPS = 3;
+const int FIELD_WIDTH = 11;
+const int START_HEIGHT = 8; // How many steps an item falls.
+const int WALK_TIME = 120; // Milliseconds between two steps of the player.
+const string SCORE_FILE = "coin_rain_score.txt";
 
-// Game state
-int player_pos = 0;
-int score = 0;
-int health = 3;
-bool[] treasures(WORLD_SIZE);
-bool[] traps(WORLD_SIZE);
-timer game_timer;
-bool game_over = false;
-
-void setup_game() {
-	// Reset state
-	player_pos = 0;
-	score = 0;
-	health = 3;
-	game_over = false;
-	
-	// Clear arrays
-	for (uint i = 0; i < WORLD_SIZE; i++) {
-		treasures[i] = false;
-		traps[i] = false;
+// Creates a sound from notes, separated by spaces, each lasting the given milliseconds.
+sound@ make_tune(string notes, int note_length, int waveform = 3) {
+	tone_synth synth;
+	synth.waveform_type = waveform;
+	synth.volume = -10;
+	string[]@ list = notes.split(" ");
+	foreach (string note : list) {
+		synth.note_ms(note, note_length);
+		synth.rest_ms(note_length);
 	}
-	
-	// Place treasures randomly (not at player start)
-	int placed = 0;
-	while (placed < NUM_TREASURES) {
-		int pos = random(1, WORLD_SIZE - 1);
-		if (!treasures[pos] and !traps[pos]) {
-			treasures[pos] = true;
-			placed++;
-		}
-	}
-	
-	// Place traps randomly
-	placed = 0;
-	while (placed < NUM_TRAPS) {
-		int pos = random(1, WORLD_SIZE - 1);
-		if (!treasures[pos] and !traps[pos]) {
-			traps[pos] = true;
-			placed++;
-		}
-	}
-	
-	game_timer.restart();
+	return synth.write_wave_sound();
 }
 
-void announce_position() {
-	string message = "Position " + player_pos;
-	if (player_pos == 0) message += ", start";
-	if (player_pos == WORLD_SIZE - 1) message += ", end";
-	speak(message);
+// Anything that falls from the sky.
+class falling_item {
+	int position;
+	int height = START_HEIGHT;
+	int fall_time; // Milliseconds for each step of the fall.
+	timer fall_timer;
+	sound@ noise;
+
+	falling_item(int position, int fall_time, sound@ noise) {
+		this.position = position;
+		this.fall_time = fall_time;
+		@this.noise = noise;
+	}
+
+	// Beeps from the direction of the item, as heard by a player at the given position.
+	void beep(int listener) {
+		if (noise is null) return;
+		noise.stop();
+		noise.pan = clamp((position - listener) * 20, -100, 100);
+		noise.pitch = 100 + height * 10;
+		noise.play();
+	}
+
+	// Lets the item fall if it is time. Returns true when it has reached the ground.
+	bool update(int listener) {
+		if (fall_timer.elapsed < fall_time) return false;
+		fall_timer.restart();
+		height--;
+		if (height <= 0) return true;
+		beep(listener);
+		return false;
+	}
+
+	// What happens when the item lands on the player, or next to them.
+	void hit(game@ g) {}
+	void miss(game@ g) {}
 }
 
-void check_tile() {
-	if (treasures[player_pos]) {
-		treasures[player_pos] = false;
-		score += 100;
-		speak("Found treasure! Score: " + score);
-		
-		// Check if all treasures collected
-		bool all_found = true;
-		for (uint i = 0; i < WORLD_SIZE; i++) {
-			if (treasures[i]) all_found = false;
-		}
-		if (all_found) {
-			speak("Congratulations! You found all treasures!");
-			game_over = true;
+class coin : falling_item {
+	coin(int position, int fall_time) {
+		super(position, fall_time, make_tune("E5", 70));
+	}
+	void hit(game@ g) override { g.add_point(); }
+	void miss(game@ g) override { g.lose_life("Missed!"); }
+}
+
+class rock : falling_item {
+	rock(int position, int fall_time) {
+		super(position, fall_time, make_tune("C3", 90, 4));
+	}
+	void hit(game@ g) override { g.lose_life("Ouch, a rock!"); }
+}
+
+// One round of the game, from the first coin to the last life.
+class game {
+	int player = FIELD_WIDTH / 2;
+	int score = 0;
+	int lives = 3;
+	int fall_time = 450;
+	int spawn_time = 3500; // Milliseconds until the next item appears.
+	falling_item@[] items;
+	timer spawn_timer;
+	timer walk_timer;
+	sound@ catch_sound = make_tune("C6 G6", 60);
+	sound@ hurt_sound = make_tune("G3 C3", 120, 2);
+	sound@ step_sound = make_tune("C4", 15, 1);
+	sound@ wall_sound = make_tune("C2", 60, 2);
+
+	void run() {
+		add_item();
+		while (lives > 0) {
+			wait(5);
+			if (key_pressed(KEY_ESCAPE)) return;
+			if (key_pressed(KEY_P)) pause();
+			if (key_pressed(KEY_S)) speak(score + " points, " + lives + " lives");
+			move_player();
+			if (spawn_timer.elapsed >= spawn_time) add_item();
+			update_items();
 		}
 	}
-	else if (traps[player_pos]) {
-		traps[player_pos] = false;  // Trap triggers once
-		health -= 1;
-		speak("Ouch! Hit a trap! Health: " + health);
-		
-		if (health <= 0) {
-			speak("Game over! You ran out of health.");
-			game_over = true;
+
+	void move_player() {
+		if (walk_timer.elapsed < WALK_TIME) return;
+		int direction = 0;
+		if (key_down(KEY_LEFT)) direction = -1;
+		else if (key_down(KEY_RIGHT)) direction = 1;
+		if (direction == 0) return;
+		walk_timer.restart();
+		if (player + direction < 0 or player + direction >= FIELD_WIDTH) {
+			play(wall_sound);
+			return;
 		}
+		player += direction;
+		play(step_sound);
+	}
+
+	void add_item() {
+		spawn_timer.restart();
+		int position = random(0, FIELD_WIDTH - 1);
+		falling_item@ item;
+		if (random(1, 100) <= 70) @item = coin(position, fall_time);
+		else @item = rock(position, fall_time);
+		items.insert_last(item);
+		item.beep(player);
+	}
+
+	void update_items() {
+		for (int i = items.length() - 1; i >= 0; i--) {
+			falling_item@ item = items[i];
+			if (!item.update(player)) continue; // Still in the air.
+			items.remove_at(i);
+			if (item.position == player) item.hit(this);
+			else item.miss(this);
+		}
+	}
+
+	void add_point() {
+		score++;
+		play(catch_sound);
+		if (fall_time > 150) fall_time -= 10;
+		if (spawn_time > 900) spawn_time -= 100;
+	}
+
+	void lose_life(string reason) {
+		lives--;
+		play(hurt_sound);
+		speak(reason + " " + lives + (lives == 1 ? " life" : " lives") + " left.");
+	}
+
+	void play(sound@ s) {
+		if (s is null) return;
+		s.stop();
+		s.play();
+	}
+
+	void pause() {
+		speak("Paused. Press P to continue.");
+		do {
+			wait(5);
+		} while (!key_pressed(KEY_P));
+		speak("Go on!");
 	}
 }
 
-void show_status() {
-	int remaining = 0;
-	for (uint i = 0; i < WORLD_SIZE; i++) {
-		if (treasures[i]) remaining++;
-	}
-	
-	int elapsed_seconds = game_timer.elapsed / 1000;
-	speak("Score: " + score + ". Health: " + health + ". Treasures remaining: " + remaining + ". Time: " + elapsed_seconds + " seconds.");
-}
-
-void show_help() {
-	speak("Treasure Hunt: Find all " + NUM_TREASURES + " treasures while avoiding " + NUM_TRAPS + " traps. Left and right arrows to move, S for status, H for help, escape to quit.");
+int load_high_score() {
+	if (!file_exists(SCORE_FILE)) return 0;
+	return parse_int(file_get_contents(SCORE_FILE));
 }
 
 void main() {
-	show_window("Treasure Hunt");
-	
-	speak("Welcome to Treasure Hunt!");
-	show_help();
-	
-	setup_game();
-	speak("You are at position 0. The world is " + WORLD_SIZE + " tiles wide.");
-	
-	while (!game_over) {
+	show_window("Coin Rain");
+	int high_score = load_high_score();
+	string help = "Move with the left and right arrow keys. Stand under the coins, which sound high, and avoid the rocks, which sound low. "
+		"The lower the pitch, the closer they are to the ground. Press S for your score and P to pause. ";
+	string prompt = "Press enter to play, H for help, or escape to quit.";
+	speak("Coin Rain. The best score is " + high_score + ". " + prompt);
+	while (true) {
 		wait(5);
-		
-		if (key_pressed(KEY_ESCAPE)) {
-			speak("Thanks for playing!");
-			break;
-		}
-		
-		if (key_pressed(KEY_LEFT)) {
-			if (player_pos > 0) {
-				player_pos -= 1;
-				announce_position();
-				check_tile();
-			} else {
-				speak("Can't go further left");
+		if (key_pressed(KEY_ESCAPE)) break;
+		if (key_pressed(KEY_H)) speak(help + prompt);
+		if (key_pressed(KEY_RETURN)) {
+			speak("Go!");
+			game g;
+			g.run();
+			string text = "Game over. You have " + g.score + (g.score == 1 ? " point. " : " points. ");
+			if (g.score > high_score) {
+				high_score = g.score;
+				file_put_contents(SCORE_FILE, high_score);
+				text += "That is a new record! ";
 			}
-		}
-		
-		if (key_pressed(KEY_RIGHT)) {
-			if (player_pos < WORLD_SIZE - 1) {
-				player_pos += 1;
-				announce_position();
-				check_tile();
-			} else {
-				speak("Can't go further right");
-			}
-		}
-		
-		if (key_pressed(KEY_S)) {
-			show_status();
-		}
-		
-		if (key_pressed(KEY_H)) {
-			show_help();
-		}
-		
-		if (key_pressed(KEY_R) and game_over) {
-			setup_game();
-			speak("New game started. You are at position 0.");
-			game_over = false;
-		}
-	}
-	
-	// Final score
-	if (game_over and score > 0) {
-		int elapsed_seconds = game_timer.elapsed / 1000;
-		speak("Final score: " + score + " in " + elapsed_seconds + " seconds. Press R to play again or escape to exit.");
-		
-		while (true) {
-			wait(5);
-			if (key_pressed(KEY_ESCAPE)) break;
-			if (key_pressed(KEY_R)) {
-				setup_game();
-				speak("New game! You are at position 0.");
-				game_over = false;
-				
-				while (!game_over) {
-					wait(5);
-					if (key_pressed(KEY_ESCAPE)) return;
-					if (key_pressed(KEY_LEFT) and player_pos > 0) {
-						player_pos -= 1;
-						announce_position();
-						check_tile();
-					}
-					if (key_pressed(KEY_RIGHT) and player_pos < WORLD_SIZE - 1) {
-						player_pos += 1;
-						announce_position();
-						check_tile();
-					}
-					if (key_pressed(KEY_S)) show_status();
-					if (key_pressed(KEY_H)) show_help();
-				}
-			}
+			speak(text + prompt);
 		}
 	}
 }
 ```
 
-This game demonstrates:
-* Using constants to configure game parameters
-* Arrays to track game world state
-* Functions to organize code into logical pieces
-* The game loop with input handling
-* Timers for tracking play time
-* Score keeping and win/lose conditions
-* Random number generation with `random(min, max)`
-* Proper game structure with setup, play, and end phases
+### How It Works
+
+Start reading in main. It is only a menu: a loop that waits for a key. When enter is pressed, `game g;` creates a new game object, and with it a new score, new lives and an empty list of items. This is a great advantage of putting everything into a class. If the score and the lives were global variables, we would have to set each of them back before every round, and one of them would surely be forgotten.
+
+`g.run()` is the game loop. It looks at the keys, moves the player, adds a new item when it is time, and lets the items fall. When the lives are used up, or escape is pressed, the function ends and we are back in main.
+
+Every item has its own timer and knows how fast it falls. `update` returns true when it has landed, and only then the game asks whether the player is there. It doesn't ask what kind of item it is. It just calls `hit` or `miss`, and the coin and the rock each know what to do. The rock has no `miss`, so the empty one from `falling_item` is used.
+
+The items need access to the game to change the score, so the game passes itself along: `item.hit(this)`.
+
+`stop` is called before `play` so that a sound begins again from the start if it is still playing.
+
+The pause doesn't stop the timers. After a pause, an item whose time has come falls by one step, and then everything continues normally. For this game that is good enough. If it bothers you, look up the methods `pause` and `resume` of the timer.
+
+### Ideas for Extending It
+
+You learn the most by changing a program that works. From easy to hard:
+
+1. Change the constants and the starting values until the game feels right to you.
+2. Replace the tones by real sounds. Load them with `sound` and `load`, and keep in mind that `load` can fail.
+3. Add a heart that gives back a life. You need a new class derived from falling_item, a method in game, and one more line in `add_item`.
+4. Announce every tenth point.
+5. Store the ten best scores with names. You need an array, or a small class for an entry, and a loop that writes one line for each.
+6. Give the player a shield that destroys the next rock, and can be used once per game.
 
 ## Conclusion
-Congratulations! You have learned the fundamentals of programming and game development with NVGT. You now understand:
-* Variables, data types, and operators
-* Control flow with conditionals and loops
-* Functions for organizing and reusing code
-* Arrays and dictionaries for storing collections of data
-* Classes for creating custom objects with properties and methods
-* File I/O for saving and loading game data
-* Sound playback for audio feedback
-* The game loop, input handling, and timers
 
-From here, you can explore the NVGT API references to discover more features, look at example games to see how complete projects are structured, and most importantly, start building your own games!
+You now know the tools that every game is made of: variables, conditions, loops, functions, arrays, classes, the game loop, timers and sounds. The rest is practice, and looking things up.
 
-Remember: the best way to learn is by doing. Start with small projects, experiment with new features, and do not be afraid to make mistakes. Every error is a learning opportunity. Happy coding!
+These pages are good next steps:
+
+* Game Programming in Practice, in the section Projects and Distribution, develops three larger games step by step, with menus and enemies.
+* The Audio and 3D Spatialization Tutorial shows how to build a world of sound around the player.
+* The User Interface and Accessibility Tutorial covers menus and forms.
+* The AngelScript Language Reference explains every feature of the language, including those that this course only mentioned.
+* Memory Management Information explains handles and references in depth.
+* Compiling your project for distribution describes how to give your game to others.
+
+And when you are stuck, ask. The NVGT community has helped many beginners, and a question with the script, the error message and what you have tried so far usually gets a good answer.

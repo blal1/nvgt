@@ -1,11 +1,12 @@
 /**
 	Checks whether a string contains only alphabetical or numeric characters and nothing else.
-	bool string::is_alphanumeric(string encoding = "UTF8");
+	bool string::is_alphanumeric(const string&in encoding = "") const;
 	## Arguments:
-		* string encoding = "UTF8": The encoding to check against, with the UTF8 encoding being cached for speed.
+		* const string&in encoding = "": the name of the encoding of the string, such as "windows-1252". An empty string means UTF-8.
 	## Returns:
 		bool: true if the input string contains only alphabetic or numeric characters, false otherwise.
 	## Remarks:
+		An empty string returns false, and so does an unknown encoding. Letters of other languages, such as é, are accepted. A space is not.
 		This function only returns true if the string contains only alphabetical or numeric characters in the given encoding. If a single other non-alphanumeric character is encountered, this function will return false.
 		If this function is called on a string that contains data that is not in the specified encoding, the results are undefined.
 */

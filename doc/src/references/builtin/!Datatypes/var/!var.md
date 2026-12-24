@@ -1,5 +1,5 @@
 # var
-A dynamically-typed variable that can hold values of any primitive type.
+A dynamically typed variable that can hold a number, a boolean, a string, or JSON data.
 
 The var type is a flexible container that can store integers, floats, doubles, booleans, strings, and even json_object or json_array handles. It automatically converts between types when needed and supports arithmetic and comparison operations.
 
@@ -7,6 +7,7 @@ The var type is a flexible container that can store integers, floats, doubles, b
 * `var()`: Create an empty var.
 * `var(int value)`: Create a var containing an integer.
 * `var(uint value)`: Create a var containing an unsigned integer.
+* `var(int16 value)` and `var(uint16 value)`: Create a var containing a 16-bit integer.
 * `var(int64 value)`: Create a var containing a 64-bit integer.
 * `var(uint64 value)`: Create a var containing an unsigned 64-bit integer.
 * `var(float value)`: Create a var containing a float.
@@ -26,11 +27,16 @@ int i = int(v);
 string s = string(v); // "42"
 ```
 
-Arithmetic operations return the result in the type of the right operand:
+If a conversion isn't possible, for example from the text "abc" to an int, from an empty var, or from a number that is too large for the type, an exception is thrown.
+
+Arithmetic operations convert the var to the type of the right operand first, and return the result in that type:
 ```
 var v = 10;
 int result = v + 5; // 15
 double result2 = v + 1.5; // 11.5
+var s = "5";
+int sum = s + 1; // 6, since the string is converted to an int.
+string text = s + "1"; // 51
 ```
 
 ## Example:

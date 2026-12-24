@@ -1,394 +1,512 @@
 # AngelScript Language Reference
 
-This comprehensive guide covers the AngelScript programming language as implemented in NVGT. AngelScript is a statically typed scripting language with syntax similar to C++ but designed to be easier to learn and use. This reference will give you a thorough understanding of the language features available for creating NVGT games.
+This page describes the scripting language that NVGT uses: AngelScript, version 2.40, with the options and the preprocessor that NVGT adds. It is meant to be searched and read by section. If you have never programmed, start with the Game Development Tutorial, which teaches the same things step by step.
+
+AngelScript is statically typed: every variable has a type that never changes, and the compiler checks the whole script before the first line runs. The syntax is close to C++, C# and Java, but there are no raw pointers and memory is released for you.
+
+If you come from BGT, almost everything you know still applies, since BGT used an older AngelScript. The section "Differences from BGT" at the end lists what changed in the language.
+
+## Structure of a Script
+
+A script is one or more text files, normally with the .nvgt extension. At the top level (outside of any braces) it can contain only declarations: functions, global variables, classes, interfaces, mixins, enums, typedefs, funcdefs, namespaces, imports, and preprocessor directives. Instructions must be inside functions.
+
+Declarations can appear in any order. A function can call another one that is written further down, and a class can use a class declared later.
+
+Execution starts in one of these functions, the entry point:
+
+* `void main()`: the usual one. The program ends when it returns.
+* `int main()`: the same, but the returned number becomes the exit code of the program.
+* `bool app_iterate()` or `app_result app_iterate()`: called over and over by NVGT for as long as the game runs, for scripts that don't want to write their own loop.
+
+If a function `void on_exit()` exists, it is called when the program ends.
+
+```NVGT
+int lives = 3; // A global variable, created before main begins.
+
+void main() {
+	report();
+}
+
+void report() {
+	alert("Lives", "You have " + lives + " lives.");
+}
+```
+
+Statements end with a semicolon. A group of statements between `{` and `}` is a block, and can be used wherever a single statement is allowed. Spaces, tabs and line breaks between words have no meaning, so indentation is for human readers only.
 
 ## Comments
 
-Comments allow you to add notes and explanations to your code. NVGT ignores comments during execution.
+NVGT ignores comments when it runs your code.
 
 ### Single-Line Comments
 
-Use two forward slashes to comment out the remainder of a line:
+Two slashes comment out the rest of the line:
 
 ```NVGT
-// This is a single-line comment
-int health = 100; // This comment explains the variable
+// This is a single-line comment.
+int health = 100; // This one follows some code.
 ```
 
 ### Multi-Line Comments
 
-Use `/*` to begin and `*/` to end a block comment that can span multiple lines:
+`/*` begins a comment and `*/` ends it, on the same line or many lines later. These comments can't be nested: the first `*/` ends the comment.
 
 ```NVGT
 /*
-This is a multi-line comment.
-It can span as many lines as needed.
-Useful for detailed explanations or temporarily disabling code.
+This comment spans several lines.
+It is also a quick way to disable a piece of code.
 */
 ```
 
 ## Identifiers
 
-Identifiers are names you give to variables, functions, classes, and other elements. Valid identifiers:
+Identifiers are the names you give to variables, functions, classes and so on. They:
 
-* Must start with a letter (a-z, A-Z) or underscore (_)
-* Can contain letters, numbers (0-9), and underscores
-* Are case-sensitive (`health` and `Health` are different)
-* Cannot be reserved keywords
+* start with a letter from a to z in either case, or an underscore
+* continue with letters, digits and underscores
+* are case-sensitive: `health` and `Health` are two different names
+* can't be a reserved word
+
+The configuration option `scripting.allow_unicode_identifiers` also permits letters from other alphabets.
 
 ```NVGT
-int player_health;    // Valid
-int _privateVar;      // Valid
-int score2;           // Valid
-// int 2score;        // Invalid - cannot start with a number
-// int my-var;        // Invalid - hyphens not allowed
+int player_health;
+int _counter;
+int score2;
+// int 2score; // Error: starts with a digit.
+// int my-var; // Error: this means "my minus var".
 ```
+
+The reserved words are: `and`, `auto`, `bool`, `break`, `case`, `cast`, `catch`, `class`, `const`, `continue`, `default`, `do`, `double`, `else`, `enum`, `false`, `float`, `for`, `foreach`, `funcdef`, `if`, `import`, `in`, `inout`, `int`, `int8`, `int16`, `int32`, `int64`, `interface`, `is`, `mixin`, `namespace`, `not`, `null`, `or`, `out`, `private`, `protected`, `return`, `switch`, `true`, `try`, `typedef`, `uint`, `uint8`, `uint16`, `uint32`, `uint64`, `using`, `void`, `while`, `xor`.
+
+The words `abstract`, `delete`, `explicit`, `external`, `final`, `from`, `function`, `get`, `override`, `property`, `set`, `shared`, `super` and `this` have a special meaning in certain places. It is best not to use them as names. The names of NVGT's own types, such as `timer`, `sound`, `grid` or `ref`, are also taken.
+
+## Variables
+
+A declaration is a type followed by a name, with an optional starting value. Several variables of the same type can be declared at once.
+
+```NVGT
+int score = 0;
+float x = 1.5, y = 2.5;
+string name;
+```
+
+Always give local variables of primitive types (numbers and booleans) a starting value. Without one, they contain whatever happened to be in memory. Strings, arrays, dictionaries and other objects always start out empty or in their default state.
+
+### Scope
+
+A variable declared inside a block exists until the end of that block. A variable declared outside of every function is global: it exists for the whole program and can be used from any function.
+
+The same name can't be declared twice in one block, but an inner block can reuse a name from an outer one, and then hides it. To reach a hidden global variable, write `::` before its name.
+
+```NVGT
+#pragma console
+int level = 1;
+
+void main() {
+	int level = 5; // Hides the global variable.
+	println(level); // 5
+	println(::level); // 1
+}
+```
+
+### Constants
+
+A variable declared with `const` can't be changed after it received its starting value.
+
+```NVGT
+const int MAX_HEALTH = 100;
+const string GAME_TITLE = "Cave of Bats";
+```
+
+### Automatic Types (auto)
+
+With `auto`, the compiler takes the type from the starting value, so a starting value is required. Use `auto@` for a handle (see Object Handles).
+
+```NVGT
+auto count = 5; // int
+auto speed = 2.5; // double
+auto parts = "a b".split(" "); // string[]@, a handle to an array
+```
+
+`auto` can't be the element type of an array: `auto[]` is an error.
 
 ## Primitive Types
 
-NVGT provides several built-in primitive types for storing data.
-
 ### Integer Types
 
-Integers store whole numbers without decimal points. NVGT supports both signed and unsigned integers of various sizes:
+Integers are whole numbers. Types that begin with u are unsigned: they can't be negative, and reach twice as high.
 
-| Type | Size | Range |
-|------|------|-------|
-| `int8` | 8-bit | -128 to 127 |
-| `int16` | 16-bit | -32,768 to 32,767 |
-| `int32` or `int` | 32-bit | -2,147,483,648 to 2,147,483,647 |
-| `int64` | 64-bit | -9,223,372,036,854,775,808 to 9,223,372,036,854,775,807 |
-| `uint8` | 8-bit | 0 to 255 |
-| `uint16` | 16-bit | 0 to 65,535 |
-| `uint32` or `uint` | 32-bit | 0 to 4,294,967,295 |
-| `uint64` | 64-bit | 0 to 18,446,744,073,709,551,615 |
+* `int8`: -128 to 127
+* `uint8`: 0 to 255
+* `int16`: -32,768 to 32,767
+* `uint16`: 0 to 65,535
+* `int` or `int32`: -2,147,483,648 to 2,147,483,647
+* `uint` or `uint32`: 0 to 4,294,967,295
+* `int64`: about minus to plus 9.2 quintillion
+* `uint64`: 0 to about 18.4 quintillion
+
+`int` is the right choice unless you have a reason to use another type.
+
+When a result doesn't fit, it wraps around to the other end of the range without any error: a `uint8` of 255 plus 1 becomes 0, and a `uint` of 0 minus 1 becomes 4,294,967,295. Take care with expressions such as `list.length() - 1`, since lengths are unsigned.
+
+Integers can be written in several ways:
 
 ```NVGT
-int score = 1000;
-int64 big_number = 9223372036854775807;
-uint8 byte_value = 255;
+int decimal = 1000000;
+int readable = 1'000'000; // Apostrophes may separate digits.
+int hexadecimal = 0xff; // 255
+int binary = 0b1010; // 10
+int octal = 0o17; // 15
+int64 big = 9223372036854775807;
 ```
 
 ### Floating-Point Types
 
-Floating-point types store numbers with decimal points:
+These store numbers with a fractional part:
 
-| Type | Size | Description |
-|------|------|-------------|
-| `float` | 32-bit | Single precision, ~7 significant digits |
-| `double` | 64-bit | Double precision, ~15 significant digits |
+* `float`: 32 bits, about 7 significant digits
+* `double`: 64 bits, about 15 significant digits
+
+A number written with a decimal point is a `double`; add `f` for a `float`. The exponent form is also available.
 
 ```NVGT
-float speed = 3.14159f;
-double precise_value = 3.141592653589793;
+float speed = 1.5f;
+double precise = 3.141592653589793;
+double large = 1.5e6; // 1500000
 ```
+
+Most fractions can't be stored exactly, so don't test the result of a calculation with `==`. Use a comparison such as `<=`, or test whether the difference is small: `abs(a - b) < 0.001`.
 
 ### Boolean Type
 
-The `bool` type stores true or false values:
+`bool` is either `true` or `false`.
 
 ```NVGT
-bool is_alive = true;
+bool alive = true;
 bool game_over = false;
-
-// Booleans are commonly used in conditions
-if (is_alive) {
-    // Player is still alive
-}
 ```
+
+Conditions must be of type `bool`. A number isn't accepted, so `if (lives)` is a compile error: write `if (lives > 0)`. This also means that the classic mistake `if (lives = 3)`, with one equal sign, is caught by the compiler.
+
+### Conversions
+
+Numbers are converted to other number types when needed, without a message. Converting to an integer drops the fraction instead of rounding: 3.7 becomes 3 and -3.7 becomes -3. Use `round` if you want rounding.
+
+To convert explicitly, use the type like a function:
+
+```NVGT
+int hits = 3, shots = 4;
+float accuracy = float(hits) / shots; // 0.75. Without float(), this would be 0.
+int percent = int(accuracy * 100); // 75
+```
+
+Numbers and booleans become text automatically when they are added or assigned to a string. For the other direction use `parse_int` and `parse_float`.
 
 ## Strings
 
-Strings store sequences of characters (text). In NVGT, strings are objects with many useful methods.
+Strings hold text. They are objects with many methods, all listed in the reference under Datatypes.
+
+A string is a series of bytes, and NVGT expects the text in UTF-8. Letters outside of English take more than one byte, so `length()` and the index operator count bytes, not letters.
 
 ### String Literals
 
+Text can be put between double or single quotes. Both work the same way, which is handy when the text contains the other kind.
+
 ```NVGT
-string name = "John Doe";
-string greeting = "Hello, " + name + "!"; // Concatenation
+string name = "Ada";
+string line = 'She said "hello".';
+string greeting = "Hello, " + name + "!";
+```
+
+Literals that follow each other are joined, so long text can be spread over several lines:
+
+```NVGT
+string intro = "You wake up in a dark cave. "
+	"Somewhere, water is dripping.";
+```
+
+Text between triple quotes can span several lines and is taken literally: backslashes and quotes have no special meaning. A line break directly after the opening quotes and one directly before the closing quotes are removed.
+
+```NVGT
+string help = """
+Use the arrow keys to move.
+Press "space" to fire.
+""";
 ```
 
 ### Escape Characters
 
-Use backslash to include special characters:
+In a normal literal, a backslash followed by another character stands for something that is difficult to type:
 
-| Sequence | Meaning |
-|----------|---------|
-| `\\` | Backslash |
-| `\"` | Double quote |
-| `\n` | Newline |
-| `\r` | Carriage return |
-| `\t` | Tab |
+* `\n`: new line
+* `\r`: carriage return
+* `\t`: tab
+* `\"`: double quote
+* `\'`: single quote
+* `\\`: one backslash
+* `\0`: a zero byte
+* `\x41`: the byte with this hexadecimal value
+* `\u00e9`: the Unicode character with this number, 4 hexadecimal digits
+* `\U0001f600`: the same with 8 digits
 
 ```NVGT
-string path = "C:\\games\\my_game";
-string message = "He said, \"Hello!\"";
-string multiline = "Line one\nLine two";
+string path = "sounds\\step.ogg";
+string message = "First line\nSecond line";
 ```
 
 ### String Methods
 
-Strings have many useful methods:
-
 ```NVGT
-string text = "Hello World";
+#pragma console
 
-int len = text.length();              // 11
-string lower = text.lower();          // "hello world"
-string upper = text.upper();          // "HELLO WORLD"
-bool found = text.find("World") >= 0; // true
-
-// Substring and slicing
-string sub = text.substr(0, 5);       // "Hello"
-string slice = text.slice(6, 11);     // "World"
-
-// Splitting
-string data = "apple,banana,cherry";
-string[] parts = data.split(",");     // ["apple", "banana", "cherry"]
-
-// Replacing
-string replaced = text.replace("World", "NVGT"); // "Hello NVGT"
+void main() {
+	string text = "Hello World";
+	println(text.length()); // 11
+	println(text.lower()); // hello world
+	println(text.find("World")); // 6, or -1 when not found
+	println(text.substr(0, 5)); // Hello
+	println(text.slice(-5)); // World
+	println(text.replace("World", "NVGT")); // Hello NVGT
+	println(text[0]); // H
+	string[] parts = "apple,banana,cherry".split(",");
+	println(parts[1]); // banana
+	println(join(parts, " and ")); // apple and banana and cherry
+	println("ha" * 3); // hahaha
+}
 ```
+
+A string can be compared with `==`, `!=`, `<` and the like. The order is that of the bytes, so all English capital letters come before the small ones.
 
 ## Enumerations
 
-Enums define a set of named integer constants, making code more readable:
+An enum is a list of named whole numbers. The first gets 0 and each following one is higher by 1, unless you give a value.
 
 ```NVGT
-enum Direction {
-    NORTH,      // 0
-    EAST,       // 1
-    SOUTH,      // 2
-    WEST        // 3
+#pragma console
+
+enum direction {
+	NORTH, // 0
+	EAST, // 1
+	SOUTH, // 2
+	WEST // 3
 }
 
-enum Weapon {
-    FIST = 0,
-    SWORD = 10,
-    BOW = 20,
-    GUN = 50
+enum weapon : uint8 { // The storage type is optional; int is the default.
+	FIST,
+	SWORD = 10,
+	AXE, // 11
+	GREAT_AXE = AXE * 2
 }
 
 void main() {
-    Direction facing = NORTH;
-    Weapon current = SWORD;
-    
-    if (facing == NORTH) {
-        // Player is facing north
-    }
+	direction facing = EAST;
+	if (facing == EAST) println("You face east.");
+	int number = facing; // An enum converts to a number by itself.
+	facing = direction(number + 1); // The other way must be explicit.
+	println(facing == direction::SOUTH); // true
 }
 ```
 
-Enums must be defined at the global scope (outside of functions).
+Enums are declared outside of functions. If two enums contain the same name, write the enum name and `::` before the value, as in `direction::SOUTH`.
 
 ## Arrays
 
-Arrays store ordered collections of values of the same type.
+An array is a list of values of one type. The type is written as the element type followed by `[]`. The older form `array<int>` means the same as `int[]`.
 
 ### Declaring and Initializing Arrays
 
 ```NVGT
-// Declare with initial size
-int[] scores(10);               // Array of 10 integers
-string[] names(5);              // Array of 5 strings
-
-// Initialize with values
-int[] primes = {2, 3, 5, 7, 11, 13};
+int[] empty; // No elements yet.
+int[] scores(10); // 10 elements, all 0.
+int[] lives(4, 3); // 4 elements, all 3.
 string[] colors = {"red", "green", "blue"};
-
-// Empty array
-int[] empty_array;
 ```
 
 ### Accessing Elements
 
-Array indices start at 0:
+Elements are numbered from 0. A negative index counts from the end, so -1 is the last element. An index outside of the array throws the exception "Index out of bounds".
 
 ```NVGT
 int[] numbers = {10, 20, 30, 40, 50};
-int first = numbers[0];         // 10
-int third = numbers[2];         // 30
-numbers[4] = 100;               // Change last element
+int first = numbers[0]; // 10
+int last = numbers[-1]; // 50
+numbers[2] = 100;
 ```
 
 ### Array Methods
 
-```NVGT
-int[] data = {1, 2, 3};
+These are the most used methods. The reference lists them all under Containers.
 
-uint size = data.length();      // 3
-data.insert_last(4);            // Add to end: {1, 2, 3, 4}
-data.insert_at(0, 0);           // Insert at beginning: {0, 1, 2, 3, 4}
-data.remove_at(2);              // Remove index 2
-data.remove_last();             // Remove last element
-data.resize(10);                // Change size
-data.reserve(100);              // Pre-allocate memory for performance
-data.reverse();                 // Reverse order
-data.sort_ascending();          // Sort ascending
-data.sort_descending();         // Sort descending
-bool empty = data.is_empty();   // Check if empty
+```NVGT
+int[] data = {5, 1, 4};
+uint size = data.length(); // 3
+data.insert_last(2); // {5, 1, 4, 2}
+data.insert_at(0, 9); // {9, 5, 1, 4, 2}
+data.remove_at(1); // {9, 1, 4, 2}
+data.remove_last(); // {9, 1, 4}
+data.sort_ascending(); // {1, 4, 9}
+data.reverse(); // {9, 4, 1}
+int position = data.find(4); // 1, or -1 when absent
+data.resize(5); // {9, 4, 1, 0, 0}
+bool nothing = data.is_empty(); // false
+data.resize(0); // {}
 ```
+
+Assigning an array copies all of its elements, and `==` compares the contents of two arrays.
 
 ### Multidimensional Arrays
 
+An array can contain arrays. Each inner array has its own size and must be given one.
+
 ```NVGT
-// 2D array (array of arrays)
-int[][] grid;
-grid.resize(10);
-for (int x = 0; x < 10; x++) {
-    grid[x].resize(10);
+int[][] board(8, int[](8)); // 8 rows of 8 numbers.
+board[2][5] = 1;
+int[][] shape = {{1, 2, 3}, {4}}; // Rows may differ in length.
+```
+
+For a rectangular two-dimensional field there is also the `grid` type, described in the reference.
+
+### Initialization Lists
+
+The values between braces are an initialization list. They can be nested, and work for arrays, dictionaries and grids. Where the compiler can't guess the type, put it before the list:
+
+```NVGT
+#pragma console
+
+int sum(int[]@ values) {
+	int result = 0;
+	foreach (int v : values) result += v;
+	return result;
 }
 
-// Access elements
-grid[5][3] = 42;
-
-// 3D array for a game world
-int[][][] world;
-world.resize(100);
-for (int x = 0; x < 100; x++) {
-    world[x].resize(100);
-    for (int y = 0; y < 100; y++) {
-        world[x][y].resize(10);
-    }
+void main() {
+	println(sum({1, 2, 3})); // The type is known from the parameter.
+	dictionary d;
+	d["steps"] = int[] = {4, 5}; // Here it must be written.
 }
 ```
 
 ## Dictionaries
 
-Dictionaries store key-value pairs where keys are strings:
+A dictionary stores values under names, called keys. Keys are strings and are case-sensitive, and each value can be of a different type.
 
 ```NVGT
-dictionary player_data;
+#pragma console
 
-// Setting values
-player_data.set("name", "Hero");
-player_data.set("health", 100);
-player_data.set("score", 5000);
-player_data.set("alive", true);
+void main() {
+	dictionary player = {{"name", "Hero"}, {"health", 100}};
+	player["mana"] = 50;
+	player.set("alive", true);
 
-// Getting values
-string name;
-int health;
-player_data.get("name", name);
-player_data.get("health", health);
+	// Reading with a conversion, when you know that the key exists:
+	int health = int(player["health"]);
+	string name = string(player["name"]);
+	println(name + " has " + health + " health.");
 
-// Alternative syntax
-player_data["mana"] = 50;
+	// Reading with a test, when you don't:
+	int armor = 0;
+	if (!player.get("armor", armor)) println("No armor.");
 
-// Checking existence
-if (player_data.exists("health")) {
-    // Key exists
+	if (player.exists("mana")) player.delete("mana");
+	println(player.size()); // 3
+	foreach (auto value, string key : player) println(key);
+	player.delete_all();
 }
-
-// Deleting
-player_data.delete("score");
-player_data.delete_all();       // Clear all entries
-
-// Get size
-uint count = player_data.get_size();
-
-// Check if empty
-bool empty = player_data.is_empty();
 ```
+
+Two things to remember: reading a missing key with brackets creates it, with an empty value, and `int x = d["health"];` without `int()` doesn't compile.
 
 ## Operators
 
 ### Arithmetic Operators
 
-| Operator | Description | Example |
-|----------|-------------|---------|
-| `+` | Addition | `5 + 3` = 8 |
-| `-` | Subtraction | `5 - 3` = 2 |
-| `*` | Multiplication | `5 * 3` = 15 |
-| `/` | Division | `5 / 3` = 1 (integer) |
-| `%` | Modulus (remainder) | `5 % 3` = 2 |
-| `++` | Increment | `x++` or `++x` |
-| `--` | Decrement | `x--` or `--x` |
+* `+`: addition, or joining strings
+* `-`: subtraction, or negation when placed before one value
+* `*`: multiplication
+* `/`: division. Between two integers the fraction is dropped: `7 / 2` is 3. Between numbers with a fraction, `7.0 / 2` is 3.5.
+* `%`: remainder of a division: `7 % 2` is 1
+* `**`: power: `2 ** 10` is 1024
+* `++` and `--`: add or subtract 1. `x++` gives the value before the change, `++x` the value after it.
 
-```NVGT
-int x = 10;
-x++;            // x is now 11
-x += 5;         // x is now 16
-x *= 2;         // x is now 32
-int remainder = x % 10;  // 2
-```
+Dividing by zero, or taking the remainder of a division by zero, throws the exception "Divide by zero", for floating-point numbers too.
+
+### Assignment Operators
+
+`=` stores a value. Each arithmetic and bitwise operator has a short form that combines it with an assignment: `x += 5` means `x = x + 5`. These are `+=`, `-=`, `*=`, `/=`, `%=`, `**=`, `&=`, `|=`, `^=`, `<<=`, `>>=` and `>>>=`.
+
+Assignments can be chained: `a = b = 0;` sets both to 0.
 
 ### Comparison Operators
 
-| Operator | Description |
-|----------|-------------|
-| `==` | Equal to |
-| `!=` | Not equal to |
-| `<` | Less than |
-| `<=` | Less than or equal |
-| `>` | Greater than |
-| `>=` | Greater than or equal |
-
-```NVGT
-int a = 5, b = 10;
-bool result1 = (a == b);    // false
-bool result2 = (a < b);     // true
-bool result3 = (a != b);    // true
-```
+* `==`: equal
+* `!=`: not equal
+* `<`, `<=`, `>`, `>=`: less, less or equal, greater, greater or equal
+* `is`, `!is`: whether two handles refer to the same object, or to none (see Object Handles)
 
 ### Logical Operators
 
-| Operator | Description |
-|----------|-------------|
-| `&&` or `and` | Logical AND |
-| `\|\|` or `or` | Logical OR |
-| `!` or `not` | Logical NOT |
+* `&&` or `and`: true if both sides are true
+* `||` or `or`: true if at least one side is true
+* `^^` or `xor`: true if exactly one side is true
+* `!` or `not`: reverses true and false
+
+With `and` and `or`, the right side is evaluated only if the left side didn't already decide the result. This makes tests like the following safe, because the array is never read when it is empty:
 
 ```NVGT
-bool has_key = true;
-bool door_locked = true;
-
-if (has_key and door_locked) {
-    // Can unlock the door
-}
-
-if (!has_key or !door_locked) {
-    // Either don't have key or door is already unlocked
-}
+int[] list;
+if (list.length() > 0 and list[0] == 5) alert("Found", "It starts with 5.");
 ```
 
 ### Bitwise Operators
 
-| Operator | Description |
-|----------|-------------|
-| `&` | Bitwise AND |
-| `\|` | Bitwise OR |
-| `^` | Bitwise XOR |
-| `~` | Bitwise NOT |
-| `<<` | Left shift |
-| `>>` | Right shift |
-| `>>>` | Unsigned right shift |
+These work on the individual bits of integers:
+
+* `&`: and
+* `|`: or
+* `^`: exclusive or
+* `~`: not
+* `<<`: shift left
+* `>>`: shift right, bringing in zeros
+* `>>>`: shift right, keeping the sign
 
 ```NVGT
 int flags = 0b0101;
-flags = flags | 0b0010;     // Set bit: 0b0111
-flags = flags & 0b1011;     // Clear bit: 0b0011
-bool is_set = (flags & 0b0001) != 0;
+flags |= 0b0010; // Switch a bit on: 0b0111.
+flags &= ~0b0100; // Switch a bit off: 0b0011.
+bool is_set = flags & 0b0001 != 0;
+```
+
+### Conditional Operator
+
+`condition ? a : b` gives `a` if the condition is true and `b` otherwise. Only the chosen side is evaluated.
+
+```NVGT
+int count = 1;
+string text = count + (count == 1 ? " coin" : " coins");
 ```
 
 ### Operator Precedence
 
-From highest to lowest precedence:
+When an expression contains several operators, those higher in this list are applied first. Operators on the same line are applied from left to right.
 
-1. `()` Parentheses
-2. `++` `--` `!` `~` `-` (unary)
-3. `*` `/` `%`
-4. `+` `-`
-5. `<<` `>>` `>>>`
-6. `<` `<=` `>` `>=`
-7. `==` `!=`
-8. `&`
-9. `^`
-10. `|`
-11. `&&`
-12. `||`
-13. `? :` (ternary)
-14. `=` `+=` `-=` etc.
+1. `++`, `--`, function calls, `[]` and `.` after a value
+2. `!`, `not`, `~`, `-`, `+`, `++`, `--`, `@` before a value
+3. `**`
+4. `*`, `/`, `%`
+5. `+`, `-`
+6. `<<`, `>>`, `>>>`
+7. `&`
+8. `^`
+9. `|`
+10. `<`, `<=`, `>`, `>=`
+11. `==`, `!=`, `is`, `!is`, `xor`, `^^`
+12. `and`, `&&`
+13. `or`, `||`
+14. `? :`
+15. `=` and the other assignments, applied from right to left
+
+This order differs from C++ in one useful way: the bitwise operators come before the comparisons. Note also that `-2 ** 2` is 4, because the minus sign is applied first, and that `2 ** 3 ** 2` is 64. When in doubt, use parentheses.
 
 ## Control Flow
 
@@ -396,743 +514,860 @@ From highest to lowest precedence:
 
 ```NVGT
 int health = 75;
-
 if (health <= 0) {
-    // Player is dead
+	alert("Status", "You are dead.");
 } else if (health < 25) {
-    // Player health is critical
-} else if (health < 50) {
-    // Player health is low
+	alert("Status", "You are badly hurt.");
 } else {
-    // Player health is okay
+	alert("Status", "You are fine.");
 }
-
-// Single-line if (braces optional for single statements)
-if (health > 0) alive = true;
 ```
+
+The braces may be left out when there is only one statement. An `else` belongs to the closest `if` before it.
 
 ### Ternary Operator
 
-A compact way to write simple if/else:
-
-```NVGT
-int health = 50;
-string status = (health > 0) ? "alive" : "dead";
-```
+See Conditional Operator above.
 
 ### Switch Statements
 
-Efficient for checking one variable against many values:
+`switch` jumps to the case that matches a value. It works with integers and enums only, and the cases must be constants. For strings, use `if` and `else if`, or a dictionary.
 
 ```NVGT
-int direction = 1;
-
-switch (direction) {
-    case 0:
-        // North
-        break;
-    case 1:
-        // East
-        break;
-    case 2:
-        // South
-        break;
-    case 3:
-        // West
-        break;
-    default:
-        // Unknown direction
-        break;
+int day = 6;
+switch (day) {
+	case 6:
+	case 7:
+		alert("Day", "It is the weekend.");
+		break;
+	case 1: {
+		string mood = "Monday again.";
+		alert("Day", mood);
+		break;
+	}
+	default:
+		alert("Day", "It is a working day.");
 }
 ```
 
-Note: Without `break`, execution falls through to the next case.
+Without `break`, execution continues into the next case. That is how cases 6 and 7 share their code here. A variable can only be declared in a case if the case has its own braces.
 
 ### While Loops
 
-Repeat while a condition is true:
+A `while` loop repeats as long as its condition is true. The condition is tested before each round, so the body may not run at all.
 
 ```NVGT
-int count = 0;
-while (count < 10) {
-    // This runs 10 times
-    count++;
-}
-
-// Infinite loop (use break to exit)
-while (true) {
-    wait(5);
-    if (key_pressed(KEY_ESCAPE)) break;
+void main() {
+	show_window("Press escape to leave");
+	while (true) {
+		wait(5);
+		if (key_pressed(KEY_ESCAPE)) break;
+	}
 }
 ```
 
 ### Do-While Loops
 
-Always executes at least once:
+Here the condition is tested after each round, so the body runs at least once. Note the semicolon at the end.
 
 ```NVGT
-int attempts = 0;
+int roll;
 do {
-    attempts++;
-    // Try something
-} while (attempts < 3 and !success);
+	roll = random(1, 6);
+} while (roll != 6);
 ```
 
 ### For Loops
 
-Compact loop with initialization, condition, and increment:
+A `for` loop has three parts: what to do first, the condition for another round, and what to do after each round. Each part can be empty, and the first and last can hold several expressions separated by commas.
 
 ```NVGT
-// Count from 0 to 9
-for (int i = 0; i < 10; i++) {
-    // i goes from 0 to 9
-}
-
-// Count backwards
-for (int i = 10; i > 0; i--) {
-    // i goes from 10 to 1
-}
-
-// Iterate array
 int[] numbers = {1, 2, 3, 4, 5};
-for (uint i = 0; i < numbers.length(); i++) {
-    int value = numbers[i];
+int sum = 0;
+for (uint i = 0; i < numbers.length(); i++) sum += numbers[i];
+for (int i = 10; i > 0; i--) sum += i; // Counts down.
+for (int low = 0, high = 10; low < high; low++, high--) sum++;
+```
+
+### Foreach Loops
+
+`foreach` visits every element of a container, without an index to manage. With a second variable, you also receive the index, or the key in the case of a dictionary.
+
+```NVGT
+#pragma console
+
+void main() {
+	string[] items = {"sword", "lamp", "rope"};
+	foreach (string item : items) println(item);
+	foreach (string item, uint index : items) println(index + ": " + item);
+	dictionary ages = {{"Ann", 31}, {"Bob", 28}};
+	foreach (auto age, string name : ages) println(name + " is " + int(age));
 }
 ```
+
+The loop variable holds a copy of each element, so changing it doesn't change the array. Use a normal `for` loop for that. If the array contains handles, the loop variable can be a handle and gives access to the object itself: `foreach (enemy@ e : enemies) e.update();`.
+
+Don't add or remove elements of an array while you loop over it with `foreach`. Strings can't be looped over this way. Your own classes can, if they define the methods `opForBegin`, `opForEnd`, `opForNext` and `opForValue` (see Operator Overloading).
 
 ### Break and Continue
 
-```NVGT
-// break exits the loop entirely
-for (int i = 0; i < 100; i++) {
-    if (i == 50) break;  // Stop at 50
-}
+`break` leaves the innermost loop or switch. `continue` skips the rest of the current round of the innermost loop.
 
-// continue skips to the next iteration
-for (int i = 0; i < 10; i++) {
-    if (i % 2 == 0) continue;  // Skip even numbers
-    // Only odd numbers reach here
+```NVGT
+#pragma console
+
+void main() {
+	for (int i = 1; i <= 10; i++) {
+		if (i % 2 == 0) continue; // Skip even numbers.
+		if (i > 7) break; // Stop entirely.
+		println(i); // 1, 3, 5, 7
+	}
 }
 ```
+
+To leave several loops at once, put them into a function and use `return`, or use a boolean variable that the outer loop tests.
 
 ## Functions
 
-Functions are reusable blocks of code that perform specific tasks.
-
 ### Basic Function Definition
 
-```NVGT
-void greet() {
-    alert("Hello", "Welcome to the game!");
-}
+A function has a return type, a name, a list of parameters and a body.
 
+```NVGT
 int add(int a, int b) {
-    return a + b;
+	return a + b;
 }
 
 void main() {
-    greet();
-    int sum = add(5, 3);  // sum = 8
+	alert("Sum", add(5, 3));
 }
 ```
+
+Functions can't be declared inside other functions, except for the anonymous ones described below.
 
 ### Return Types
 
-* `void` - Function returns nothing
-* Any other type - Function must return a value of that type
+`void` means that the function returns nothing. With any other type, every path through the function must end with a `return` statement and a value, otherwise the compiler reports "Not all paths return a value".
 
-```NVGT
-bool is_positive(int number) {
-    return number > 0;
-}
+`return` ends the function at once. In a void function it is written without a value.
 
-string get_greeting(string name) {
-    return "Hello, " + name + "!";
-}
-```
+A function can call itself. NVGT sets no limit to the depth by default, so a function that never stops calling itself uses more and more memory until the program fails. While you search for such an error, set the option `scripting.max_call_stack_size` in a configuration file: beyond that depth you then get the exception "Stack overflow".
 
 ### Default Arguments
 
+Parameters at the end of the list can have a default value, used when the caller leaves them out. It can be any expression and is evaluated at each call.
+
 ```NVGT
-void play_sound(string filename, float volume = 0.0, float pan = 0.0) {
-    // Use default values if not specified
+#pragma console
+
+void hit(string target, int damage = 10, bool critical = false) {
+	println(target + " loses " + (critical ? damage * 2 : damage));
 }
 
 void main() {
-    play_sound("explosion.ogg");           // volume=0.0, pan=0.0
-    play_sound("explosion.ogg", -10.0);    // pan=0.0
-    play_sound("explosion.ogg", -10.0, 1.0);
+	hit("Orc");
+	hit("Orc", 25);
+	hit("Orc", critical: true); // By name, skipping damage.
 }
 ```
 
+As the last call shows, an argument can be given by name. Named arguments come after the ones without a name.
+
 ### Function Overloading
 
-Multiple functions can share the same name if they have different parameter types:
+Several functions can share a name if their parameters differ. The compiler picks the one that fits the arguments best, and reports an error if two fit equally well. A different return type alone isn't enough.
 
 ```NVGT
-int add(int a, int b) {
-    return a + b;
-}
+#pragma console
 
-double add(double a, double b) {
-    return a + b;
-}
-
-string add(string a, string b) {
-    return a + b;
-}
+string describe(int value) { return "a whole number"; }
+string describe(double value) { return "a number with a fraction"; }
+string describe(string value) { return "some text"; }
 
 void main() {
-    int i = add(1, 2);           // Calls int version
-    double d = add(1.5, 2.5);    // Calls double version
-    string s = add("Hello, ", "World"); // Calls string version
+	println(describe(5));
+	println(describe(5.5));
+	println(describe("5"));
 }
 ```
 
 ### Reference Parameters (Output Parameters)
 
-Use `&out` to modify variables passed to a function:
+Normally a function receives a copy of each argument, and changing it has no effect on the caller. An `&` after the type changes that:
+
+* `int &out value`: the function sends a value back. At the start it contains nothing useful, so always assign it.
+* `int &inout value`, or just `int &value`: the function works directly on the caller's variable, and can both read and change it. The caller must pass a variable, not a literal.
+* `const string &in value`: the function can read the value but not change it, and no copy is made if one isn't needed. This is a good choice for strings and other objects that would take time to copy.
+* `string &in value`, without `const`: the function receives its own copy.
 
 ```NVGT
+#pragma console
+
 void get_position(int &out x, int &out y) {
-    x = 100;
-    y = 200;
+	x = 100;
+	y = 200;
+}
+
+void double_it(int &inout number) {
+	number *= 2;
 }
 
 void main() {
-    int px, py;
-    get_position(px, py);
-    // px is now 100, py is now 200
+	int px, py;
+	get_position(px, py);
+	println(px + ", " + py); // 100, 200
+	double_it(px);
+	println(px); // 200
+	get_position(void, py); // void ignores an output you don't need.
 }
 ```
 
-Use `&in` for efficiency when passing large objects without copying:
-
-```NVGT
-void process_data(const string &in data) {
-    // data is passed by reference, not copied
-}
-```
+Arrays, dictionaries and your own classes are usually passed by handle instead, for example `int[]@ list`. See Object Handles.
 
 ### Function Handles (funcdef)
 
-Function handles allow you to store and pass functions as values:
+A `funcdef` gives a name to a kind of function: a return type and parameter types. A handle of that type can refer to any matching function, can be stored, passed to other functions, and called.
 
 ```NVGT
-// Define a function signature
-funcdef int MathOperation(int, int);
+#pragma console
+
+funcdef int operation(int, int);
 
 int add(int a, int b) { return a + b; }
 int multiply(int a, int b) { return a * b; }
 
+int apply(operation@ op, int a, int b) {
+	if (op is null) return 0;
+	return op(a, b);
+}
+
 void main() {
-    MathOperation@ op = add;
-    int result = op(5, 3);  // result = 8
-    
-    @op = multiply;
-    result = op(5, 3);      // result = 15
+	operation@ op = add;
+	println(op(5, 3)); // 8
+	@op = multiply;
+	println(op(5, 3)); // 15
+	println(apply(add, 1, 2)); // 3
+}
+```
+
+A method of an object can be used too. This is called a delegate, and it keeps the object alive:
+
+```NVGT
+#pragma console
+
+funcdef void callback();
+
+class door {
+	bool open = false;
+	void toggle() { open = !open; }
+}
+
+void main() {
+	door d;
+	callback@ action = callback(d.toggle);
+	action();
+	println(d.open); // true
 }
 ```
 
 ### Lambda Functions (Anonymous Functions)
 
-Create functions inline without a name:
+A function can be written right where a function handle is expected. The parameter types can be left out.
 
 ```NVGT
-funcdef int IntOperation(int);
+#pragma console
+
+funcdef int int_operation(int);
 
 void main() {
-    // Lambda that doubles a number
-    IntOperation@ doubler = function(int x) { return x * 2; };
-    int result = doubler(5);  // result = 10
+	int_operation@ twice = function(x) { return x * 2; };
+	println(twice(5)); // 10
+	int[] numbers = {3, 1, 2};
+	numbers.sort(function(a, b) { return a > b; }); // Highest first.
+	println(numbers[0]); // 3
 }
 ```
 
+An anonymous function can use global variables and its own parameters, but not the local variables of the function that surrounds it.
+
 ## Classes
 
-Classes define custom types that bundle data (properties) and functionality (methods).
+A class describes a kind of object: its data (properties) and the functions that work on it (methods).
 
 ### Basic Class Definition
 
 ```NVGT
-class Enemy {
-    // Properties
-    int health;
-    int damage;
-    string name;
-    
-    // Constructor
-    Enemy() {
-        health = 100;
-        damage = 10;
-        name = "Unknown";
-    }
-    
-    // Constructor with parameters
-    Enemy(string enemy_name, int hp, int dmg) {
-        name = enemy_name;
-        health = hp;
-        damage = dmg;
-    }
-    
-    // Destructor
-    ~Enemy() {
-        // Cleanup code (rarely needed)
-    }
-    
-    // Methods
-    void take_damage(int amount) {
-        health -= amount;
-        if (health < 0) health = 0;
-    }
-    
-    bool is_alive() {
-        return health > 0;
-    }
-    
-    void attack(Enemy@ target) {
-        target.take_damage(damage);
-    }
+#pragma console
+
+class enemy {
+	string name;
+	int health = 100; // Starting value for every new enemy.
+	int damage = 10;
+
+	enemy() {} // Constructor without parameters.
+	enemy(string name, int health, int damage) {
+		this.name = name;
+		this.health = health;
+		this.damage = damage;
+	}
+	~enemy() { // Destructor.
+		println(name + " is gone.");
+	}
+
+	void take_damage(int amount) {
+		health -= amount;
+		if (health < 0) health = 0;
+	}
+	bool is_alive() const { return health > 0; }
+	void attack(enemy@ target) { target.take_damage(damage); }
 }
 
 void main() {
-    Enemy robot("Robot", 150, 25);
-    Enemy player("Hero", 100, 20);
-    
-    robot.attack(player);
-    if (!player.is_alive()) {
-        alert("Game Over", "You died!");
-    }
+	enemy robot("Robot", 150, 25);
+	enemy bat("Bat", 20, 5);
+	robot.attack(bat);
+	println(bat.is_alive()); // false
 }
 ```
 
+A class is declared outside of functions and needs no semicolon after its closing brace. Members can appear in any order. There are no static members: use a global variable or function, perhaps in a namespace.
+
+### Constructors and Destructors
+
+* The constructor has the name of the class and no return type. A class can have several, with different parameters.
+* If you write no constructor, one without parameters exists automatically. Once you write one with parameters, the automatic one is gone. Write it yourself if you still need it, for example because arrays such as `enemy[] list(10);` create their elements with it.
+* Starting values written next to the properties are applied before the constructor body runs.
+* A constructor can't call another constructor of the same class. Move shared code to a method.
+* A constructor with one parameter also allows an automatic conversion from that type. Put `explicit` after the parameter list to prevent it.
+* The destructor, `~` and the class name, runs when the object is destroyed. It is rarely needed, since members are released by themselves. Never let an exception leave a destructor.
+
+To create an object, write `enemy bat("Bat", 20, 5);` for a variable, or `enemy("Bat", 20, 5)` as part of an expression. The form `enemy bat = enemy("Bat", 20, 5);` first creates a default object, so it needs the constructor without parameters.
+
+### Object Copies
+
+`a = b` copies the properties of object b into object a, one by one. Both remain separate objects. Write a method `opAssign` if a class needs something else. Passing an object to a parameter without `@` or `&` also makes a copy.
+
 ### The `this` Keyword
 
-Inside a class, `this` refers to the current object:
+Inside a method, `this` is the object that the method was called on. It is only necessary when a parameter or local variable has the same name as a property, or to pass the object itself on: `world.add(this);`.
+
+### Const Methods
+
+A method with `const` after its parameters promises not to change the object. Only such methods can be called on an object that is const, for example a parameter declared as `const enemy &in e`.
+
+### Private and Protected
+
+A `private` member can only be used inside the class itself. A `protected` one can also be used in classes derived from it. Everything else is public. The word is written before each member.
 
 ```NVGT
-class Player {
-    int health;
-    
-    Player(int health) {
-        this.health = health;  // Distinguish parameter from property
-    }
-    
-    void heal(int amount) {
-        this.health += amount;
-    }
+class account {
+	private int balance = 0;
+	protected string owner;
+	int get_balance() const { return balance; }
+	void deposit(int amount) {
+		if (amount > 0) balance += amount;
+	}
 }
 ```
 
 ### Virtual Properties (Getters and Setters)
 
-Control access to properties with get/set methods:
+Methods named `get_` and `set_` plus a name, marked with the word `property`, are used like a variable of that name. This lets you check or calculate values.
 
 ```NVGT
-class Character {
-    private int m_health;
-    private int m_max_health;
-    
-    int get_health() const property {
-        return m_health;
-    }
-    
-    void set_health(int value) property {
-        m_health = value;
-        if (m_health > m_max_health) m_health = m_max_health;
-        if (m_health < 0) m_health = 0;
-    }
-    
-    int get_max_health() const property {
-        return m_max_health;
-    }
+#pragma console
+
+class character {
+	private int hp = 100;
+	int get_health() const property { return hp; }
+	void set_health(int value) property {
+		hp = value;
+		if (hp > 100) hp = 100;
+		if (hp < 0) hp = 0;
+	}
 }
 
 void main() {
-    Character c;
-    c.health = 150;      // Calls set_health
-    int h = c.health;    // Calls get_health
+	character c;
+	c.health -= 150; // Calls get_health, then set_health.
+	println(c.health); // 0
 }
 ```
 
-### Inheritance
-
-Create specialized classes based on existing ones:
+The same can be written as a block:
 
 ```NVGT
-class Animal {
-    string name;
-    
-    Animal(string n) {
-        name = n;
-    }
-    
-    void speak() {
-        // Base implementation
-    }
+class character {
+	private int hp = 100;
+	int health {
+		get const { return hp; }
+		set { hp = value; } // value is the assigned value.
+	}
+}
+```
+
+If there is no set function, the property is read-only. With an extra first parameter, as in `int get_slot(uint index) property`, it is used with brackets: `c.slot[2]`. Global functions can be property accessors as well. This is how NVGT's own properties, such as `sound.volume`, work.
+
+### Inheritance
+
+A class can be derived from another one. It then has all members of the base class, and can add its own or replace (override) methods.
+
+```NVGT
+#pragma console
+
+class animal {
+	string name;
+	animal(string name) { this.name = name; }
+	void talk() { println(name + " says nothing."); }
 }
 
-class Dog : Animal {
-    Dog(string n) {
-        super(n);  // Call parent constructor
-    }
-    
-    void speak() override {
-        screen_reader_speak(name + " barks!", true);
-    }
-    
-    void fetch() {
-        screen_reader_speak(name + " fetches the ball!", true);
-    }
-}
-
-class Cat : Animal {
-    Cat(string n) {
-        super(n);
-    }
-    
-    void speak() override {
-        screen_reader_speak(name + " meows!", true);
-    }
+class dog : animal {
+	dog(string name) {
+		super(name); // Calls the constructor of animal.
+	}
+	void talk() override {
+		animal::talk(); // Calls the version of the base class.
+		println(name + " barks!");
+	}
 }
 
 void main() {
-    Dog fido("Fido");
-    Cat whiskers("Whiskers");
-    
-    fido.speak();      // "Fido barks!"
-    whiskers.speak();  // "Whiskers meows!"
-    fido.fetch();      // "Fido fetches the ball!"
+	animal@[] pets = {animal("Nemo"), dog("Fido")};
+	for (uint i = 0; i < pets.length(); i++) pets[i].talk();
+}
+```
+
+* A class can have only one base class, but any number of interfaces.
+* Methods are always virtual: the call `pets[i].talk()` runs the version of the class that the object really has.
+* If a constructor doesn't call `super`, the base constructor without parameters is called. If there is none, that is a compile error.
+* The word `override` is optional but useful: the compiler reports an error if there is no such method in the base class, for example because of a typing mistake.
+* The base object is constructed first and destroyed last.
+
+A handle to the base class can hold any derived object. To get back to the derived class use `cast<dog>(handle)`, which gives null if the object isn't a dog:
+
+```NVGT
+class animal {}
+class dog : animal {
+	void fetch() {}
+}
+
+void play_with(animal@ a) {
+	dog@ d = cast<dog>(a);
+	if (d !is null) d.fetch();
 }
 ```
 
 ### Abstract Classes and Methods
 
-Define classes that cannot be instantiated directly:
+No object can be created from an `abstract` class; it only serves as a base. AngelScript has no abstract methods. Either write an empty method in the abstract class, or use an interface, which forces the derived class to supply the method.
 
 ```NVGT
-abstract class Shape {
-    abstract float area();
-    abstract float perimeter();
+#pragma console
+
+interface has_area {
+	float area();
 }
 
-class Circle : Shape {
-    float radius;
-    
-    Circle(float r) { radius = r; }
-    
-    float area() override {
-        return 3.14159 * radius * radius;
-    }
-    
-    float perimeter() override {
-        return 2 * 3.14159 * radius;
-    }
+abstract class shape : has_area {
+	float area() { return 0; }
+	void describe() { println("Area: " + area()); }
+}
+
+class square : shape {
+	float side;
+	square(float side) { this.side = side; }
+	float area() override { return side * side; }
+}
+
+void main() {
+	square s(3);
+	s.describe(); // Area: 9
 }
 ```
 
 ### Final Classes and Methods
 
-Prevent further inheritance or override:
+`final` before `class` prevents others from deriving from it. `final` after the parameters of a method prevents overriding.
 
 ```NVGT
-final class SecureClass {
-    // Cannot be inherited
-}
+final class settings {}
 
-class Parent {
-    final void important_method() {
-        // Cannot be overridden
-    }
+class base {
+	void important() final {}
+}
+```
+
+### Deleted Methods
+
+`delete` in place of a body removes a function that the compiler would otherwise create. Use it to forbid copies of a class:
+
+```NVGT
+class connection {
+	connection() {}
+	connection(const connection &in other) delete;
+	connection& opAssign(const connection &in other) delete;
 }
 ```
 
 ### Operator Overloading
 
-Define how operators work with your classes:
+Operators work on your own classes if you write methods with certain names.
 
 ```NVGT
-class Vector2 {
-    float x, y;
-    
-    Vector2(float x = 0, float y = 0) {
-        this.x = x;
-        this.y = y;
-    }
-    
-    // Addition: v1 + v2
-    Vector2 opAdd(const Vector2 &in other) const {
-        return Vector2(x + other.x, y + other.y);
-    }
-    
-    // Subtraction: v1 - v2
-    Vector2 opSub(const Vector2 &in other) const {
-        return Vector2(x - other.x, y - other.y);
-    }
-    
-    // Scalar multiplication: v * 2.0
-    Vector2 opMul(float scalar) const {
-        return Vector2(x * scalar, y * scalar);
-    }
-    
-    // Equality: v1 == v2
-    bool opEquals(const Vector2 &in other) const {
-        return x == other.x and y == other.y;
-    }
-    
-    // Comparison: for sorting
-    int opCmp(const Vector2 &in other) const {
-        float len1 = x*x + y*y;
-        float len2 = other.x*other.x + other.y*other.y;
-        if (len1 < len2) return -1;
-        if (len1 > len2) return 1;
-        return 0;
-    }
-    
-    // Index operator: v[0] for x, v[1] for y
-    float opIndex(int i) const {
-        if (i == 0) return x;
-        return y;
-    }
+#pragma console
+
+class point {
+	float x, y;
+	point(float x = 0, float y = 0) {
+		this.x = x;
+		this.y = y;
+	}
+	point opAdd(const point &in other) const { return point(x + other.x, y + other.y); }
+	point opMul(float factor) const { return point(x * factor, y * factor); }
+	point opNeg() const { return point(-x, -y); }
+	point& opAddAssign(const point &in other) {
+		x += other.x;
+		y += other.y;
+		return this;
+	}
+	bool opEquals(const point &in other) const { return x == other.x and y == other.y; }
+	string opImplConv() const { return "(" + x + ", " + y + ")"; }
 }
 
 void main() {
-    Vector2 a(3, 4);
-    Vector2 b(1, 2);
-    
-    Vector2 c = a + b;      // (4, 6)
-    Vector2 d = a * 2.0;    // (6, 8)
-    bool same = (a == b);   // false
+	point a(3, 4), b(1, 2);
+	a += b;
+	string text = a * 2;
+	println(text); // (8, 12)
+	println(a == b); // false
 }
 ```
 
-Available operator methods:
-* `opAdd`, `opSub`, `opMul`, `opDiv`, `opMod` - Arithmetic
-* `opEquals`, `opCmp` - Comparison
-* `opIndex` - Array-like access
-* `opNeg` - Unary negation
-* `opAssign` - Assignment
-* `opAddAssign`, `opSubAssign`, etc. - Compound assignment
+These names are available:
+
+* Before a value: `opNeg` for `-`, `opCom` for `~`, `opPreInc` and `opPreDec` for `++` and `--`.
+* After a value: `opPostInc` and `opPostDec`.
+* Between two values: `opAdd`, `opSub`, `opMul`, `opDiv`, `opMod`, `opPow`, `opAnd`, `opOr`, `opXor`, `opShl`, `opShr`, `opUShr`. With `_r` at the end, as in `opMul_r`, the object is on the right side, for example in `2 * p`.
+* Assignment: `opAssign`, and for the short forms `opAddAssign`, `opSubAssign`, `opMulAssign`, `opDivAssign`, `opModAssign`, `opPowAssign`, `opAndAssign`, `opOrAssign`, `opXorAssign`, `opShlAssign`, `opShrAssign`, `opUShrAssign`. They normally return `this` by reference.
+* Comparison: `opEquals` returns a bool and serves `==` and `!=`. `opCmp` returns a negative number, 0 or a positive number if the object is less than, equal to or greater than the other, and serves `<`, `<=`, `>` and `>=`. Arrays use `opEquals` (or `opCmp`) for `find`, and `opCmp` for `sort_ascending` and `sort_descending`.
+* Brackets: `opIndex`, with one or more parameters. Return a reference, such as `int& opIndex(int i)`, to allow assignments. Or use the pair `get_opIndex` and `set_opIndex`, marked `property`.
+* Parentheses: `opCall` lets an object be called like a function.
+* Conversion to a value: `opConv` for `int(object)`, `opImplConv` when it should also happen by itself.
+* Conversion to another handle: `opCast` for `cast<type>(object)`, `opImplCast` when it should also happen by itself.
+* `foreach`: `opForBegin` returns the first position, `opForEnd` tells whether a position is past the end, `opForNext` returns the following position and `opForValue` the value at a position. For several loop variables use `opForValue0`, `opForValue1` and so on.
+
+```NVGT
+#pragma console
+
+class countdown {
+	int start;
+	countdown(int start) { this.start = start; }
+	int opForBegin() const { return start; }
+	bool opForEnd(int position) const { return position <= 0; }
+	int opForNext(int position) const { return position - 1; }
+	int opForValue(int position) const { return position; }
+}
+
+void main() {
+	countdown c(3);
+	foreach (int number : c) println(number); // 3, 2, 1
+}
+```
+
+## Object Handles
+
+A handle refers to an object without being the object itself. It is written with `@` after the type. Several handles can refer to the same object, and the object lives for as long as something refers to it. A handle that refers to nothing is `null`.
+
+```NVGT
+#pragma console
+
+class player {
+	int health = 100;
+}
+
+void hurt(player@ p) {
+	p.health -= 10; // Changes the caller's object.
+}
+
+void main() {
+	player hero;
+	player@ target; // null for now
+	@target = hero; // Now it refers to hero.
+	hurt(target);
+	println(hero.health); // 90
+	println(target is hero); // true
+	@target = null; // hero is not affected.
+	if (target is null) println("No target.");
+}
+```
+
+* `@h = object;` changes what the handle refers to. `h = object;`, without the `@`, copies the object's contents into the one that the handle refers to.
+* `a is b` and `a !is b` compare identity: whether both refer to the same object. `a == b` compares contents, and calls `opEquals`.
+* To test for null, write `h is null` or `h !is null`. `@h == null` and `h == null` work as well.
+* Using a member of a null handle throws the exception "Null pointer access".
+* `const player@ p` can only be used to read the object.
+* Returning a local object by handle is safe, since the handle keeps it alive.
+
+Your own classes, arrays, dictionaries, and most of NVGT's objects, such as `sound` and `timer`, support handles. Primitive types, enums, strings and some small types such as `vector`, `timespan` and `weakref` don't. The page Memory Management Information explains the lifetime of objects, weak references and the garbage collector.
 
 ## Interfaces
 
-Interfaces define contracts that classes must implement:
+An interface is a list of methods. A class that names the interface must supply them all, and can then be used wherever a handle to the interface is expected, no matter what its base class is.
 
 ```NVGT
-interface Damageable {
-    void take_damage(int amount);
-    bool is_destroyed();
+#pragma console
+
+interface damageable {
+	void take_damage(int amount);
+	bool is_destroyed() const;
 }
 
-interface Moveable {
-    void move(float dx, float dy);
-    float get_x();
-    float get_y();
+class crate : damageable {
+	private int strength = 5;
+	void take_damage(int amount) { strength -= amount; }
+	bool is_destroyed() const { return strength <= 0; }
 }
 
-class Player : Damageable, Moveable {
-    int health = 100;
-    float x = 0, y = 0;
-    
-    void take_damage(int amount) {
-        health -= amount;
-    }
-    
-    bool is_destroyed() {
-        return health <= 0;
-    }
-    
-    void move(float dx, float dy) {
-        x += dx;
-        y += dy;
-    }
-    
-    float get_x() { return x; }
-    float get_y() { return y; }
+void smash(damageable@ target) {
+	while (!target.is_destroyed()) target.take_damage(2);
 }
 
-void damage_something(Damageable@ target, int amount) {
-    target.take_damage(amount);
+void main() {
+	crate c;
+	smash(c);
+	println(c.is_destroyed()); // true
 }
 ```
+
+An interface can be derived from other interfaces. It can also ask for virtual properties: `int health { get const; set; }`.
 
 ## Mixin Classes
 
-Mixins provide reusable code that can be mixed into other classes:
+A mixin is a piece of a class that is copied into every class that names it. It is useful for code shared by classes that have different base classes. No object can be created from a mixin, and it isn't a type, so there are no handles to it.
 
 ```NVGT
-mixin class Identifiable {
-    private int m_id;
-    private static int s_next_id = 0;
-    
-    void assign_id() {
-        m_id = s_next_id++;
-    }
-    
-    int get_id() const {
-        return m_id;
-    }
+#pragma console
+
+int next_id = 1;
+
+mixin class identifiable {
+	int id = 0;
+	void assign_id() { id = next_id++; }
 }
 
-class Enemy : Identifiable {
-    Enemy() {
-        assign_id();
-    }
+class monster : identifiable {
+	monster() { assign_id(); }
 }
 
-class Item : Identifiable {
-    Item() {
-        assign_id();
-    }
+class item : identifiable {
+	item() { assign_id(); }
+}
+
+void main() {
+	monster m;
+	item i;
+	println(m.id + " and " + i.id); // 1 and 2
 }
 ```
+
+A mixin may use members that only the including class has, and may list interfaces. If the class has a method with the same signature, the class's own method is used.
 
 ## Namespaces
 
-Namespaces help organize code and prevent naming conflicts:
+A namespace groups names, so that the same name can be used in two places without a conflict.
 
 ```NVGT
-namespace audio {
-    void play_sound(string filename) {
-        // Audio-specific implementation
-    }
-}
+#pragma console
 
-namespace visual {
-    void play_sound(string filename) {
-        // Different implementation for visual feedback
-    }
+namespace audio {
+	int volume = 80;
+	void reset() { volume = 100; }
+	namespace music {
+		int volume = 50;
+	}
 }
 
 void main() {
-    audio::play_sound("explosion.ogg");
-    visual::play_sound("flash.png");
+	audio::reset();
+	println(audio::volume); // 100
+	println(audio::music::volume); // 50
+	using namespace audio;
+	reset(); // No prefix needed after "using namespace".
 }
 ```
 
+The same namespace can be opened again in another place or file. `using namespace` can also stand outside of functions. Two colons without a name, as in `::volume`, mean the global scope.
+
 ## Type Aliases (typedef)
 
-Create alternative names for types:
+`typedef` gives another name to a primitive type. It doesn't work for classes or arrays.
 
 ```NVGT
-typedef int64 EntityID;
-typedef double Distance;
-
-void main() {
-    EntityID player_id = 12345;
-    Distance range = 42.5;
-}
+typedef int64 entity_id;
+entity_id player = 12345;
 ```
 
 ## Exception Handling
 
-Handle runtime errors gracefully:
+An exception is an error that happens while the script runs, such as a division by zero or a null handle. If nothing catches it, NVGT shows the message, the place where it happened and the chain of function calls, and the program ends.
+
+A `try` block catches exceptions, also from the functions that it calls. When one occurs, the rest of the block is skipped and the `catch` block runs. The catch has no parameter; `get_exception_info()` returns the message.
 
 ```NVGT
-void main() {
-    try {
-        // Code that might throw an exception
-        int result = risky_operation();
-    } catch {
-        // Handle the error
-        alert("Error", "Something went wrong!");
-    }
+#pragma console
+
+int divide(int a, int b) {
+	if (b == 0) throw("Nobody can divide by zero");
+	return a / b;
 }
 
-int risky_operation() {
-    // Throw an exception
-    throw("Invalid operation!");
-    return 0;
+void main() {
+	try {
+		println(divide(10, 0));
+	} catch {
+		println("Error: " + get_exception_info());
+		println("In " + get_exception_function() + ", line " + get_exception_line());
+	}
+	println("The program goes on.");
 }
 ```
+
+`throw` is a function in NVGT, called with the message in parentheses. To pass an exception on, throw again from the catch block. `assert(condition)` throws if the condition is false, and is a good way to state what must be true at a certain point.
+
+Exceptions are for errors. Where failure is a normal event, for example when a file doesn't exist, test the value that the function returns.
 
 ## Preprocessor Directives
 
+Lines beginning with `#` are handled before compilation.
+
 ### #include
 
-Include other script files:
+Inserts another script file. NVGT first looks in the folder of the file that contains the directive, then in the folders added with `#pragma include` or the configuration, and finally in its own include folder.
 
-```NVGT
-#include "speech.nvgt"           // From NVGT's include folder
-#include "my_utilities.nvgt"     // From your project folder
-#include "../shared/common.nvgt" // Relative path
 ```
+#include "speech.nvgt"
+#include "my_utilities.nvgt"
+#include "levels/*.nvgt"
+```
+
+As the last line shows, wildcards are allowed. Each file is included only once, no matter how often it is named, so included files need no protection against that.
 
 ### #pragma Directives
 
-Control compilation behavior:
+These give instructions to NVGT. Put values that contain anything other than letters, digits and underscores between quotes.
 
-```NVGT
-// Include a plugin
-#pragma plugin bass
+* `#pragma console`: the program uses the console, so that `print` and `println` have somewhere to write.
+* `#pragma include "folder"`: also search this folder for includes.
+* `#pragma plugin name`: load a plugin, such as `curl` or `sqlite3`.
+* `#pragma embed "sounds.dat"`: put this pack file into the compiled program.
+* `#pragma asset "sounds/*"`: ship these files with the compiled game. To store them under another path, add it after a semicolon: `"sounds;audio"`. A dollar sign at the beginning, as in `"$sounds/*"`, stores the files without compression in the packages that would otherwise compress them, such as an Android APK.
+* `#pragma document "readme.txt"`: like asset, but for files meant for the player to read.
+* `#pragma stub name`: use another stub for compilation.
+* `#pragma compiled_basename "MyGame"`: the name of the compiled program, without an extension.
+* `#pragma bytecode_compression 9`: how strongly to compress the compiled script, from 0 to 9.
+* `#pragma config "key=value"`: set an option of the toolkit configuration for this script. The options that begin with `scripting.` are read before the script is, and must be in a configuration file instead.
+* `#pragma no_auto_chdir`: don't switch to the folder of the script when it starts.
 
-// Embed an asset into the compiled executable
-#pragma embed my_sounds.dat
-
-// Include a document for distribution
-#pragma document readme.txt
-
-// Define the stub platform for compilation
-#pragma stub windows
-
-// Add additional assets
-#pragma asset sounds/*
-```
+The options themselves are described on the page Toolkit Configuration.
 
 ### Conditional Compilation
+
+Parts of a script can be left out of the compilation:
+
+* `#define WORD`: define a word. It has no value; it is either defined or not.
+* `#if WORD`: compile what follows only if the word is defined.
+* `#if_not WORD`: only if it isn't defined.
+* `#endif`: ends the part. Parts can be nested.
+
+There is no `#else`, `#ifdef` or `#undef`, and no calculation in the condition.
 
 ```NVGT
 #define DEBUG
 
-#if DEBUG
 void log(string message) {
-    // Only compiled in debug mode
-    alert("Debug", message);
+	#if DEBUG
+	alert("Debug", message);
+	#endif
+}
+
+void main() {
+	#if windows
+	log("This is Windows.");
+	#endif
+	#if_not windows
+	log("This is another system.");
+	#endif
+}
+```
+
+NVGT defines these words itself:
+
+* The platform: `windows`, `linux`, `mac`, `android` or `ios`. When compiling, this is the platform that you compile for.
+* `desktop` or `mobile`.
+* `arm64` on processors of that kind, and the combination with the platform, such as `mac_arm64`.
+* `plugin_` and a name, after a `#pragma plugin` with that name.
+* `include`, while an included file is being read. A library can thus contain a small test program that is only compiled when the library itself is run:
+
+```NVGT
+int triple(int n) { return n * 3; }
+
+#if_not include
+void main() {
+	alert("Test", triple(5));
 }
 #endif
-
-#ifndef RELEASE
-// Code for non-release builds
-#endif
 ```
+
+To find out while the script runs whether it was compiled, use the variable `SCRIPT_COMPILED`. A first line that begins with `#!` is ignored, so scripts can be made executable on Linux and macOS.
 
 ## Shared Code
 
-The `shared` keyword allows code to be shared across multiple script modules:
+A program can load further scripts while it runs, each as a separate module (see the Subscripting Tutorial). These keywords connect modules:
+
+* `shared` before a class, interface, enum, funcdef or function: modules that contain the same declaration use one common version, so objects can be passed between them. Shared code can only use other shared code and NVGT's own functions, not global variables.
+* `external shared class name;`: use the shared class of another module without repeating its code.
+* `import void name() from "module";`: declare a function of another module. The import must be bound before the first call, otherwise calling it throws "Unbound function called".
 
 ```NVGT
-shared class SharedConfig {
-    static int max_players = 4;
-    static string game_name = "My Game";
+shared interface game_plugin {
+	void initialize();
+	void shutdown();
 }
 
-shared interface Plugin {
-    void initialize();
-    void shutdown();
+shared int clamp_score(int value) {
+	return value < 0 ? 0 : value;
 }
 ```
+
+Text in brackets before a declaration, for example `[editable]`, is metadata. In normal scripts NVGT accepts and ignores it.
 
 ## Best Practices
 
 ### Variable Naming
 
-* Use descriptive names: `player_health` not `ph`
-* Use snake_case for variables and functions
-* Use PascalCase for class names
-* Use UPPER_CASE for constants
+* Use names that say what a thing is: `player_health`, not `ph`.
+* NVGT's own functions, methods and classes use small letters and underscores. Following this makes your code look consistent, but it isn't required.
+* Capitals are customary for constants: `MAX_ENEMIES`.
 
 ### Code Organization
 
-* Keep functions short and focused
-* Use classes to group related data and behavior
-* Separate code into multiple files for large projects
-* Comment complex logic
+* Keep functions short, with one task each.
+* Put data and the functions that work on it into a class.
+* Split large projects into several files and connect them with `#include`.
+* Write comments that explain why something is done, rather than what the line does.
 
 ### Performance Tips
 
-* Use `const` and references for large objects
-* Prefer integers over floating-point when possible
-* Use `reserve()` on arrays you know will grow
-* Avoid string concatenation in tight loops
+* Don't optimize before you know what is slow. The Performance Optimization Guide shows how to find out.
+* Pass strings and other large values as `const string &in`, and objects as handles, to avoid copies.
+* If you know how large an array will become, call `reserve` before filling it.
+* To build a long text, collect the pieces in an array and call `join` at the end.
 
-This reference covers the core features of AngelScript as used in NVGT. For information about NVGT-specific classes and functions like `sound`, `timer`, `pathfinder`, and more, see the API Reference section of this documentation.
+## Differences from BGT
+
+* Property accessors need the word `property`: `int get_health() const property`.
+* `foreach`, `auto`, `**`, `try` and `catch`, namespaces, mixins, anonymous functions, named arguments, `using namespace`, and negative array indexes are new.
+* `#if`, `#if_not`, `#define` and `#endif` are new, and so are most pragmas.
+* BGT stopped a script after 10,000 nested function calls. NVGT has no such limit by default.
+* Array types are written `int[]` as before, and array methods still have names such as `insert_last` and `remove_at`.
+* The functions and classes of BGT that NVGT has renamed or replaced are covered on the page about upgrading from BGT, in the Getting Started section.

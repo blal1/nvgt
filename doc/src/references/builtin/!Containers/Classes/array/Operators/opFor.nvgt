@@ -1,11 +1,18 @@
 /**
-	Overloads the OpFor* loop iterators, allowing the foreach loop using a key and a value.
+	Allows an array to be used in a foreach loop.
+	1. foreach (T value : array)
+	2. foreach (T value, int64 index : array)
+	## Remarks:
+		The first variable receives the value of each item, and the optional second one its index. The type of the variables may also be auto.
+		The value is a copy, so changing it doesn't change the array. If the array contains handles, declare the variable as a handle, and you can work with the objects themselves.
+		Don't add or remove items of the array inside of the loop.
+		These methods are called by the loop, and there is normally no need to call them yourself: opForBegin, opForEnd, opForNext, opForValue0 and opForValue1.
 */
 
 // Example:
 void main() {
 	string[] a = {"Apple", "Banana", "Cherry"};
-	foreach(string v, int k: a) {
-		alert("Array", "Index "+k+"="+v);
+	foreach (string value, int index : a) {
+		alert("Array", "Item " + index + " is " + value);
 	}
 }

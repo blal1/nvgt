@@ -1,8 +1,10 @@
 /**
 	Converts a string to lowercase, modifying the calling string object.
-	string& string::lower();
+	string& string::lower_this();
 	## Returns:
-		string&: a reference to the specified string in lowercase.
+		string&: a reference to the calling string, now in lowercase.
+	## Remarks:
+		Letters outside of ASCII are converted too, provided that the string is encoded in UTF-8.
 */
 
 // Example:
@@ -12,6 +14,6 @@ void main() {
 		alert("Info", "You typed a blank string.");
 		exit(1);
 	}
-	text = text.lower_this();
+	text.lower_this();
 	alert("Your string lowercased is", text);
 }

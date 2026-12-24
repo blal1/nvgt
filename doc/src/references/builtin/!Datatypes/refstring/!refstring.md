@@ -4,7 +4,7 @@ A reference-counted string wrapper for sharing strings between contexts.
 The refstring class wraps a standard string in a reference-counted object, allowing the string to be shared between different parts of your code without copying.
 
 ## Constructor:
-`refstring@`
+`refstring();`
 
 ## Properties:
 * `string str`: the underlying string value.

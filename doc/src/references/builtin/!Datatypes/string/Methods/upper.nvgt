@@ -1,8 +1,10 @@
 /**
 	Converts a string to uppercase, returning a new string.
-	string string::upper();
+	string string::upper() const;
 	## Returns:
-		string: the specified string in uppercase.
+		string: a copy of the string in uppercase.
+	## Remarks:
+		The original string is not changed. Letters outside of ASCII are converted too, provided that the string is encoded in UTF-8.
 */
 
 // Example:

@@ -1,8 +1,10 @@
 /**
 	Converts a string to lowercase, returning a new string.
-	string string::lower();
+	string string::lower() const;
 	## Returns:
-		string: the specified string in lowercase.
+		string: a copy of the string in lowercase.
+	## Remarks:
+		The original string is not changed. Letters outside of ASCII are converted too, provided that the string is encoded in UTF-8.
 */
 
 // Example:

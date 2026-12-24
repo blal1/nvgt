@@ -7,7 +7,9 @@ Compare two var values.
 int: -1 if this var is less than other, 0 if equal, 1 if greater.
 
 ## Remarks:
-Comparison between vars uses the underlying values. If the vars contain different types, they are converted to a common type for comparison.
+Comparison between vars uses the underlying values. If the left var contains a string, the values are compared as text, even if the right one is a number. A var containing "10" is therefore less than one containing 9. Convert both to numbers first if this isn't what you want.
+
+An empty var compares as equal to anything, so check the empty property before you compare.
 
 This operator enables use of `<`, `>`, `<=`, `>=` operators between var values.
 

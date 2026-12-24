@@ -6,3 +6,12 @@ Removes the last item from the array.
 
 ## Remarks:
 Calling this method on an empty array will throw an index out of bounds exception.
+
+## Example:
+```NVGT
+void main() {
+	string[] items = {"sword", "lamp", "rope"};
+	items.remove_last();
+	alert("Items", join(items, ", ")); // sword, lamp
+}
+```

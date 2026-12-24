@@ -4,10 +4,13 @@ Add a value to the var and store the result.
 ```
 int var::opAddAssign(int value);
 uint var::opAddAssign(uint value);
+int16 var::opAddAssign(int16 value);
+uint16 var::opAddAssign(uint16 value);
 int64 var::opAddAssign(int64 value);
 uint64 var::opAddAssign(uint64 value);
 float var::opAddAssign(float value);
 double var::opAddAssign(double value);
+bool var::opAddAssign(bool value);
 string var::opAddAssign(const string&in value);
 ```
 

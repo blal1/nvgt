@@ -11,8 +11,6 @@
 // Example:
 void main() {
 	string[] items;
-	bool insert = random_bool();
-	if (insert)
-		items.insert_last(1);
+	if (random_bool()) items.insert_last("lamp");
 	alert("The array is", items.empty() ? "empty" : "not empty");
 }

@@ -1,12 +1,29 @@
 # deserialize
-Deserializes the contents of a string into a dictionary.
+Turns a string created by dictionary::serialize back into a dictionary.
 
-`dictionary@ deserialize(const string&in);`
+`dictionary@ deserialize(const string&in data);`
 
 ## Arguments:
-* const string&in: The string to deserialize.
+* const string&in data: the serialized dictionary.
+
+## Returns:
+dictionary@: a new dictionary. It is empty if the string is empty or wasn't created by the serialize method.
 
 ## Remarks:
-The format used for serializing/deserializing is different to that used by BGT.
+If the string begins correctly but is damaged or cut off later on, an exception is thrown. Use a try block when you read files that players could have changed.
 
-The corresponding `serialize` function can be found as a method in the dictionary class.
+Strings written by older versions of NVGT can still be read. The format of BGT is a different one and isn't supported.
+
+The dictionary contains only what serialize was able to store, see there.
+
+## Example:
+```NVGT
+void main() {
+	dictionary original = {{"level", 4}};
+	string data = original.serialize();
+	dictionary@ copy = deserialize(data);
+	int level;
+	if (copy.get("level", level)) alert("Level", level); // 4
+	alert("Size of an invalid one", deserialize("nonsense").size()); // 0
+}
+```

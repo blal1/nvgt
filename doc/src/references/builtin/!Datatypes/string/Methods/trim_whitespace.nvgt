@@ -1,8 +1,8 @@
 /**
 	Trims any and all whitespace from the beginning and end of a string, returning a new string.
-	string string::trim_whitespace();
+	string string::trim_whitespace() const;
 	## Returns:
-		string: the specified string, with any trailing/leading whitespace removed.
+		string: a copy of the string, with any trailing/leading whitespace removed.
 	## Remarks:
 		Any and all whitespace, including the tab character and new lines, will be removed.
 */

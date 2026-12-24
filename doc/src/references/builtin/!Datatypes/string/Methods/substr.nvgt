@@ -1,14 +1,15 @@
 /**
 	Extracts a substring starting at the given index and containing a specific number of characters.
-	string string::substr(uint start = 0, int count = -1);
+	1. string string::substr(uint start = 0, int count = -1) const;
+	2. string string::substr(int start, int count = -1) const;
 	## Arguments:
-		* uint start = 0: The index where the substring begins (inclusive).
-		* int count = -1: The number of characters to include in the substring (see remarks).
+		* start: the position where the substring begins. A negative number counts from the end of the string.
+		* int count = -1: the number of characters to extract, or -1 for everything up to the end.
 	## Returns:
-		string: A new string with the characters modified.
-	## Remarks
+		string: the extracted part.
+	## Remarks:
 		If the count is out of bounds, the string is returned from the start index to the end.
-		If the start index is out of bounds, an empty string is returned.
+		If start is beyond the end of the string, an empty string is returned. If it is negative and goes beyond the beginning, the substring begins at the first character.
 		This is useful for working with fixed length data (for instance, give me 4 characters at position 4). If you want to split a string between start and end points, prefer slice.
 */
 
@@ -17,4 +18,5 @@ void main() {
 	string text = "Hello, world!";
 	string substring = text.substr(7, 5); // Extracts "world"
 	alert("Info", substring);
+	alert("Last character", text.substr(-1)); // !
 }

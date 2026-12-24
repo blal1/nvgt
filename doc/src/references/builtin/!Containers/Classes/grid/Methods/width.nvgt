@@ -1,6 +1,6 @@
 /**
 	Returns the current width of the grid.
-	uint grid::width();
+	uint grid::width() const;
 	## Returns:
 		uint: the width of the grid.
 */

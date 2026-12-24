@@ -1,16 +1,35 @@
 # dictionary
-This container stores multiple pieces of data of almost any type, which are stored and referenced by unique keys which are just arbitrary strings.
-1. `dictionary();`
-2. `dictionary({{"key1", value1}, {"key2", value2}});`
+This container stores any number of values of almost any type, each under a unique name called the key, which is a string.
 
-## Arguments (2):
-* {{"key", value}}: default values to set in the dictionary, provided in the format shown.
+1. `dictionary();`
+2. `dictionary d = {{"key1", value1}, {"key2", value2}};`
 
 ## Remarks:
-The idea behind a dictionary, or hash map / hash table as they are otherwise called, is that one can store some data referenced by a certain ID or key, before later retrieving that data very quickly given that same key used to store it.
+A dictionary is the right choice when you want to look something up by its name: the price of an item, the settings of a game, or the sound that belongs to a surface. It finds a value quickly even if there are thousands of keys, while in an array you would have to compare one item after the other. Internally it is a [hash table](https://en.wikipedia.org/wiki/Hash_table).
 
-Though explaining the details and guts of how hash maps work internally is beyond the scope of this documentation, here is an [overly in depth wikipedia article](https://en.wikipedia.org/wiki/Hash_table) that is sure to teach you more than you ever wished to know about this data structure. Honestly unless you wish to write your own dictionary implementation yourself in a low level language and/or are specifically worried about the efficiency of storing vast amounts of similar data which could stress the algorithm, it's enough to know that the dictionary internally turns your string keys into integer hashes, which are a lot faster for the computer to compare than the characters in the key strings themselves. Combine this with clever use of small lists or buckets determined by even more clever use of bitwise operations and other factors, and what you're left with is a structure that can store thousands of keys while still being able to look up a value given a key so quickly it's like magic, at least compared to the least efficient alternative which is looping through your thousands of data points and individually comparing them in order to find just one value you wish to look up.
+Keys are case-sensitive: "Sword" and "sword" are two different keys. The values can be numbers, booleans, strings, enums, objects and handles, mixed as you like.
 
-NVGT's dictionaries are unordered, meaning that the get_keys() method will likely not return a list of keys in the order that you added them. In cases where this is very important to you, you can create a string array along side your dictionary and manually store key names yourself and then loop through that array instead of the output of get_keys() when you want to enumerate a dictionary in an ordered fassion. Note, of course, that this makes the entire system less efficient as now deleting or updating a key in the dictionary requires you to loop through your string array and find the key that needs deleting or updating, and dictionaries exist exactly to avoid such an expensive loop, though the same efficiency is preserved when simply looking up a key in the dictionary without writing to it, which can be enough in many cases. While in most cases it's best to write code that does not rely on the ordering of items in a dictionary, this at least provides an option to choose between ordering and better efficiency, should you really need such a thing.
+There are two ways of storing and reading a value:
 
-Look at the individual documented methods of this class for examples of it's usage.
+* `d.set("health", 100);` and `d.get("health", variable);`. The get method returns false if the key doesn't exist or if the value can't be stored in the variable.
+* `d["health"] = 100;` and `int(d["health"])`. This is shorter, but only suitable for reading when you know that the key exists, because reading a missing key in this way creates it.
+
+When you store an object, the dictionary keeps a copy of it. Put an @ before the object to store a handle to the original: `@d["player"] = hero;` or `d.set("player", @hero);`. To read it, use `cast<player>(d["player"])` or `d.get("player", @hero)`.
+
+Dictionaries are unordered. Neither get_keys nor a foreach loop is guaranteed to deliver the keys in the order in which you added them. If the order matters, sort the array returned by get_keys, or keep an additional array with the keys.
+
+Assigning a dictionary to another one copies all entries. Use a handle, `dictionary@`, to refer to the same one.
+
+## Example:
+```NVGT
+void main() {
+	dictionary player = {{"name", "Hero"}, {"health", 100}};
+	player["gold"] = 25;
+	int health;
+	if (player.get("health", health)) alert("Health", health);
+	alert("Name", string(player["name"]));
+	string text;
+	foreach (auto value, string key : player) text += key + " ";
+	alert(player.size() + " entries", text);
+}
+```

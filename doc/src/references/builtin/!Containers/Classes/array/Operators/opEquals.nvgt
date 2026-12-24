@@ -1,8 +1,13 @@
 /**
 	Overloads the == operator, checking if two arrays are equal.
-	bool array::opEquals(const array&in other);
+	bool array::opEquals(const T[]&in other) const;
 	## Arguments:
-		* const array&in other: the array to compare.
+		* const T[]&in other: the array to compare.
+	## Returns:
+		bool: true if both arrays have the same length and equal items in the same order.
+	## Remarks:
+		Objects are compared with their opEquals or opCmp method. If the class has neither, two arrays are only equal if they hold handles to the same objects.
+		The != operator works as well.
 */
 
 // Example:

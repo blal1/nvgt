@@ -3,12 +3,14 @@
 	void string::resize(uint new_size);
 	## Arguments:
 		* uint new_size: the new size of the string (in bytes).
+	## Remarks:
+		If the string gets longer, zero bytes are added at the end. If it gets shorter, the end is cut off, which can split a character that consists of several bytes.
 */
 
 // Example:
 void main() {
 	string test = "abcdef";
-	alert("The string is", test.length() + " characters");
+	alert("The string is", test.length() + " bytes long");
 	test.resize(3);
-	alert("The string is", test.length() + " characters");
+	alert("The string is", test.length() + " bytes long: " + test);
 }

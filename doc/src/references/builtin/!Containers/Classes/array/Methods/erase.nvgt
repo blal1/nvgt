@@ -5,7 +5,8 @@
 	## Arguments:
 		* uint index: the position to be removed.
 	## Remarks:
-		Please note that the position value is zero-based, and failure to define the correct index will cause NVGT to throw an "index out of bounds" exception.
+		The position is zero-based, and an index that doesn't exist throws an "index out of bounds" exception. Negative indexes aren't accepted here.
+		All following items move forward by one place. If you remove items in a loop, run through the array backwards, otherwise the item after each removed one is skipped.
 */
 
 // Example:

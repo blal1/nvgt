@@ -8,6 +8,7 @@ string& string::opAssign(float value);
 string& string::opAssign(int64 value);
 string& string::opAssign(uint64 value);
 string& string::opAssign(bool value);
+string& string::opAssign(const var&in value);
 ```
 
 ## Arguments:
@@ -17,10 +18,10 @@ string& string::opAssign(bool value);
 string&: a reference to this string after assignment.
 
 ## Remarks:
-The = operator allows assigning a new value to a string. When used with non-string types, the value is automatically converted to its string representation, completely replacing the previous content.
+The = operator allows assigning a new value to a string. When used with non-string types, the value is automatically converted to its string representation, completely replacing the previous content. Floating-point numbers are written with up to 15 significant digits, and without a fraction if they are whole: 3.0 becomes "3".
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
 	string s;
 	s = "Hello";

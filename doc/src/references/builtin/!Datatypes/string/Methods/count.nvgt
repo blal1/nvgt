@@ -1,11 +1,13 @@
 /**
 	Count the number of times a substring appears in another string.
-	uint64 string::count(const string&in search, uint64 start = 0);
+	uint64 string::count(const string&in search, uint64 start = 0) const;
 	## Arguments:
 		* const string&in search: the substring to search for.
 		* uint64 start = 0: the zero-based position to start searching at.
 	## Returns:
-		uint64: the number of occurances of the given substring found.
+		uint64: the number of occurrences of the given substring found.
+	## Remarks:
+		Occurrences that overlap are all counted, so "aaa".count("aa") returns 2. An empty search string is never found.
 */
 
 // Example:

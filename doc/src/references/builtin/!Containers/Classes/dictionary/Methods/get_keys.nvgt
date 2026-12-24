@@ -1,8 +1,11 @@
 /**
 	Returns a string array containing the key names in the dictionary.
-	string[]@ dictionary::get_keys();
+	string[]@ dictionary::get_keys() const;
 	## Returns:
-		string[]@: the  list of keys in the dictionary on success, 0 otherwise.
+		string[]@: an array with all keys, which is empty if the dictionary is empty.
+	## Remarks:
+		The order of the keys is undefined. Call sort_ascending on the array if you need a fixed one.
+		The array is a copy. It is therefore safe to loop over it while adding or deleting keys of the dictionary.
 */
 
 // Example:

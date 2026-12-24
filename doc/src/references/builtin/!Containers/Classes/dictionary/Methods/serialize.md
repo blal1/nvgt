@@ -1,12 +1,34 @@
 # serialize
-Serializes the dictionary into a string.
+Turns the whole dictionary into a string that can be stored in a file or sent over a network.
 
 `string dictionary::serialize();`
 
-## Arguments:
-None.
+## Returns:
+string: the serialized dictionary, or an empty string if the dictionary is empty.
 
 ## Remarks:
-The format used for serializing is different to that used by BGT.
+Use the global function deserialize to turn the string back into a dictionary. The string contains binary data, so when you write it to a file yourself, open the file in binary mode. The functions file_put_contents and file_get_contents can be used without any special care.
 
-Please note the corresponding deserialize method is a standalone global function.
+These types can be serialized: numbers, booleans, enums, strings, vectors, dictionaries, arrays of supported types, json_object, json_array, name_value_collection, and objects of your own classes under the following condition. The class must have a constructor that takes a dictionary, which restores an object, and a method `dictionary@ opCast()`, which returns its data. See the Serialization Tutorial.
+
+Values of any other type are left out without an error. If something is missing after loading, this is the first thing to check.
+
+The format is different from the one used by BGT, so files written by BGT games can't be read with it. The data is neither compressed nor encrypted.
+
+## Example:
+```NVGT
+void main() {
+	dictionary game;
+	game["level"] = 4;
+	game["name"] = "Hero";
+	game["items"] = string[] = {"sword", "lamp"};
+	string data = game.serialize();
+
+	dictionary@ loaded = deserialize(data);
+	string[]@ items;
+	int level;
+	if (loaded.get("level", level) and loaded.get("items", @items)) {
+		alert("Level " + level, join(items, ", "));
+	}
+}
+```

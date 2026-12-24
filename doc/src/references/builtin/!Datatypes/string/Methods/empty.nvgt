@@ -1,7 +1,7 @@
 /**
 	Check to see if a string is empty.
-	1. bool string::empty();
-	2. bool string::is_empty();
+	1. bool string::empty() const;
+	2. bool string::is_empty() const;
 	## Returns:
 		bool: True if the string is empty; false otherwise.
 */

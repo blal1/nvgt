@@ -1,8 +1,10 @@
 /**
 	Appends the items from another array into this array.
-	void array::extend(const array<T>& arr);
+	void array::extend(const T[]& arr);
 	## Arguments:
-		* const array<T>& arr: The array to be inserted.
+		* const T[]& arr: the array whose items are appended.
+	## Remarks:
+		The items are copied, the other array is not changed. An array can be appended to itself, which doubles its content.
 */
 
 // Example:

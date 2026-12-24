@@ -1,13 +1,19 @@
 /**
 	Overloads the = operator, allowing you to assign an array to another, already existing one.
-	array& opAssign(const array&in);
+	T[]& array::opAssign(const T[]&in other);
 	## Arguments:
-		* const array&in: the array to assign.
+		* const T[]&in other: the array to copy.
+	## Returns:
+		T[]&: this array.
+	## Remarks:
+		All previous items are replaced by copies of the items of the other array. In an array of handles, the handles are copied, so that both arrays refer to the same objects. To make a handle refer to another array without copying, write `@a = b;`.
 */
 
 // Example:
 void main() {
 	string[] a = {"Apple", "Banana", "Cherry"};
-	string[] b = a;
-	alert("Fruity!", join(b, ", "));
+	string[] b;
+	b = a;
+	b[0] = "Apricot"; // Only changes b.
+	alert("Fruity!", join(a, ", ") + " and " + join(b, ", "));
 }

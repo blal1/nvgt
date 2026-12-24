@@ -1,23 +1,25 @@
 # replace_range
 Replace a specified number of characters at the provided index with a new string.
 
-`string string::replace_range(uint start, int count, const string&in replacement);`
+`string string::replace_range(uint start, int count, const string&in replacement) const;`
 
 ## Arguments:
-* uint start: The position to insert the new string.
+* uint start: the position of the first character to replace.
 * int count: The number of characters to replace.
 * const string&in replacement: the string to insert.
 
 ## Returns:
-string: the specified string with the replacement applied.
+string: a copy of the string with the replacement applied.
 
-## Remarks
-Note the word "replace" here implies the deletion of an old string and adding a new string in its place. A better, though still slightly ambiguous word might be "overwrite". It is similar, though by no means identical, to the following:
+## Remarks:
+The new text can be longer or shorter than the part that it replaces.
+
+If fewer than count characters follow the start position, everything up to the end is replaced. If start is not inside of the string, or count is less than 1, the string stays as it is.
+
+## Example:
+```NVGT
+void main() {
+	string text = "I like cats a lot.";
+	alert("Text", text.replace_range(7, 4, "parrots")); // I like parrots a lot.
+}
 ```
-string.erase(start, count);
-string.insert(start, replacement);
-```
-
-In the event of boundary errors (start + count >= length), an exception is thrown.
-
-If count <= 0, no processing takes place.

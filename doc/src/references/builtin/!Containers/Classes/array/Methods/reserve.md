@@ -1,10 +1,26 @@
 # reserve
-allocates the memory needed to hold the given number of items, but doesn't initialize them.
+Allocates the memory needed to hold the given number of items, without adding any items.
 
 `void array::reserve(uint length);`
 
 ## Arguments:
-* uint length: the size of the array you want to reserve.
+* uint length: the number of items to make room for.
 
 ## Remarks:
-This method is provided because in computing, memory allocation is expensive. If you want to add 5000 elements to an array and you call array.insert_last() 5000 times without calling this reserve() method, you will also perform nearly 5000 memory allocations, and each one of those is a lot of work for the OS. Instead, you can call this function once with a value of 5000, which will perform only one expensive memory allocation, and now at least for the first 5000 calls to insert_last(), the array will not need to repetitively allocate tiny chunks of memory over and over again to add your intended elements. The importance of this cannot be stressed enough for large arrays, using the reserve() method particularly for bulk array inserts can literally speed your code up by hundreds of times in the area of array management.
+The length of the array doesn't change. This method only affects speed.
+
+An array keeps its items in one block of memory. When an item is added and the block is full, a new block with room for exactly one more item is allocated, and everything is moved there. So if you add 5000 items with insert_last one after the other, this happens nearly 5000 times. If you call reserve(5000) first, it happens once.
+
+It is worth using before loops that add many items when you know roughly how many there will be. For small arrays it makes no noticeable difference.
+
+If the array already has room for that many items, nothing happens.
+
+## Example:
+```NVGT
+void main() {
+	int[] squares;
+	squares.reserve(5000);
+	for (int i = 0; i < 5000; i++) squares.insert_last(i * i);
+	alert("Number of items", squares.length()); // 5000
+}
+```

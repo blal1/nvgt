@@ -1,14 +1,25 @@
 # find_first_of
-Find the first occurrence of any character in the search string.
+Find the first character that is in a given list of characters.
 
-`int string::find_first_of(const string&in search, uint start = 0);`
+`int string::find_first_of(const string&in search, uint start = 0) const;`
 
 ## Arguments:
-* search: A string of characters to search for.
-* start: The index to start searching from. Default is 0 (beginning).
+* const string&in search: the characters to look for.
+* uint start = 0: the position to start searching from.
 
-## Returns
-The position where a match was found, or -1 otherwise.
+## Returns:
+int: the position of the character that was found, or -1 if there is none.
 
-## Remarks
-Where find and find_first will find an occurrence of an entire substring, this will match any character. This is useful, for instance, if you need to search for delimiters before splitting.
+## Remarks:
+While find and rfind look for a whole string, this method stops at any single one of the given characters.
+
+The characters are compared byte by byte. Characters outside of ASCII consist of several bytes and don't work reliably here.
+
+## Example:
+```NVGT
+void main() {
+	string text = "sword,lamp;rope";
+	int separator = text.find_first_of(",;"); // 5
+	alert("First item", text.substr(0, separator)); // sword
+}
+```

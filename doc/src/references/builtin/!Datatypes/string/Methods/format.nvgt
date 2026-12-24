@@ -1,21 +1,21 @@
 /**
-	Formats a string with placeholders.
-	string string::format(const ?&in = null...);
+	Fills in the placeholders of a string.
+	1. string string::format(const ?&in value0 = null, const ?&in value1 = null, ...) const;
+	2. string string::format(string[]@ elements) const;
 	## Arguments:
-		* const ?&in = null: Any stringable value. You can pass up to 16 parameters.
+		* const ?&in value0, value1 and so on (1): up to 16 values of any printable types.
+		* string[]@ elements (2): an array with the values.
 	## Returns:
-		Returns the formatted string.
+		string: a copy of the string in which %0 is replaced by the first value, %1 by the second, and so on.
 	## Remarks:
-		This method is useful in situations when:
-		1. You want to have multiple formats for messages, such as short and long messages.
-		2. You don't want to use concatenation.
-		3. You want to use a placeholder more than once in a string.
+		A placeholder can appear more than once and in any order. One without a matching value is removed.
+		Compared to joining pieces of text with +, this has the advantage that the whole sentence stays in one string. This matters for translations, since other languages may need another order.
+		This isn't the format function of C, so placeholders such as %d don't work. To control the number of digits, use the functions round, format_int and format_float.
 */
 
 // Example:
 void main() {
-	string[] greetings = {"Hello %0! How are you?", "Hola %0! ¿Cómo estás?"};
-	string[] messages = {"You have %0 health", "%0 health"};
-	alert("Greeting:", greetings[random(0, 1)].format("Literary"));
-	alert("Message:", messages[random(0, 1)].format(1000));
+	string[] messages = {"You have %0 health and %1 gold.", "Health %0, gold %1."};
+	alert("Message", messages[random(0, 1)].format(100, 25));
+	alert("Order", "%1 before %0".format("B", "A")); // A before B
 }

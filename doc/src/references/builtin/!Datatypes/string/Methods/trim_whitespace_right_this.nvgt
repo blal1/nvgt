@@ -1,8 +1,8 @@
 /**
 	Trims any and all whitespace from the right side of a string, modifying the calling string.
-	string& string::trim_whitespace_right();
+	string& string::trim_whitespace_right_this();
 	## Returns:
-		string&: a two-way reference to the specified string, with the whitespace removed from the right side.
+		string&: a reference to the calling string.
 	## Remarks:
 		Any and all whitespace, including the tab character and new lines, will be removed.
 */
@@ -14,6 +14,6 @@ void main() {
 		alert("Info", "You didn't enter a string.");
 		exit();
 	}
-	text = text.trim_whitespace_right();
+	text.trim_whitespace_right_this();
 	alert("Trimmed string", text);
 }

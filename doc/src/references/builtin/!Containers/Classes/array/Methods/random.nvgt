@@ -2,8 +2,12 @@
 	Returns a random element in the array.
 	1. const T& array::random() const;
 	2. const T& array::random(random_interface@ rng) const;
+	## Arguments (2):
+		* random_interface@ rng: the random number generator to use. You can also pass a random_pcg, random_well, random_gamerand, random_xorshift or random_generator directly.
+	## Returns:
+		const T&: a random item of the array.
 	## Remarks:
-		This method can be called without a parameter, in which case it will use the default random algorithm, with any of the several built-in random number generators, or any class that implements the random_interface.
+		Without a parameter, the default random number generator is used. An exception is thrown if the array is empty.
 */
 
 // Example:

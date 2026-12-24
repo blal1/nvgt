@@ -1,8 +1,8 @@
 /**
 	Trims any and all whitespace from the right side of a string, returning a new string.
-	string string::trim_whitespace_right();
+	string string::trim_whitespace_right() const;
 	## Returns:
-		string: the specified string, with the whitespace removed from the right side.
+		string: a copy of the string, with the whitespace removed from the right side.
 	## Remarks:
 		Any and all whitespace, including the tab character and new lines, will be removed.
 */

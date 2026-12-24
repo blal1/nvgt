@@ -4,6 +4,8 @@
 	## Arguments:
 		* uint start: the index to start removing at.
 		* uint count: the number of items to remove.
+	## Remarks:
+		If fewer than count items follow the start position, everything up to the end of the array is removed. If start is greater than the length of the array, an index out of bounds exception is thrown.
 */
 
 // Example:

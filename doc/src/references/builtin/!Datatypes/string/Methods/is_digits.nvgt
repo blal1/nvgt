@@ -1,12 +1,14 @@
 /**
-    Checks if a string is only digits (numbers).
-    ## Arguments:
-        * string encoding = "UTF8": The encoding to check against, with the UTF8 encoding being cached for speed.
-    ## Returns:
-        bool: true if the input string is only digits; false otherwise.
-    ## Remarks:
-        This function only returns true if the string contains digits in the given encoding. If a single non-numaric character is encountered, this function will return false.
-        If this function is called on a string that contains data that is not in the specified encoding, the results are undefined.
+	Checks whether a string contains only digits and nothing else.
+	bool string::is_digits(const string&in encoding = "") const;
+	## Arguments:
+		* const string&in encoding = "": the name of the encoding of the string, such as "windows-1252". An empty string means UTF-8.
+	## Returns:
+		bool: true if the input string is only digits; false otherwise.
+	## Remarks:
+		An empty string returns false, and so does an unknown encoding. The minus sign and the decimal separator are not digits, so this function accepts "12", but neither "-12" nor "1.5".
+		This function only returns true if the string contains only digits in the given encoding. If a single non-numeric character is encountered, this function will return false.
+		If this function is called on a string that contains data that is not in the specified encoding, the results are undefined.
 */
 
 // Example:
@@ -14,5 +16,5 @@ void main() {
 	alert("Example", "123".is_digits()); // Should return true.
 	string input = input_box("Example", "Enter a string");
 	if (input.is_digits()) alert("Example", "This string is only digits.");
-	else alert("Example", "This input contains non-numaric characters.");
+	else alert("Example", "This input contains non-numeric characters.");
 }

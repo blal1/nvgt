@@ -1,8 +1,10 @@
 /**
 	Store a new value in an any object, replacing an existing one.
-	void store(?&in value);
+	1. void any::store(?&in value);
+	2. void any::store(const int64&in value);
+	3. void any::store(const double&in value);
 	## Arguments:
-		* ?&in value: The value that should be stored (can be any type).
+		* value: the value that should be stored. An object is copied. To store a handle to it instead, put an @ before it.
 */
 
 // Example:

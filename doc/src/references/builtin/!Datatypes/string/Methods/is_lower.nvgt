@@ -1,11 +1,12 @@
 /**
 	Checks whether a string is completely lowercase.
-	bool string::is_lower(string encoding = "UTF8");
+	bool string::is_lower(const string&in encoding = "") const;
 	## Arguments:
-		* string encoding = "UTF8": The encoding to check against, with the UTF8 encoding being cached for speed.
+		* const string&in encoding = "": the name of the encoding of the string, such as "windows-1252". An empty string means UTF-8.
 	## Returns:
 		bool: true if the input string is lowercase.
 	## Remarks:
+		An empty string returns false, and so does an unknown encoding. Spaces and digits are neither uppercase nor lowercase, so a string containing them returns false as well. To test whether a text has no uppercase letters, compare it with a converted copy: `text == text.lower()`.
 		This function only returns true if the string contains only lowercase characters in the given encoding. If a single uppercase or punctuation character is encountered, this function will return false.
 		If this function is called on a string that contains data that is not in the specified encoding, the results are undefined.
 */

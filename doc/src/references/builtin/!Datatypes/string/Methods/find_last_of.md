@@ -1,14 +1,25 @@
 # find_last_of
-Find the first occurrence of any character in the search string, searching right to left.
+Find the last character that is in a given list of characters.
 
-`int string::find_last_of(const string&in search, uint start = 0);`
+`int string::find_last_of(const string&in search, int start = -1) const;`
 
 ## Arguments:
-* search: a string of characters to search for.
-* start: The index to start searching from. Default is -1 (end).
+* const string&in search: the characters to look for.
+* int start = -1: the position to start from, searching backwards. By default, the search begins at the end of the string.
 
-## Returns
-The position where a match was found, or -1 otherwise.
+## Returns:
+int: the position of the character that was found, or -1 if there is none.
 
-## Remarks
-Where find and find_last will find an occurrence of an entire substring, this will match any character. This is useful, for instance, if you need to search for delimiters before splitting.
+## Remarks:
+While find and rfind look for a whole string, this method stops at any single one of the given characters.
+
+The characters are compared byte by byte. Characters outside of ASCII consist of several bytes and don't work reliably here.
+
+## Example:
+```NVGT
+void main() {
+	string path = "C:\\games/sounds\\step.ogg";
+	int slash = path.find_last_of("/\\"); // Finds either kind of slash.
+	alert("File name", path.substr(slash + 1)); // step.ogg
+}
+```

@@ -1,22 +1,23 @@
 /**
-	This type is essentially just a more convenient 2d array. One place it's super useful is when representing a game board.
-	In this documentation, "T" refers to the dynamic type that a grid was instanciated with.
+	A two-dimensional array with a fixed width and height, for example for a game board or a tile map.
+	In this documentation, "T" refers to the type of the values that the grid holds.
 	1. `grid<T>();`
 	2. `grid<T>(uint width, uint height);`
-	## Arguments (2):
+	3. `grid<T>(uint width, uint height, const T&in value);`
+	## Arguments (2 and 3):
 		* uint width: the width of the grid.
 		* uint height: the height of the grid.
+		* const T&in value (3): the value that every cell receives.
 	## Remarks:
-		One of the things that makes this class especially convenient is its opIndex overload. It's possible to index into a grid like:
-		`my_grid[1, 2];`
-		to access the value at (1, 2) on your grid.
-		Besides the constructors listed above, you can also make a grid using the brace syntax, similar to arrays, like this:
-		`grid<T> g={{item1, item2}, {item3, item4}}`
+		Cells are accessed with two indexes, the x and the y position, both beginning at 0: `my_grid[1, 2]` is the cell in the second column of the third row.
+		If the cells are numbers or booleans, the second constructor leaves them uninitialized, so they contain random values. Use the third one to be sure what they contain.
+		You can also create a grid from lists, one for each row: `grid<int> g = {{1, 2, 3}, {4, 5, 6}};` is 3 wide and 2 high, and `g[2, 0]` is 3.
 */
 
 // Example:
 void main() {
-	grid<bool> game_board(10, 10); // a 10x10 grid of booleans.
-	game_board[4, 4] = true; // set the center of the board to true.
-	alert("The center of the board is", game_board[4, 4]);
+	grid<bool> mines(9, 9, false); // No mines yet.
+	mines[4, 4] = true; // One in the center.
+	alert("Is there a mine in the center?", mines[4, 4]);
+	alert("And in the corner?", mines[0, 0]);
 }

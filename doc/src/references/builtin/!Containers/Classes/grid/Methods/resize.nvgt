@@ -4,6 +4,8 @@
 	## Arguments:
 		* uint width: the width you want to resize the grid to.
 		* uint height: the height you want to resize the grid to.
+	## Remarks:
+		Cells that exist before and after the change keep their values and positions. New cells of numbers and booleans are uninitialized, so assign them a value before you read them.
 */
 
 // Example:

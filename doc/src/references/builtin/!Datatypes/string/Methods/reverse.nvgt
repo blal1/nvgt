@@ -1,8 +1,8 @@
 /**
 	Reverse a string.
-	string string::reverse(string encoding = "UTF8");
+	string string::reverse(const string&in encoding = "") const;
 	## Arguments:
-		* string encoding = "UTF8": The string's encoding, with UTF8 cached for speed.
+		* const string&in encoding = "": the name of the encoding of the string. An empty string means UTF-8.
 	## Returns:
 		string: The specified string in reverse.
 	## Remarks:

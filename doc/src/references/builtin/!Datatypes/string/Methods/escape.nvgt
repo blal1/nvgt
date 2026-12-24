@@ -1,17 +1,18 @@
 /**
-	Modify a string with suitable escape sequencing.
-	string string::escape(bool strict_JSON = false);
+	Replaces special characters in a string by escape sequences, for example a line break by a backslash and the letter n.
+	string string::escape(bool strict_json = false) const;
 	## Arguments:
-		* strict_JSON: Use JSON escaping. Defaults to false if not specified.
+		* bool strict_json = false: only use escape sequences that are allowed in JSON.
 	## Returns:
 		string: A new string with the escaped data.
-	## Remarks
-		The strict_JSON parameter is only necessary under special circumstances, namely the escape behaviour for characters \x7 and \xb. If you know you won't be touching these characters, you can merely call escape without a parameter and it will still escape safely.
+	## Remarks:
+		Control characters, double quotes, slashes, backslashes and all characters outside of ASCII are escaped. Quotes aren't added around the result.
+		The strict_json parameter only makes a difference for the characters \x07 and \x0b, which are written as \a and \v without it, and as \u0007 and \u000B with it.
 */
 
 // Example:
 void main() {
-	string test="test\xbtest";
+	string test="one\x0btwo\nthree";
 	alert("Escaped", test.escape(false));
 	alert("Escaped", test.escape(true));
 }

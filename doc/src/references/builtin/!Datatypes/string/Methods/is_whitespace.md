@@ -1,26 +1,28 @@
 # is_whitespace
-Check if the string contains only whitespace characters.
+Check if the string contains only space characters.
 
-`bool string::is_whitespace(const string&in encoding = "");`
+`bool string::is_whitespace(const string&in encoding = "") const;`
 
 ## Arguments:
-* const string&in encoding: the text encoding to use when iterating characters (defaults to UTF-8).
+* const string&in encoding = "": the name of the encoding of the string, such as "windows-1252". An empty string means UTF-8.
 
 ## Returns:
-bool: true if every character in the string is a whitespace character (space, tab, newline, etc.), false otherwise. Returns false for empty strings.
+bool: true if every character in the string is a space, false otherwise. Returns false for empty strings.
 
 ## Remarks:
-This method checks whether all characters in the string are Unicode whitespace characters. This includes spaces, tabs, newlines, carriage returns, and other whitespace defined by Unicode. The optional encoding parameter allows checking strings in different encodings.
+Normal spaces and the other space characters of Unicode are accepted, for example the non-breaking space. Despite the name of the method, tabs and line breaks are not, so a string containing one of them returns false.
+
+To find out whether a string contains nothing but spaces, tabs and line breaks, or nothing at all, remove them and look at what is left: `text.trim_whitespace().is_empty()`.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
-	string spaces = "   \t\n";
+	string spaces = "   ";
 	string mixed = "  hello  ";
-	string empty = "";
-	
-	alert("Spaces only", spaces.is_whitespace() ? "Yes" : "No"); // Yes
-	alert("Mixed", mixed.is_whitespace() ? "Yes" : "No"); // No
-	alert("Empty", empty.is_whitespace() ? "Yes" : "No"); // No
+	string tabs = " \t\n";
+	alert("Spaces only", spaces.is_whitespace()); // true
+	alert("Mixed", mixed.is_whitespace()); // false
+	alert("With a tab", tabs.is_whitespace()); // false
+	alert("Is it blank?", tabs.trim_whitespace().is_empty()); // true
 }
 ```

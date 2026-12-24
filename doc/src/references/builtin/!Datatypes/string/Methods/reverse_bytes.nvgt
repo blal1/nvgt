@@ -1,6 +1,6 @@
 /**
 	Reverses the raw bytes contained within a string.
-	string string::reverse_bytes();
+	string string::reverse_bytes() const;
 	## Returns:
 		string: A copy of the string with it's bytes reversed.
 	## Remarks:

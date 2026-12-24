@@ -1,22 +1,28 @@
 /**
-	Gets the data from a given key.
-	bool dictionary::get(const string&in key, ?&out value);
+	Gets the value stored under a given key.
+	1. bool dictionary::get(const string&in key, ?&out value) const;
+	2. bool dictionary::get(const string&in key, int64&out value) const;
+	3. bool dictionary::get(const string&in key, double&out value) const;
 	## Arguments:
 		* const string&in key: the key to look for.
-		* ?&out value: the variable for the value to be associated, see remarks.
+		* value: the variable that receives the value. For a handle, put an @ before it.
 	## Returns:
-		bool: true if the dictionary retrieves the value of the key, false otherwise.
+		bool: true if the key exists and its value fits the type of the variable, false otherwise.
 	## Remarks:
-		Please note that the value parameter should be a variable to receive the value. This means that dictionary will write to the variable, not read from.
+		Numbers and booleans are converted into each other, so a stored int can be read into a double. Other types must match: a number can't be read into a string, nor a string into a number.
+		Don't rely on the content of the variable after the method has returned false. If you want a default value, assign it in that case.
 */
 
 // Example:
 void main() {
-	dictionary data;
-	data.set("nvgt", "An audiogame engine using AngelScript");
-	string result;
-	if (!data.get("nvgt", result))
-		alert("Error", "Failed to retrieve the value of the key");
-	else
-		alert("Result is", result);
+	dictionary settings;
+	settings.set("volume", -10);
+	settings.set("name", "Player");
+	double volume;
+	if (settings.get("volume", volume)) alert("Volume", volume);
+	string name;
+	if (settings.get("name", name)) alert("Name", name);
+	int speed;
+	if (!settings.get("speed", speed)) speed = 5; // Not stored, so use a default value.
+	alert("Speed", speed);
 }

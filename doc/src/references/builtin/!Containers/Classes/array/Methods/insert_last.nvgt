@@ -2,13 +2,13 @@
 	Appends an element to an array.
 	1. void array::insert_last(const T&in element);
 	2. void array::push_back(const T&in element);
-	## Arguments
+	## Arguments:
 		* const T&in element: the element to be inserted.
-	## Remarks
+	## Remarks:
 		This method will add the specified element to the end of the array.
 */
 
-// Example
+// Example:
 void main() {
 	string[] names = {"HTML", "CSS"};
 	names.insert_last("Java Script");

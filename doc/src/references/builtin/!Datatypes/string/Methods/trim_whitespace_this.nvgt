@@ -2,7 +2,7 @@
 	Trims any and all whitespace from the beginning and end of a string, modifying the calling string.
 	string& string::trim_whitespace_this();
 	## Returns:
-		string&: a reference to the specified string, with any trailing/leading whitespace removed.
+		string&: a reference to the calling string.
 	## Remarks:
 		Any and all whitespace, including the tab character and new lines, will be removed.
 */
@@ -14,6 +14,6 @@ void main() {
 		alert("Info", "You didn't enter a string.");
 		exit();
 	}
-	text = text.trim_whitespace_this();
+	text.trim_whitespace_this();
 	alert("Trimmed string", text);
 }

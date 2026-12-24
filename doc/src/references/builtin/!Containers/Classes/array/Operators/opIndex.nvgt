@@ -1,9 +1,24 @@
 /**
-	Overloads the index operator, allowing you to access its elements using square brackets.
+	Get or set an item of the array with square brackets.
+	1. T& array::opIndex(int64 index);
+	2. const T& array::opIndex(int64 index) const;
+	## Arguments:
+		* int64 index: the position of the item. 0 is the first one. Negative numbers count from the end, so -1 is the last one.
+	## Returns:
+		T&: a reference to the item, which can be read or assigned to.
+	## Remarks:
+		An index out of bounds exception is thrown if there is no such item.
 */
 
 // Example:
 void main() {
 	string[] a = {"Apple", "Banana", "Cherry"};
-	alert("Array", "Index 1="+a[1]);
+	a[1] = "Blueberry";
+	alert("Second", a[1]);
+	alert("Last", a[-1]);
+	try {
+		alert("Tenth", a[9]);
+	} catch {
+		alert("Error", get_exception_info()); // Index out of bounds
+	}
 }

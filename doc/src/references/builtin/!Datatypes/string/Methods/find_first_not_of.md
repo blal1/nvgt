@@ -1,14 +1,25 @@
 # find_first_not_of
-Find the first occurrence of any character that is not present in the search string.
+Find the first character that is not in a given list of characters.
 
-`int string::find_first_not_of(const string&in search, uint start = 0);`
+`int string::find_first_not_of(const string&in search, uint start = 0) const;`
 
 ## Arguments:
-* search: The characters to exclude in a match.
-* start: The index to start searching from. Default is 0 (beginning).
+* const string&in search: the characters to skip.
+* uint start = 0: the position to start searching from.
 
-## Returns
-The position where a match was found, or -1 otherwise.
+## Returns:
+int: the position of the character that was found, or -1 if there is none.
 
-## Remarks
-This can be useful in several scenarios, such as splitting strings or quickly finding out if your string has invalid characters. A scenario where this could be useful is if you are finding parts of a URL or path, you might want to `find_first_not_of(":\\/.")`.
+## Remarks:
+This is useful for skipping unwanted characters, or for finding out whether a string contains anything other than the allowed characters.
+
+The characters are compared byte by byte. Characters outside of ASCII consist of several bytes and don't work reliably here.
+
+## Example:
+```NVGT
+void main() {
+	string text = "   indented";
+	int start = text.find_first_not_of(" \t"); // 3
+	alert("Text without the indentation", text.substr(start));
+}
+```

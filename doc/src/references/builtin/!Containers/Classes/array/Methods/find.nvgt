@@ -1,15 +1,16 @@
 /**
 	Search for an item in an array.
 	1. int array::find(const T&in value);
-	2. 	int array::find(uint start_at, const T&in value);
+	2. int array::find(uint start_at, const T&in value);
 	## Arguments:
-		* uint start_at: An optional index to begin searching from.
+		* uint start_at (2): the index to begin searching from. Note that it comes before the value.
 		* const T&in value: The value to search for.
 	## Returns:
 		int: The index of the located item, or -1 if not found.
 	## Remarks:
+		Numbers and strings are compared by value. For an array of objects or handles, the class must have an opEquals or opCmp method, which decides whether two objects are equal. If it has neither, an exception is thrown. To look for one certain object instead, use find_by_ref.
 		Be ware that this method will start getting slower the larger your array is, this is because this find method must search through every item in the array until it finds an item that equals what you are looking for.
-		Be sure to never write code like `string value = array[array.find("testing")];` or anything else where you call array.find() directly within the array's indexing operator. This is because array.find() could return -1, meaning that an index out of bounds exception will be thrown if you use the value returned by this function without verifying it first.
+		Be sure to never write code like `string value = array[array.find("testing")];` or anything else where you call array.find() directly within the array's indexing operator. This is because array.find() returns -1 if nothing was found, and `array[-1]` is the last item of the array. You would silently work with the wrong item, or get an exception if the array is empty.
 */
 
 // Example:

@@ -1,22 +1,23 @@
 /**
 	Get or set the value of a grid cell given an x and a y.
-	T& grid::opIndex(uint row, uint column);
+	1. T& grid::opIndex(uint x, uint y);
+	2. const T& grid::opIndex(uint x, uint y) const;
 	## Arguments:
-		* uint row: the row (x value) to check.
-		* uint column: the column (y value) to check.
+		* uint x: the horizontal position, from 0 to width - 1.
+		* uint y: the vertical position, from 0 to height - 1.
 	## Returns:
 		T&: a reference to the value at the given position. It is of whatever type your grid holds.
 	## Remarks:
-		This function can throw index out of bounds errors, exactly like arrays can, so be careful.
+		An index out of bounds exception is thrown if the position is outside of the grid. Unlike with arrays, negative numbers don't count from the end.
 */
 
 // Example:
 void main() {
 	grid<int> the_grid;
 	the_grid.resize(5, 5);
-	for (uint i = 0; i < 5; i++) {
-		for (uint j = 0; j < 5; j++) {
-			the_grid[i, j] = random(1, 100);
+	for (uint x = 0; x < the_grid.width(); x++) {
+		for (uint y = 0; y < the_grid.height(); y++) {
+			the_grid[x, y] = random(1, 100);
 		}
 	}
 	alert("Info", "The center is " + the_grid[2, 2]);
