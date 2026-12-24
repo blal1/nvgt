@@ -13,6 +13,7 @@
 		* "STOPPING=1": the service is shutting down.
 		For all others, see the man page of the function that this wraps: https://man7.org/linux/man-pages/man3/sd_notify.3.html
 		You can use this plugin on every platform. Where systemd isn't available, such as on Windows, the function does nothing and returns 0.
+		To activate the plugin, add the line #pragma plugin systemd_notify to your script. A compiled program contains the library of the plugin. The system library libsystemd isn't included. It is part of every system that uses systemd.
 */
 
 // Example:
