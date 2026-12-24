@@ -75,7 +75,7 @@ class database_object {
 			_last_query_error = "unknown row filter";
 			return false;
 		}
-		bool ret = database.execute("DELETE FROM " + table + " WHERE " + filter + ";") == SQLITE_OK;
+		bool ret = database.execute("DELETE FROM '" + table + "' WHERE " + filter + ";") == SQLITE_OK;
 		if (!ret) {
 			_last_query_error = "db: " + database.get_last_error_text();
 			return false;
@@ -121,8 +121,10 @@ class database_object {
 				updating_props[i].retrieved = true;
 			}
 			bool ret = s.step() == SQLITE_DONE;
-			if (!ret)
+			if (!ret) {
 				_last_query_error = "db step: " + database.get_last_error_text();
+				for (uint i = 0; i < updating_props.length(); i++) updating_props[i].modified = true; // Nothing was stored, so they are written by the next commit.
+			}
 			return ret;
 		} else { // this row must be inserted from scratch.
 			database_property@[] updating_props;
@@ -157,9 +159,19 @@ class database_object {
 				updating_props[i].retrieved = true;
 			}
 			int r = s.step();
-			bool ret = r == SQLITE_DONE or r == SQLITE_CONSTRAINT and !integer_primary; // The hope is that if a database object with a primary text column is created and committed but a row with the primary column already exists, replace that row's contents with that of the new object.
-			if (!ret) {
-				_last_query_error = "db step: " + database.get_last_error_text();
+			if (r != SQLITE_DONE) {
+				string error = "db step: " + database.get_last_error_text();
+				// If a row with this primary column already exists, further changes to this object are written to that row. The values that couldn't be inserted are not, as defaults would overwrite what is stored there.
+				if (r == SQLITE_CONSTRAINT and !integer_primary) {
+					string previous_value = primary_column_value;
+					sqlite3statement@ existing = database.prepare("SELECT 1 FROM '" + table + "' WHERE " + row_filter + ";");
+					exists_in_table = @existing != null and existing.step() == SQLITE_ROW;
+					if (!exists_in_table) primary_column_value = previous_value;
+				}
+				if (!exists_in_table) {
+					for (uint i = 0; i < updating_props.length(); i++) updating_props[i].modified = true; // Written by the next commit.
+				}
+				_last_query_error = error;
 				return false;
 			}
 			if (properties[primary_idx].type == "INTEGER") {
@@ -168,7 +180,7 @@ class database_object {
 					I.set_autoincrement_value(database.last_insert_rowid);
 			}
 			exists_in_table = true;
-			return ret;
+			return true;
 		}
 		return false;
 	}
