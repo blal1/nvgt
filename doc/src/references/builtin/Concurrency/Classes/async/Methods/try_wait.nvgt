@@ -12,13 +12,18 @@
 */
 
 // Example:
+string slow_function() {
+	wait(3000); // Pretend to do something that takes a while.
+	return "finished";
+}
 void main() {
-	// Pan a sound around while an alert box shows, no window.
-	async<int> call(alert, "hi", "press ok to exit");
+	// Pan a sound around while a slow function runs on another thread, no window.
+	async<string> call(slow_function);
 	sound s;
 	s.load("c:/windows/media/ding.wav");
 	s.play_looped();
 	while (!call.try_wait(40)) { // We'll use the blocking provided by try_wait for our timer.
 		s.pan += random(-3, 3);
 	}
+	alert("slow function", call.value);
 }

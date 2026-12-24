@@ -1,0 +1,149 @@
+// AI-generated test for voiceover.nvgt, output is simulated so that no audio device, screen reader or tts voice is needed.
+#include "voiceover.nvgt"
+
+class voiceover_tester : voiceover {
+	string available; // Space separated names of the recordings that exist.
+	string played;
+	uint64 left = 0;
+	bool sound_exists(const string&in name) override { return !name.empty() and (" " + available + " ").find(" " + name + " ") > -1; }
+	bool play(voiceover_item@ item) override {
+		if (item.synthesized) return synthesize(item.text, false);
+		if (item.text == "broken") return false;
+		played += "[" + item.text + "]";
+		left = 1000;
+		return true;
+	}
+	bool synthesize(const string&in text, bool interrupt) override {
+		played += (interrupt ? "<!" : "<") + text + ">";
+		left = 1000;
+		return true;
+	}
+	uint64 time_left() override { return left; }
+	// Speaks text to completion and returns what was output.
+	string run(const string&in text) {
+		played = "";
+		left = 0;
+		speak(text);
+		return drain();
+	}
+	string drain() {
+		do left = 0; while (process());
+		return played;
+	}
+}
+
+int voiceover_callback_calls = 0;
+bool voiceover_test_callback(voiceover@ v) {
+	cast<voiceover_tester>(v).left = 0;
+	return ++voiceover_callback_calls < 2;
+}
+
+void test_voiceover() {
+	voiceover_tester v;
+
+	// Number breakdown.
+	assert(join(v.number_to_word_list("0"), " ") == "zero");
+	assert(join(v.number_to_word_list("-42"), " ") == "minus forty two");
+	assert(join(v.number_to_word_list("3.05"), " ") == "three point zero five");
+	assert(join(v.number_to_word_list("007"), " ") == "zero zero seven");
+	assert(join(v.number_to_word_list("1000000000000000"), " ") == "one quadrillion");
+	assert(join(v.number_to_word_list("999999999999999999"), " ") == number_to_words(999999999999999999, false));
+	assert(v.number_to_word_list("1234567890123456789012").length() == 22);
+	string[] invalid = {"", "-", ".", "5.", ".5", "1.2.3", "12a", "--1", "1e5"};
+	for (uint i = 0; i < invalid.length(); i++) assert(v.number_to_word_list(invalid[i]).length() == 0, invalid[i]);
+	v.include_and = true;
+	assert(join(v.number_to_word_list("105"), " ") == "one hundred and five");
+	v.include_and = false;
+
+	// Splitting, exact matches including differing case, and longest number recordings first.
+	v.available = "hello world a b five six fifty fifty_six hundred one point minus broken";
+	assert(v.run("Hello| world ||hello") == "[hello][world][hello]");
+	assert(v.run("156") == "[one][hundred][fifty_six]");
+	assert(v.run("hello|-1.5") == "[hello][minus][one][point][five]");
+	v.delimiter = "";
+	assert(v.run("a|b") == "[a][b]"); // Not split so spelled, there is no recording of the delimiter.
+	v.delimiter = ", ";
+	assert(v.run("hello, world") == "[hello][world]");
+	v.delimiter = "|";
+
+	// Spelling when there is no recording, failure is reported when characters are missing.
+	assert(v.run("Ab 5") == "[a][b][five]");
+	v.stop();
+	assert(v.spell("ab"));
+	assert(!v.spell("az"));
+	assert(!v.speak("zz"));
+	v.stop();
+	string[]@ characters = v.split_characters("a \xc3\xa9");
+	assert(characters.length() == 2 and characters[1] == "\xc3\xa9");
+
+	// Synthesized fallback, which also covers numbers that are only partly recorded.
+	v.speech_fallback = true;
+	assert(v.run("hello|unknown|57|world") == "[hello]<unknown><57>[world]");
+	v.played = "";
+	v.speak_synthesized("hello");
+	v.speak("world");
+	assert(v.drain() == "<hello>[world]");
+
+	// Queueing, overlap, and skipping of recordings that fail to load.
+	v.played = "";
+	v.left = 0;
+	v.speak("hello|broken|world|unknown");
+	assert(v.played == "[hello]" and v.queue.length() == 3);
+	v.left = v.overlap + 1;
+	assert(v.process() and v.played == "[hello]");
+	v.left = v.overlap;
+	assert(v.process() and v.played == "[hello][world]");
+	v.left = 1;
+	assert(v.process() and v.played == "[hello][world]"); // Synthesized speech must not overlap a recording.
+	v.left = 0;
+	assert(v.process() and v.played == "[hello][world]<unknown>");
+	assert(v.speaking);
+	v.left = 0;
+	assert(!v.process() and !v.speaking);
+
+	// Interrupting clears the queue.
+	v.speak("hello|hello|hello");
+	v.played = "";
+	v.left = 0; // The simulated output isn't affected by stop.
+	v.speak("world", true);
+	assert(v.played == "[world]" and v.queue.length() == 0);
+
+	// speak_wait stops as soon as its callback returns false.
+	v.left = 0;
+	v.played = "";
+	assert(!v.speak_wait("hello|world|hello", voiceover_test_callback));
+	assert(voiceover_callback_calls == 2 and v.played == "[hello][world]" and v.queue.length() == 0);
+
+	// Passthrough sends everything to speech.nvgt.
+	v.passthrough = true;
+	v.played = "";
+	v.speak("hello|57");
+	v.speak("hello", true);
+	v.spell("a b");
+	v.speak_synthesized("world");
+	assert(v.played == "<hello 57><!hello><a b><world>" and v.queue.length() == 0);
+	assert(v.time_left() > 0);
+}
+
+// Checks the real file lookup, still without playing anything.
+void test_voiceover_files() {
+	directory_create("tmp/voiceover");
+	file_put_contents("tmp/voiceover/one.ogg", "x");
+	voiceover v("tmp/voiceover/", ".ogg");
+	pack_interface@ original_pack = sound_default_pack;
+	@sound_default_pack = null;
+	assert(v.sound_exists("one") and !v.sound_exists("two"));
+	pack_file p;
+	assert(p.create("tmp/voiceover/test.dat"));
+	assert(p.add_memory("tmp/voiceover/two.ogg", "x"));
+	p.close();
+	assert(p.open("tmp/voiceover/test.dat"));
+	@v.pack = p;
+	assert(v.sound_exists("two") and !v.sound_exists("one"));
+	@v.pack = null;
+	@sound_default_pack = p;
+	assert(v.sound_exists("two") and !v.sound_exists("one"));
+	@sound_default_pack = original_pack;
+	p.close();
+	directory_delete("tmp/voiceover");
+}

@@ -9,6 +9,7 @@
 	## Returns:
 		int: the number of the button that was pressed, according to its position in the buttons array.
 	## Remarks:
+		This function must only be called on your application's main thread. Running it on another thread, for example with the async class, can crash the program, particularly on MacOS.
 		Notes on button syntax:
 		* A grave character (`) prepending button text is default enter key.
 		* A tilde character (~) before text means default cancel.
