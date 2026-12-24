@@ -1036,9 +1036,15 @@ int run_app_callbacks() {
 	void* appstate = nullptr;
 	SDL_AppResult res = nvgt_sdl_app_init(&appstate, 0, nullptr);
 	while (res == SDL_APP_CONTINUE) {
+		Uint64 frame_start = SDL_GetTicksNS();
 		SDL_Event event;
 		while (res == SDL_APP_CONTINUE && SDL_PollEvent(&event)) res = nvgt_sdl_app_event(appstate, &event);
 		if (res == SDL_APP_CONTINUE) res = nvgt_sdl_app_iterate(appstate);
+		// The system's display used to pace this. Don't drain the battery when the script never waits.
+		const char* rate_hint = SDL_GetHint(SDL_HINT_MAIN_CALLBACK_RATE);
+		double rate = rate_hint ? SDL_atof(rate_hint) : 0;
+		Uint64 frame = Uint64(SDL_NS_PER_SECOND / (rate > 0 ? rate : 60)), elapsed = SDL_GetTicksNS() - frame_start;
+		if (res == SDL_APP_CONTINUE && elapsed < frame) SDL_DelayNS(frame - elapsed);
 	}
 	nvgt_sdl_app_quit(appstate, res);
 	return res == SDL_APP_FAILURE ? 1 : 0;
