@@ -34,8 +34,10 @@
 #include <Poco/RandomStream.h>
 #include <Poco/RefCountedObject.h>
 #include <Poco/StreamCopier.h>
+#include <Poco/String.h>
 #include <Poco/TeeStream.h>
 #include <Poco/TextEncoding.h>
+#include <climits>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -422,12 +424,15 @@ std::ios* datastream::stream() {
 	else
 		return _ostr;
 }
+void datastream::clear_before_seek() { // Reaching the end of a stream or failing to seek must not prevent it from being used again after moving elsewhere.
+	if (_istr && !_istr->bad()) _istr->clear();
+	if (_ostr && !_ostr->bad()) _ostr->clear();
+}
 bool datastream::seek(unsigned long long offset) {
 	if (!r && !w)
 		return false;
+	clear_before_seek();
 	if (_istr) {
-		if (r && r->eof() && offset < _istr->tellg())
-			_istr->clear();
 		_istr->seekg(offset, std::ios::beg);
 	}
 	if (_ostr)
@@ -437,9 +442,8 @@ bool datastream::seek(unsigned long long offset) {
 bool datastream::seek_end(unsigned long long offset) {
 	if (!r && !w)
 		return false;
+	clear_before_seek();
 	if (_istr) {
-		if (r && r->eof() && offset > 0)
-			_istr->clear();
 		_istr->seekg(offset, std::ios::end);
 	}
 	if (_ostr)
@@ -449,9 +453,8 @@ bool datastream::seek_end(unsigned long long offset) {
 bool datastream::seek_relative(long long offset) {
 	if (!r && !w)
 		return false;
+	clear_before_seek();
 	if (_istr) {
-		if (r && r->eof() && offset < 0)
-			_istr->clear();
 		_istr->seekg(offset, std::ios::cur);
 	}
 	if (_ostr)
@@ -459,40 +462,40 @@ bool datastream::seek_relative(long long offset) {
 	return r && r->good() || w && w->good();
 }
 bool datastream::rseek(unsigned long long offset) {
+	clear_before_seek();
 	if (_istr) {
-		if (r->eof() && offset < _istr->tellg())
-			_istr->clear();
 		_istr->seekg(offset, std::ios::beg);
 	}
 	return _istr ? _istr->good() : false;
 }
 bool datastream::rseek_end(unsigned long long offset) {
+	clear_before_seek();
 	if (_istr) {
-		if (r->eof() && offset > 0)
-			_istr->clear();
 		_istr->seekg(offset, std::ios::end);
 	}
 	return _istr ? _istr->good() : false;
 }
 bool datastream::rseek_relative(long long offset) {
+	clear_before_seek();
 	if (_istr) {
-		if (r->eof() && offset < 0)
-			_istr->clear();
 		_istr->seekg(offset, std::ios::cur);
 	}
 	return _istr ? _istr->good() : false;
 }
 bool datastream::wseek(unsigned long long offset) {
+	clear_before_seek();
 	if (_ostr)
 		_ostr->seekp(offset, std::ios::beg);
 	return _ostr ? _ostr->good() : false;
 }
 bool datastream::wseek_end(unsigned long long offset) {
+	clear_before_seek();
 	if (_ostr)
 		_ostr->seekp(offset, std::ios::end);
 	return _ostr ? _ostr->good() : false;
 }
 bool datastream::wseek_relative(long long offset) {
+	clear_before_seek();
 	if (_ostr)
 		_ostr->seekp(offset, std::ios::cur);
 	return _ostr ? _ostr->good() : false;
@@ -519,8 +522,10 @@ std::string datastream::read(unsigned int size) {
 		std::streampos pos = _istr->tellg();
 		if (pos > -1) {
 			_istr->seekg(0, std::ios::end);
-			size = _istr->tellg();
+			std::streamoff remaining = _istr->tellg() - pos;
+			_istr->clear(); // In case the stream can only tell its position.
 			_istr->seekg(pos, std::ios::beg);
+			if (remaining > 0 && remaining <= UINT_MAX) size = remaining;
 		}
 	}
 	try {
@@ -537,6 +542,7 @@ std::string datastream::read(unsigned int size) {
 }
 std::string datastream::read_line() {
 	if (!_istr) return "";
+	if (skip_eof && eof()) stream()->clear();
 	std::string result;
 	std::getline(*_istr, result);
 	return result;
@@ -612,30 +618,19 @@ datastream& datastream::write(T value) {
 std::string datastream::read_until(const std::string& text, bool require_full) {
 	if (!_istr || text.empty())
 		return "";
-	std::string final_output;
-	while (_istr->good()) {
-		std::string result;
+	if (skip_eof && eof()) stream()->clear();
+	std::string result;
+	if (!require_full || text.size() == 1) {
 		std::getline(*_istr, result, text[0]);
-		if (_istr->good())
-			result += text[0];
-		if (!require_full || text.size() == 1)
-			return result;
-		final_output += result;
-		int search_cursor = 0;
-		while (_istr->good() && search_cursor > -1 && ++search_cursor < text.length()) {
-			char c = _istr->get();
-			final_output += c;
-			if (c == text[search_cursor])
-				continue;
-			else
-				search_cursor = -1; // break out of both this and parent loop
-		}
-		if (search_cursor < 0 || !_istr->good())
-			continue; // try getline again
-		else
-			break; // string located
+		if (_istr->good()) result += text[0];
+		return result;
 	}
-	return final_output;
+	char c;
+	while (_istr->get(c)) {
+		result += c;
+		if (c == text.back() && endsWith(result, text)) break;
+	}
+	return result;
 }
 
 // This can be used for any datastream that wants to allow a default constructor E. stream is in closed state.
@@ -866,7 +861,7 @@ bool file_stream_open(datastream* ds, const std::string& path, const std::string
 		else if (c == 'a')
 			m |= std::ios::out | std::ios::app;
 		else if (c == '+')
-			m |= std::ios::out | std::ios::ate;
+			m |= std::ios::in | std::ios::out | std::ios::ate;
 	}
 	if ((m & std::ios::in) == 0 && (m & std::ios::out) == 0)
 		return false; // invalid mode.
