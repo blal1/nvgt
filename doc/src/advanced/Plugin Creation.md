@@ -85,7 +85,7 @@ To report an error to the script from a registered function, call `asGetActiveCo
 ## Plugins outside of NVGT's repository
 A plugin can also be a project of its own with any build system. You need two headers from NVGT: src/nvgt_plugin.h, and the angelscript.h with which your version of NVGT was built, which is in the directory for dependencies such as windev/include. Build a shared library with C++17 or later and put it into the lib folder of your NVGT installation. There is no library of NVGT to link with, because the plugin receives all functions when it's loaded.
 
-The directory extra/plugin/external/fast in the repository is such a project. It uses CMake and offers faster math functions and direct access to files. NVGT's own build doesn't compile it and releases don't contain it. The copies of the two headers in its include directory are older than the check of the API version, so replace them with current ones before you build it. Otherwise NVGT refuses to load the plugin.
+The directory extra/plugin/external/fast in the repository is such a project. It uses CMake and offers faster math functions and direct access to files. NVGT's own build doesn't compile it and releases don't contain it. Its include directory contains copies of the two headers. If NVGT_PLUGIN_API_VERSION has changed since they were copied, NVGT refuses to load the plugin, so replace them with current ones before you build it.
 
 ## Cleaning up when NVGT shuts down
 If your plugin starts background threads, opens connections or initializes an external library, it can ask to be notified when NVGT shuts down by passing a function to nvgt_register_shutdown_notification, usually from its entry point:

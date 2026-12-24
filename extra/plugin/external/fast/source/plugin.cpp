@@ -132,7 +132,9 @@ std::uint64_t parse_uint64_fast(const std::string& num) {
 }
 
 plugin_main(nvgt_plugin_shared* shared) {
-  prepare_plugin(shared);
+  if (!prepare_plugin(shared)) {
+    return false;
+  }
   register_simd_elementary_functions(shared->script_engine);
   shared->script_engine->SetDefaultNamespace("fast");
   shared->script_engine->RegisterEnum("mode");
