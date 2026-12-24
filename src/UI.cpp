@@ -495,6 +495,7 @@ void refresh_window() {
 	}
 	SDL_Event evt;
 	std::unordered_set<int> keys_pressed_this_frame;
+	InputClearFrame();
 	while (SDL_PollEvent(&evt)) {
 		bool evt_handled = false;
 		// If a key_down and then a key_up from the same key gets received in one frame, we need to move the key_up to the next frame to make sure that nvgt code can detect the keydown between calls to wait.

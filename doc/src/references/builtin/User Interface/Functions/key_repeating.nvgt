@@ -7,6 +7,7 @@
 		bool: true if the key is repeating, false otherwise.
 	## Remarks:
 		For a complete list of keys that can be passed to this function, see input constants.
+		By default, querying a key resets this state so that a second call returns false until the key generates another event. See `legacy_input_mode` to make every call within one frame return the same result instead.
 */
 
 // Example:

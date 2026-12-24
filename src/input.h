@@ -190,6 +190,7 @@ public:
 void InputInit();
 void InputDestroy();
 bool InputEvent(SDL_Event* evt);
+void InputClearFrame(); // Call before processing a new frame's events, does nothing in legacy input mode.
 void ApplyMouseRelativeMode();
 void lost_window_focus();
 void regained_window_focus();

@@ -1,0 +1,41 @@
+// Tests how long key states last with legacy_input_mode on and off, and that a release is deferred when it arrives in the same frame as its press.
+void tap_test_key() {
+	simulate_key_down(KEY_F20);
+	simulate_key_up(KEY_F20);
+	refresh_window();
+}
+bool legacy_input_works() {
+	tap_test_key();
+	if (!key_pressed(KEY_F20) || key_pressed(KEY_F20) || key_released(KEY_F20)) return false;
+	refresh_window();
+	if (key_pressed(KEY_F20) || !key_released(KEY_F20) || key_released(KEY_F20)) return false;
+	// States that nobody queried must survive any number of refreshes.
+	simulate_key_down(KEY_F20);
+	for (int i = 0; i < 3; i++) refresh_window();
+	if (!key_pressed(KEY_F20)) return false;
+	simulate_key_up(KEY_F20);
+	for (int i = 0; i < 3; i++) refresh_window();
+	return key_released(KEY_F20);
+}
+bool per_frame_input_works() {
+	tap_test_key();
+	for (int i = 0; i < 2; i++) {
+		if (!key_pressed(KEY_F20) || !key_repeating(KEY_F20) || keys_pressed().find(KEY_F20) < 0 || key_released(KEY_F20)) return false;
+	}
+	refresh_window();
+	for (int i = 0; i < 2; i++) {
+		if (key_pressed(KEY_F20) || key_repeating(KEY_F20) || !key_released(KEY_F20) || keys_released().find(KEY_F20) < 0) return false;
+	}
+	refresh_window();
+	return !key_pressed(KEY_F20) && !key_released(KEY_F20);
+}
+void test_legacy_input_mode() {
+	clipboard_get_text(); // Initializes the input system without needing to show a window.
+	assert(legacy_input_mode);
+	bool legacy_works = legacy_input_works();
+	legacy_input_mode = false;
+	bool per_frame_works = per_frame_input_works();
+	legacy_input_mode = true;
+	assert(legacy_works);
+	assert(per_frame_works);
+}
