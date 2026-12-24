@@ -29,6 +29,21 @@ chmod +x build_linux.sh
 ./build_linux.sh
 ```
 
+## Building on ARM64
+On an ARM64 (aarch64) machine the same `linux` preset produces ARM64 builds. Its stubs are called nvgt_linux_arm64.bin and nvgt_linux_arm64_nc.bin, its dependencies are kept in a folder called lindev_arm64, and scripts are compiled for it with `-plinux_arm64`. If prebuilt dependencies are not available for ARM64, build them yourself with vcpkg from a repository cloned with submodules, which takes quite a while. On Ubuntu:
+
+```bash
+sudo apt install -y git curl unzip tar cmake ninja-build python3 build-essential libtool mesa-common-dev libxext-dev libxcursor-dev ladspa-sdk libxcomposite-dev libsystemd-dev libasound2-dev autoconf libxxf86vm-dev libgl1-mesa-dev libxinerama-dev libx11-dev libltdl-dev libgtk-4-dev libglib2.0-dev libspeechd-dev libudev-dev linux-libc-dev libxrandr-dev libxrender-dev libwayland-dev pkg-config xorg-dev libglu1-mesa-dev libxft-dev libgsasl-dev clang g++-12 python3-jinja2 zip autoconf-archive automake
+git clone --recurse-submodules https://github.com/samtupy/nvgt
+cd nvgt
+cmake --preset linux -DNVGT_DEPS=build
+cmake --build --preset linux
+```
+
+Once built, configure again with `-DNVGT_DEPS=unmanaged` so that the dependencies are left alone.
+
+If you only need a runtime without plugins, for example for a game server that never plays audio, add `-DNVGT_PLUGINS=OFF` when configuring. Steam Audio, BASS and Redis are only used by plugins, so nothing that is built then links with them. To compile a game for ARM64 Linux from another computer, copy the 2 stubs into the stub folder of the NVGT installation there.
+
 ## Building NVGT manually
 If you wish to build manually, some rather old instructions are below. At this time, it would probably be much more beneficial to read the `build_linux.sh` script or [readme.md](https://github.com/samtupy/nvgt) for much more updated commands; the below commands are here for reference and aren't updated often.
 

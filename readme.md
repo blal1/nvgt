@@ -22,7 +22,7 @@ cmake --preset windows
 cmake --build --preset windows
 ```
 
-Use the `linux` or `macos` preset on those platforms, `ios` for the iOS stubs, or a `-debug` preset such as `windows-debug` for a debug build. On Windows run these from a Visual Studio x64 developer command prompt. Everything is built in build/<preset>, which also gets a compile_commands.json for editors, and NVGT, its stubs and its plugins are then copied to the release folder, so release always holds whatever was built last.
+Use the `linux` or `macos` preset on those platforms, `ios` for the iOS stubs, or a `-debug` preset such as `windows-debug` for a debug build. On Windows run these from a Visual Studio x64 developer command prompt. The `linux` preset also builds for ARM64 when run on an ARM64 machine, see [building NVGT for Linux](https://github.com/samtupy/nvgt/blob/main/doc/src/advanced/Building%20NVGT%20For%20Linux.md). Everything is built in build/<preset>, which also gets a compile_commands.json for editors, and NVGT, its stubs and its plugins are then copied to the release folder, so release always holds whatever was built last.
 
 Options are passed when configuring and remembered for that build folder, for example:
 

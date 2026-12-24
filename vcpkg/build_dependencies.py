@@ -67,6 +67,7 @@ def build(triplet = "", do_archive = False, out_dir = ""):
 	if triplet == "arm64-windows": dev_basename = "windev_arm64"
 	elif "-windows" in triplet: dev_basename = "windev"
 	elif "-osx" in triplet: dev_basename = "macosdev"
+	elif triplet == "arm64-linux": dev_basename = "lindev_arm64"
 	elif "-linux" in triplet: dev_basename = "lindev"
 	elif "-android" in triplet: dev_basename = "droidev"
 	elif "-ios" in triplet: dev_basename = "iosdev"
