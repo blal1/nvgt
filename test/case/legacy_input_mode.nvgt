@@ -29,12 +29,26 @@ bool per_frame_input_works() {
 	refresh_window();
 	return !key_pressed(KEY_F20) && !key_released(KEY_F20);
 }
+// A key that is pressed again before its deferred release was reported must report both presses in order, and stay down for as long as it's held.
+bool repeated_taps_work() {
+	string log;
+	simulate_key_down(KEY_F20);
+	simulate_key_up(KEY_F20);
+	simulate_key_down(KEY_F20);
+	for (int i = 0; i < 4; i++) {
+		if (i == 3) simulate_key_up(KEY_F20);
+		refresh_window();
+		log += (key_pressed(KEY_F20) ? "p" : "-") + (key_down(KEY_F20) ? "d" : "-") + (key_released(KEY_F20) ? "r" : "-") + " ";
+	}
+	refresh_window();
+	return log == "pd- pd- -d- --r ";
+}
 void test_legacy_input_mode() {
 	clipboard_get_text(); // Initializes the input system without needing to show a window.
 	assert(legacy_input_mode);
-	bool legacy_works = legacy_input_works();
+	bool legacy_works = legacy_input_works() && repeated_taps_work();
 	legacy_input_mode = false;
-	bool per_frame_works = per_frame_input_works();
+	bool per_frame_works = per_frame_input_works() && repeated_taps_work();
 	legacy_input_mode = true;
 	assert(legacy_works);
 	assert(per_frame_works);
