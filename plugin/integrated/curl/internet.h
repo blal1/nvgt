@@ -11,6 +11,7 @@
 */
 
 #pragma once
+#include <atomic>
 #include <string>
 #include <map>
 #include <vector>
@@ -23,9 +24,9 @@ class internet_request {
 public:
 	CURL* curl;
 	bool no_curl; // If true, indicates that there was an error initializing curl for this request.
-	bool complete; // If true, the request has completed and it is safe to use this object's response variables.
-	bool in_progress; // If true, you should never touch any response variables in this object as they may actively be getting written to from the request thread.
-	bool abort_request;
+	enum request_state { IDLE, RUNNING, COMPLETE, RELEASED };
+	std::atomic<int> state; // While RUNNING, the request thread writes to this object, so don't touch any response variables. RELEASED means the script let go of a running request, whose thread then deletes it.
+	std::atomic<bool> abort_request;
 	double bytes_downloaded;
 	double download_size;
 	double download_percent;
@@ -56,6 +57,8 @@ public:
 	internet_request(const std::string& url, bool autoperform = true);
 	internet_request(const std::string& url, const std::string& path, bool autoperform = true);
 	internet_request(const std::string& url, const std::string& auth_username, const std::string& auth_password, bool autoperform = true);
+	bool get_complete() const { return state == COMPLETE; } // If true, it is safe to use this object's response variables.
+	bool get_in_progress() const { return state == RUNNING; }
 	void AddRef();
 	void Release();
 	bool perform();
