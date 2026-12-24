@@ -671,6 +671,7 @@ int CompileScript(asIScriptEngine *engine, const string &scriptFile) {
 			if (builder.AddSectionFromFile(g_IncludeScripts[i].c_str()) < 0)
 				return -1;
 		}
+		ConfigureEngineOptions(engine); // Again, as the script may have set some with #pragma config.
 		if (ConfigureEngine(engine) < 0) return -1;
 		for (const auto& plugin_name : g_pending_plugins) {
 			string errmsg = "failed to load plugin";
@@ -1175,21 +1176,26 @@ int PragmaCallback(const string &pragmaText, CScriptBuilder &builder, void* /*us
 	asUINT pos = 0;
 	asUINT length = 0;
 	string cleanText;
+	asETokenClass prevClass = asTC_WHITESPACE;
+	bool prev_quoted = false;
+	// File names needn't be quoted, so the text is kept as it was written other than for comments, quotes and repeated spaces.
 	while (pos < pragmaText.size()) {
 		asETokenClass tokenClass = engine->ParseToken(pragmaText.c_str() + pos, 0, &length);
-		if (tokenClass == asTC_IDENTIFIER || tokenClass == asTC_KEYWORD || tokenClass == asTC_VALUE) {
-			string token = pragmaText.substr(pos, length);
-			if (tokenClass == asTC_VALUE) {
-				// May be a string, trim quotes
-				if (token.starts_with("\"")) token.erase(0, 1);
+		string token = pragmaText.substr(pos, length);
+		pos += length;
+		if (tokenClass == asTC_COMMENT && (prevClass == asTC_WHITESPACE || prev_quoted)) tokenClass = asTC_WHITESPACE; // Otherwise it's part of a path such as sounds/*.
+		if (tokenClass != asTC_WHITESPACE) {
+			bool quoted = tokenClass == asTC_VALUE && token.starts_with("\"");
+			if (quoted) {
+				token.erase(0, 1);
 				if (token.ends_with("\"")) token.pop_back();
 			}
-			cleanText += " " + token;
+			if (!cleanText.empty() && (prevClass == asTC_WHITESPACE || quoted && prevClass == asTC_IDENTIFIER)) cleanText += " ";
+			cleanText += token;
+			prev_quoted = quoted;
 		}
-		if (tokenClass == asTC_UNKNOWN) return -1;
-		pos += length;
+		prevClass = tokenClass;
 	}
-	cleanText.erase(cleanText.begin());
 	if (cleanText.starts_with("include ")) {
 		cleanText.erase(0, 8);
 		g_IncludeDirs.insert(g_IncludeDirs.begin(), cleanText);
