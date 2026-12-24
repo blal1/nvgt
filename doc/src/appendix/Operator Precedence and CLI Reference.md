@@ -99,7 +99,7 @@ Options can be written in a short form with one dash or a long form with two. Th
 ### Other options
 
 * `-q`, `--quiet`: do not show anything when a compilation succeeds.
-* `-Q`, `--silent`: do not show anything about compilation, not even errors. The exit code tells whether it worked.
+* `-Q`, `--silent`: do not show anything about compilation, not even errors, nor the message about an exception that was not caught. The exit code tells whether it worked.
 * `-P`, `-Ppath`, `--generate-predefined`, `--generate-predefined=path`: write an as.predefined file, which editors such as VS Code can use for code completion. With a script, as in `nvgt -P mygame.nvgt`, it includes the plugins that the script loads.
 * `-V`, `--version`: print version information and exit.
 * `-h`, `--help`: list the options and exit.

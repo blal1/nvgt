@@ -18,7 +18,7 @@ Put a space between arguments, and give the script after them: `nvgt -c -pwindow
 * -C, --compile-debug: compile the script in debug mode.
 * -pplatform, --platform=platform: the platform to compile for: auto (the one you are using, which is the default), windows, windows_arm64, linux, linux_arm64, mac, android or ios.
 * -q, --quiet: print nothing when compilation succeeds.
-* -Q, --silent: print nothing about compilation, not even errors. Meant for automation, where the exit code tells whether it worked.
+* -Q, --silent: print nothing about compilation, not even errors, nor the message about an exception that wasn't caught. Meant for automation, where the exit code tells whether it worked.
 * -d, --debug: run the script with the debugger, see Debugging Scripts.
 * -wlevel, --warnings=level: what to do with script warnings: 0 ignores them (default), 1 prints them, 2 treats them as errors.
 * -apath, --asset=path: bundle an asset when compiling, like `#pragma asset`. Can be repeated.
