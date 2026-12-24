@@ -1,0 +1,96 @@
+diff --git a/sdk/angelscript/source/as_compiler.cpp b/sdk/angelscript/source/as_compiler.cpp
+--- a/sdk/angelscript/source/as_compiler.cpp
++++ b/sdk/angelscript/source/as_compiler.cpp
+@@ -1609,6 +1609,18 @@ int asCCompiler::CompileGlobalVariable(asCBuilder *in_builder, asCScriptCode *in
+ 	return 0;
+ }
+ 
++bool asCCompiler::RejectAmbiguousEnum(asCExprContext *ctx, asCScriptNode *node)
++{
++	// Without a target type there is nothing that could tell which enum the value belongs to
++	if( ctx->enumValue == "" )
++		return false;
++
++	Error(TXT_FOUND_MULTIPLE_ENUM_VALUES, node);
++	ctx->enumValue = "";
++	ctx->type.SetDummy();
++	return true;
++}
++
+ void asCCompiler::DetermineSingleFunc(asCExprContext *ctx, asCScriptNode *node)
+ {
+ 	// Don't do anything if this is not a deferred global function
+@@ -1777,6 +1789,8 @@ int asCCompiler::PrepareArgument(asCDataType *paramType, asCExprContext *ctx, as
+ 	{
+ 		// The function is expecting a var type. If the argument is a function name, we must now decide which function it is
+ 		DetermineSingleFunc(ctx, node);
++		if( RejectAmbiguousEnum(ctx, node) )
++			return -1;
+ 
+ 		// Since the function is expecting a var type ?, then we don't want to convert the argument to anything else
+ 		param = ctx->type.dataType;
+@@ -3098,6 +3112,9 @@ bool asCCompiler::CompileAutoType(asCDataType &type, asCExprContext &compiledCtx
+ 				return false;
+ 			}
+ 
++			if (RejectAmbiguousEnum(&compiledCtx, errNode))
++				return false;
++
+ 			// Must not have unused anonymous functions
+ 			if (compiledCtx.IsLambda())
+ 			{
+@@ -4227,6 +4244,8 @@ int asCCompiler::CompileInitListElement(asSListPatternNode *&patternNode, asCScr
+ 				{
+ 					// Make sure the type is not ambiguous
+ 					DetermineSingleFunc(&rctx, valueNode);
++					if( RejectAmbiguousEnum(&rctx, valueNode) )
++						return -1;
+ 
+ 					// We now know the type
+ 					dt = rctx.type.dataType;
+@@ -9365,11 +9384,11 @@ void asCCompiler::ImplicitConversionConstant(asCExprContext *from, const asCData
+ 				asINT64 qw;
+ 				
+ 				if (from->type.dataType.GetSizeInMemoryBytes() == 1)
+-					qw = from->type.GetConstantB();
++					qw = (asINT8)from->type.GetConstantB();
+ 				else if (from->type.dataType.GetSizeInMemoryBytes() == 2)
+-					qw = from->type.GetConstantW();
++					qw = (asINT16)from->type.GetConstantW();
+ 				else if (from->type.dataType.GetSizeInMemoryBytes() == 4)
+-					qw = from->type.GetConstantDW();
++					qw = (asINT32)from->type.GetConstantDW();
+ 				else
+ 					qw = from->type.GetConstantQW();
+ 			
+@@ -9568,6 +9587,8 @@ void asCCompiler::ImplicitConversionConstant(asCExprContext *from, const asCData
+ 				from->type.SetConstantQW(asCDataType::CreatePrimitive(ttInt64, true), (asINT16)from->type.GetConstantW());
+ 			else if( from->type.dataType.GetSizeInMemoryBytes() == 4 )
+ 				from->type.SetConstantQW(asCDataType::CreatePrimitive(ttInt64, true), (int)from->type.GetConstantDW());
++			else if( from->type.dataType.GetSizeInMemoryBytes() == 8 )
++				from->type.dataType = asCDataType::CreatePrimitive(ttInt64, true); // Only enums come here, and the value is the same
+ 		}
+ 	}
+ 	else if (to.IsUnsignedType() && to.GetSizeInMemoryDWords() == 1 && !to.IsEnumType())
+@@ -10541,6 +10562,10 @@ int asCCompiler::CompileCondition(asCScriptNode *expr, asCExprContext *ctx)
+ 				re.type.dataType.MakeHandleToConst(true);
+ 			}
+ 
++			// The caller wouldn't know that the value is ambiguous
++			if( le.enumValue != "" && RejectAmbiguousEnum(&re, cexpr->next->next) )
++				return -1;
++
+ 			// Make sure both expressions have the same type
+ 			if (!le.type.dataType.IsEqualExceptRefAndConst(re.type.dataType))
+ 			{
+diff --git a/sdk/angelscript/source/as_compiler.h b/sdk/angelscript/source/as_compiler.h
+--- a/sdk/angelscript/source/as_compiler.h
++++ b/sdk/angelscript/source/as_compiler.h
+@@ -400,6 +400,7 @@ protected:
+ 	SYMBOLTYPE SymbolLookupLocalVar(const asCString &name, asCExprContext *outResult);
+ 	SYMBOLTYPE SymbolLookupMember(const asCString &name, asCObjectType *objType, asCExprContext *outResult);
+ 
++	bool RejectAmbiguousEnum(asCExprContext *ctx, asCScriptNode *node);
+ 	void DetermineSingleFunc(asCExprContext *ctx, asCScriptNode *node);
+ 
+ 	// Returns the cost of the conversion (the sum of the EConvCost performed)

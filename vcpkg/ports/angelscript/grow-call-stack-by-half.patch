@@ -1,0 +1,80 @@
+diff --git a/sdk/angelscript/source/as_context.cpp b/sdk/angelscript/source/as_context.cpp
+--- a/sdk/angelscript/source/as_context.cpp
++++ b/sdk/angelscript/source/as_context.cpp
+@@ -1741,15 +1741,12 @@ int asCContext::PushState()
+ 	// Allocate space on the callstack for at least two states
+ 	if (m_callStack.GetLength() >= m_callStack.GetCapacity() - 2*CALLSTACK_FRAME_SIZE)
+ 	{
+-		if (m_engine->ep.maxCallStackSize > 0 && m_callStack.GetLength() >= m_engine->ep.maxCallStackSize*CALLSTACK_FRAME_SIZE)
++		if (!GrowCallStack())
+ 		{
+ 			// The call stack is too big to grow further
+ 			// If an error occurs, no change to the context should be done
+ 			return asOUT_OF_MEMORY;
+ 		}
+-
+-		// Allocate space for 10 call states at a time to save time
+-		m_callStack.AllocateNoConstruct(m_callStack.GetLength() + 10 * CALLSTACK_FRAME_SIZE, true);
+ 	}
+ 
+ 	// Push the current script function that is calling the system function
+@@ -1836,6 +1833,33 @@ int asCContext::PopState()
+ 	return asSUCCESS;
+ }
+ 
++// internal
++// Makes room for at least two more frames
++bool asCContext::GrowCallStack()
++{
++	asUINT frames = m_callStack.GetLength() / CALLSTACK_FRAME_SIZE;
++
++	// Without a limit from the application, stop endless recursion before it uses up the memory of the computer
++	asUINT maxFrames = m_engine->ep.maxCallStackSize > 0 ? m_engine->ep.maxCallStackSize : 1000000;
++
++	// The size of an array must fit in 31 bits
++	const asUINT hardLimit = asUINT(2147483647 / (CALLSTACK_FRAME_SIZE * sizeof(size_t))) - 2;
++	if (maxFrames > hardLimit)
++		maxFrames = hardLimit;
++	if (frames >= maxFrames)
++		return false;
++
++	// Grow by half, so that the time spent on copying stays in proportion to the depth, but don't go beyond the limit
++	asUINT newFrames = frames + (frames > 20 ? frames / 2 : 10);
++	if (newFrames > maxFrames)
++		newFrames = maxFrames;
++	if (newFrames < frames + 2)
++		newFrames = frames + 2;
++
++	m_callStack.AllocateNoConstruct(newFrames * CALLSTACK_FRAME_SIZE, true);
++	return m_callStack.GetCapacity() >= newFrames * CALLSTACK_FRAME_SIZE;
++}
++
+ // internal
+ int asCContext::PushCallState()
+ {
+@@ -1848,13 +1872,12 @@ int asCContext::PushCallState()
+ 	asUINT oldLength = m_callStack.GetLength();
+     if (oldLength >= m_callStack.GetCapacity())
+     {
+-        if (m_engine->ep.maxCallStackSize > 0 && oldLength >= m_engine->ep.maxCallStackSize * CALLSTACK_FRAME_SIZE)
++        if (!GrowCallStack())
+         {
+ 			// The call stack is too big to grow further
+             SetInternalException(TXT_STACK_OVERFLOW);
+             return asERROR;
+         }
+-        m_callStack.AllocateNoConstruct(oldLength + 10 * CALLSTACK_FRAME_SIZE, true);
+     }
+ 	m_callStack.SetLengthNoAllocate(oldLength + CALLSTACK_FRAME_SIZE);
+ 
+diff --git a/sdk/angelscript/source/as_context.h b/sdk/angelscript/source/as_context.h
+--- a/sdk/angelscript/source/as_context.h
++++ b/sdk/angelscript/source/as_context.h
+@@ -169,6 +169,7 @@ public:
+ 	void CleanReturnObject();
+ 	void DetermineLiveObjects(asCArray<int> &liveObjects, asUINT stackLevel);
+ 
++	bool GrowCallStack();
+ 	int  PushCallState();
+ 	void PopCallState();
+ 	void CallScriptFunction(asCScriptFunction *func);

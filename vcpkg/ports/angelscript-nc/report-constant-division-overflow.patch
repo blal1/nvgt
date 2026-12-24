@@ -1,0 +1,59 @@
+diff --git a/sdk/angelscript/source/as_compiler.cpp b/sdk/angelscript/source/as_compiler.cpp
+--- a/sdk/angelscript/source/as_compiler.cpp
++++ b/sdk/angelscript/source/as_compiler.cpp
+@@ -16807,9 +16832,10 @@ void asCCompiler::CompileMathOperator(asCScriptNode *node, asCExprContext *lctx,
+ 					v = int(lctx->type.GetConstantDW()) * int(rctx->type.GetConstantDW());
+ 				else if( op == ttSlash )
+ 				{
+-					// TODO: Should probably report an error, rather than silently convert the value to 0
+-					if( rctx->type.GetConstantDW() == 0 || (int(rctx->type.GetConstantDW()) == -1 && lctx->type.GetConstantDW() == 0x80000000) )
+-						v = 0;
++					if( rctx->type.GetConstantDW() == 0 )
++						v = 0; // The error has already been reported
++					else if( lctx->type.dataType.IsIntegerType() && int(rctx->type.GetConstantDW()) == -1 && lctx->type.GetConstantDW() == 0x80000000 )
++						Error(TXT_DIVIDE_OVERFLOW, node);
+ 					else
+ 						if( lctx->type.dataType.IsIntegerType() )
+ 							v = int(lctx->type.GetConstantDW()) / int(rctx->type.GetConstantDW());
+@@ -16818,9 +16844,10 @@ void asCCompiler::CompileMathOperator(asCScriptNode *node, asCExprContext *lctx,
+ 				}
+ 				else if( op == ttPercent )
+ 				{
+-					// TODO: Should probably report an error, rather than silently convert the value to 0
+-					if( rctx->type.GetConstantDW() == 0 || (int(rctx->type.GetConstantDW()) == -1 && lctx->type.GetConstantDW() == 0x80000000) )
+-						v = 0;
++					if( rctx->type.GetConstantDW() == 0 )
++						v = 0; // The error has already been reported
++					else if( lctx->type.dataType.IsIntegerType() && int(rctx->type.GetConstantDW()) == -1 && lctx->type.GetConstantDW() == 0x80000000 )
++						Error(TXT_DIVIDE_OVERFLOW, node);
+ 					else
+ 						if( lctx->type.dataType.IsIntegerType() )
+ 							v = int(lctx->type.GetConstantDW()) % int(rctx->type.GetConstantDW());
+@@ -16856,9 +16883,10 @@ void asCCompiler::CompileMathOperator(asCScriptNode *node, asCExprContext *lctx,
+ 					v = asINT64(lctx->type.GetConstantQW()) * asINT64(rctx->type.GetConstantQW());
+ 				else if( op == ttSlash )
+ 				{
+-					// TODO: Should probably report an error, rather than silently convert the value to 0
+-					if( rctx->type.GetConstantQW() == 0 || (rctx->type.GetConstantQW() == asQWORD(-1) && lctx->type.GetConstantQW() == (asQWORD(1)<<63)) )
+-						v = 0;
++					if( rctx->type.GetConstantQW() == 0 )
++						v = 0; // The error has already been reported
++					else if( lctx->type.dataType.IsIntegerType() && rctx->type.GetConstantQW() == asQWORD(-1) && lctx->type.GetConstantQW() == (asQWORD(1)<<63) )
++						Error(TXT_DIVIDE_OVERFLOW, node);
+ 					else
+ 						if( lctx->type.dataType.IsIntegerType() )
+ 							v = asINT64(lctx->type.GetConstantQW()) / asINT64(rctx->type.GetConstantQW());
+@@ -16867,9 +16895,10 @@ void asCCompiler::CompileMathOperator(asCScriptNode *node, asCExprContext *lctx,
+ 				}
+ 				else if( op == ttPercent )
+ 				{
+-				    // TODO: Should probably report an error, rather than silently convert the value to 0
+-					if( rctx->type.GetConstantQW() == 0 || (rctx->type.GetConstantQW() == asQWORD(-1) && lctx->type.GetConstantQW() == (asQWORD(1)<<63)) )
+-						v = 0;
++					if( rctx->type.GetConstantQW() == 0 )
++						v = 0; // The error has already been reported
++					else if( lctx->type.dataType.IsIntegerType() && rctx->type.GetConstantQW() == asQWORD(-1) && lctx->type.GetConstantQW() == (asQWORD(1)<<63) )
++						Error(TXT_DIVIDE_OVERFLOW, node);
+ 					else
+ 						if( lctx->type.dataType.IsIntegerType() )
+ 							v = asINT64(lctx->type.GetConstantQW()) % asINT64(rctx->type.GetConstantQW());

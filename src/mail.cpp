@@ -12,6 +12,7 @@
 
 #include "mail.h"
 
+#include <Poco/Base64Encoder.h>
 #include <Poco/Exception.h>
 #include <Poco/Net/FilePartSource.h>
 #include <Poco/Net/MailMessage.h>
@@ -25,9 +26,13 @@
 #include <Poco/Path.h>
 #include <Poco/RegularExpression.h>
 #include <Poco/StreamCopier.h>
+#include <Poco/String.h>
 #include <angelscript.h>
 #include <scriptarray.h>
 
+#include <algorithm>
+#include <cctype>
+#include <cstring>
 #include <memory>
 #include <sstream>
 #include <vector>
@@ -91,6 +96,136 @@ static bool find_text(const MailMessage& message, std::string& text, int depth =
 	return false;
 }
 
+static bool is_ascii(const std::string& text) {
+	return std::none_of(text.begin(), text.end(), [](unsigned char c) { return c > 127; });
+}
+static std::string trim_spaces(const std::string& text) {
+	std::string result; // Runs of spaces and line breaks become one space.
+	for (unsigned char c : text) {
+		if (c > 32 && c != 127) result += c;
+		else if (!result.empty() && result.back() != ' ') result += ' ';
+	}
+	if (!result.empty() && result.back() == ' ') result.pop_back();
+	return result;
+}
+// Only lets line breaks into a header that continue it on the next line, so that a value can't add headers of its own.
+static std::string clean_header(const std::string& value) {
+	std::string result;
+	for (size_t i = 0; i < value.size(); i++) {
+		if (value[i] != '\r' && value[i] != '\n') {
+			result += value[i];
+			continue;
+		}
+		while (i + 1 < value.size() && (value[i + 1] == '\r' || value[i + 1] == '\n')) i++;
+		if (i + 1 < value.size() && (value[i + 1] == ' ' || value[i + 1] == '\t')) result += "\r\n";
+		else result += ' ';
+	}
+	return result;
+}
+// Encodes text for a header as RFC 2047 says. Poco's encodeWord can split a character between two words.
+static std::string encode_words(const std::string& text) {
+	if (is_ascii(text)) return text;
+	std::string result;
+	for (size_t start = 0; start < text.size();) {
+		size_t end = std::min(start + 45, text.size()); // An encoded word has at most 75 characters.
+		while (end < text.size() && end > start + 40 && (text[end] & 0xc0) == 0x80) end--;
+		std::ostringstream encoded;
+		Base64Encoder encoder(encoded);
+		encoder.rdbuf()->setLineLength(0);
+		encoder.write(text.data() + start, end - start);
+		encoder.close();
+		if (start) result += "\r\n ";
+		result += "=?UTF-8?B?" + encoded.str() + "?=";
+		start = end;
+	}
+	return result;
+}
+static std::string format_address(const std::string& name, const std::string& address) {
+	const std::string clean = trim_spaces(name);
+	if (clean.empty()) return "<" + address + ">";
+	if (!is_ascii(clean)) return encode_words(clean) + " <" + address + ">";
+	if (std::all_of(clean.begin(), clean.end(), [](unsigned char c) { return isalnum(c) || strchr("._- ", c); })) return clean + " <" + address + ">";
+	std::string quoted;
+	for (char c : clean) {
+		if (c == '"' || c == '\\') quoted += '\\';
+		quoted += c;
+	}
+	return "\"" + quoted + "\" <" + address + ">";
+}
+// Repairs a header with one address, whose name was given or decoded without the encoding or quotes that it needs.
+static std::string format_address_header(const std::string& value) {
+	const size_t bracket = value.find('<');
+	if (bracket == std::string::npos || value.find('<', bracket + 1) != std::string::npos || value.back() != '>') return value;
+	std::string name = trim_spaces(value.substr(0, bracket));
+	const bool quoted = name.size() > 1 && name.front() == '"' && name.back() == '"';
+	if (is_ascii(name) && (quoted || name.find_first_of(",;:@()[]\\\"") == std::string::npos)) return value;
+	if (quoted) name = name.substr(1, name.size() - 2);
+	return format_address(name, value.substr(bracket + 1, value.size() - bracket - 2));
+}
+// Reads the addresses of a header that hasn't been decoded yet, because a decoded name could contain commas or brackets.
+static void parse_addresses(const std::string& value, MailRecipient::RecipientType type, MailMessage& message) {
+	std::string name, comment, bare, address; // Bare is what was found outside of angle brackets, which is the address if there are none.
+	bool brackets = false, gap = false;
+	auto clear = [&]() {
+		name = comment = bare = address = "";
+		brackets = gap = false;
+	};
+	auto finish = [&]() {
+		if (!brackets && (!gap || bare.find('@') != std::string::npos)) address = bare; // Several words without an @ aren't an address.
+		const std::string& display = brackets && !trim_spaces(name).empty() ? name : comment;
+		if (!address.empty()) message.addRecipient(MailRecipient(type, address, trim_spaces(MessageHeader::decodeWord(trim_spaces(display)))));
+		clear();
+	};
+	for (size_t i = 0; i < value.size(); i++) {
+		const char c = value[i];
+		if (value.compare(i, 2, "=?") == 0) { // An encoded word, in which some programs leave commas and colons as they are.
+			size_t end = value.find('?', i + 2);
+			if (end != std::string::npos) end = value.find('?', end + 1);
+			if (end != std::string::npos) end = value.find("?=", end + 1);
+			if (end != std::string::npos && value.find_first_of(" \t", i) > end) {
+				name.append(value, i, end + 2 - i);
+				bare.append(value, i, end + 2 - i);
+				i = end + 1;
+				continue;
+			}
+		}
+		if (c == '"') {
+			bare += c;
+			for (i++; i < value.size() && value[i] != '"'; i++) {
+				if (value[i] == '\\' && i + 1 < value.size()) bare += value[i++];
+				bare += value[i];
+				name += value[i];
+			}
+			bare += '"';
+		} else if (c == '(') {
+			int depth = 1;
+			for (i++; i < value.size(); i++) {
+				if (value[i] == '\\' && i + 1 < value.size()) i++;
+				else if (value[i] == '(') depth++;
+				else if (value[i] == ')' && --depth == 0) break;
+				comment += value[i];
+			}
+		} else if (c == '<') {
+			brackets = true;
+			address.clear();
+			bool quoted = false;
+			for (i++; i < value.size() && (quoted || value[i] != '>'); i++) {
+				if (value[i] == '"') quoted = !quoted;
+				if (quoted || !isspace((unsigned char)value[i])) address += value[i];
+			}
+		} else if (c == ',' || c == ';') finish(); // A semicolon ends a group.
+		else if (c == ':' && bare.find('@') == std::string::npos) clear(); // That was the name of a group.
+		else if (isspace((unsigned char)c)) {
+			name += ' ';
+			if (!bare.empty() && i + 1 < value.size() && !strchr(" \t,;(", value[i + 1])) gap = true;
+		} else {
+			name += c;
+			bare += c;
+		}
+	}
+	finish();
+}
+
 // Wrapper for mail message
 class mail_message {
 private:
@@ -124,6 +259,20 @@ public:
 
 	std::string get_sender() const {
 		return m_message.getSender();
+	}
+
+	// Poco doesn't read the recipients of a message.
+	void parse_recipients(const std::string& raw_message, int longest) {
+		std::istringstream data(raw_message);
+		MessageHeader headers;
+		headers.setAutoDecode(false);
+		headers.setValueLengthLimit(longest);
+		headers.read(data);
+		for (const auto& header : headers) {
+			if (icompare(header.first, "To") == 0) parse_addresses(header.second, MailRecipient::PRIMARY_RECIPIENT, m_message);
+			else if (icompare(header.first, "Cc") == 0) parse_addresses(header.second, MailRecipient::CC_RECIPIENT, m_message);
+			else if (icompare(header.first, "Bcc") == 0) parse_addresses(header.second, MailRecipient::BCC_RECIPIENT, m_message);
+		}
 	}
 
 	void add_recipient(const mail_recipient& recipient) {
@@ -407,10 +556,45 @@ public:
 		return m_last_error;
 	}
 
-	// For sending, which reads the parts and would find them empty the next time.
-	const MailMessage& get_message() const {
-		for (const auto& part : m_message.parts()) rewind_part(part);
-		return m_message;
+	void send(SMTPClientSession& session) {
+		if (m_has_html_content) finalize_html_content();
+		for (const auto& part : m_message.parts()) rewind_part(part); // Sending reads the parts, and would find them empty the next time.
+		// Poco writes names and the subject into the headers without encoding them, so prepare the headers here and restore them afterwards.
+		const NameValueCollection headers(m_message);
+		const MailMessage::Recipients recipients = m_message.recipients();
+		SMTPClientSession::Recipients addresses;
+		std::string to, cc;
+		for (const auto& r : recipients) {
+			const std::string address = trim_spaces(r.getAddress());
+			addresses.push_back(address);
+			if (r.getType() == MailRecipient::BCC_RECIPIENT) continue;
+			std::string& list = r.getType() == MailRecipient::CC_RECIPIENT ? cc : to;
+			if (!list.empty()) list += ",\r\n\t";
+			list += format_address(r.getRealName(), address);
+		}
+		auto restore = [&]() {
+			static_cast<NameValueCollection&>(m_message) = headers;
+			m_message.setRecipients(recipients);
+		};
+		try {
+			m_message.setRecipients({});
+			m_message.NameValueCollection::clear();
+			for (const auto& header : headers) {
+				std::string value = clean_header(header.second);
+				if (icompare(header.first, "Subject") == 0) value = encode_words(value);
+				else for (const char* name : {"From", "Reply-To", "Return-Receipt-To", "Disposition-Notification-To"}) {
+					if (icompare(header.first, name) == 0) value = format_address_header(value);
+				}
+				m_message.add(clean_header(header.first), value);
+			}
+			if (!to.empty()) m_message.set(MailMessage::HEADER_TO, to);
+			if (!cc.empty()) m_message.set(MailMessage::HEADER_CC, cc);
+			session.sendMessage(m_message, addresses);
+		} catch (...) {
+			restore();
+			throw;
+		}
+		restore();
 	}
 };
 
@@ -530,10 +714,7 @@ public:
 			return false;
 		}
 		try {
-			// Handle HTML content if set
-			if (msg->m_has_html_content)
-				msg->finalize_html_content();
-			m_session->sendMessage(msg->get_message());
+			msg->send(*m_session);
 			m_last_error.clear();
 			return true;
 		} catch (const Exception& e) {
@@ -607,12 +788,7 @@ public:
 		try {
 			for (asUINT i = 0; i < messages->GetSize(); i++) {
 				mail_message* msg = *(mail_message**)messages->At(i);
-				if (msg) {
-					// Handle HTML content if set
-					if (msg->m_has_html_content)
-						msg->finalize_html_content();
-					m_session->sendMessage(msg->get_message());
-				}
+				if (msg) msg->send(*m_session);
 			}
 			m_last_error.clear();
 			return true;
@@ -645,16 +821,14 @@ mail_message* parse_email_message(const std::string& raw_message) {
 	try {
 		std::istringstream iss(raw_message);
 		MailMessage pocoMsg;
+		const int longest = raw_message.size() < 0x7fffffff ? int(raw_message.size()) + 1 : 0x7fffffff;
+		pocoMsg.setValueLengthLimit(longest); // A list of recipients can be longer than the default limit.
 		pocoMsg.read(iss);
 		msg->set_sender(pocoMsg.getSender());
 		msg->set_subject(pocoMsg.getSubject());
 		if (pocoMsg.isMultipart()) msg->set_parts(pocoMsg);
 		else msg->set_content(pocoMsg.getContent(), pocoMsg.getContentType());
-		const MailMessage::Recipients& recipients = pocoMsg.recipients();
-		for (const auto& r : recipients) {
-			mail_recipient recipient(r.getType(), r.getAddress(), r.getRealName());
-			msg->add_recipient(recipient);
-		}
+		msg->parse_recipients(raw_message, longest);
 		if (pocoMsg.has("Message-ID"))
 			msg->set_message_id(pocoMsg.get("Message-ID"));
 		if (pocoMsg.has("In-Reply-To"))
