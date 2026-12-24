@@ -4,8 +4,12 @@ if [[ "$1" == "ci" ]]; then
 else
 	export IS_CI=0
 fi
+cross_compiler="gcc-aarch64-linux-gnu g++-aarch64-linux-gnu"
+if [[ "$(uname -m)" == "aarch64" ]]; then
+	cross_compiler="" # The native compiler already targets ARM64.
+fi
 sudo apt update -y
-sudo apt install -y build-essential cmake ninja-build libtool libsystemd-dev libasound2-dev libx11-dev libgtk-4-dev libglib2.0-dev libspeechd-dev libudev-dev linux-libc-dev libxrandr-dev pkg-config zip gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
+sudo apt install -y build-essential cmake ninja-build libtool libsystemd-dev libasound2-dev libx11-dev libgtk-4-dev libglib2.0-dev libspeechd-dev libudev-dev linux-libc-dev libxrandr-dev pkg-config zip $cross_compiler
 set -e
 echo Building NVGT...
 if [[ "$IS_CI" != 1 ]]; then

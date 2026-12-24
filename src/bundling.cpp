@@ -259,7 +259,10 @@ public:
 		alter_stub_path(stubpath);
 		stubpath = format("%snvgt_%s%s.bin", stubpath.toString(), platform, (stub != "" ? string("_") + stub : ""));
 		string outpath_str = config.getString("build.output_basename", "");
-		if (outpath_str.empty()) outpath_str = Path(input_file).setExtension("").makeAbsolute().toString();
+		if (outpath_str.empty()) {
+			outpath_str = Path(input_file).setExtension("").makeAbsolute().toString();
+			if (platform == "linux_arm64") outpath_str += "_arm64"; // Otherwise the package would overwrite the x64 one, as both are called .tar.gz.
+		}
 		replaceInPlace(outpath_str, "$platform"s, platform);
 		outpath_str = Path(outpath_str).makeAbsolute().toString();
 		// A previous bundle directory is only removed when it sits at least one level below the script's directory and does not contain the working directory, as anything else could be the script's directory, the working directory or one of their parents, and recursively deleting those has wiped entire projects (#484).
@@ -984,7 +987,7 @@ nvgt_compilation_output* nvgt_init_compilation(const string& input_file, bool au
 	nvgt_compilation_output* output;
 	if (g_platform == "windows" || g_platform == "windows_arm64") output = new nvgt_compilation_output_windows(input_file);
 	else if (g_platform == "mac") output = new nvgt_compilation_output_mac(input_file);
-	else if (g_platform == "linux") output = new nvgt_compilation_output_linux(input_file);
+	else if (g_platform == "linux" || g_platform == "linux_arm64") output = new nvgt_compilation_output_linux(input_file);
 	else if (g_platform == "android") output = new nvgt_compilation_output_android(input_file);
 	else if (g_platform == "ios") output = new nvgt_compilation_output_ios(input_file);
 	else output = new nvgt_compilation_output_impl(input_file);

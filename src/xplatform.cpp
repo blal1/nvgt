@@ -56,8 +56,12 @@ void determine_compile_platform() {
 		#else
 		g_platform = "windows";
 		#endif
-	#elif defined(__linux__)
-	g_platform = "linux";
+	#elif defined(__linux__) && !defined(__ANDROID__)
+		#ifdef __aarch64__
+		g_platform = "linux_arm64";
+		#else
+		g_platform = "linux";
+		#endif
 	#elif defined(__APPLE__)
 	g_platform = "mac"; // Todo: detect difference between IOS and macos (need to look up the correct macros).
 	#elif defined(__ANDROID__)
@@ -87,7 +91,8 @@ std::string get_nvgt_lib_directory(const std::string& platform) {
 		dir = "lib_windows_arm64";
 		#endif
 	} else if (platform == "mac") dir = Environment::os() == POCO_OS_MAC_OS_X? (apple_bundle? "Frameworks" : "lib") : "lib_mac";
-	else if (platform == "linux") dir = Poco::Environment::os() == POCO_OS_LINUX? "lib" : "lib_linux";
+	else if (platform == "linux") dir = Poco::Environment::os() == POCO_OS_LINUX && POCO_ARCH != POCO_ARCH_ARM64? "lib" : "lib_linux";
+	else if (platform == "linux_arm64") dir = Poco::Environment::os() == POCO_OS_LINUX && POCO_ARCH == POCO_ARCH_ARM64? "lib" : "lib_linux_arm64";
 	else if (platform == "android") dir = "lib_android";
 	else return ""; // libs not applicable for this platform.
 	Path result(Path::self());
