@@ -1509,19 +1509,23 @@ public:
 	void set_fade_in_frames(float start_volume, float end_volume, ma_uint64 frames) override {
 		if (!snd)
 			return;
+		bool from_current = start_volume == FLT_MAX;
 		if (get_engine()->get_flags() & audio_engine::PERCENTAGE_ATTRIBUTES) {
-			start_volume = start_volume == FLT_MAX ? -1 : ma_volume_db_to_linear(start_volume);
+			start_volume = ma_volume_db_to_linear(start_volume);
 			end_volume = ma_volume_db_to_linear(end_volume);
 		}
+		if (from_current) start_volume = -1; // This is how miniaudio is asked for the current volume, whatever the engine's units are.
 		ma_sound_set_fade_in_pcm_frames(&*snd, start_volume, end_volume, frames);
 	}
 	void set_fade_in_milliseconds(float start_volume, float end_volume, ma_uint64 milliseconds) override {
 		if (!snd)
 			return;
+		bool from_current = start_volume == FLT_MAX;
 		if (get_engine()->get_flags() & audio_engine::PERCENTAGE_ATTRIBUTES) {
-			start_volume = start_volume == FLT_MAX ? -1 : ma_volume_db_to_linear(start_volume);
+			start_volume = ma_volume_db_to_linear(start_volume);
 			end_volume = ma_volume_db_to_linear(end_volume);
 		}
+		if (from_current) start_volume = -1; // This is how miniaudio is asked for the current volume, whatever the engine's units are.
 		ma_sound_set_fade_in_milliseconds(&*snd, start_volume, end_volume, milliseconds);
 	}
 	float get_current_fade_volume() const override {
@@ -1899,11 +1903,11 @@ public:
 	}
 	void set_timed_fade_in_frames(float start_volume, float end_volume, unsigned long long frames, unsigned long long absolute_time_in_frames) override {
 		if (snd)
-			ma_sound_set_fade_start_in_pcm_frames(&*snd, start_volume, end_volume, frames, absolute_time_in_frames);
+			ma_sound_set_fade_start_in_pcm_frames(&*snd, start_volume == FLT_MAX ? -1 : start_volume, end_volume, frames, absolute_time_in_frames);
 	}
 	void set_timed_fade_in_milliseconds(float start_volume, float end_volume, unsigned long long frames, unsigned long long absolute_time_in_frames) override {
 		if (snd)
-			ma_sound_set_fade_start_in_milliseconds(&*snd, start_volume, end_volume, frames, absolute_time_in_frames);
+			ma_sound_set_fade_start_in_milliseconds(&*snd, start_volume == FLT_MAX ? -1 : start_volume, end_volume, frames, absolute_time_in_frames);
 	}
 	void set_stop_time_with_fade(unsigned long long absolute_time, unsigned long long fade_length) override {
 		return (get_engine()->get_flags() & audio_engine::DURATIONS_IN_FRAMES) ? set_stop_time_with_fade_in_frames(absolute_time, fade_length) : set_stop_time_with_fade_in_milliseconds(absolute_time, fade_length);
