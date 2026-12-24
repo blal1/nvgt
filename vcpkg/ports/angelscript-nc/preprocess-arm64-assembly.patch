@@ -1,0 +1,16 @@
+diff --git a/sdk/angelscript/projects/cmake/CMakeLists.txt b/sdk/angelscript/projects/cmake/CMakeLists.txt
+--- a/sdk/angelscript/projects/cmake/CMakeLists.txt
++++ b/sdk/angelscript/projects/cmake/CMakeLists.txt
+@@ -160,7 +160,11 @@
+ if(MSVC AND "${ANGELSCRIPT_MSVC_TARGET_PLATFORM}" MATCHES "^arm64$")
+ 	enable_language(ASM_MARMASM)
+ 	if(CMAKE_ASM_MARMASM_COMPILER_WORKS)
+-		set(ANGELSCRIPT_SOURCE ${ANGELSCRIPT_SOURCE} ../../source/as_callfunc_arm64.cpp ../../source/as_callfunc_arm64_msvc.asm)
++		# The file includes a C header, but armasm64 has no preprocessor.
++		set(ANGELSCRIPT_ARM64_ASM ${CMAKE_CURRENT_BINARY_DIR}/as_callfunc_arm64_msvc_preprocessed.asm)
++		get_filename_component(ANGELSCRIPT_ARM64_ASM_SOURCE ../../source/as_callfunc_arm64_msvc.asm ABSOLUTE)
++		add_custom_command(OUTPUT ${ANGELSCRIPT_ARM64_ASM} COMMAND ${CMAKE_CXX_COMPILER} /nologo /TC /EP /P /Fi${ANGELSCRIPT_ARM64_ASM} ${ANGELSCRIPT_ARM64_ASM_SOURCE} DEPENDS ${ANGELSCRIPT_ARM64_ASM_SOURCE} VERBATIM)
++		set(ANGELSCRIPT_SOURCE ${ANGELSCRIPT_SOURCE} ../../source/as_callfunc_arm64.cpp ${ANGELSCRIPT_ARM64_ASM})
+     else()
+         message(FATAL_ERROR "MSVC ARM64 target requires a working assembler")
+     endif()
