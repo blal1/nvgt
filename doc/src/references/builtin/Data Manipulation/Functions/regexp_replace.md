@@ -17,6 +17,8 @@ This function finds all occurrences of the pattern in the text and replaces them
 
 The replacement string can contain backreferences to captured groups using `$1`, `$2`, etc., and to the whole match using `$0`.
 
+If a pattern such as `x*` matches an empty string, the replacement is inserted at that position and the search goes on after the next character. The end of the text doesn't count as such a position.
+
 If the pattern is invalid, an empty string is returned, not the original text.
 
 For more complex replacement operations, consider using the `regexp` class directly.
