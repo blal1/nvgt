@@ -1,0 +1,79 @@
+// AI generated tests for enums of all sizes in dictionaries, which were once treated as if they always had 32 bits.
+enum dictionary_enums_i8 : int8 { DICTIONARY_ENUMS_I8 = -5 }
+enum dictionary_enums_u8 : uint8 { DICTIONARY_ENUMS_U8 = 200 }
+enum dictionary_enums_i16 : int16 { DICTIONARY_ENUMS_I16 = -3000 }
+enum dictionary_enums_u16 : uint16 { DICTIONARY_ENUMS_U16 = 60000 }
+enum dictionary_enums_i32 { DICTIONARY_ENUMS_I32 = -70000 }
+enum dictionary_enums_u32 : uint { DICTIONARY_ENUMS_U32 = 4000000000 }
+enum dictionary_enums_i64 : int64 { DICTIONARY_ENUMS_I64 = 5000000000, DICTIONARY_ENUMS_I64_NEGATIVE = -5000000000 }
+void dictionary_enums_check(dictionary@ d) {
+	dictionary_enums_i8 i8;
+	dictionary_enums_u8 u8;
+	dictionary_enums_i16 i16;
+	dictionary_enums_u16 u16;
+	dictionary_enums_i32 i32;
+	dictionary_enums_u32 u32;
+	dictionary_enums_i64 i64;
+	assert(d.get("i8", i8) && i8 == DICTIONARY_ENUMS_I8);
+	assert(d.get("u8", u8) && u8 == DICTIONARY_ENUMS_U8);
+	assert(d.get("i16", i16) && i16 == DICTIONARY_ENUMS_I16);
+	assert(d.get("u16", u16) && u16 == DICTIONARY_ENUMS_U16);
+	assert(d.get("i32", i32) && i32 == DICTIONARY_ENUMS_I32);
+	assert(d.get("u32", u32) && u32 == DICTIONARY_ENUMS_U32);
+	assert(d.get("i64", i64) && int64(i64) == 5000000000);
+	assert(d.get("negative", i64) && int64(i64) == -5000000000);
+	string[] keys = {"i8", "u8", "i16", "u16", "i32", "u32", "i64", "negative"};
+	int64[] values = {-5, 200, -3000, 60000, -70000, 4000000000, 5000000000, -5000000000};
+	for (uint i = 0; i < keys.length(); i++) {
+		int64 whole;
+		double real;
+		assert(d.get(keys[i], whole) && whole == values[i], keys[i] + " is " + whole);
+		assert(d.get(keys[i], real) && real == values[i], keys[i] + " is " + real);
+		assert(int64(d[keys[i]]) == values[i]);
+		assert(double(d[keys[i]]) == values[i]);
+	}
+}
+void test_dictionary_enums() {
+	dictionary list = {{"i8", DICTIONARY_ENUMS_I8}, {"u8", DICTIONARY_ENUMS_U8}, {"i16", DICTIONARY_ENUMS_I16}, {"u16", DICTIONARY_ENUMS_U16}, {"i32", DICTIONARY_ENUMS_I32}, {"u32", DICTIONARY_ENUMS_U32}, {"i64", DICTIONARY_ENUMS_I64}, {"negative", DICTIONARY_ENUMS_I64_NEGATIVE}};
+	dictionary_enums_check(list);
+	dictionary set;
+	dictionary index;
+	dictionary_enums_i8 i8 = DICTIONARY_ENUMS_I8;
+	set.set("i8", i8);
+	index["i8"] = i8;
+	dictionary_enums_u8 u8 = DICTIONARY_ENUMS_U8;
+	set.set("u8", u8);
+	index["u8"] = u8;
+	dictionary_enums_i16 i16 = DICTIONARY_ENUMS_I16;
+	set.set("i16", i16);
+	index["i16"] = i16;
+	dictionary_enums_u16 u16 = DICTIONARY_ENUMS_U16;
+	set.set("u16", u16);
+	index["u16"] = u16;
+	dictionary_enums_i32 i32 = DICTIONARY_ENUMS_I32;
+	set.set("i32", i32);
+	index["i32"] = i32;
+	dictionary_enums_u32 u32 = DICTIONARY_ENUMS_U32;
+	set.set("u32", u32);
+	index["u32"] = u32;
+	dictionary_enums_i64 i64 = DICTIONARY_ENUMS_I64;
+	set.set("i64", i64);
+	index["i64"] = i64;
+	i64 = DICTIONARY_ENUMS_I64_NEGATIVE;
+	set.set("negative", i64);
+	index["negative"] = i64;
+	dictionary_enums_check(set);
+	dictionary_enums_check(index);
+	dictionary copy = list;
+	dictionary_enums_check(copy);
+	dictionary_enums_check(deserialize(list.serialize()));
+	dictionary_enums_check(deserialize(set.serialize()));
+}
+void test_dictionary_enum_neighbours() { // Writing 4 bytes to a smaller enum changed whatever came after it.
+	dictionary d = {{"value", 200}};
+	dictionary_enums_u8[] values = {dictionary_enums_u8(1), dictionary_enums_u8(2), dictionary_enums_u8(3), dictionary_enums_u8(4)};
+	assert(d.get("value", values[1]));
+	assert(int(values[0]) == 1 && int(values[1]) == 200 && int(values[2]) == 3 && int(values[3]) == 4);
+	dictionary_enums_u8 e;
+	assert(!d.get("missing", e, DICTIONARY_ENUMS_U8) && e == DICTIONARY_ENUMS_U8);
+}
