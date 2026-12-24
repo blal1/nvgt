@@ -96,9 +96,11 @@ public:
 		}
 		audio_node* prev = new_idx? nodes[new_idx -1] : nullptr;
 		audio_node* next = new_idx? (new_idx < nodes.size()? nodes[new_idx] : endpoint) : (!nodes.empty()? first() : endpoint);
-		if (prev && !prev->attach_output_bus(0, node, 0)) return false;
-		else if (!prev && !audio_node_impl::attach_output_bus(0, node, 0)) return false;
-		if (next && !node->attach_output_bus(0, next, input_bus_index)) return false;
+		if (next && !node->attach_output_bus(0, next, input_bus_index)) return false; // First, so that the chain never plays into a node that leads nowhere.
+		if (!(prev? prev->attach_output_bus(0, node, 0) : audio_node_impl::attach_output_bus(0, node, 0))) {
+			if (next) node->detach_output_bus(0);
+			return false;
+		}
 		nodes.insert(nodes.begin() + new_idx, node);
 		node->duplicate();
 		return true;
@@ -120,6 +122,22 @@ public:
 		bool success = node->detach_output_bus(0);
 		node->release();
 		return success;
+	}
+	bool replace_node(audio_node* node, audio_node* replacement) { // Unlike removing a node and adding another, the audio thread never plays the chain without either of them.
+		auto it = find(nodes.begin(), nodes.end(), node);
+		if (it == nodes.end() || !replacement) return false;
+		audio_node* prev = it != nodes.begin()? *(it - 1) : nullptr;
+		audio_node* next = it + 1 != nodes.end()? *(it + 1) : endpoint;
+		if (next && !replacement->attach_output_bus(0, next, 0)) return false;
+		if (!(prev? prev->attach_output_bus(0, replacement, 0) : audio_node_impl::attach_output_bus(0, replacement, 0))) {
+			if (next) replacement->detach_output_bus(0);
+			return false;
+		}
+		*it = replacement;
+		replacement->duplicate();
+		node->detach_output_bus(0);
+		node->release();
+		return true;
 	}
 	bool remove_node_at(unsigned int index) override {
 		if (index >= nodes.size()) return false;
@@ -688,6 +706,7 @@ static int g_next_attenuator_id = 0;
 static int g_default_3d_panner = -1;
 static int g_default_3d_attenuator = -1;
 static std::unordered_set<audio_spatializer*> g_tracked_spatializers;
+static std::mutex g_tracked_spatializers_mutex; // Scripts may create and destroy sounds on several threads.
 
 int register_audio_panner(spatializer_component_node_factory factory, bool default_enabled) {
 	int id = g_next_panner_id++;
@@ -723,6 +742,7 @@ void set_audio_panner_enabled(int id, bool enabled) {
 		bool was_enabled = it->second.enabled;
 		it->second.enabled = enabled;
 		if (was_enabled != enabled) {
+			std::lock_guard<std::mutex> lock(g_tracked_spatializers_mutex);
 			for (auto* spatializer : g_tracked_spatializers) {
 				if (spatializer) spatializer->on_panner_enabled_changed(id, enabled);
 			}
@@ -736,6 +756,7 @@ void set_audio_attenuator_enabled(int id, bool enabled) {
 		bool was_enabled = it->second.enabled;
 		it->second.enabled = enabled;
 		if (was_enabled != enabled) {
+			std::lock_guard<std::mutex> lock(g_tracked_spatializers_mutex);
 			for (auto* spatializer : g_tracked_spatializers) {
 				if (spatializer) spatializer->on_attenuator_enabled_changed(id, enabled);
 			}
@@ -852,28 +873,44 @@ public:
 		if (!mixer) throw std::invalid_argument("mixer cannot be null");
 		spatialization_params.rolloff = 0.375f; // See basic_attenuator::attenuation.
 		spatialization_params.directional_attenuation_factor = 1.0f;
+		std::lock_guard<std::mutex> lock(g_tracked_spatializers_mutex);
 		g_tracked_spatializers.insert(this);
 	}
 	~audio_spatializer_impl() {
+		{
+			std::lock_guard<std::mutex> lock(g_tracked_spatializers_mutex);
+			g_tracked_spatializers.erase(this);
+		}
 		destroy_node();
-		g_tracked_spatializers.erase(this);
 		if (panner) panner->release();
 		if (attenuator) attenuator->release();
 		if (reverb_attachment) reverb_attachment->release();
 		if (reverb) reverb->release();
 	}
 	void set_panner(spatializer_component_node* new_panner) override {
+		if (panner && new_panner && replace_node(panner, new_panner)) {
+			panner->release();
+			panner = new_panner;
+			return;
+		}
 		if (panner) {
 			remove_node(panner);
 			panner->release();
 		}
 		panner = new_panner;
 		if (panner) {
-			if (reverb_attachment && reverb_placement == prepan) add_node(panner, reverb_attachment, 0);
-			else add_node(panner, nullptr, 0);
+			if (!add_node(panner, reverb_attachment && reverb_placement == prepan ? reverb_attachment : nullptr, 0)) { // Panners output stereo, which an engine with another channel count can't take, so there sounds are only attenuated.
+				panner->release();
+				panner = nullptr;
+			}
 		}
 	}
 	void set_attenuator(spatializer_component_node* new_attenuator) override {
+		if (attenuator && new_attenuator && replace_node(attenuator, new_attenuator)) {
+			attenuator->release();
+			attenuator = new_attenuator;
+			return;
+		}
 		if (attenuator) {
 			remove_node(attenuator);
 			attenuator->release();
@@ -918,6 +955,7 @@ public:
 	mixer* get_mixer() const override { return attached_mixer; }
 	void set_panner_by_id(int panner_id) override {
 		preferred_panner_id = panner_id;
+		if (panner && current_panner_id == panner_id) return; // A new one would start over without the sound's recent audio, which clicks.
 		spatializer_component_node* new_panner = create_audio_panner(panner_id, this, get_engine());
 		if (new_panner) {
 			current_panner_id = panner_id;
@@ -929,6 +967,7 @@ public:
 	}
 	void set_attenuator_by_id(int attenuator_id) override {
 		preferred_attenuator_id = attenuator_id;
+		if (attenuator && current_attenuator_id == attenuator_id) return; // A new one would start over without the sound's recent audio, which clicks.
 		spatializer_component_node* new_attenuator = create_audio_attenuator(attenuator_id, this, get_engine());
 		if (new_attenuator) {
 			current_attenuator_id = attenuator_id;
@@ -942,9 +981,9 @@ public:
 	int get_current_attenuator_id() const override { return current_attenuator_id; }
 	int get_preferred_panner_id() const override { return preferred_panner_id; }
 	int get_preferred_attenuator_id() const override { return preferred_attenuator_id; }
-	void set_rolloff(float rolloff) override { spatialization_params.rolloff = clamp(rolloff, 0.0f, 100.0f); }
+	void set_rolloff(float rolloff) override { if (!std::isnan(rolloff)) spatialization_params.rolloff = clamp(rolloff, 0.0f, 100.0f); }
 	float get_rolloff() const override { return spatialization_params.rolloff; }
-	void set_directional_attenuation_factor(float factor) override { spatialization_params.directional_attenuation_factor = clamp(factor, 0.0f, 100.0f); }
+	void set_directional_attenuation_factor(float factor) override { if (!std::isnan(factor)) spatialization_params.directional_attenuation_factor = clamp(factor, 0.0f, 100.0f); }
 	float get_directional_attenuation_factor() const override { return spatialization_params.directional_attenuation_factor; }
 	bool get_parameters(audio_spatialization_parameters& params) override {
 		if (!parameters_valid) return false;
@@ -1025,20 +1064,29 @@ spatializer_component_node* create_plugin_spatializer_component(audio_plugin_spa
 
 class basic_panner_impl : public spatializer_component_node_impl, public virtual basic_panner {
 	ma_panner panner;
+	float max_step; // How far the pan moves per frame, crossing from one side to the other within 10ms so that moving quickly doesn't click.
+	bool initialized = false;
 public:
-	basic_panner_impl(audio_spatializer* spatializer, audio_engine* e) : spatializer_component_node_impl(spatializer, e, 0, 2) {
+	basic_panner_impl(audio_spatializer* spatializer, audio_engine* e) : spatializer_component_node_impl(spatializer, e, 0, 2), max_step(200.0f / e->get_sample_rate()) {
 		ma_panner_config panner_config = ma_panner_config_init(ma_format_f32, 2);
 		if (ma_panner_init(&panner_config, &panner) != MA_SUCCESS) throw std::runtime_error("Failed to initialize panner");
 	}
 	~basic_panner_impl() { destroy_node(); }
 	void process(const float** frames_in, unsigned int* frame_count_in, float** frames_out, unsigned int* frame_count_out) override {
-		ma_uint32 frameCount = *frame_count_out;
+		ma_uint32 frameCount = *frame_count_out, frame = 0;
+		float pan;
 		if (!spatializer) goto fail;
 		audio_spatialization_parameters params;
 		if (!spatializer->get_parameters(params)) goto fail;
-		ma_panner_set_pan(&panner, pan_db_to_linear((params.listener_direction_x * params.listener_distance) * params.directional_attenuation_factor * 1.75));
+		pan = pan_db_to_linear((params.listener_direction_x * params.listener_distance) * params.directional_attenuation_factor * 1.75);
+		if (!initialized) ma_panner_set_pan(&panner, pan);
+		initialized = true;
 		if (frameCount > *frame_count_in) frameCount = *frame_count_in;
-		ma_panner_process_pcm_frames(&panner, frames_out[0], frames_in[0], frameCount);
+		for (; frame < frameCount && ma_panner_get_pan(&panner) != pan; frame++) {
+			ma_panner_set_pan(&panner, clamp(pan, ma_panner_get_pan(&panner) - max_step, ma_panner_get_pan(&panner) + max_step));
+			ma_panner_process_pcm_frames(&panner, frames_out[0] + frame * 2, frames_in[0] + frame * 2, 1);
+		}
+		ma_panner_process_pcm_frames(&panner, frames_out[0] + frame * 2, frames_in[0] + frame * 2, frameCount - frame);
 		return;
 		fail:
 			ma_copy_pcm_frames(frames_out[0], frames_in[0], *frame_count_in, ma_format_f32, get_engine()->get_channels());
