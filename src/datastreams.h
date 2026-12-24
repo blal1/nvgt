@@ -136,6 +136,7 @@ public:
 };
 
 // The base datastream class. This wraps either an iostream or an istream/ostream into a Poco BinaryReader/Writer. This Poco class has functionality extremely similar to Angelscript's scriptfile addon accept that it works on streams, meaning that it can work on much more than files. We also wrap some other basics of std streams.
+void flush_open_files(); // Writes the buffers of all files opened by the script, for when their objects won't be destroyed.
 class datastream;
 typedef void (datastream_close_callback)(datastream*);
 class datastream : public Poco::RefCountedObject {

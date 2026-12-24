@@ -24,6 +24,8 @@
 #include <Poco/DeflatingStream.h>
 #include <Poco/Exception.h>
 #include <Poco/FileStream.h>
+#include <mutex>
+#include <unordered_set>
 #include <Poco/Format.h>
 #include <Poco/HexBinaryDecoder.h>
 #include <Poco/HexBinaryEncoder.h>
@@ -922,6 +924,23 @@ void RegisterOutputDatastreamType(asIScriptEngine* engine, const std::string& cl
 
 // In regards to additional Angelscript function registration, we shall use asCALL_CDECL_OBJFIRST to avoid actually modifying or deriving from classes.
 // FileStream
+static std::mutex g_open_files_mutex;
+static std::unordered_set<FileStream*> g_open_files;
+class script_file_stream : public FileStream {
+public:
+	script_file_stream(const std::string& path, std::ios::openmode mode) : FileStream(path, mode) {
+		std::lock_guard<std::mutex> l(g_open_files_mutex);
+		g_open_files.insert(this);
+	}
+	~script_file_stream() {
+		std::lock_guard<std::mutex> l(g_open_files_mutex);
+		g_open_files.erase(this);
+	}
+};
+void flush_open_files() {
+	std::lock_guard<std::mutex> l(g_open_files_mutex);
+	for (FileStream* f : g_open_files) f->flush();
+}
 bool file_stream_open(datastream* ds, const std::string& path, const std::string& mode, f_streamargs) {
 	std::ios::openmode m = std::ios::binary;
 	for (char c : mode) {
@@ -939,7 +958,7 @@ bool file_stream_open(datastream* ds, const std::string& path, const std::string
 	if ((m & std::ios::in) == 0 && (m & std::ios::out) == 0)
 		return false; // invalid mode.
 	try {
-		std::unique_ptr<std::iostream> iostr(new FileStream(path, m));
+		std::unique_ptr<std::iostream> iostr(new script_file_stream(path, m));
 		if (!ds->open((m & std::ios::in) != 0 ? iostr.get() : nullptr, (m & std::ios::out) != 0 ? iostr.get() : nullptr, p_streamargs, nullptr))
 			return false;
 		iostr.release(); // Now owned by the datastream.

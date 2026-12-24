@@ -52,6 +52,7 @@
 #include "misc_functions.h"
 #include "nvgt_angelscript.h"
 #include "scriptstuff.h"
+#include "threading.h"
 #include "timestuff.h"
 #include "UI.h"
 #if defined(__APPLE__) || (!defined(__ANDROID__) && (defined(__linux__) || defined(__unix__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__) || defined(__DragonFly__))) || defined(__ANDROID__)
@@ -551,7 +552,10 @@ void wait(int ms) {
 	anticheat_check();
 	thread_id_t current_thread = thread_current_thread_id();
 	if (!(g_window && g_WindowThreadId == current_thread) && !(g_tray_count > 0 && g_tray_thread_id == current_thread)) {
-		if (ms > 0) SDL_DelayPrecise(SDL_MS_TO_NS(ms));
+		const Uint64 end = SDL_GetTicksNS() + SDL_MS_TO_NS(ms);
+		if (ms > 50 && !thread_is_main() && !script_thread_wait(ms - 20)) return; // The program is ending.
+		const Uint64 now = SDL_GetTicksNS();
+		if (ms > 0 && now < end) SDL_DelayPrecise(end - now);
 		return;
 	}
 	const Uint64 deadline = ms > 0 ? SDL_GetTicksNS() + SDL_MS_TO_NS(ms) : 0;

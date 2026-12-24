@@ -101,6 +101,8 @@ public:
 	void NextCoRoutine();
 
 	// Abort all scripts
+	// Contexts added with keepCtxAfterExecution still belong to the application, which
+	// must call DoneWithContext() for them.
 	void AbortAll();
 
 protected:
@@ -110,6 +112,7 @@ protected:
 	TIMEFUNC_t                 m_getTimeFunc;
 	EXCEPTIONFUNC_t            m_exceptionFunc;
 	bool                       m_executing;
+	asIScriptContext          *m_executingCtx;
 	bool                       m_hasAttached;
 
 	// Statistics for Garbage Collection

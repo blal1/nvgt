@@ -33,6 +33,7 @@
 #include <opus/opus.h>
 #include <opus/opusenc.h>
 #include "sound_nodes.h"
+#include "threading.h"
 #include "pack.h"
 #include "datastreams.h"
 #include <miniaudio_wdl_resampler.h>
@@ -295,21 +296,24 @@ class audio_engine_impl final : public audio_node_impl, public virtual audio_eng
 		engine->duplicate();
 		ma_uint64 frames_read = 0;
 		engine->read(pOutput, frameCount, &frames_read);
-		if (engine->script_data_callback) {
+		if (engine->script_data_callback && script_thread_begin()) {
 			asIScriptContext* ctx = g_ScriptEngine->RequestContext();
 			if (!ctx || ctx->Prepare(engine->script_data_callback) < 0) {
 				if (ctx) g_ScriptEngine->ReturnContext(ctx);
+				script_thread_end();
 				engine->release();
 				return; // Todo: Maybe find a way to log error state here?
 			}
 			script_memory_buffer buf(g_ScriptEngine->GetTypeInfoByDecl("memory_buffer<float>"), pOutput, pDevice->playback.channels * frames_read); // Todo: Support all data formats.
 			if (ctx->SetArgObject(0, static_cast<audio_engine*>(engine)) < 0 || ctx->SetArgObject(1, &buf) < 0 || ctx->SetArgQWord(2, frames_read) < 0) {
 				g_ScriptEngine->ReturnContext(ctx);
+				script_thread_end();
 				engine->release();
 				return;
 			}
-			ctx->Execute(); // Really not sure what to do about exceptions and errors taking place in the audio thread yet as we don't have a fully established logging facility set up.
+			script_thread_execute(ctx); // Really not sure what to do about exceptions and errors taking place in the audio thread yet as we don't have a fully established logging facility set up.
 			g_ScriptEngine->ReturnContext(ctx);
+			script_thread_end();
 		}
 		engine->release();
 	}

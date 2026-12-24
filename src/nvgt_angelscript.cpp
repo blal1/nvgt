@@ -111,7 +111,8 @@ CContextMgr* g_ctxMgr = nullptr;
 	CDebugger* g_dbg = nullptr;
 #endif
 int g_bcCompressionLevel = 9;
-string g_last_exception_callstack;
+static thread_local string g_last_exception_callstack;
+static string get_last_exception_callstack() { return g_last_exception_callstack; }
 vector<asIScriptContext*> g_ctxPool;
 Mutex g_ctxPoolMutex;
 vector<string> g_IncludeDirs;
@@ -315,6 +316,7 @@ static void end_after_thread_exception();
 static std::atomic<bool> g_thread_exception_pending = false; // An exception that a thread didn't catch is waiting for the main thread to end the program.
 void nvgt_line_callback(asIScriptContext *ctx, void* obj) {
 	if (g_thread_exception_pending.load(std::memory_order_relaxed)) end_after_thread_exception();
+	script_thread_line_callback(ctx);
 	#ifndef NVGT_STUB
 	if (g_dbg) {
 		if (g_ASDebugBreak) {
@@ -385,7 +387,9 @@ void TranslateException(asIScriptContext *ctx, void* /*userParam*/) {
 }
 static asIScriptContext* g_callback_ctx = nullptr; // The context running an entry point in callback mode, if any.
 static std::atomic<bool> g_exit_pending = false; // exit() was called, and the functions that run after everything else such as on_exit() haven't started yet.
+static void thread_exit(int retcode);
 void Exit(int retcode = 0) {
+	if (!thread_is_main()) return thread_exit(retcode);
 	g_shutting_down = true;
 	g_retcode = retcode;
 	g_exit_pending = true;
@@ -423,11 +427,19 @@ bool thread_exception_report(asIScriptContext* ctx) {
 	return true;
 }
 void thread_exception_end_program() { g_thread_exception_pending = true; }
+static int g_thread_exit_code = -1; // Belongs to the same thread as the above.
+static void thread_exit(int retcode) { // Called for exit() in a thread, the main thread does the rest because only it can use the context manager.
+	if (!g_shutting_down && !g_thread_exception_claimed.exchange(true)) {
+		g_thread_exit_code = retcode;
+		g_thread_exception_pending = true;
+	}
+	if (asIScriptContext* ctx = asGetActiveContext()) ctx->Abort();
+}
 static void end_after_thread_exception() {
 	if (!g_threads_end_program || g_shutting_down || !thread_is_main() || !g_thread_exception_pending.exchange(false)) return;
 	g_shutting_down = true; // As in uncaught_exception_callback.
 	if (!g_thread_exception.empty()) report_unhandled_exception(g_thread_exception);
-	Exit(-1);
+	Exit(g_thread_exit_code);
 }
 asUINT GetTimeCallback() {
 	return ticks();
@@ -503,7 +515,7 @@ int ConfigureEngine(asIScriptEngine *engine) {
 	Print::asRegister(engine);
 	engine->SetDefaultAccessMask(NVGT_SUBSYSTEM_GENERAL);
 	RegisterExceptionRoutines(engine);
-	engine->RegisterGlobalProperty("const string last_exception_call_stack", &g_last_exception_callstack);
+	engine->RegisterGlobalFunction("string get_last_exception_call_stack() property", asFUNCTION(get_last_exception_callstack), asCALL_CDECL);
 	engine->EndConfigGroup();
 	engine->SetDefaultAccessMask(NVGT_SUBSYSTEM_GENERAL);
 	engine->BeginConfigGroup("physics");
@@ -661,7 +673,7 @@ void ConfigureEngineOptions(asIScriptEngine *engine) {
 		engine->SetEngineProperty(asEP_FOREACH_SUPPORT, false);
 	engine->SetEngineProperty(asEP_MAX_NESTED_CALLS, config.getInt("scripting.max_nested_calls", 10000));
 	engine->SetEngineProperty(asEP_MAX_STACK_SIZE, config.getInt("scripting.max_stack_size", 0));
-	engine->SetEngineProperty(asEP_MAX_CALL_STACK_SIZE, config.getInt("scripting.max_call_stack_size", 20000)); // Without a limit, a function that calls itself forever looks like a freeze, as the time Angelscript needs to extend the call stack grows with its size.
+	engine->SetEngineProperty(asEP_MAX_CALL_STACK_SIZE, config.getInt("scripting.max_call_stack_size", 100000)); // Without a limit, a function that calls itself forever looks like a freeze.
 	engine->SetEngineProperty(asEP_INIT_STACK_SIZE, config.getInt("scripting.init_stack_size", 4096));
 	engine->SetEngineProperty(asEP_INIT_CALL_STACK_SIZE, config.getInt("scripting.init_call_stack_size", 10));
 	engine->SetEngineProperty(asEP_PROPERTY_ACCESSOR_MODE, config.getInt("scripting.property_accessor_mode", 3));
@@ -1134,6 +1146,7 @@ int run_app_callbacks() {
 } // namespace
 
 static int end_script(asIScriptEngine* engine, asIScriptModule* mod, int retcode) {
+	if (!stop_script_threads()) return retcode; // A thread may still use any of this, the process is about to end without cleaning up.
 	if (g_ctxMgr) {
 		delete g_ctxMgr;
 		g_ctxMgr = 0;
@@ -1221,14 +1234,13 @@ int ExecuteScript(asIScriptEngine *engine, const string &scriptFile) {
 		if (g_shutting_down) retcode = g_retcode; // exit() was called or an exception wasn't caught, by the main function or by a coroutine.
 		else if (r != asEXECUTION_FINISHED) {
 			report_script_runtime_failure(ctx, r, retcode);
-			if (r != asEXECUTION_ABORTED)
-				g_ctxMgr->DoneWithContext(ctx);
 		} else {
 			if (func->GetReturnTypeId() == asTYPEID_INT32)
 				retcode = *(int*)ctx->GetAddressOfReturnValue();
 			else
 				retcode = 0;
 		}
+		g_ctxMgr->DoneWithContext(ctx);
 	}
 	asIScriptFunction *outfunc = mod->GetFunctionByDecl("void on_exit()");
 	g_exit_pending = g_threads_end_program = false;

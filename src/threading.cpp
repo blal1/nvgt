@@ -24,6 +24,12 @@
 #include <Poco/ScopedLock.h>
 #include <Poco/Thread.h>
 #include <Poco/ThreadPool.h>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
+#include <unordered_map>
+#include <unordered_set>
 #include <angelscript.h>
 #include <scriptdictionary.h>
 #include <scripthelper.h>
@@ -33,6 +39,85 @@
 #include "pocostuff.h"
 #include "threading.h"
 using namespace Poco;
+
+// When the program ends, everything that belongs to the script is destroyed on the main thread. Threads that run script code are stopped before that.
+static std::mutex g_script_threads_mutex; // Protects everything below.
+static std::condition_variable g_script_threads_done;
+static int g_script_threads = 0;
+static bool g_script_threads_closing = false;
+static std::unordered_map<asIScriptContext*, Thread*> g_script_thread_contexts; // What is being executed, and the thread or null if Poco doesn't know it.
+static std::unordered_multiset<Event*> g_script_thread_waits; // The events that such threads are waiting for.
+static std::atomic<bool> g_script_threads_abort_nested = false;
+bool script_thread_begin() {
+	std::lock_guard<std::mutex> l(g_script_threads_mutex);
+	if (g_script_threads_closing) return false;
+	g_script_threads++;
+	return true;
+}
+void script_thread_end() {
+	std::lock_guard<std::mutex> l(g_script_threads_mutex);
+	if (--g_script_threads < 1) g_script_threads_done.notify_all();
+}
+int script_thread_execute(asIScriptContext* ctx) {
+	{
+		std::lock_guard<std::mutex> l(g_script_threads_mutex);
+		if (g_script_threads_closing) return asEXECUTION_ABORTED;
+		g_script_thread_contexts[ctx] = Thread::current();
+	}
+	int result = ctx->Execute();
+	std::lock_guard<std::mutex> l(g_script_threads_mutex);
+	g_script_thread_contexts.erase(ctx);
+	return result;
+}
+bool stop_script_threads() {
+	static bool gave_up = false;
+	if (gave_up) return false;
+	std::unique_lock<std::mutex> l(g_script_threads_mutex);
+	g_script_threads_closing = true;
+	const auto start = std::chrono::steady_clock::now();
+	while (g_script_threads > 0) {
+		const auto elapsed = std::chrono::steady_clock::now() - start;
+		if (elapsed > std::chrono::seconds(1)) {
+			gave_up = true; // Such as a thread that is waiting for a server, or for a mutex that the main thread never unlocked.
+			return false;
+		}
+		if (elapsed > std::chrono::milliseconds(300)) g_script_threads_abort_nested = true;
+		// This is repeated because a context forgets about it when it begins to execute, and when the innermost of several nested calls ends.
+		for (const auto& i : g_script_thread_contexts) {
+			i.first->Abort();
+			if (i.second) i.second->wakeUp();
+		}
+		for (Event* e : g_script_thread_waits) e->set();
+		g_script_threads_done.wait_for(l, std::chrono::milliseconds(50));
+	}
+	return true;
+}
+void script_thread_line_callback(asIScriptContext* ctx) {
+	if (g_script_threads_abort_nested.load(std::memory_order_relaxed) && !thread_is_main()) ctx->Abort(); // A function called by the engine can run in a context that isn't known here.
+}
+// Waits for an event, or forever if ms is negative, but returns when the program ends. The calling script is aborted in this case, so it doesn't matter whether true or false is returned.
+static bool script_event_wait(Event& event, long ms) {
+	if (thread_is_main()) {
+		if (ms >= 0) return event.tryWait(ms);
+		event.wait();
+		return true;
+	}
+	{
+		std::lock_guard<std::mutex> l(g_script_threads_mutex);
+		if (g_script_threads_closing) return true;
+		g_script_thread_waits.insert(&event);
+	}
+	bool result = true;
+	if (ms >= 0) result = event.tryWait(ms);
+	else event.wait();
+	std::lock_guard<std::mutex> l(g_script_threads_mutex);
+	g_script_thread_waits.erase(g_script_thread_waits.find(&event));
+	return result;
+}
+bool script_thread_wait(unsigned int ms) {
+	Event event;
+	return !script_event_wait(event, ms);
+}
 
 // Calls func with a null pointer of the c++ type matching a primitive or enum type ID, returning false for any other type.
 template<typename F> static bool visit_primitive_type(asIScriptEngine* engine, int type_id, F&& func) {
@@ -243,6 +328,12 @@ public:
 			}
 		}
 		if (defCtx) engine->ReturnContext(defCtx);
+		defCtx = nullptr;
+		if (!script_thread_begin()) {
+			aCtx->SetException("Cannot call a function asynchronously while the program is ending");
+			cleanup_call_error();
+			return false;
+		}
 		// Finally our context is actually prepared for execution, which will take place in the thread we're about to spin up.
 		duplicate(); // Insure that this object won't get destroyed while the function is executing encase the user chose not to keep a handle to the async_result.
 		try {
@@ -252,6 +343,7 @@ public:
 				task->start(*this);
 			}
 		} catch (...) {
+			script_thread_end();
 			engine->ReturnContext(ctx);
 			ctx = nullptr;
 			release_delegate();
@@ -262,7 +354,7 @@ public:
 		return true;
 	}
 	void run() {
-		int result = ctx->Execute();
+		int result = script_thread_execute(ctx);
 		if (result == asEXECUTION_ABORTED) exception = "function call aborted";
 		else if (result == asEXECUTION_SUSPENDED) exception = "function call suspended";
 		else if (result == asEXECUTION_EXCEPTION) exception = ctx->GetExceptionString();
@@ -286,6 +378,7 @@ public:
 		release_value_args();
 		progress.set();
 		release();
+		script_thread_end();
 	}
 	void release_delegate() {
 		if (delegate_object && delegate_object_type) {
@@ -324,44 +417,54 @@ public:
 		if (!ctx) goto finish;
 		if (ctx->Prepare(func) < 0) goto finish;
 		if (ctx->SetArgObject(0, args) < 0) goto finish;
-		if (ctx->Execute() == asEXECUTION_EXCEPTION) failed = thread_exception_report(ctx);
+		if (script_thread_execute(ctx) == asEXECUTION_EXCEPTION) failed = thread_exception_report(ctx);
 	finish:
-		if (ctx && !g_shutting_down) g_ScriptEngine->ReturnContext(ctx); // We only do this when the engine is not shutting down because the angelscript could get partially destroyed on the main thread before this point in the shutdown case.
-		if (!g_shutting_down) {
-			if (args) args->Release();
-			if (func) func->Release();
-		}
+		if (ctx) g_ScriptEngine->ReturnContext(ctx);
+		if (args) args->Release();
+		if (func) func->Release();
 		if (thread) angelscript_refcounted_release<Thread>(thread);
 		asThreadCleanup();
 		if (failed) thread_exception_end_program();
+		script_thread_end();
 		delete this; // Poco wants us to keep these Runnable objects alive as long as the thread is running, meaning we must delete ourself from within the thread to avoid some other sort of cleanup machinery.
 		return;
 	}
 };
 
-void thread_begin(Thread* thread, asIScriptFunction* func, CScriptDictionary* args) {
-	if (!func) {
+// Calls start with a runnable for the given function, both references are released if it can't be started.
+template <typename F> static void script_runnable_begin(asIScriptFunction* func, CScriptDictionary* args, Thread* thread, F&& start) {
+	if (!func || !script_thread_begin()) { // No thread can be started when the program is ending, such as by the destructor of a global object.
 		if (args) args->Release();
+		if (func) func->Release();
 		return;
 	}
-	angelscript_refcounted_duplicate<Thread>(thread);
-	thread->start(*new script_runnable(func, args, thread));
+	if (thread) angelscript_refcounted_duplicate<Thread>(thread);
+	script_runnable* runnable = new script_runnable(func, args, thread);
+	try {
+		start(*runnable);
+	} catch (...) { // The thread is already running, or none is available.
+		delete runnable;
+		if (thread) angelscript_refcounted_release<Thread>(thread);
+		if (args) args->Release();
+		func->Release();
+		script_thread_end();
+		throw;
+	}
+}
+void thread_begin(Thread* thread, asIScriptFunction* func, CScriptDictionary* args) {
+	script_runnable_begin(func, args, thread, [&](Runnable& r) { thread->start(r); });
 }
 void pooled_thread_begin(ThreadPool* pool, asIScriptFunction* func, CScriptDictionary* args) {
-	if (func) pool->start(*new script_runnable(func, args));
-	else if (args) args->Release();
+	script_runnable_begin(func, args, nullptr, [&](Runnable& r) { pool->start(r); });
 }
 void pooled_thread_begin(ThreadPool* pool, asIScriptFunction* func, CScriptDictionary* args, const std::string& name) {
-	if (func) pool->start(*new script_runnable(func, args), name);
-	else if (args) args->Release();
+	script_runnable_begin(func, args, nullptr, [&](Runnable& r) { pool->start(r, name); });
 }
 void pooled_thread_begin(ThreadPool* pool, asIScriptFunction* func, CScriptDictionary* args, Thread::Priority priority) {
-	if (func) pool->startWithPriority(priority, *new script_runnable(func, args));
-	else if (args) args->Release();
+	script_runnable_begin(func, args, nullptr, [&](Runnable& r) { pool->startWithPriority(priority, r); });
 }
 void pooled_thread_begin(ThreadPool* pool, asIScriptFunction* func, CScriptDictionary* args, const std::string& name, Thread::Priority priority) {
-	if (func) pool->startWithPriority(priority, *new script_runnable(func, args), name);
-	else if (args) args->Release();
+	script_runnable_begin(func, args, nullptr, [&](Runnable& r) { pool->startWithPriority(priority, r, name); });
 }
 
 // STL atomics support (thanks @ethindp)!
@@ -534,11 +637,14 @@ bool thread_sleep(unsigned int ms) {
 bool thread_try_join(Thread* thread, unsigned int ms) {
 	return thread->tryJoin(ms);
 }
+void event_wait(Event* event) {
+	script_event_wait(*event, -1);
+}
 void event_wait_ms(Event* event, unsigned int ms) {
-	event->wait(ms);
+	if (!script_event_wait(*event, ms)) throw TimeoutException();
 }
 bool event_try_wait(Event* event, unsigned int ms) {
-	return event->tryWait(ms);
+	return script_event_wait(*event, ms);
 }
 bool async_try_wait(async_result* result, unsigned int ms) {
 	return result->progress.tryWait(ms);
@@ -618,7 +724,7 @@ void RegisterThreading(asIScriptEngine* engine) {
 	angelscript_refcounted_register<Event>(engine, "thread_event");
 	engine->RegisterObjectBehaviour("thread_event", asBEHAVE_FACTORY, "thread_event@ e(thread_event_type type = THREAD_EVENT_AUTO_RESET)", asFUNCTION((angelscript_refcounted_factory<Event, Event::EventType>)), asCALL_CDECL);
 	engine->RegisterObjectMethod(_O("thread_event"), _O("void set()"), asMETHOD(Event, set), asCALL_THISCALL);
-	engine->RegisterObjectMethod(_O("thread_event"), _O("void wait()"), asMETHODPR(Event, wait, (), void), asCALL_THISCALL);
+	engine->RegisterObjectMethod(_O("thread_event"), _O("void wait()"), asFUNCTION(event_wait), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod(_O("thread_event"), _O("void wait(uint ms)"), asFUNCTION(event_wait_ms), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod(_O("thread_event"), _O("bool try_wait(uint ms)"), asFUNCTION(event_try_wait), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod(_O("thread_event"), _O("void reset()"), asMETHOD(Event, reset), asCALL_THISCALL);
