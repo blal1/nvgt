@@ -28,6 +28,7 @@
 #include "nvgt.h" // g_ScriptEngine
 #include "nvgt_angelscript.h" // get_array_type
 #include "nvgt_plugin.h"      // pack_interface
+#include "opus_packet.h"
 #include "sound.h"
 #include <opus/opus.h>
 #include <opus/opusenc.h>
@@ -2769,6 +2770,7 @@ void RegisterSoundsystem(asIScriptEngine *engine) {
 	RegisterSoundsystemDataSources(engine);
 	RegisterSoundsystemNodes(engine);
 	RegisterSoundsystemEncoders(engine);
+	RegisterOpusPackets(engine);
 	RegisterSoundsystemShapes(engine);
 	engine->RegisterObjectBehaviour("sound", asBEHAVE_FACTORY, "sound@ s()", asFUNCTION(new_global_sound), asCALL_CDECL);
 	engine->RegisterObjectMethod("sound", "bool load(const string&in filename, const pack_interface@+ pack = sound_default_pack)", asFUNCTION((virtual_call < sound, &sound::load, bool, const string &, pack_interface * >)), asCALL_CDECL_OBJFIRST);
