@@ -171,7 +171,7 @@ template <class T> string socket_receive_bytes(T& sock, int length, int flags) {
 	if (!length) return "";
 	string result(length, 0); // ooouuuch this initialization to null chars hurts and is a waste, find a way to fix it!
 	int recv_len = sock.receiveBytes(result.data(), length, flags);
-	result.resize(recv_len);
+	result.resize(recv_len > 0 ? recv_len : 0); // Negative if a non-blocking socket has nothing to read.
 	return result;
 }
 template <class T> string socket_receive_bytes_buf(T& sock, int flags, const Timespan& timeout) {
@@ -746,6 +746,7 @@ public:
 		ScopedLock lock(*this);
 		if (_response.empty()) return 0;
 		else if (!_response.hasContentLength()) return -1;
+		else if (_response.getContentLength() < 1) return 1;
 		return float(_bytes_downloaded) / _response.getContentLength();
 	}
 	URI get_url() {
