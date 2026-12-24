@@ -702,6 +702,11 @@ void CScriptGrid::Construct(SGridBuffer *buf)
 			}
 		}
 	}
+	else
+	{
+		// Set all primitives to zero, as array does
+		memset(buf->data, 0, size_t(buf->width)*buf->height*elementSize);
+	}
 }
 
 // internal

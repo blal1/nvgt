@@ -15,6 +15,7 @@
 #define NOMINMAX
 #include "UI.h"
 #include "network.h"
+#include <atomic>
 #include <exception>
 #include <string>
 #include <unordered_map>
@@ -372,11 +373,29 @@ void TranslateException(asIScriptContext *ctx, void* /*userParam*/) {
 	}
 }
 static asIScriptContext* g_callback_ctx = nullptr; // The context running an entry point in callback mode, if any.
+static std::atomic<bool> g_exit_pending = false; // exit() was called, and the functions that run after everything else such as on_exit() haven't started yet.
 void Exit(int retcode = 0) {
 	g_shutting_down = true;
 	g_retcode = retcode;
+	g_exit_pending = true;
 	g_ctxMgr->AbortAll();
 	if (g_callback_ctx) g_callback_ctx->Abort(); // Callback mode runs its entry points outside of the context manager.
+}
+void end_nested_call(asIScriptContext* ctx, bool new_context) {
+	if (new_context) {
+		if (ctx) g_ScriptEngine->ReturnContext(ctx);
+		ctx = asGetActiveContext();
+	} else ctx->PopState();
+	if (g_exit_pending && ctx) ctx->Abort(); // The script called exit(), but that only stopped the innermost call and not the code around it.
+}
+namespace {
+void report_script_runtime_failure(asIScriptContext* ctx, int r, int& retcode);
+}
+void uncaught_exception_callback(asIScriptContext* ctx) { // The main function or a coroutine failed to catch an exception, which ends the program.
+	if (g_shutting_down) return;
+	g_shutting_down = true; // So that callbacks which run while a message is displayed don't start more code.
+	report_script_runtime_failure(ctx, asEXECUTION_EXCEPTION, g_retcode);
+	Exit(g_retcode);
 }
 asUINT GetTimeCallback() {
 	return ticks();
@@ -560,6 +579,7 @@ int ConfigureEngine(asIScriptEngine *engine) {
 	engine->EndConfigGroup();
 	g_ctxMgr = new CContextMgr();
 	g_ctxMgr->SetGetTimeCallback(GetTimeCallback);
+	g_ctxMgr->SetExceptionCallback(uncaught_exception_callback);
 	engine->BeginConfigGroup("unsorted");
 	RegisterUnsorted(engine);
 	engine->EndConfigGroup();
@@ -651,6 +671,7 @@ int CompileScript(asIScriptEngine *engine, const string &scriptFile) {
 			if (builder.AddSectionFromFile(g_IncludeScripts[i].c_str()) < 0)
 				return -1;
 		}
+		ConfigureEngineOptions(engine); // Again, as the script may have set some with #pragma config.
 		if (ConfigureEngine(engine) < 0) return -1;
 		for (const auto& plugin_name : g_pending_plugins) {
 			string errmsg = "failed to load plugin";
@@ -1022,6 +1043,7 @@ void SDLCALL nvgt_sdl_app_quit(void* appstate, SDL_AppResult result) {
 	if (!state || !state->ep.quit_func) return;
 	asIScriptContext* ctx = state->engine->RequestContext();
 	if (!ctx) return;
+	g_exit_pending = false;
 	if (ctx->Prepare(state->ep.quit_func) >= 0) {
 		if (state->ep.quit_func->GetParamCount() == 1) ctx->SetArgDWord(0, static_cast<asDWORD>(result));
 		int r = execute_callback(ctx);
@@ -1105,6 +1127,7 @@ int ExecuteScript(asIScriptEngine *engine, const string &scriptFile) {
 		retcode = state.retcode != 0 ? state.retcode : r; // SDL itself can fail to start, without calling any of ours.
 	} else {
 		asIScriptFunction *func = ep.main_func;
+		g_shutting_down = g_exit_pending = false; // exit() doesn't do anything while global variables are being initialized.
 		ctx = g_ctxMgr->AddContext(engine, func, true);
 		#ifndef NVGT_STUB
 		if (g_dbg) {
@@ -1115,7 +1138,8 @@ int ExecuteScript(asIScriptEngine *engine, const string &scriptFile) {
 		while (g_ctxMgr->ExecuteScripts())
 			;
 		int r = ctx->GetState();
-		if (r != asEXECUTION_FINISHED) {
+		if (g_shutting_down) retcode = g_retcode; // exit() was called or an exception wasn't caught, by the main function or by a coroutine.
+		else if (r != asEXECUTION_FINISHED) {
 			report_script_runtime_failure(ctx, r, retcode);
 			if (r != asEXECUTION_ABORTED)
 				g_ctxMgr->DoneWithContext(ctx);
@@ -1127,6 +1151,7 @@ int ExecuteScript(asIScriptEngine *engine, const string &scriptFile) {
 		}
 	}
 	asIScriptFunction *outfunc = mod->GetFunctionByDecl("void on_exit()");
+	g_exit_pending = false;
 	if (outfunc) {
 		ctx = g_ctxMgr->AddContext(engine, outfunc);
 		if (ctx) {
@@ -1151,21 +1176,26 @@ int PragmaCallback(const string &pragmaText, CScriptBuilder &builder, void* /*us
 	asUINT pos = 0;
 	asUINT length = 0;
 	string cleanText;
+	asETokenClass prevClass = asTC_WHITESPACE;
+	bool prev_quoted = false;
+	// File names needn't be quoted, so the text is kept as it was written other than for comments, quotes and repeated spaces.
 	while (pos < pragmaText.size()) {
 		asETokenClass tokenClass = engine->ParseToken(pragmaText.c_str() + pos, 0, &length);
-		if (tokenClass == asTC_IDENTIFIER || tokenClass == asTC_KEYWORD || tokenClass == asTC_VALUE) {
-			string token = pragmaText.substr(pos, length);
-			if (tokenClass == asTC_VALUE) {
-				// May be a string, trim quotes
-				if (token.starts_with("\"")) token.erase(0, 1);
+		string token = pragmaText.substr(pos, length);
+		pos += length;
+		if (tokenClass == asTC_COMMENT && (prevClass == asTC_WHITESPACE || prev_quoted)) tokenClass = asTC_WHITESPACE; // Otherwise it's part of a path such as sounds/*.
+		if (tokenClass != asTC_WHITESPACE) {
+			bool quoted = tokenClass == asTC_VALUE && token.starts_with("\"");
+			if (quoted) {
+				token.erase(0, 1);
 				if (token.ends_with("\"")) token.pop_back();
 			}
-			cleanText += " " + token;
+			if (!cleanText.empty() && (prevClass == asTC_WHITESPACE || quoted && prevClass == asTC_IDENTIFIER)) cleanText += " ";
+			cleanText += token;
+			prev_quoted = quoted;
 		}
-		if (tokenClass == asTC_UNKNOWN) return -1;
-		pos += length;
+		prevClass = tokenClass;
 	}
-	cleanText.erase(cleanText.begin());
 	if (cleanText.starts_with("include ")) {
 		cleanText.erase(0, 8);
 		g_IncludeDirs.insert(g_IncludeDirs.begin(), cleanText);

@@ -1,0 +1,22 @@
+// Runs a script that uses the given pragma as a child process, and checks what it prints.
+void pragma_check(const string&in pragma, const string&in code, const string&in expected) {
+	string script = "tmp/pragma_test.nvgt";
+	assert(file_put_contents(script, "#pragma console\n#pragma " + pragma + "\nvoid main() { " + code + " }\n"));
+	process@ p = run({SCRIPT_EXECUTABLE, script}, PROCESS_CAPTURE);
+	assert(@p != null);
+	p.wait();
+	string output = p.stdout.read() + p.stderr.read();
+	file_delete(script);
+	assert(output.find(expected) > -1, pragma + " printed " + output);
+}
+void test_pragma() {
+	pack_file p;
+	assert(p.create("tmp/my-pragma test.dat") and p.add_memory("a.txt", "hello") and p.close());
+	string path = cwdir() + "tmp/my-pragma test.dat";
+	string open = "pack_file p; print(\"opened \" + p.open(\"*my-pragma test.dat\"));";
+	pragma_check("embed \"" + path + "\" // comment", open, "opened true");
+	pragma_check("embed " + path, open, "opened true"); // A space was once added on either side of every symbol unless the path was in quotes.
+	pragma_check("asset $" + path, "print(\"ran\");", "ran");
+	pragma_check("config scripting.allow_multiline_strings=1", "print(\"two\nlines\");", "two\nlines"); // Set too late to have any effect once.
+	file_delete("tmp/my-pragma test.dat");
+}

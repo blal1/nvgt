@@ -167,6 +167,7 @@ public:
 	}
 	bool close(bool close_all = false);
 	std::ios* stream();
+	void clear_before_seek();
 	bool seek(unsigned long long offset);
 	bool seek_end(unsigned long long offset);
 	bool seek_relative(long long offset);
@@ -213,7 +214,7 @@ public:
 		return r || w;
 	}
 	inline unsigned long long available() {
-		return r ? r->available() : -1;
+		return r ? r->available() : 0;
 	}
 	inline std::istream* get_istr() {
 		return _istr;

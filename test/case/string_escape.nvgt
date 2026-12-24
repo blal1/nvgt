@@ -1,0 +1,12 @@
+void test_string_unescape() {
+	assert("Hello\\nWorld\\tTest".unescape() == "Hello\nWorld\tTest"); // This once escaped the string a second time.
+	assert("\\\"a\\/b\\\\n\\'".unescape() == "\"a/b\\n'");
+	assert("\\u00e9\\u20AC\\ud83d\\ude00\\U0001f600".unescape() == "é€😀😀");
+	assert("é\\té".unescape() == "é\té", "characters that aren't escaped must be left alone");
+	assert("\\q\\".unescape() == "\\q\\" and "\\uxyz".unescape() == "\\uxyz" and "".unescape() == "");
+	string[] samples = {"plain", "tab\t \"quotes\" / \\ \r\n", "é€😀", "\\u0041", string("a\0b", 3)};
+	for (uint i = 0; i < samples.length(); i++) {
+		assert(samples[i].escape().unescape() == samples[i], "%0 became %1".format(samples[i], samples[i].escape().unescape()));
+		assert(samples[i].escape(true).unescape() == samples[i]);
+	}
+}

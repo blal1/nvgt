@@ -57,6 +57,7 @@ public:
 	poco_json_object* get_object(unsigned int index) const;
 	void set(unsigned int index, poco_shared<Poco::Dynamic::Var>* v);
 	void add(poco_shared<Poco::Dynamic::Var>* v);
+	void remove(unsigned int index);
 	bool is_array(unsigned int index) const;
 	bool is_null(unsigned int index) const;
 	bool is_object(unsigned int index) const;

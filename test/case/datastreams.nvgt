@@ -22,4 +22,45 @@ void test_datastreams() {
 	string full_content = ds.str();
 	assert(full_content.starts_with("this is a test"));
 	assert(full_content.ends_with("So lets try writing another sentense to the stream."));
+}void test_datastream_read_until() {
+	datastream ds("a\r\r\nb\r\n\r"); // A partial match directly followed by the full one was once missed, and one cut off by the end of the stream returned an extra byte.
+	assert(ds.read_until("\r\n", true) == "a\r\r\n");
+	assert(ds.read_until("\r\n", true) == "b\r\n");
+	assert(ds.read_until("\r\n", true) == "\r" and ds.eof);
+	assert(ds.seek(0) and ds.read_until("\r\n", false) == "a\r");
+	ds.open("aabaabaac");
+	assert(ds.read_until("aabaac", true) == "aabaabaac" and !ds.eof);
+}
+void test_datastream_read_rest() {
+	datastream ds("0123456789");
+	ds.seek(3);
+	assert(ds.read() == "3456789" and ds.good); // Reading the rest of a stream once counted as an error unless it started from the beginning.
+	assert(ds.read() == "" and ds.eof);
+	assert(ds.seek(1) and ds.read(2) == "12");
+	assert(!ds.seek(99) and ds.seek(2) and ds.read(2) == "23", "a failed seek must not prevent another");
+	assert(ds.seek_end(-3) and ds.read() == "789");
+}
+void test_file_modes() {
+	string path = "tmp/file_modes.txt";
+	string[] modes = {"r+", "w+", "a+", "w+b"}, contents = {"0123456789ABC", "ABC", "0123456789ABC", "ABC"};
+	for (uint i = 0; i < modes.length(); i++) {
+		assert(file_put_contents(path, "0123456789"));
+		file f;
+		assert(f.open(path, modes[i]) and f.write("ABC") == 3 and f.seek(0));
+		string content = f.read();
+		f.close();
+		assert(content == contents[i] and file_get_contents(path) == contents[i], modes[i] + " read " + content); // Files opened for writing and reading couldn't be read.
+	}
+	file f(path, "w");
+	assert(f.available == 0);
+	f.close();
+	file_delete(path);
+}
+void test_process_read_line() {
+	process@ p = run({"sort"}, PROCESS_PIPE_STDIN | PROCESS_CAPTURE | PROCESS_BACKGROUND);
+	assert(@p != null and p.stdout.read_line() == ""); // Nothing to read yet, which once made every later read_line fail.
+	p.stdin.write("pear\napple\n");
+	p.stdin.close();
+	p.wait();
+	assert(p.stdout.read_line().trim_whitespace() == "apple" and p.stdout.read_line().trim_whitespace() == "pear");
 }

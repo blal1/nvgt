@@ -1,0 +1,49 @@
+// AI generated tests for exceptions that are raised in or caught by functions in less common ways, each of which used to crash the engine.
+class exceptions_test_destructor {
+	bool handle;
+	exceptions_test_destructor(bool handle) { this.handle = handle; }
+	~exceptions_test_destructor() {
+		exceptions_test_destroyed++;
+		if (!handle) throw("not caught by the destructor");
+		try { throw("caught by the destructor"); }
+		catch { exceptions_test_destroyed += 10; }
+	}
+}
+int exceptions_test_destroyed = 0;
+void exceptions_test_make(bool handle) { exceptions_test_destructor d(handle); }
+void test_exception_in_destructor() {
+	exceptions_test_destroyed = 0;
+	exceptions_test_make(false); // An exception that leaves a destructor is ignored.
+	assert(exceptions_test_destroyed == 1);
+	exceptions_test_make(true);
+	assert(exceptions_test_destroyed == 12);
+	bool caught = false;
+	try { exceptions_test_make(false); }
+	catch { caught = true; }
+	assert(!caught and exceptions_test_destroyed == 13);
+}
+class exceptions_test_call_stack {
+	~exceptions_test_call_stack() { exceptions_test_stack = get_call_stack(); }
+}
+string exceptions_test_stack;
+void test_call_stack_in_destructor() {
+	{ exceptions_test_call_stack c; }
+	assert(exceptions_test_stack.find("~exceptions_test_call_stack") > -1 and exceptions_test_stack.find("test_call_stack_in_destructor") > -1, exceptions_test_stack);
+}
+string exceptions_test_params(string a, int[] b, exceptions_test_value c, string&in d, int[]@ e) {
+	string local = "local";
+	try {
+		string inner = a;
+		throw("x");
+	} catch {
+		return a + b.length() + c.value + d + e.length() + local;
+	}
+	return "";
+}
+class exceptions_test_value { int value = 7; }
+const int test_catch_uses_parameters_level = 3; // An engine linked with an Angelscript library that was built without keep-parameters-in-catch.patch crashes here instead of failing the test.
+void test_catch_uses_parameters() {
+	int[] numbers = {1, 2, 3};
+	for (int i = 0; i < 100; i++)
+		assert(exceptions_test_params("a", numbers, exceptions_test_value(), "d", numbers) == "a37d3local");
+}

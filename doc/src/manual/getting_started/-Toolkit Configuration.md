@@ -192,6 +192,7 @@ The syntax for a pragma directive looks like `#pragma name value` or sometimes j
 * `#pragma compiled_basename <basename>`: the output filename of the compiled executable without the extension
 * `#pragma bytecode_compression <level from 0 to 9>`: controls the compression level for bytecode saved in the compiled executable (0 disabled 9 maximum)
 * `#pragma console`: produce the compiled executable on windows using the console subsystem for CLI based programs
+* `#pragma config <option>=<value>`: set one of the configuration options described above, for example `#pragma config scripting.compiler_warnings=1`. Use quotes if the value contains spaces
 
 ## Remarks on complex options
 This section contains any explanations of topics that were too bulky to fit in the documentation of each specific configuration option or article section.

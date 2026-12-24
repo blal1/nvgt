@@ -90,6 +90,7 @@ There are some rules to remember when using coroutines, however:
 * Do not perform blocking operations (like waiting for I/O) within a coroutine without yielding. Instead, yield control and resume the coroutine once the operation completes. The `async<T>` class can help with this: you can store it in a variable your code has access to, and when it completes, you can `yield` to allow one of your coroutines to continue.
 * Always clean up resources before yielding or ensure that resources are properly managed upon resumption. This helps prevent resource leaks and ensures that the coroutine does not hold onto resources unnecessarily.
 * Design your coroutines to work well with others.
+* Catch the exceptions you expect within the coroutine itself. One that isn't caught is reported and ends the whole program, just as it would in your main function, and calling `exit()` in a coroutine ends the program with the given exit code.
 * Thoroughly test your coroutines, particularly their yield and resume behavior. Debugging coroutines can be challenging due to their non-linear execution flow, so use logging and debugging tools to track their state and behavior.
 
 To create a coroutine, call the `create_coroutine` function:

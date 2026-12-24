@@ -1,0 +1,15 @@
+void test_grid_initial_values() {
+	for (uint i = 0; i < 20; i++) { // Several times, as the memory would otherwise only sometimes be clean.
+		grid<int> g(37, 29);
+		grid<double> d(5, 5);
+		for (uint y = 0; y < g.height(); y++) {
+			for (uint x = 0; x < g.width(); x++) {
+				assert(g[x, y] == 0, x + ", " + y);
+				g[x, y] = 0x5a5a5a5a;
+			}
+		}
+		assert(d[4, 4] == 0);
+		g.resize(40, 40);
+		assert(g[0, 0] == 0x5a5a5a5a and g[39, 39] == 0);
+	}
+}

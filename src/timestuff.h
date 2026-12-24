@@ -33,6 +33,7 @@ public:
 	int timeout;
 	bool repeating;
 	bool is_scheduled;
+	Tick scheduled_on = 0; // When the timer was last scheduled, as opposed to scheduled_at() which is when it will fire.
 	timer_queue* parent;
 	timer_queue_item(timer_queue* parent, const std::string& id, asIScriptFunction* callback, const std::string& callback_data, int timeout, bool repeating);
 	void execute();
@@ -71,9 +72,7 @@ public:
 	void flush();
 	CScriptArray* list_timers();
 	void reset();
-	void schedule(timer_queue_item* t, Tick delta) {
-		return timers.schedule(t, delta);
-	}
+	void schedule(timer_queue_item* t, Tick delta);
 	int size() {
 		return timer_objects.size();
 	}

@@ -33,6 +33,45 @@
 #include "threading.h"
 using namespace Poco;
 
+// Calls func with a null pointer of the c++ type matching a primitive or enum type ID, returning false for any other type.
+template<typename F> static bool visit_primitive_type(asIScriptEngine* engine, int type_id, F&& func) {
+	if (type_id > asTYPEID_DOUBLE && !(type_id & (asTYPEID_MASK_OBJECT | asTYPEID_OBJHANDLE))) { // enum
+		asITypeInfo* type = engine->GetTypeInfoById(type_id);
+		type_id = type ? type->GetUnderlyingTypeId() : asTYPEID_VOID;
+	}
+	switch (type_id) {
+		case asTYPEID_BOOL: func((bool*)nullptr); return true;
+		case asTYPEID_INT8: func((asINT8*)nullptr); return true;
+		case asTYPEID_INT16: func((asINT16*)nullptr); return true;
+		case asTYPEID_INT32: func((asINT32*)nullptr); return true;
+		case asTYPEID_INT64: func((asINT64*)nullptr); return true;
+		case asTYPEID_UINT8: func((asBYTE*)nullptr); return true;
+		case asTYPEID_UINT16: func((asWORD*)nullptr); return true;
+		case asTYPEID_UINT32: func((asDWORD*)nullptr); return true;
+		case asTYPEID_UINT64: func((asQWORD*)nullptr); return true;
+		case asTYPEID_FLOAT: func((float*)nullptr); return true;
+		case asTYPEID_DOUBLE: func((double*)nullptr); return true;
+		default: return false;
+	}
+}
+// Converts between primitive types as a normal script function call would.
+static bool convert_primitive(asIScriptEngine* engine, const void* source, int source_type_id, void* destination, int destination_type_id) {
+	bool converted = false;
+	visit_primitive_type(engine, source_type_id, [&](auto* s) {
+		visit_primitive_type(engine, destination_type_id, [&](auto* d) {
+			using S = std::remove_pointer_t<decltype(s)>;
+			using D = std::remove_pointer_t<decltype(d)>;
+			if constexpr(std::is_same_v<S, bool> != std::is_same_v<D, bool> && sizeof(S) != sizeof(D)) return;
+			else {
+				if constexpr(std::is_floating_point_v<S> && std::is_unsigned_v<D> && !std::is_same_v<D, bool>) *(D*)destination = (D)(asINT64)*(const S*)source;
+				else *(D*)destination = (D)*(const S*)source;
+				converted = true;
+			}
+		});
+	});
+	return converted;
+}
+
 // We'll put the code for the highest level of nvgt's multithreading support on the top this time. This allows an nvgt user to write a line of code such as async<string> result(url_get, "https://nvgt.dev"); and after result.try_wait(ms) returns true, user can fetch result with result.value or opImplCast.
 class async_result : public RefCountedObject, public Runnable {
 	void* value;
@@ -43,6 +82,7 @@ class async_result : public RefCountedObject, public Runnable {
 	void* delegate_object; // If called with a method delegate, unwrap it and hold a reference to the target object until the call completes so returning value-type objects (like string) works reliably.
 	asITypeInfo* delegate_object_type;
 	std::unordered_map<void*, asITypeInfo*> value_args; // Value typed arguments must be copied before being passed to the destination function on another thread, this is because such arguments reside on the stack and so they would otherwise get destroyed when the async_result::call method unwinds but well before the destination function returns. Store pointers to such copied arguments here so they can be released later.
+	std::vector<asQWORD> primitive_ref_args; // Storage for primitive arguments of parameters that are references, such as const int&in, which must likewise outlive the call to async_result::call.
 	std::string exception; // Set to an exception string if an exception is thrown from within the async function call.
 public:
 	Event progress; // Public so that some functions in this object can be called directly from Angelscript such as wait and tryWait.
@@ -125,6 +165,7 @@ public:
 			release_delegate();
 			release_value_args();
 		};
+		primitive_ref_args.assign(func->GetParamCount(), 0);
 		for (unsigned int i = 0; i < func->GetParamCount(); i++) {
 			// In this context, param will be the argument as being received by the calling function and arg will be the argument as being passed to this async::call function.
 			int param_typeid, arg_typeid;
@@ -137,6 +178,7 @@ public:
 				cleanup_call_error();
 				return false;
 			}
+			bool param_is_primitive_ref = (param_flags & asTM_INOUTREF) == asTM_INREF && visit_primitive_type(engine, param_typeid, [](auto*) {});
 			if (gen->GetArgCount() - 2 <= i) {
 				if (!param_default) {
 					aCtx->SetException("Not enough arguments");
@@ -162,9 +204,10 @@ public:
 					}
 					*(void**)ctx->GetAddressOfArg(i) = obj;
 				}
-				void* default_ref = param_is_value_object? *(void**)ctx->GetAddressOfArg(i) : ctx->GetAddressOfArg(i);
+				void* default_ref = param_is_primitive_ref ? &primitive_ref_args[i] : param_is_value_object? *(void**)ctx->GetAddressOfArg(i) : ctx->GetAddressOfArg(i);
 				if (std::string_view(param_default) == "void") success = ctx->SetArgObject(i, nullptr);
 				else success = ExecuteString(engine, format("return %s;", std::string(param_default)).c_str(), default_ref, param_typeid, func->GetModule(), defCtx);
+				if (success >= 0 && param_is_primitive_ref) success = ctx->SetArgAddress(i, default_ref);
 				if (success < 0) {
 					aCtx->SetException(format("Angelscript error %d while setting default argument %u in async call to %s", success, i + 1, std::string(func->GetDeclaration())).c_str());
 					cleanup_call_error();
@@ -178,12 +221,8 @@ public:
 			success = asINVALID_ARG;
 			if (arg_typeid == asTYPEID_VOID) success = ctx->SetArgAddress(i, nullptr);
 			else if (arg_typeid & asTYPEID_MASK_OBJECT && !(arg_type && param_type && (arg_type == param_type || arg_type->DerivesFrom(param_type) || arg_type->Implements(param_type)))) success = asINVALID_TYPE;
-			else if (arg_typeid == asTYPEID_BOOL || arg_typeid == asTYPEID_INT8 || arg_typeid == asTYPEID_UINT8) success = ctx->SetArgByte(i, *(asBYTE*)gen->GetArgAddress(i + 2));
-			else if (arg_typeid == asTYPEID_INT16 || arg_typeid == asTYPEID_UINT16) success = ctx->SetArgWord(i, *(asWORD*)gen->GetArgAddress(i + 2));
-			else if (arg_typeid == asTYPEID_INT32 || arg_typeid == asTYPEID_UINT32) success = ctx->SetArgDWord(i, *(asDWORD*)gen->GetArgAddress(i + 2));
-			else if (arg_typeid == asTYPEID_INT64 || arg_typeid == asTYPEID_UINT64) success = ctx->SetArgQWord(i, *(asQWORD*)gen->GetArgAddress(i + 2));
-			else if (arg_typeid == asTYPEID_FLOAT) success = ctx->SetArgFloat(i, *(float*)gen->GetArgAddress(i + 2));
-			else if (arg_typeid == asTYPEID_DOUBLE) success = ctx->SetArgDouble(i, *(double*)gen->GetArgAddress(i + 2));
+			else if (param_is_primitive_ref) success = convert_primitive(engine, gen->GetArgAddress(i + 2), arg_typeid, &primitive_ref_args[i], param_typeid) ? ctx->SetArgAddress(i, &primitive_ref_args[i]) : asINVALID_TYPE;
+			else if (!(arg_typeid & (asTYPEID_MASK_OBJECT | asTYPEID_OBJHANDLE))) success = !(param_flags & asTM_INOUTREF) && convert_primitive(engine, gen->GetArgAddress(i + 2), arg_typeid, ctx->GetAddressOfArg(i), param_typeid) ? asSUCCESS : asINVALID_TYPE;
 			else if (arg_typeid & asTYPEID_MASK_OBJECT && arg_typeid & asTYPEID_OBJHANDLE) success = ctx->SetArgObject(i, *(void**)gen->GetArgAddress(i + 2));
 			else if (arg_typeid & asTYPEID_MASK_OBJECT) {
 				void* obj = engine->CreateScriptObjectCopy(gen->GetArgAddress(i + 2), arg_type);

@@ -50,6 +50,7 @@
 #include <Poco/Format.h>
 #include "input.h"
 #include "misc_functions.h"
+#include "nvgt_angelscript.h"
 #include "scriptstuff.h"
 #include "timestuff.h"
 #include "UI.h"
@@ -649,8 +650,7 @@ void system_tray_menu_item::invoke_callback() {
 		ctx->Execute();
 		release(); // clean up the reference we provided for the parameter
 	}
-	if (new_context) g_ScriptEngine->ReturnContext(ctx);
-	else ctx->PopState();
+	end_nested_call(ctx, new_context);
 }
 system_tray_menu* system_tray_menu_item::get_submenu() {
 	if (_type != SYSTEM_TRAY_SUBMENU) return nullptr;
