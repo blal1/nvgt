@@ -260,6 +260,7 @@ public:
 	nvgt_bytecode_ostream(NVGTBytecodeStream *stream) : nvgt_bytecode_stream_ios(stream), std::ostream(&_buf) {}
 };
 
+static const string g_payload_signature = "NVGTcode"; // Begins the encrypted data section, followed by the versions that produced it.
 string g_scriptMessagesWarn;
 string g_scriptMessagesErr;
 string g_scriptMessagesLine0;
@@ -746,6 +747,8 @@ public:
 			if (code_size < 1) {
 				engine->WriteMessage(script_file.c_str(), 0, 0, asMSGTYPE_ERROR, format("failed to retrieve bytecode while trying to compile %s", output->get_output_file()).c_str());
 				fail = true;
+	bw.writeRaw(g_payload_signature);
+	bw << NVGT_VERSION << string(asGetLibraryVersion()) << NVGT_VERSION_COMMIT_HASH;
 				return;
 			}
 			output->write_payload(code, code_size);
@@ -816,6 +819,13 @@ int LoadCompiledScript(asIScriptEngine *engine, unsigned char* code, asUINT size
 		br.read7BitEncoded(val);
 		engine->SetEngineProperty(asEEngineProp(i), asPWORD(val));
 	}
+int report_version_mismatch(const string& nvgt_version = "", const string& angelscript_version = "") {
+	string built_with = nvgt_version.empty() ? "another version of NVGT" : format("NVGT %s (Angelscript %s)", nvgt_version, angelscript_version);
+	string text = format("This program was compiled with %s, but the stub it was attached to belongs to NVGT %s (Angelscript %s). Use a compiler and stubs that come from the same build of NVGT, then compile the program again.", built_with, NVGT_VERSION, string(asGetLibraryVersion()));
+	if (errors_go_to_console()) fprintf(stderr, "%s\n", text.c_str());
+	else alert("error", text);
+	return -1;
+}
 	Int64 build_time;
 	br >> build_time;
 	g_script_build_time = build_time;
@@ -823,8 +833,15 @@ int LoadCompiledScript(asIScriptEngine *engine, unsigned char* code, asUINT size
 	br >> no_auto_chdir;
 	if (no_auto_chdir) Application::instance().config().setString("app.no_auto_chdir", "");
 	codestream.reset_cursor(); // Angelscript can produce bytecode load failures as a result of user misconfigurations or bugs, and such failures only include an offset of bytes read maintained by Angelscript internally. The solution in such cases is to breakpoint NVGTBytecodeStream::Read if cursor is greater than the offset given, then one can get more debug info. For that to work, we make sure that the codestream's variable that tracks number of bytes written does not include the count of those written by engine properties, plugins etc. We could theoretically store such data at the end of the stream instead of the beginning and avoid this, but then we are trusting Angelscript to read exactly the number of bytes it's written, and since I don't know how much of a gamble that is, I opted for this instead.
-	if (mod->LoadByteCode(&codestream, &g_debug) < 0)
+	if (mod->LoadByteCode(&codestream, &g_debug) < 0) {
+		if (commit_hash != NVGT_VERSION_COMMIT_HASH) engine->WriteMessage("", 0, 0, asMSGTYPE_ERROR, format("This program was compiled by a build of NVGT from commit %s, but the stub it was attached to was built from commit %s. Use a compiler and stubs that come from the same build.", commit_hash, NVGT_VERSION_COMMIT_HASH).c_str());
 		return -1;
+	string signature(g_payload_signature.size(), '\0');
+	br.readRaw(signature.data(), signature.size());
+	if (signature != g_payload_signature) return report_version_mismatch();
+	string nvgt_version, angelscript_version, commit_hash;
+	br >> nvgt_version >> angelscript_version >> commit_hash;
+	if (nvgt_version != NVGT_VERSION || angelscript_version != asGetLibraryVersion()) return report_version_mismatch(nvgt_version, angelscript_version);
 	// engine->SetEngineProperty(asEP_PROPERTY_ACCESSOR_MODE, 2);
 	return 0;
 }
@@ -894,6 +911,10 @@ bool resolve_entry_points(asIScriptModule* mod, nvgt_entry_points& ep, string& e
 	if (!ep.event_func) ep.event_func = mod->GetFunctionByDecl("void app_event(uint32)");
 	ep.quit_func = mod->GetFunctionByDecl("void app_quit(app_result)");
 	if (!ep.quit_func) ep.quit_func = mod->GetFunctionByDecl("void app_quit()");
+	const std::streamoff code_start = fs.tellg();
+	fs.seekg(0, std::ios::end);
+	if (code_start < 0 || code_size > fs.tellg() - code_start) return report_version_mismatch(); // The number is hidden with a value that can differ between builds.
+	fs.seekg(code_start);
 
 	int mode_pref = g_callback_mode_cli;
 	if (mode_pref < 0) {
