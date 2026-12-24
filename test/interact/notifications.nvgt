@@ -1,0 +1,35 @@
+// AI generated interactive test for the notifications plugin.
+// Space shows a notification with buttons, enter a plain one, R one from a notifier that is released right away, escape exits. Click the notifications or their buttons, also from the notification center, and what was clicked is spoken.
+// The start menu shortcut that Windows needs is created when the test starts and deleted when it exits.
+#pragma plugin notifications
+const string shortcut_name = "NVGT notifications test";
+void main() {
+	toast_notifier n;
+	if (!n.available) {
+		alert("notifications", n.last_error);
+		return;
+	}
+	string shortcut = DIRECTORY_APPDATA + "Microsoft/Windows/Start Menu/Programs/" + shortcut_name + ".lnk";
+	bool existed = file_exists(shortcut);
+	if (!n.install_shortcut("NVGT.NotificationsTest", shortcut_name)) {
+		alert("could not create the shortcut", n.last_error);
+		return;
+	}
+	show_window("notifications test");
+	int count = 0;
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		bool success = true;
+		if (key_pressed(KEY_SPACE)) success = n.show("Invitation <" + ++count + "> & \"more\"", "Émilie wants to play, 你好!", "Accept|Refuse", "accept " + count + "|refuse " + count);
+		if (key_pressed(KEY_RETURN)) success = n.show("Notification " + ++count, "Click me.");
+		if (key_pressed(KEY_R)) {
+			toast_notifier temporary;
+			temporary.app_id = n.app_id;
+			success = temporary.show("Released", "Clicking this should do nothing.");
+		}
+		if (!success) screen_reader_speak("Failed: " + n.last_error);
+		string action = n.get_action();
+		if (!action.empty()) screen_reader_speak(action);
+	}
+	if (!existed) file_delete(shortcut);
+}

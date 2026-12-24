@@ -123,6 +123,7 @@ If you have switched the bundler off and create the package yourself, copy the l
 
 * git2nvgt.dll and git2.dll: `#pragma plugin git2nvgt`, access to git repositories.
 * legacy_sound.dll, bass.dll, bassmix.dll and bass_fx.dll: `#pragma plugin legacy_sound`, the sound system of earlier versions of NVGT.
+* notifications.dll: `#pragma plugin notifications`, toast notifications on Windows.
 * nvgt_curl.dll: `#pragma plugin nvgt_curl`, internet requests.
 * nvgt_phonon.dll and phonon.dll: `#pragma plugin nvgt_phonon`, simulation of acoustics with Steam Audio.
 * nvgt_sqlite.dll: `#pragma plugin nvgt_sqlite`, databases.

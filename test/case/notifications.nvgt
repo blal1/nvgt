@@ -1,0 +1,39 @@
+// AI generated tests for the notifications plugin. They only cover what doesn't show a notification or write to the start menu, see interact/notifications.nvgt for the rest.
+#pragma plugin notifications
+void test_notifications_errors() {
+	toast_notifier n;
+	assert(n.get_action().empty(), "no action should be pending on a new notifier");
+	if (!n.available) { // The class exists everywhere, but only does something on Windows.
+		assert(!n.show("title", "body") and !n.install_shortcut("NVGT.Test", "NVGT test"), "calls should fail on unsupported platforms");
+		assert(!n.last_error.empty(), "unsupported platforms should be reported as an error");
+		return;
+	}
+	assert(n.last_error.empty(), "a new notifier should have no error");
+	assert(!n.show("title", "body", "yes|no", "yes"), "every button needs an action");
+	assert(!n.last_error.empty(), "a failure should set last_error");
+	assert(!n.show("title", "body", "yes", "yes|no"), "every action needs a button");
+	assert(!n.show("title", "body", "yes|", "yes|no"), "button labels can't be empty");
+	assert(!n.show("title", "body", "yes|no", "yes|"), "actions can't be empty");
+	assert(!n.show("title", "body", "1|2|3|4|5|6", "1|2|3|4|5|6"), "more than 5 buttons should be refused");
+	assert(n.get_action().empty(), "failed calls should not queue actions");
+}
+void test_notifications_app_id() {
+	toast_notifier n;
+	n.app_id = "NVGT.Test";
+	assert(n.app_id == "NVGT.Test", "app_id should be readable");
+	n.app_id = "";
+	assert(!n.show("title", "body"), "an empty app id should be refused");
+	n.app_id = "has spaces";
+	assert(!n.show("title", "body"), "an app id with spaces should be refused");
+	string id;
+	for (uint i = 0; i < 129; i++) id += "a";
+	n.app_id = id;
+	assert(!n.show("title", "body"), "an app id that is too long should be refused");
+}
+void test_notifications_shortcut_names() {
+	toast_notifier n;
+	string[] names = {"", "../escape", "..\\escape", "c:escape", "a|b", "a\nb", "what?"};
+	for (uint i = 0; i < names.length(); i++) assert(!n.install_shortcut("NVGT.Test", names[i]), "the shortcut name should be refused: " + names[i]);
+	assert(!n.install_shortcut("has spaces", "NVGT test"), "an invalid app id should be refused");
+	assert(n.app_id == "NVGT.Game", "a failed install_shortcut should not change app_id");
+}
