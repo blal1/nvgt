@@ -44,7 +44,7 @@ The keys used by each type of control are listed on the page of the method that 
 
 ## Things to know
 * Controls are numbered from 0 in the order in which you create them. Indexes never change, even when a control is deleted.
-* Don't put more than 50 controls on one form. Beyond the limit the create methods return -1 and the error is `form_error_window_full`. Larger dialogs can be divided with `create_subform`.
+* A form can have up to 50 controls, not counting deleted ones. Beyond the limit the create methods return -1 and the error is `form_error_window_full`. Larger dialogs can be divided with `create_subform`.
 * Methods don't throw exceptions for ordinary mistakes. They return false, -1 or an empty string, and `get_last_error` tells you why.
 * The form reads keys with `key_pressed` and `key_repeating`, which by default report each key press only once (see `legacy_input_mode`). If your own code needs a key that the form also uses, such as escape or control, check it before calling `monitor`. Leave `legacy_input_mode` set to true while using subforms: otherwise one press of tab is handled by both the subform and the form containing it.
 * The form speaks through the global `speak` function of speech.nvgt, so it uses the screen reader when there is one and the global `tts` voice otherwise. Everything in that include is available to you after including form.nvgt, including the text processing callback that can translate the form's messages.

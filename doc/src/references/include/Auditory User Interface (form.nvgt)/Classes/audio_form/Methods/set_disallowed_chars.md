@@ -5,7 +5,7 @@ Restricts the characters that the user can type or paste into an input box.
 
 ## Arguments:
 * int control_index: the index of the input box.
-* string chars: the characters concerned. Pass an empty string to remove all those that were set before.
+* string chars: the characters concerned. Pass an empty string to allow everything again.
 * bool use_only_disallowed_chars = false: if this is false, the characters are forbidden. If it's true, they are the only ones that are allowed.
 * string char_disallowed_description = "": what to speak when the user types or pastes something that isn't allowed, or an empty string for silence.
 
@@ -13,7 +13,7 @@ Restricts the characters that the user can type or paste into an input box.
 bool: true if the characters were successfully set, false otherwise.
 
 ## Remarks:
-Characters are added to those of earlier calls on the same control. To replace them, first call this method with an empty string.
+Each call replaces the characters and the message set by earlier calls on the same control.
 
 Upper and lower case letters are different, so list both if necessary. In a multiline input box, a list of allowed characters must include `"\n"` if the user should be able to insert lines.
 
