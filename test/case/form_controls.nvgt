@@ -2,22 +2,24 @@
 #include "form.nvgt"
 
 // Forms speak through the global voice, so it is muted while these tests run, and speechbuff tells what would have been said.
-class form_test_mute {
-	bool prev_use_sr = use_sr;
-	int prev_volume = tts.volume;
-	text_processing_callback@ prev_callback = @tts_default_text_processing_callback;
-	form_test_mute() {
-		clipboard_get_text(); // Initializes the input system without needing to show a window.
-		use_sr = false;
-		tts.set_volume(0);
-		@tts_default_text_processing_callback = function(text) { return ""; };
-	}
-	~form_test_mute() {
-		tts.stop();
-		tts.set_volume(prev_volume);
-		use_sr = prev_use_sr;
-		@tts_default_text_processing_callback = @prev_callback;
-	}
+// This is not left to the destructor of an object, as one that holds a function handle may be destroyed long after its scope ends.
+bool form_test_prev_use_sr;
+int form_test_prev_volume;
+text_processing_callback@ form_test_prev_callback;
+void form_test_mute() {
+	clipboard_get_text(); // Initializes the input system without needing to show a window.
+	form_test_prev_use_sr = use_sr;
+	form_test_prev_volume = tts.volume;
+	@form_test_prev_callback = @tts_default_text_processing_callback;
+	use_sr = false;
+	tts.set_volume(0);
+	@tts_default_text_processing_callback = function(text) { return ""; };
+}
+void form_test_unmute() {
+	tts.stop();
+	tts.set_volume(form_test_prev_volume);
+	use_sr = form_test_prev_use_sr;
+	@tts_default_text_processing_callback = @form_test_prev_callback;
 }
 void form_test_press(int key, audio_form& f) {
 	simulate_key_down(key);
@@ -29,7 +31,7 @@ void form_test_press(int key, audio_form& f) {
 }
 
 void test_form_list_search() {
-	form_test_mute mute;
+	form_test_mute();
 	audio_form f;
 	f.create_window();
 	int l = f.create_list("list");
@@ -50,10 +52,11 @@ void test_form_list_search() {
 	f.set_list_position(l, -1);
 	assert(f.search(l, "item", -1));
 	assert(f.get_list_position(l) == 3);
+	form_test_unmute();
 }
 
 void test_form_tab_without_visible_controls() {
-	form_test_mute mute;
+	form_test_mute();
 	audio_form f;
 	f.create_window();
 	f.create_button("first");
@@ -70,10 +73,11 @@ void test_form_tab_without_visible_controls() {
 	f.set_state(1, true, true);
 	form_test_press(KEY_TAB, f);
 	assert(f.get_current_focus() == 1);
+	form_test_unmute();
 }
 
 void test_form_subform_with_hidden_first_control() {
-	form_test_mute mute;
+	form_test_mute();
 	audio_form inner, f;
 	inner.create_window();
 	inner.create_button("hidden");
@@ -93,10 +97,11 @@ void test_form_subform_with_hidden_first_control() {
 	empty.create_button("&button");
 	empty.focus(0);
 	empty.monitor(); // Looking for shortcuts used to access the missing subform.
+	form_test_unmute();
 }
 
 void test_form_progress_and_deletion() {
-	form_test_mute mute;
+	form_test_mute();
 	audio_form f;
 	f.create_window();
 	int p = f.create_progress_bar("progress", 0);
@@ -109,10 +114,11 @@ void test_form_progress_and_deletion() {
 	assert(f.delete_list_selections(l, false, true)); // Used to throw index out of bounds.
 	assert(f.get_list_count(l) == 0);
 	assert(f.get_list_position(l) == -1);
+	form_test_unmute();
 }
 
 void test_form_enter_and_disabled_controls() {
-	form_test_mute mute;
+	form_test_mute();
 	audio_form f;
 	f.create_window();
 	int link = f.create_link("link", ""); // An empty address is refused rather than opened, which shows that the link was pressed.
@@ -142,10 +148,11 @@ void test_form_enter_and_disabled_controls() {
 		form_test_press(keys[i], f);
 		assert(!f.is_pressed(button));
 	}
+	form_test_unmute();
 }
 
 void test_form_list_and_slider_properties() {
-	form_test_mute mute;
+	form_test_mute();
 	audio_form f;
 	f.create_window();
 	int l = f.create_list("first");
@@ -169,10 +176,11 @@ void test_form_list_and_slider_properties() {
 	f.set_slider_text_value(s, 5, "five");
 	assert(f.get_slider_text_value(s, 5) == "five");
 	assert(f.get_slider_text_value(s, 6) == "");
+	form_test_unmute();
 }
 
 void test_form_text_cursor() {
-	form_test_mute mute;
+	form_test_mute();
 	audio_form f;
 	f.create_window();
 	int i = f.create_input_box("text", "ab\ncd", multiline: true);
@@ -211,4 +219,5 @@ void test_form_text_cursor() {
 	assert(speechbuff == "hello");
 	c.move_word_left();
 	assert(speechbuff == "say ");
+	form_test_unmute();
 }
