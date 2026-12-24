@@ -40,3 +40,37 @@ void test_redis_command_failures() {
 	assert(redis_test_bool and r.last_error.empty());
 	r.disconnect();
 }
+dictionary@[]@ redis_test_places;
+string[]@ redis_test_names;
+void redis_test_georadius_places(redis_client@ r) { @redis_test_places = r.georadius_places("k", 2.0, 49.0, 500, "km", 5); }
+void redis_test_georadiusbymember_places(redis_client@ r) { @redis_test_places = r.georadiusbymember_places("k", "Paris", 500, "km"); }
+void redis_test_georadius(redis_client@ r) { @redis_test_names = r.georadius("k", 2.0, 49.0, 500, "km", true); }
+void test_redis_georadius_places() {
+	local_test_server server;
+	redis_client@ r = redis_client();
+	assert(@r.georadius_places("k", 2.0, 49.0, 500, "km") != null and r.last_error == "Not connected");
+	assert(r.connect("127.0.0.1", server.port), r.last_error);
+	assert(server.accept());
+	const string paris = "*4\r\n$5\r\nParis\r\n$7\r\n30.1746\r\n:3663832614298053\r\n*2\r\n$20\r\n2.352198898792266846\r\n$20\r\n48.85659939575786865\r\n";
+	const string london = "*4\r\n$6\r\nLondon\r\n$8\r\n317.2587\r\n:2163507521029225\r\n*2\r\n$21\r\n-0.127598345279693604\r\n$20\r\n51.50719901736723574\r\n";
+	async<void> running(redis_test_georadius_places, @r);
+	const string command = server.receive("COUNT\r\n$1\r\n5\r\n");
+	assert(command.find("GEORADIUS\r\n") > 0 and command.find("WITHCOORD") > 0 and command.find("WITHDIST") > 0 and command.find("WITHHASH") > 0, "got " + command);
+	server.send("*2\r\n" + paris + london);
+	running.wait();
+	assert(redis_test_places.length() == 2, r.last_error);
+	dictionary@ place = redis_test_places[1];
+	assert(string(place["member"]) == "London" and int64(place["hash"]) == 2163507521029225);
+	assert(abs(double(place["distance"]) - 317.2587) < 0.0001 and abs(double(place["longitude"]) + 0.1275983) < 0.0001 and abs(double(place["latitude"]) - 51.507199) < 0.0001);
+	redis_test_answer(r, server, "*1\r\n" + paris, redis_test_georadiusbymember_places);
+	assert(redis_test_places.length() == 1 and string(redis_test_places[0]["member"]) == "Paris" and int64(redis_test_places[0]["hash"]) == 3663832614298053);
+	redis_test_answer(r, server, "*0\r\n", redis_test_georadiusbymember_places);
+	assert(redis_test_places.length() == 0 and r.last_error.empty());
+	redis_test_answer(r, server, "-WRONGTYPE invented error\r\n", redis_test_georadiusbymember_places);
+	assert(redis_test_places.length() == 0 and r.last_error.find("invented error") >= 0);
+	redis_test_answer(r, server, "*1\r\n$5\r\nParis\r\n", redis_test_georadiusbymember_places); // Not what was asked for.
+	assert(redis_test_places.length() == 0 and !r.last_error.empty());
+	redis_test_answer(r, server, "*1\r\n*2\r\n$5\r\nParis\r\n*2\r\n$1\r\n2\r\n$2\r\n48\r\n", redis_test_georadius); // The older method still returns the names.
+	assert(redis_test_names.length() == 1 and redis_test_names[0] == "Paris");
+	r.disconnect();
+}

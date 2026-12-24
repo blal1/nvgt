@@ -6,4 +6,4 @@ There is no constructor, call get_entry() of the `git_repository` class, which a
 
 The properties describe the file as it was when it was added, not as it is now in the working directory.
 
-Don't use an entry after you have changed the index or closed the repository.
+An entry stays usable after you have changed the index or closed the repository, but it still describes the file as it was in the index when you called get_entry().

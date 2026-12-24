@@ -1,8 +1,10 @@
 /**
 	Simulate reverb at every probe and the paths between them ahead of time.
 	bool sound_environment::bake(sound_environment_bake_callback@ progress = null, int rays = 16384, int bounces = 64);
+	The callback is declared as:
+	funcdef void sound_environment_bake_callback(float progress);
 	## Arguments:
-		* sound_environment_bake_callback@ progress = null: an optional function with the signature `void callback(float progress)` that is called with a number from 0 to 1 as baking proceeds.
+		* sound_environment_bake_callback@ progress = null: an optional function that is called with a number from 0 to 1 as baking proceeds.
 		* int rays = 16384: the number of rays traced per probe, clamped between 1 and 1048576.
 		* int bounces = 64: the number of bounces per ray, clamped between 1 and 1024.
 	## Returns:

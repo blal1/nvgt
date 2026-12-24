@@ -7,7 +7,7 @@ Removes a key and its value.
 * const string&in value_name: the key to remove.
 
 ## Returns:
-bool: true on success, false if the key doesn't exist or the object isn't active.
+bool: true on success, false if the key doesn't exist, the object isn't active or the file can't be saved.
 
 ## Remarks:
-Unlike the methods that write a value, this doesn't save the file, even if `instant_save` is true. Call `dump()` afterwards.
+Like the methods that write a value, this saves the file at once if `instant_save` is true. Otherwise call `dump()` when you are done.

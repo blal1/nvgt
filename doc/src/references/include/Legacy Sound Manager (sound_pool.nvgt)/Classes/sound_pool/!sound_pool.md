@@ -16,7 +16,7 @@ The number of slots is fixed when the pool is created. When all of them are take
 
 You must call one of the update_listener methods whenever the player moves or turns. Calling it on every iteration of the game loop is the simplest way, and also makes the pool notice looping sounds that come into range.
 
-The include also contains a `sound_pool_item` class, which the pool uses to store one sound. You should not need to use it directly.
+The include also contains a `sound_pool_item` class, which the pool uses to store one sound. You can reach these objects through the `items` property.
 
 ## Example:
 ```NVGT

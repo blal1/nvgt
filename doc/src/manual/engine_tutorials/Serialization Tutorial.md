@@ -459,7 +459,7 @@ The fail property becomes true if one of the reads could not be done, so a singl
 
 ## Preventing players from modifying their games
 
-A string returned by serialize is not encrypted. With a suitable editor, a player can find the number of coins and change it. You can encrypt it with string_aes_encrypt before you write it:
+A string returned by serialize is not encrypted. With a suitable editor, a player can find the number of coins and change it. You can encrypt it with string_aes_encrypt before you write it, as below, or with string_encrypt_authenticated, which also detects modifications:
 
 ```NVGT
 const string SAVE_KEY = "replace this with a long random text";

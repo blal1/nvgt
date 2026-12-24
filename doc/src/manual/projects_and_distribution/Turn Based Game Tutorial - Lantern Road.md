@@ -379,7 +379,7 @@ Loading takes more care, because the file may be damaged, or may come from an ol
 
 If you add a property to the traveler later, raise `save_version`. Old files will then be refused instead of being misread. Or you can be kinder to your players, and give the new property a sensible value when you find an old version number.
 
-A curious player will find out that the file can be edited. If that bothers you, encrypt the string with `string_aes_encrypt` before writing it, and decrypt it with `string_aes_decrypt` after reading. For a game that is played alone, it hardly matters.
+A curious player will find out that the file can be edited. If that bothers you, encrypt the string with `string_encrypt_authenticated` before writing it, and decrypt it with `string_decrypt_authenticated` after reading. For a game that is played alone, it hardly matters.
 
 ## 7. The Journey
 

@@ -18,16 +18,16 @@ The class doesn't have a connection of its own. Pass what a stream_socket receiv
 The callbacks run before the method that caused them returns, so they should be quick. The class is final, which means that no other class can inherit from it.
 
 These methods take no arguments and send a single command:
-* send_nop: no operation, which can keep a quiet connection alive.
-* send_dm: data mark.
-* send_break: the break key.
-* send_ip: interrupt the running process.
-* send_ao: abort the output.
-* send_ayt: are you there, which asks the server for some visible sign of life.
-* send_ec: erase the last character.
-* send_el: erase the current line.
-* send_ga: go ahead.
-* send_iac: the byte 255 as ordinary data, escaped as two bytes.
+* `void send_nop();`: no operation, which can keep a quiet connection alive.
+* `void send_dm();`: data mark.
+* `void send_break();`: the break key.
+* `void send_ip();`: interrupt the running process.
+* `void send_ao();`: abort the output.
+* `void send_ayt();`: are you there, which asks the server for some visible sign of life.
+* `void send_ec();`: erase the last character.
+* `void send_el();`: erase the current line.
+* `void send_ga();`: go ahead.
+* `void send_iac();`: the byte 255 as ordinary data, escaped as two bytes.
 
 There is no method for sending text. Send it over the socket directly, with each byte of 255 doubled.
 

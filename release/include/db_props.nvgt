@@ -52,18 +52,17 @@ class database_object {
 	}
 	string get_schema() property {
 		if (table == "" or properties.length() < 1) return "";
-		string r = "CREATE TABLE IF NOT EXISTS '" + table + "' (";
+		string r;
 		for (uint i = 0; i < properties.length(); i++) {
 			if (properties[i].column_name == "rowid" or properties[i].column_name == "oid" or properties[i].column_name == "_rowid_") continue;
+			if (r != "") r += ", ";
 			r += properties[i].column_name;
 			string t = properties[i].type;
 			if (t != "") r += " " + t;
 			if (primary_column == properties[i].column_name) r += " PRIMARY KEY";
 			if (properties[i].type_extra != "") r += " " + properties[i].type_extra;
-			if (i < properties.length() - 1) r += ", ";
 		}
-		r += ");";
-		return r;
+		return "CREATE TABLE IF NOT EXISTS '" + table + "' (" + r + ");";
 	}
 	bool drop() {
 		_last_query_error = "";
@@ -301,9 +300,9 @@ class database_string : database_property {
 	int find(const string& in text, int start = 0) { fetch(); return val.find(text, start); }
 	int find_first_of(const string& in text, int start = 0) { fetch(); return val.find_first_of(text, start); }
 	int find_first_not_of(const string& in text, int start = 0) { fetch(); return val.find_first_not_of(text, start); }
-	int rfind(const string& in text, int start = 0) { fetch(); return val.rfind(text, start); }
-	int find_last_of(const string& in text, int start = 0) { fetch(); return val.find_last_of(text, start); }
-	int find_last_not_of(const string& in text, int start = 0) { fetch(); return val.find_last_not_of(text, start); }
+	int rfind(const string& in text, int start = -1) { fetch(); return val.rfind(text, start); }
+	int find_last_of(const string& in text, int start = -1) { fetch(); return val.find_last_of(text, start); }
+	int find_last_not_of(const string& in text, int start = -1) { fetch(); return val.find_last_not_of(text, start); }
 	string substr(uint start = 0, int count = -1) { fetch(); return val.substr(start, count); }
 	string get_opIndex(int idx) property { fetch(); return this.val[idx]; }
 	void set_opIndex(int idx, const string& in char) { fetch(); modified = true; this.val[idx] = char; }
@@ -374,20 +373,21 @@ class database_list : database_property {
 		return retrieved;
 	}
 	string text() { return string(value); }
-	void insert_at(uint pos, const string& in v) { modified = true; value.insert_at(pos, v); }
-	void insert_last(const string& in v) { modified = true; value.insert_last(v); }
-	void remove_last() { modified = true; value.remove_last(); }
-	void remove_at(uint pos) { modified = true; value.remove_at(pos); }
-	void remove_range(uint start, uint count) { modified = true; value.remove_range(start, count); }
-	void reserve(uint count) { value.resize(count); }
-	void resize(uint count) { modified = true; value.resize(count); }
-	void reverse() { modified = true; value.reverse(); }
+	// The value getter loads the list from the database only while modified is false, so set modified after using it.
+	void insert_at(uint pos, const string& in v) { value.insert_at(pos, v); modified = true; }
+	void insert_last(const string& in v) { value.insert_last(v); modified = true; }
+	void remove_last() { value.remove_last(); modified = true; }
+	void remove_at(uint pos) { value.remove_at(pos); modified = true; }
+	void remove_range(uint start, uint count) { value.remove_range(start, count); modified = true; }
+	void reserve(uint count) { value.reserve(count); }
+	void resize(uint count) { value.resize(count); modified = true; }
+	void reverse() { value.reverse(); modified = true; }
 	bool is_empty() { return value.is_empty(); }
 	uint length() { return value.length(); }
 	int find(const string& in v) { return value.find(v); }
 	int find(int start, const string& in v) { return value.find(start, v); }
 	string get_opIndex(int idx) property { return value[idx]; }
-	void set_opIndex(int idx, const string& in v) property { modified = true; val[idx] = v; }
+	void set_opIndex(int idx, const string& in v) property { value[idx] = v; modified = true; }
 	string[]@ opImplCast() {
 		if (!retrieved and !modified and !retrieve()) return {};
 		return @val;

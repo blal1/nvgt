@@ -1,7 +1,7 @@
 # mp_loads_chain
 Deserialize a stream of values from a string containing any number of complete serialized values.
 ```nvgt
-mp_value@[]@ mp_loads_chain(string data, bool strict_map_keys = true, uint max_recursion = 100);
+mp_value@[]@ mp_loads_chain(const string&in data, bool strict_map_keys = true, uint max_recursion = 100);
 ```
 
 ## Arguments

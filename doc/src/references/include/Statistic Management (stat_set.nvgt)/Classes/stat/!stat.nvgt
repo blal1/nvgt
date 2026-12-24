@@ -17,7 +17,7 @@
 		You normally don't create stats directly; use `stat_set::add()`, which creates the stat and returns a handle to it.
 		Converting a stat to a string gives its display text, from the callback. Converting it to a double gives its numeric value.
 		Stats support arithmetic with numbers, so you can write `stats["score"] += 10` or `stats["lives"]--` directly. The `+=` operator also works with strings, appending to a string stat. `++` and `--` keep whole number stats as whole numbers. The other operators that change a stat, such as `+=`, turn its value into a double.
-		Arithmetic on the stat itself, such as `stats["score"] * 2`, produces a plain number and doesn't change the stat. To compare a stat, convert it first, as in `double(stats["score"]) > 10`.
+		Arithmetic on the stat itself, with `+`, `-`, `*`, `/` and `%` as in `stats["score"] * 2`, produces a plain number and doesn't change the stat. To compare a stat, convert it first, as in `double(stats["score"]) > 10`.
 */
 
 // Example:
