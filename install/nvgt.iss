@@ -105,7 +105,8 @@
 		Source: "release\nvgt_shell.msix"; DestDir: "{app}"; components: associate
 	#endif
 	Source: "install\register_win11_menu.ps1"; DestDir: "{app}"; components: associate
-	source: "release\lib\*.dll"; DestDir: "{app}\lib"
+	; All libraries other than those of the plugins that can be selected
+	source: "release\lib\*.dll"; DestDir: "{app}\lib"; Excludes: "nvgt_curl.dll,git2.dll,git2nvgt.dll,nvgt_sqlite.dll,systemd_notify.dll"
 	; Plugins: curl
 	source: "release\lib\nvgt_curl.dll"; DestDir: "{app}\lib"; components: plugins\curl
 	; Plugins: git
@@ -161,43 +162,43 @@
 	Root: HKA; subkey: "software\classes\NVGTScript\shell\compile"; ValueType: string; ValueName: "SubCommands"; ValueData: ""; components: associate
 	#ifdef have_windows_stubs
 		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\windows_debug"; ValueType: string; ValueName: ""; ValueData: "Windows (Debug)"; components: associate
-		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\windows_debug\command"; ValueType: string; ValueName: ""; ValueData: "{app}\nvgtw.exe -pwindows -C ""%L"""; components: associate
+		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\windows_debug\command"; ValueType: string; ValueName: ""; ValueData: """{app}\nvgtw.exe"" -pwindows -C ""%L"""; components: associate
 		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\windows_release"; ValueType: string; ValueName: ""; ValueData: "Windows (Release)"; components: associate
-		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\windows_release\command"; ValueType: string; ValueName: ""; ValueData: "{app}\nvgtw.exe -pwindows -c ""%L"""; components: associate
+		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\windows_release\command"; ValueType: string; ValueName: ""; ValueData: """{app}\nvgtw.exe"" -pwindows -c ""%L"""; components: associate
 	#endif
 	#ifdef have_windows_arm64_stubs
 		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\windows_arm64_debug"; ValueType: string; ValueName: ""; ValueData: "Windows ARM64 (Debug)"; components: associate
-		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\windows_arm64_debug\command"; ValueType: string; ValueName: ""; ValueData: "{app}\nvgtw.exe -pwindows_arm64 -C ""%L"""; components: associate
+		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\windows_arm64_debug\command"; ValueType: string; ValueName: ""; ValueData: """{app}\nvgtw.exe"" -pwindows_arm64 -C ""%L"""; components: associate
 		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\windows_arm64_release"; ValueType: string; ValueName: ""; ValueData: "Windows ARM64 (Release)"; components: associate
-		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\windows_arm64_release\command"; ValueType: string; ValueName: ""; ValueData: "{app}\nvgtw.exe -pwindows_arm64 -c ""%L"""; components: associate
+		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\windows_arm64_release\command"; ValueType: string; ValueName: ""; ValueData: """{app}\nvgtw.exe"" -pwindows_arm64 -c ""%L"""; components: associate
 	#endif
 	#ifdef have_macos_stubs
 		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\mac_debug"; ValueType: string; ValueName: ""; ValueData: "MacOS (Debug)"; components: associate
-		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\mac_debug\command"; ValueType: string; ValueName: ""; ValueData: "{app}\nvgtw.exe -pmac -C ""%L"""; components: associate
+		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\mac_debug\command"; ValueType: string; ValueName: ""; ValueData: """{app}\nvgtw.exe"" -pmac -C ""%L"""; components: associate
 		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\mac_release"; ValueType: string; ValueName: ""; ValueData: "MacOS (Release)"; components: associate
-		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\mac_release\command"; ValueType: string; ValueName: ""; ValueData: "{app}\nvgtw.exe -pmac -c ""%L"""; components: associate
+		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\mac_release\command"; ValueType: string; ValueName: ""; ValueData: """{app}\nvgtw.exe"" -pmac -c ""%L"""; components: associate
 	#endif
 	#ifdef have_linux_stubs
 		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\linux_debug"; ValueType: string; ValueName: ""; ValueData: "Linux (Debug)"; components: associate
-		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\linux_debug\command"; ValueType: string; ValueName: ""; ValueData: "{app}\nvgtw.exe -plinux -C ""%L"""; components: associate
+		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\linux_debug\command"; ValueType: string; ValueName: ""; ValueData: """{app}\nvgtw.exe"" -plinux -C ""%L"""; components: associate
 		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\linux_release"; ValueType: string; ValueName: ""; ValueData: "Linux (Release)"; components: associate
-		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\linux_release\command"; ValueType: string; ValueName: ""; ValueData: "{app}\nvgtw.exe -plinux -c ""%L"""; components: associate
+		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\linux_release\command"; ValueType: string; ValueName: ""; ValueData: """{app}\nvgtw.exe"" -plinux -c ""%L"""; components: associate
 	#endif
 	#ifdef have_android_stubs
 		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\android_debug"; ValueType: string; ValueName: ""; ValueData: "Android (Debug)"; components: associate
-		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\android_debug\command"; ValueType: string; ValueName: ""; ValueData: "{app}\nvgtw.exe -pandroid -C ""%L"""; components: associate
+		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\android_debug\command"; ValueType: string; ValueName: ""; ValueData: """{app}\nvgtw.exe"" -pandroid -C ""%L"""; components: associate
 		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\android_release"; ValueType: string; ValueName: ""; ValueData: "Android (Release)"; components: associate
-		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\android_release\command"; ValueType: string; ValueName: ""; ValueData: "{app}\nvgtw.exe -pandroid -c ""%L"""; components: associate
+		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\android_release\command"; ValueType: string; ValueName: ""; ValueData: """{app}\nvgtw.exe"" -pandroid -c ""%L"""; components: associate
 	#endif
 	#ifdef have_ios_stubs
 		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\ios_debug"; ValueType: string; ValueName: ""; ValueData: "iOS (Debug)"; components: associate
-		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\ios_debug\command"; ValueType: string; ValueName: ""; ValueData: "{app}\nvgtw.exe -pios -C ""%L"""; components: associate
+		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\ios_debug\command"; ValueType: string; ValueName: ""; ValueData: """{app}\nvgtw.exe"" -pios -C ""%L"""; components: associate
 		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\ios_release"; ValueType: string; ValueName: ""; ValueData: "iOS (Release)"; components: associate
-		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\ios_release\command"; ValueType: string; ValueName: ""; ValueData: "{app}\nvgtw.exe -pios -c ""%L"""; components: associate
+		root: HKA; subkey: "software\classes\NVGTScript\shell\compile\shell\ios_release\command"; ValueType: string; ValueName: ""; ValueData: """{app}\nvgtw.exe"" -pios -c ""%L"""; components: associate
 	#endif
 	Root: HKA; subkey: "software\classes\NVGTScript\shell\edit"; ValueType: string; ValueName: ""; ValueData: "Edit Script"; components: associate
 	Root: HKA; subkey: "software\classes\NVGTScript\shell\edit\command"; ValueType: string; ValueName: ""; ValueData: """notepad"" ""%L"""; components: associate
-	Root: HKA; subkey: "software\classes\NVGTScript\shell\open\command"; ValueType: string; ValueName: ""; ValueData: "{app}\nvgtw.exe ""%L"" -- %*"; components: associate\run
+	Root: HKA; subkey: "software\classes\NVGTScript\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\nvgtw.exe"" ""%L"" -- %*"; components: associate\run
 	Root: HKA; subkey: "software\classes\NVGTScript\shell\open\command"; ValueType: string; ValueName: ""; ValueData: "notepad ""%L"""; components: associate\edit
 	Root: HKA; subkey: "software\classes\NVGTScript\shell\run"; ValueType: string; ValueName: ""; ValueData: "Run Script"; components: associate
 	Root: HKA; subkey: "software\classes\NVGTScript\shell\run\command"; ValueType: string; ValueName: ""; ValueData: """{app}\nvgtw.exe"" ""%L"""; components: associate
