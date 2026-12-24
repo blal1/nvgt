@@ -474,7 +474,7 @@ CScriptArray* pack::exec(const string& sql) {
 	asIScriptContext* ctx = asGetActiveContext();
 	asIScriptEngine* engine = ctx->GetEngine();
 	CScriptArray* array = CScriptArray::Create(engine->GetTypeInfoByDecl("array<dictionary@>"));
-	char* errmsg;
+	char* errmsg = nullptr;
 	if (const auto rc = sqlite3_exec(db, sql.data(), [](void* arr, int column_count, char** column_data, char** columns) -> int {
 		CScriptArray* array = (CScriptArray*)arr;
 		asIScriptContext* ctx = asGetActiveContext();
@@ -482,12 +482,14 @@ CScriptArray* pack::exec(const string& sql) {
 		asITypeInfo* string_type = engine->GetTypeInfoByDecl("string");
 		CScriptDictionary* d = CScriptDictionary::Create(engine);
 		for (auto i = 0; i < column_count; ++i) {
-			if (column_data[i]) d->Set(columns[i], column_data[i], string_type->GetTypeId());
-			else { string null_string = "NULL"; d->Set(columns[i], &null_string, string_type->GetTypeId()); }
+			string value = column_data[i] ? column_data[i] : "NULL";
+			d->Set(columns[i], &value, string_type->GetTypeId());
 		}
 		array->InsertLast(&d);
+		d->Release(); // The array now holds its own reference.
 		return 0;
 	}, array, &errmsg); rc != SQLITE_OK) {
+		array->Release();
 		if (errmsg) {
 			string error(errmsg);
 			sqlite3_free(errmsg);
