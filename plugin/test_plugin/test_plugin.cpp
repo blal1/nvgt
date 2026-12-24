@@ -28,7 +28,7 @@ void on_shutdown() {
 }
 
 plugin_main(nvgt_plugin_shared* shared) {
-	prepare_plugin(shared);
+	if (!prepare_plugin(shared)) return false;
 	shared->script_engine->RegisterGlobalFunction("void do_test()", asFUNCTION(do_test), asCALL_CDECL);
 	shared->script_engine->RegisterGlobalFunction("void do_exception()", asFUNCTION(do_exception), asCALL_CDECL);
 	if (shared->script_engine->RegisterGlobalFunction("bool test_plugin_got_sound(sound@+ snd)", asFUNCTION(test_plugin_got_sound), asCALL_CDECL) < 0) return false; // Depends on a builtin sound system type, so this verifies that plugins are loaded after the engine is configured.

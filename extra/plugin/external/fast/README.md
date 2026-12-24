@@ -5,3 +5,7 @@ This plugin offers faster versions of many of NVGT's built-in functions, as well
 This plugin uses [sleef](https://github.com/shibatch/sleef) and [llfio](https://ned14.github.io/llfio) internally. Some of the documentation (e.g. for fast IO) is duplicated here for easier reference and understanding in the context of NVGT. In particular, the fast IO functions can be used by individuals unfamiliar with OS caching, disk controllers, etc., as long as they don't modify any of the modes or flags. This library deliberately does not perform checks that normally would be performed for performance reasons (i.e., you are expected to validate the input yourself).
 
 This plugin is still in early alpha. If something breaks, feel free to file an issue, and don't hesitate to contribute! The code for this plugin is placed into the public domain, though the libraries it uses may not be.
+
+## Building
+
+The copies of nvgt_plugin.h and angelscript.h in the include directory are from an old version of NVGT. Current versions refuse to load a plugin that was built with them. Before you build, replace nvgt_plugin.h with src/nvgt_plugin.h from the version of NVGT that you use, and angelscript.h with the one from its dependencies directory, such as windev/include. Then run CMake, which downloads the other libraries, and put the resulting library into the lib directory of NVGT.

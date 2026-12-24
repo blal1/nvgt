@@ -8,14 +8,14 @@ The map object attempts as best it can to mirror the dictionary API (including m
 ## Methods
 ### Dictionary Equivalents
 
-- `bool exists(string key);`
-- `bool delete(string key);` and `void erase(string key);`
+- `bool exists(const string&in key);`
+- `bool delete(const string&in key);` and `void erase(const string&in key);`
 - `void delete_all();` and `void clear();`
 - `uint get_size();` and `uint size();`
 - `bool is_empty();` and `bool empty();`
 - `string[]@ get_keys();`
-- `bool get(string key, ? &out val);`
-- `void set(string key, ? val);`
+- `bool get(const string&in key, ? &out val);`
+- `void set(const string&in key, ? val);`
 
 #### Remarks
 The '?' argument type used in **get** and **set** is not truly capable of supporting any type of object, as dictionary is. Instead, it is constrained to the types of objects that value objects can hold. That is `bool`, `float`, `double`, `string`, `(u)int8/16/32/64`, `mp_value@[]`, `mp_map`, and `mp_ext`.  
@@ -33,7 +33,7 @@ Finally, the automatic get methods here will not perform the same string coercio
 ### Direct Value Get
 Get the value type directly from a map, allowing you to do type checking and the like on it.
 ```nvgt
-mp_value@ get(string key);
+mp_value@ get(const string&in key);
 ```
 
 #### Arguments
@@ -49,7 +49,7 @@ If the value is nil, a nil value will be returned. The only case where null will
 ### Dictionary-style Direct Value Get
 Functions like the above method, returning a bare value type, but doing so in a way compatible with the dictionary's get convention.
 ```nvgt
-bool get(string key, mp_value@ &out outval);
+bool get(const string&in key, mp_value@ &out outval);
 ```
 
 #### Arguments
@@ -104,7 +104,7 @@ This method is primarily used by equality checking and the encoder, but is docum
 ### set (with only bare value)
 The opposite of the above direct value get functions, uses a string key but lets you set a bare value object as the value.
 ```nvgt
-void set(string key, mp_value@ v);
+void set(const string&in key, mp_value@ v);
 ```
 
 #### Arguments
@@ -118,23 +118,23 @@ As with **set_pair**, a null value handle is automatically converted to the nil 
 ### Explicit Setters (set_*)
 Set methods with named types, rather than mere deduction based on their second argument.
 
-1. `void set_nil(string key);` (1)
-2. `void set_array(string key, mp_value@[] & v);` (2)
-3. `void set_map(string key, mp_map& v);` (2)
-4. `void set_ext(string key, mp_ext& v);` (2)
-5. `void set_string(string key, string v);` (3)
-6. `void set_bin(string key, string v);` (4)
-7. `void set_bool(string key, bool v);`
-8. `void set_float(string key, float v);`
-9. `void set_double(string key, double v);`
-10. `void set_uint8(string key, uint8 v);` (5)
-11. `void set_int8(string key, int8 v);` (5)
-12. `void set_uint16(string key, uint16 v);` (5)
-13. `void set_int16(string key, int16 v);` (5)
-14. `void set_uint32(string key, uint32 v);` or `void set_uint(string key, uint v)` (5)
-15. `void set_int32(string key, int32 v);` or `void set_int(string key, int v);` (5)
-16. `void set_uint64(string key, uint64 v);` (5)
-17. `void set_int64(string key, int64 v);` (5)
+1. `void set_nil(const string&in key);` (1)
+2. `void set_array(const string&in key, mp_value@[] & v);` (2)
+3. `void set_map(const string&in key, mp_map& v);` (2)
+4. `void set_ext(const string&in key, mp_ext& v);` (2)
+5. `void set_string(const string&in key, const string&in v);` (3)
+6. `void set_bin(const string&in key, const string&in v);` (4)
+7. `void set_bool(const string&in key, bool v);`
+8. `void set_float(const string&in key, float v);`
+9. `void set_double(const string&in key, double v);`
+10. `void set_uint8(const string&in key, uint8 v);` (5)
+11. `void set_int8(const string&in key, int8 v);` (5)
+12. `void set_uint16(const string&in key, uint16 v);` (5)
+13. `void set_int16(const string&in key, int16 v);` (5)
+14. `void set_uint32(const string&in key, uint32 v);` or `void set_uint(const string&in key, uint v)` (5)
+15. `void set_int32(const string&in key, int32 v);` or `void set_int(const string&in key, int v);` (5)
+16. `void set_uint64(const string&in key, uint64 v);` (5)
+17. `void set_int64(const string&in key, int64 v);` (5)
 
 #### Notes
 

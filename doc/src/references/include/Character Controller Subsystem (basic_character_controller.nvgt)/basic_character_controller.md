@@ -1,5 +1,6 @@
 # Basic character controller include
 
+`basic_character_controller(const coordinate_handedness handedness = COORDINATE_HANDEDNESS_RIGHT);`
 An abstract character controller that implements a complete framework for 3D character movement without relying on a full physics engine. It accepts input flags for moving forward, backward, strafing, turning, jumping, and toggling crouch, and maintains state flags for conditions such as being grounded, crouching, and running. Note that height is the y axis in this include, and that the character walks on the plane of x and z. This differs from the rest of NVGT, where z is height, as in the sound functions, physics_world, coordinate_map and rotation.nvgt. Swap the two coordinates when you pass the position on, as the example below does.
 
 Internally, the class manages position, velocity, and orientation vectors along with previous states for these quantities.

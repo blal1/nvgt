@@ -72,19 +72,18 @@ Media and browser keys:
 * DIRECTORY_DESKTOP and DIRECTORY_DESKTOP_VIRTUAL: these only exist so that a script compiles. Both are empty strings.
 
 ## Math functions
-All of them take and return double. The new name is after the colon.
-* absolute: abs.
-* cosine: cos.
-* sine: sin.
-* tangent: tan.
-* arc_cosine: acos.
-* arc_sine: asin.
-* arc_tangent: atan.
-* exponent: exp.
-* power: pow.
-* square_root: sqrt.
-* ceiling: ceil.
-
+The new name is after the colon.
+* `double absolute(double x)`: abs.
+* `double cosine(double x)`: cos.
+* `double sine(double x)`: sin.
+* `double tangent(double x)`: tan.
+* `double arc_cosine(double x)`: acos.
+* `double arc_sine(double x)`: asin.
+* `double arc_tangent(double x)`: atan.
+* `double exponent(double x)`: exp.
+* `double power(double x, double y)`: pow.
+* `double square_root(double x)`: sqrt.
+* `double ceiling(double x)`: ceil.
 * `string number_to_hex_string(int64 number)`: format_int with the option "H", which gives upper case digits.
 
 In code that runs very often, use the new names, which saves a function call each time.
@@ -193,7 +192,7 @@ In NVGT, the property `sound_default_pack` holds the pack from which sounds are 
 * `string get_sound_storage()`: the name of the pack in use, or an empty string if there is none.
 * `bool set_sound_decryption_key(const string&in key, bool force_encryption)`: sets `sound_default_decryption_key`, for sound files that are encrypted themselves. Always returns true, and force_encryption is ignored. The key of a pack is an argument of set_sound_storage instead.
 
-If the script uses `#pragma plugin legacy_sound`, these functions work with the `pack` object of that plugin: open_pack only takes the file name, set_sound_storage only the file name and reset, and set_sound_decryption_key does nothing.
+If the script uses `#pragma plugin legacy_sound`, these functions work with the `pack` object of that plugin: their signatures are `pack@ open_pack(const string&in filename)` and `bool set_sound_storage(const string&in filename, bool reset = false)`, and set_sound_decryption_key does nothing.
 
 ```NVGT
 #include "bgt_compat.nvgt"

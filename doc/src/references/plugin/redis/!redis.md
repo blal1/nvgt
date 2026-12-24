@@ -15,6 +15,13 @@ The plugin adds these to the script engine:
 * The `blocking_redis_subscriber` class for subscribing to pub/sub channels in a background thread
 * The `redis_type` enum for identifying Redis value types
 
+## Requirements
+The plugin has one library and works on all platforms, though it is meant for servers.
+
+The methods of `redis_client` wait for the answer of the server, at most as long as the `timeout` property says. There is nothing to call in a loop. Use one client per thread, because an object isn't protected against use by two threads at once. Only the `blocking_redis_subscriber` works in the background, with its own connection and thread.
+
+The plugin uses the POCO libraries, which are under the Boost Software License. It doesn't require you to mention them in a compiled program. The PCRE2 library that it also contains does. Its notice is in the file 3rd_party_licenses.html that comes with NVGT.
+
 ## Security
 Only use this plugin in programs that run on your own computers, such as the server of a game. Never put it into a client that you give to players. The client would have to contain the address and password of the database, which anybody can extract, and could then read and change everything in it. Let the clients talk to your server, and let the server check each request and talk to Redis.
 

@@ -1,7 +1,7 @@
 # mp_loads
 Deserialize a value from a string containing a complete representation of a single value.
 ```nvgt
-mp_value@ mp_loads(string data, bool strict_map_keys = true, uint max_recursion = 100);
+mp_value@ mp_loads(const string&in data, bool strict_map_keys = true, uint max_recursion = 100);
 ```
 
 ## Arguments

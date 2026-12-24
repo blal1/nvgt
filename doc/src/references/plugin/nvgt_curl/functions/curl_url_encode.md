@@ -1,10 +1,10 @@
 # curl_url_encode
 Encode text so that it can be used as part of a URL.
 
-`string curl_url_encode(string url);`
+`string curl_url_encode(const string&in url);`
 
 ## Arguments:
-* string url: the text to encode.
+* const string&in url: the text to encode.
 
 ## Returns:
 string: the encoded text.
