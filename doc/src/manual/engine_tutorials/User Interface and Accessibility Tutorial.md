@@ -377,7 +377,7 @@ void main() {
 }
 ```
 
-For touch screens, see the documentation of touch.nvgt, which can turn gestures into key presses.
+For touch screens, see the documentation of touch.nvgt, which can turn gestures into key presses, and of touch_gestures.nvgt, which recognizes more gestures and offers an analog stick and explore by touch.
 
 ## The menu Class
 

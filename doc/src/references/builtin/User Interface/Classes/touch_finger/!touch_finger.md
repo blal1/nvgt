@@ -1,8 +1,16 @@
 # touch_finger
 A value type representing a single touch point on a touchscreen or trackpad.
 
+1. `touch_finger();`
+2. `touch_finger(uint64 id, float x, float y, float pressure = 1);`
+
+## Arguments (2):
+* uint64 id: the number that identifies the finger.
+* float x, float y: the position, from 0.0 to 1.0.
+* float pressure = 1: the pressure, from 0.0 to 1.0.
+
 ## Remarks:
-The `touch_finger` structure contains information about a single finger touching a touch device. You receive these objects from the `query_touch_device` function or through touch event callbacks.
+The `touch_finger` structure contains information about a single finger touching a touch device. You receive these objects from the `query_touch_device` function or through touch event callbacks. Creating them yourself is only useful to simulate touches, for example to test code that handles them. The first constructor sets every property to 0.
 
 All properties are read-only. The `x` and `y` coordinates are normalized to the range 0.0 to 1.0, where (0, 0) is the top-left corner of the touch surface. The `pressure` value ranges from 0.0 (no pressure) to 1.0 (maximum pressure), though not all devices support pressure sensitivity.
 

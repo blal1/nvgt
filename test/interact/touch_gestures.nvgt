@@ -1,0 +1,58 @@
+// Speaks every gesture detected by touch_gestures.nvgt. Perform a 4 finger double tap, or press escape or back, to switch between gestures, analog stick and explore by touch, then exit.
+#include "speech.nvgt"
+#include "touch_gestures.nvgt"
+
+class gesture_speaker : touch_gesture_interface {
+	gesture_speaker(touch_gesture_manager@ m) {
+		super(m);
+		recognizer.eight_way = true;
+	}
+	void on_gesture(touch_gesture@ g) override {
+		if (g.phase == touch_gesture_changed) return;
+		string text = g.name;
+		if (g.phase == touch_gesture_began) text += " began";
+		else if (g.phase == touch_gesture_cancelled) text += " cancelled";
+		else if (g.type == touch_gesture_pinch) text += " scale " + round(g.scale, 2);
+		else if (g.type == touch_gesture_rotate) text += " " + round(g.angle, 0) + " degrees";
+		else if (g.type == touch_gesture_circle) text += " " + round(g.turns, 1) + " turns";
+		speak(text.replace("_", " ", true));
+		if (g.type == touch_gesture_tap and g.fingers == 4 and g.taps == 2) next_mode = true;
+	}
+}
+class stick_speaker : touch_joystick_interface {
+	int last = -1;
+	stick_speaker(touch_gesture_manager@ m) { super(m, 0, 0.5, 0, 1); }
+	void on_change() override {
+		if (direction == last) return;
+		last = direction;
+		speak(last < 0 ? "centered" : get_swipe_name(last).replace("_", " ", true));
+	}
+}
+class explore_speaker : touch_explore_interface {
+	explore_speaker(touch_gesture_manager@ m) {
+		super(m);
+		for (int i = 0; i < 9; i++) add_item("" + (i + 1), (i % 3) / 3.0, (i % 3 + 1) / 3.0, (i / 3) / 3.0, (i / 3 + 1) / 3.0);
+	}
+	void on_item_enter(touch_explore_item@ item) override { speak(item.name); }
+	void on_item_activate(touch_explore_item@ item) override { speak("activated " + item.name); }
+}
+
+bool next_mode = false;
+
+void main() {
+	show_window("touch gestures test");
+	touch_gesture_manager touch;
+	string[] modes = {"gestures", "analog stick on the left half, gestures on the right", "explore by touch, a grid of 9 items"};
+	for (uint i = 0; i < modes.length(); i++) {
+		touch.clear_touch_interfaces();
+		if (i < 2) touch.add_touch_interface(gesture_speaker(touch));
+		if (i == 1) touch.add_touch_interface(stick_speaker(touch));
+		if (i == 2) touch.add_touch_interface(explore_speaker(touch));
+		speak(modes[i]);
+		next_mode = false;
+		while (!next_mode and !key_pressed(KEY_ESCAPE) and !key_pressed(KEY_AC_BACK)) {
+			wait(5);
+			touch.monitor();
+		}
+	}
+}

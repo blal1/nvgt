@@ -1,0 +1,122 @@
+// Tests touch.nvgt by calling the manager as the engine would. AI-generated.
+#include "touch.nvgt"
+
+class touch_test_log : touch_interface {
+	string log;
+	uint max_taps = 1;
+	touch_test_log(touch_gesture_manager@ m) { super(m); }
+	bool is_tap_chain_supported(uint taps, uint fingers) override { return taps <= max_taps; }
+	void on_tap(touch_screen_finger@ f, uint taps, uint fingers) override { log += "tap" + taps + " "; }
+	void on_swipe(touch_screen_finger@ f, int direction) override { log += get_swipe_name(direction) + " "; }
+	void on_flick(touch_screen_finger@ f, int direction, float velocity) override { on_swipe(f, direction); }
+	void on_released_finger(touch_screen_finger@ f) override { log += "up "; }
+}
+void touch_test_tap(touch_gesture_manager@ m, float x = 0.5) {
+	touch_finger raw(1, x, 0.5);
+	m.internal_on_down(raw);
+	m.internal_on_up(raw);
+}
+// Whether a finger that moves this far to the right has swiped.
+bool touch_test_swipes(touch_gesture_manager@ m, touch_test_log@ t, float distance) {
+	touch_finger from(1, 0.5, 0.5), to(1, 0.5 + distance, 0.5);
+	t.log = "";
+	m.internal_on_down(from);
+	m.internal_on_move(to, distance, 0);
+	bool result = t.log == "right ";
+	m.internal_on_up(to);
+	return result;
+}
+void touch_test_wait(touch_gesture_manager@ m) {
+	uint64 start = ticks();
+	while (ticks() - start <= m.tap_max_delay) {
+		wait(5);
+		m.monitor();
+	}
+}
+
+void test_touch_tap_keys_are_released() {
+	clipboard_get_text(); // Initializes the input system without needing to show a window.
+	touch_gesture_manager m;
+	m.tap_max_delay = 50;
+	int[] pair = {KEY_F21, KEY_F22};
+	touch_keyboard_interface k(m, {{"single_tap1f", KEY_F20}, {"double_tap1f", pair}});
+	m.add_touch_interface(k);
+	touch_test_tap(m);
+	refresh_window();
+	assert(!key_pressed(KEY_F20)); // Could still become a double tap.
+	touch_test_wait(m);
+	assert(k.active_pressed_keys.length() == 0); // Used to stay down forever.
+	refresh_window();
+	assert(key_pressed(KEY_F20));
+	refresh_window();
+	assert(key_up(KEY_F20));
+	touch_test_tap(m);
+	touch_test_tap(m);
+	assert(k.active_pressed_keys.length() == 0);
+	refresh_window();
+	assert(key_pressed(KEY_F21) and key_pressed(KEY_F22) and !key_pressed(KEY_F20));
+	refresh_window();
+	assert(key_up(KEY_F21) and key_up(KEY_F22));
+	touch_test_wait(m);
+	refresh_window();
+	assert(!key_pressed(KEY_F20));
+}
+
+void test_touch_waiting_taps_are_not_lost() {
+	touch_gesture_manager m;
+	m.tap_max_delay = 50;
+	touch_test_log t(m);
+	t.max_taps = 2;
+	m.add_touch_interface(t);
+	touch_test_tap(m, 0.1);
+	touch_test_tap(m, 0.9); // Too far away for a double tap.
+	assert(t.log == "up tap1 up ");
+	touch_test_wait(m);
+	assert(t.log == "up tap1 up tap1 ");
+	t.log = "";
+	touch_test_tap(m);
+	touch_finger from(1, 0.5, 0.5), to(1, 0.7, 0.5);
+	m.internal_on_down(from);
+	m.internal_on_move(to, 0.2, 0);
+	m.internal_on_up(to);
+	touch_test_wait(m);
+	assert(t.log == "up tap1 right up ");
+}
+
+void test_touch_swipe_distances() {
+	touch_gesture_manager m;
+	touch_test_log t(m);
+	t.max_taps = 0;
+	m.add_touch_interface(t);
+	assert(!touch_test_swipes(m, t, 0.09) and touch_test_swipes(m, t, 0.11));
+	m.swipe_segment_threshold = 0.05; // Goes on applying to the whole swipe as long as swipe_min_dist isn't set.
+	assert(!touch_test_swipes(m, t, 0.04) and touch_test_swipes(m, t, 0.06));
+	m.swipe_min_dist = 0.3;
+	assert(!touch_test_swipes(m, t, 0.29) and touch_test_swipes(m, t, 0.31));
+	// The following segments only depend on swipe_segment_threshold.
+	touch_finger start(1, 0.1, 0.5), right(1, 0.5, 0.5), up(1, 0.5, 0.44);
+	m.internal_on_down(start);
+	m.internal_on_move(right, 0.4, 0);
+	m.internal_on_move(up, 0, -0.06);
+	touch_screen_finger@ f;
+	assert(m.finger_map.get("1", @f));
+	assert(f.swipe_sequence.length() == 2 and f.swipe_sequence[1] == swipe_touch_direction_up);
+	m.internal_on_up(up);
+}
+
+void test_touch_finger_constructors() {
+	touch_finger empty, full(3, 0.25, 0.75), light(3, 0.25, 0.75, 0.5);
+	assert(empty.id == 0 and empty.x == 0 and empty.y == 0 and empty.pressure == 0); // Used to contain random values.
+	assert(full.id == 3 and full.x == 0.25 and full.y == 0.75 and full.pressure == 1);
+	assert(light.pressure == 0.5);
+}
+
+void test_touch_swipe_leaves_covered_interfaces_alone() {
+	touch_gesture_manager m;
+	touch_test_log below(m), above(m);
+	m.add_touch_interface(below);
+	below._track_finger_down(); // Another finger is being held where only this one is.
+	m.add_touch_interface(above);
+	assert(touch_test_swipes(m, above, 0.2));
+	assert(below.current_fingers_in_bounds == 1 and above.current_fingers_in_bounds == 0);
+}

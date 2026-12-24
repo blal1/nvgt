@@ -1,0 +1,35 @@
+/**
+	Receives gestures from all or part of the screen through methods that you can override.
+	touch_gesture_interface(touch_gesture_manager@ parent, float minx = TOUCH_UNCOORDINATED, float maxx = TOUCH_UNCOORDINATED, float miny = TOUCH_UNCOORDINATED, float maxy = TOUCH_UNCOORDINATED);
+	## Arguments:
+		* touch_gesture_manager@ parent: The manager this interface will be added to.
+		* float minx, maxx, miny, maxy = TOUCH_UNCOORDINATED: The normalized bounds of this interface, default for the entire screen.
+	## Remarks:
+		Override on_gesture(touch_gesture@) to receive everything, or any of on_tap, on_long_press, on_swipe, on_compound_swipe, on_circle, on_drag, on_pinch, on_rotate, on_split_tap and on_anchored_swipe, which all take a touch_gesture@ as well.
+		The recognizer property can be used to adjust the detection, see touch_gesture_recognizer.
+		Interfaces from this include can be used in the same manager as those from touch.nvgt. Each one tracks its own fingers, so 2 thumbs can be used independently if each has its own area.
+		If you remove an interface from its manager while fingers may be on it and intend to add it again, call its force_release_all method, which cancels the gestures in progress.
+		If a screen reader such as VoiceOver or TalkBack is active, or for gestures that the system reserves such as swipes from the edges of the screen, the system may handle touches before your game can receive them. Always offer an alternative to edge swipes and to gestures using 3 fingers or more.
+*/
+
+// Example:
+#include "speech.nvgt"
+#include "touch_gestures.nvgt"
+
+class my_gestures : touch_gesture_interface {
+	my_gestures(touch_gesture_manager@ manager) { super(manager); }
+	void on_swipe(touch_gesture@ gesture) override { speak("swiped " + get_swipe_name(gesture.direction)); }
+	void on_pinch(touch_gesture@ gesture) override {
+		if (gesture.phase == touch_gesture_ended) speak("scaled to " + round(gesture.scale * 100, 0) + " percent");
+	}
+}
+
+void main() {
+	show_window("Example");
+	touch_gesture_manager touch;
+	touch.add_touch_interface(my_gestures(touch));
+	while (!key_pressed(KEY_ESCAPE) and !key_pressed(KEY_AC_BACK)) {
+		wait(5);
+		touch.monitor();
+	}
+}

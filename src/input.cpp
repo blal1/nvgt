@@ -932,6 +932,13 @@ CScriptArray* query_touch_device(uint64_t device_id) {
 	return array;
 }
 
+void touch_finger_construct(void* mem) {
+	new (mem) SDL_Finger();
+}
+void touch_finger_construct_params(void* mem, Uint64 id, float x, float y, float pressure) {
+	new (mem) SDL_Finger{id, x, y, pressure};
+}
+
 bool StartTextInput() {
 	return SDL_StartTextInput(g_window ? g_window->get_sdl_window() : nullptr);
 }
@@ -963,6 +970,8 @@ void joystick_power_info_destruct(void* mem) {
 
 void RegisterInput(asIScriptEngine* engine) {
 	engine->RegisterObjectType("touch_finger", sizeof(SDL_Finger), asOBJ_VALUE | asOBJ_POD | asGetTypeTraits<SDL_Finger>());
+	engine->RegisterObjectBehaviour("touch_finger", asBEHAVE_CONSTRUCT, "void f()", asFUNCTION(touch_finger_construct), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectBehaviour("touch_finger", asBEHAVE_CONSTRUCT, "void f(uint64 id, float x, float y, float pressure = 1)", asFUNCTION(touch_finger_construct_params), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectProperty("touch_finger", "const uint64 id", asOFFSET(SDL_Finger, id));
 	engine->RegisterObjectProperty("touch_finger", "const float x", asOFFSET(SDL_Finger, x));
 	engine->RegisterObjectProperty("touch_finger", "const float y", asOFFSET(SDL_Finger, y));

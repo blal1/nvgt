@@ -1,0 +1,968 @@
+/* touch_gestures.nvgt - complete touch gesture recognition for mobile games, built on top of touch.nvgt.
+ * While touch.nvgt looks at each finger separately, the recognizer in this include looks at all fingers in an area as a group. It detects taps, long presses, swipes, compound swipes, circles, drags, pinches, rotations, split taps and anchored swipes, and guarantees that one movement results in one gesture.
+ * It also provides an on-screen analog stick and explore by touch, both of which are useful in audio games.
+ *
+ * NVGT - NonVisual Gaming Toolkit
+ * Copyright (c) 2022-2026 Sam Tupy
+ * https://nvgt.dev
+ * This software is provided "as-is", without any express or implied warranty. In no event will the authors be held liable for any damages arising from the use of this software.
+ * Permission is granted to anyone to use this software for any purpose, including commercial applications, and to alter it and redistribute it freely, subject to the following restrictions:
+ * 1. The origin of this software must not be misrepresented; you must not claim that you wrote the original software. If you use this software in a product, an acknowledgment in the product documentation would be appreciated but is not required.
+ * 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+ * 3. This notice may not be removed or altered from any source distribution.
+*/
+
+#include "touch.nvgt"
+
+enum touch_gesture_type {
+	touch_gesture_tap = 0,
+	touch_gesture_long_press,
+	touch_gesture_swipe,
+	touch_gesture_compound_swipe,
+	touch_gesture_circle,
+	touch_gesture_drag,
+	touch_gesture_pinch,
+	touch_gesture_rotate,
+	touch_gesture_split_tap,
+	touch_gesture_anchored_swipe
+}
+
+// Long presses, drags, pinches and rotations last for a while and so go through several phases. All other gestures are only reported once, as ended.
+enum touch_gesture_phase {
+	touch_gesture_began = 0,
+	touch_gesture_changed,
+	touch_gesture_ended,
+	touch_gesture_cancelled
+}
+
+funcdef void touch_gesture_callback(touch_gesture@ gesture);
+funcdef bool touch_tap_wait_callback(uint taps, uint fingers);
+
+float _touch_wrap_angle(float a) {
+	while (a > 180.0f) a -= 360.0f;
+	while (a < -180.0f) a += 360.0f;
+	return a;
+}
+float _touch_heading(float x, float y) { return float(atan2(y, x) * 180.0 / 3.14159265358979); }
+float _touch_length(float x, float y) { return float(sqrt(x * x + y * y)); }
+
+// Unlike detect_swipe_direction in touch.nvgt, this doesn't depend on a global setting.
+int touch_direction_from_vector(float x, float y, bool eight_way = false) {
+	if (x == 0 and y == 0) return -1;
+	if (!eight_way) {
+		if (abs(x) > abs(y)) return x > 0 ? swipe_touch_direction_right : swipe_touch_direction_left;
+		return y > 0 ? swipe_touch_direction_down : swipe_touch_direction_up;
+	}
+	float a = _touch_heading(x, y);
+	if (a < 0) a += 360.0f;
+	int[] sectors = {swipe_touch_direction_right, swipe_touch_direction_down_right, swipe_touch_direction_down, swipe_touch_direction_down_left, swipe_touch_direction_left, swipe_touch_direction_up_left, swipe_touch_direction_up, swipe_touch_direction_up_right};
+	return sectors[int((a + 22.5f) / 45.0f) % 8];
+}
+
+/* Describes a single gesture.
+ * Positions (x, y, start_x, start_y, dx, dy) are normalized from 0.0 to 1.0 over the window, like everywhere else in touch.nvgt.
+ * Distance and velocity are instead fractions of the shortest side of the window (per second for velocity), so that they are the same physical length in every direction.
+*/
+class touch_gesture {
+	touch_gesture_type type;
+	touch_gesture_phase phase = touch_gesture_ended;
+	uint fingers = 1; // For split taps and anchored swipes, this doesn't include the finger being held.
+	uint taps = 0; // Number of taps, or for a long press or drag the number of taps performed just before it.
+	float x = 0, y = 0, start_x = 0, start_y = 0, dx = 0, dy = 0;
+	int direction = -1; // From swipe_touch_directions.
+	int main_direction = -1; // The closest of the 4 main directions.
+	int[] directions; // Compound swipes only.
+	float distance = 0, velocity = 0;
+	bool flick = false, long_distance = false, from_edge = false; // Swipes only.
+	bool after_hold = false; // Drags only, true if the drag started from a long press.
+	bool clockwise = false; // Circles and rotations.
+	float turns = 0; // Circles only, how many turns were drawn.
+	float scale = 1; // Pinches and rotations, above 1 if the fingers moved apart.
+	float angle = 0; // Pinches and rotations, in degrees and positive if clockwise.
+	uint64 duration = 0; // Milliseconds.
+
+	touch_gesture(touch_gesture_type type) { this.type = type; }
+
+	private void add_directional(string[]@ names, const string&in prefix) const {
+		names.insert_last(prefix + get_swipe_name(direction));
+		if (main_direction > -1 and main_direction != direction) names.insert_last(prefix + get_swipe_name(main_direction));
+	}
+	// Returns every name this gesture can have in a keymap, from most to least specific.
+	string[]@ get_names() const {
+		string[] names;
+		if (type == touch_gesture_tap) {
+			if (taps == 1) names.insert_last("single_tap");
+			else if (taps == 2) names.insert_last("double_tap");
+			else if (taps == 3) {
+				names.insert_last("triple_tap");
+				names.insert_last("tripple_tap"); // The spelling used by touch.nvgt.
+			}
+			names.insert_last(taps + "_tap");
+		} else if (type == touch_gesture_long_press) {
+			if (taps == 0) names.insert_last("long_press");
+			else names.insert_last(_touch_multi_tap_prefix(taps + 1) + "_hold");
+		} else if (type == touch_gesture_swipe) {
+			if (from_edge) add_directional(names, "edge_swipe_");
+			if (flick) add_directional(names, "flick_");
+			if (long_distance) add_directional(names, "long_swipe_");
+			add_directional(names, "swipe_");
+		} else if (type == touch_gesture_compound_swipe) {
+			string name = "swipe";
+			for (uint i = 0; i < directions.length(); i++) name += "_" + get_swipe_name(directions[i]);
+			names.insert_last(name);
+		} else if (type == touch_gesture_circle) names.insert_last(clockwise ? "circle_clockwise" : "circle_counterclockwise");
+		else if (type == touch_gesture_drag) {
+			if (taps > 0) {
+				string prefix = _touch_multi_tap_prefix(taps + 1) + "_drag";
+				add_directional(names, prefix + "_");
+				names.insert_last(prefix);
+			}
+			if (after_hold) {
+				add_directional(names, "hold_drag_");
+				names.insert_last("hold_drag");
+			}
+			add_directional(names, "drag_");
+			names.insert_last("drag");
+		} else if (type == touch_gesture_pinch) names.insert_last(scale < 1 ? "pinch_in" : "pinch_out");
+		else if (type == touch_gesture_rotate) names.insert_last(clockwise ? "rotate_clockwise" : "rotate_counterclockwise");
+		else if (type == touch_gesture_split_tap) names.insert_last("split_tap");
+		else if (type == touch_gesture_anchored_swipe) add_directional(names, "anchored_swipe_");
+		for (uint i = 0; i < names.length(); i++) names[i] += fingers + "f";
+		return names;
+	}
+	string get_name() const property { return get_names()[0]; }
+}
+
+string _touch_multi_tap_prefix(uint taps) {
+	if (taps == 2) return "double_tap";
+	if (taps == 3) return "triple_tap";
+	return taps + "_tap";
+}
+
+// A finger as seen by the recognizer. Unless noted, positions are in fractions of the shortest side of the window.
+class _touch_track {
+	uint64 id;
+	float x, y;
+	float ref_x, ref_y; // Where the finger was when the current group of fingers was complete.
+	float angle = 0; // Last known angle around the center of the group.
+	uint64 down_time;
+	bool lifted = false, ignored = false;
+	_touch_track(uint64 id, float x, float y, uint64 now) {
+		this.id = id;
+		this.x = this.ref_x = x;
+		this.y = this.ref_y = y;
+		this.down_time = now;
+	}
+	float get_moved() const property { return _touch_length(x - ref_x, y - ref_y); }
+}
+
+/* The gesture detection itself. It knows nothing about the screen or the current time, both are given to it, meaning that it can also be driven by recorded or simulated input.
+ * Most games should use touch_gesture_interface or touch_gesture_keyboard_interface rather than this.
+*/
+class touch_gesture_recognizer {
+	touch_gesture_callback@ callback;
+	touch_tap_wait_callback@ tap_wait_callback; // Return false to report a tap right away because no gesture starting with more taps matters.
+	bool eight_way = false; // Report diagonal directions.
+	bool immediate_swipes = false; // Report swipes as soon as swipe_min_distance is reached. Faster, but disables compound swipes, circles and drags without a long press, and swipes will never be long.
+	uint max_taps = 3; // Taps are reported without delay once this count is reached. Set to 1 if you don't need double taps. Unused if tap_wait_callback is set.
+	uint tap_interval = 250; // Maximum time between 2 taps.
+	uint long_press_time = 500; // Shorter touches are taps.
+	uint anchor_time = 250; // Another finger that lands this long after the previous one is treated as separate (split tap, anchored swipe).
+	uint swipe_max_time = 400; // A movement that keeps going in one direction for longer than this is a drag.
+	float move_threshold = 0.05f; // Movement below this is considered to be jitter.
+	float tap_max_distance = 0.25f; // Maximum distance between 2 single finger taps.
+	float swipe_min_distance = 0.12f;
+	float long_swipe_distance = 0.6f;
+	float flick_velocity = 3.5f;
+	float edge_size = 0.04f; // Normalized. Swipes that start this close to a side of the window and move away from it are edge swipes.
+
+	private float scale_x = 1, scale_y = 1;
+	private _touch_track@[] tracks; // The main group of fingers, those that were lifted included.
+	private _touch_track@[] extra_tracks; // Fingers used while the main ones are being held.
+	private touch_gesture@ hold, active; // Active is a drag, pinch or rotation.
+	private uint64 group_time = 0, session_time = 0; // When the last and first fingers of the main group landed.
+	private bool moved = false, lifting = false, finished = false, translating = false;
+	private bool anchored = false; // The main fingers are, or were, held while others did something.
+	// Path of the center of the main group.
+	private float path_x = 0, path_y = 0, path_heading = 0, path_turn = 0;
+	private bool path_has_heading = false, path_sharp = false;
+	private float[] segments_x, segments_y;
+	private uint64 segment_time = 0;
+	// Taps which have not been reported as more may follow.
+	private uint pending_taps = 0, pending_fingers = 0;
+	private uint64 pending_time = 0;
+	private float pending_x = 0, pending_y = 0;
+
+	touch_gesture_recognizer(touch_gesture_callback@ callback = null) { @this.callback = callback; }
+
+	bool get_touching() const property { return tracks.length() > 0; }
+	bool get_has_pending_taps() const property { return pending_taps > 0; } // True while waiting to see if more taps follow.
+
+	// Provides the size of the touch surface so that distances can be corrected, ignored while a finger is down.
+	void set_surface_size(float width, float height) {
+		if (width <= 0 or height <= 0 or tracks.length() > 0) return;
+		float shortest = width < height ? width : height;
+		scale_x = width / shortest;
+		scale_y = height / shortest;
+	}
+
+	// Converts a normalized distance to a fraction of the shortest side of the surface.
+	float get_distance(float dx, float dy) const { return _touch_length(dx * scale_x, dy * scale_y); }
+
+	void finger_down(uint64 id, float x, float y, uint64 now) {
+		if (@find_track(tracks, id) != null or @find_track(extra_tracks, id) != null) return;
+		_touch_track@ t = _touch_track(id, x * scale_x, y * scale_y, now);
+		if (tracks.length() == 0) {
+			clear_session();
+			if (pending_taps > 0 and (now - pending_time > tap_interval or pending_fingers == 1 and _touch_length(t.x - pending_x, t.y - pending_y) > tap_max_distance)) flush_taps();
+			session_time = now;
+		} else if (finished or lifting or @active != null and active.type != touch_gesture_drag) t.ignored = true;
+		else if (extra_tracks.length() > 0 or @hold != null or @active != null or now - group_time >= anchor_time) {
+			flush_taps();
+			extra_tracks.insert_last(t);
+			anchored = true;
+			return;
+		}
+		tracks.insert_last(t);
+		if (t.ignored) return;
+		group_time = now;
+		start_group(now);
+	}
+
+	void finger_move(uint64 id, float x, float y, uint64 now) {
+		_touch_track@ t = find_track(tracks, id);
+		bool extra = @t == null;
+		if (extra) @t = find_track(extra_tracks, id);
+		if (@t == null or t.lifted) return;
+		t.x = x * scale_x;
+		t.y = y * scale_y;
+		if (extra or t.ignored or finished or lifting) return;
+		if (@active != null) {
+			update_active(now);
+			return;
+		}
+		if (anchored and @hold == null) return;
+		if (!moved) {
+			for (uint i = 0; i < tracks.length(); i++) {
+				if (tracks[i].moved > move_threshold) moved = true;
+			}
+		}
+		float cx, cy;
+		get_center(cx, cy);
+		extend_path(cx, cy, now);
+		if (!moved) return;
+		if (@hold != null) {
+			start_drag(now);
+			return;
+		}
+		if (tracks.length() > 1 and !translating and !decide_group_motion(now)) return;
+		if (immediate_swipes) {
+			float dx, dy;
+			get_displacement(dx, dy);
+			if (_touch_length(dx, dy) >= swipe_min_distance) {
+				finished = true;
+				emit(make_swipe(touch_gesture_swipe, tracks, now));
+			}
+		} else check_drag(now);
+	}
+
+	void finger_up(uint64 id, float x, float y, uint64 now) {
+		_touch_track@ t = find_track(tracks, id);
+		if (@t == null) @t = find_track(extra_tracks, id);
+		if (@t == null) return;
+		if (t.x != float(x * scale_x) or t.y != float(y * scale_y)) finger_move(id, x, y, now); // The finger may have moved since the last event.
+		@t = find_track(extra_tracks, id);
+		if (@t != null) {
+			t.lifted = true;
+			if (!all_lifted(extra_tracks)) return;
+			_touch_track@[] group = extra_tracks;
+			extra_tracks.resize(0);
+			// Decide whether this was the last finger before calling back, as the callback may reset us.
+			if (all_lifted(tracks)) clear_session();
+			finish_extra(group, now);
+			return;
+		}
+		@t = find_track(tracks, id);
+		if (@t == null or t.lifted) return;
+		t.lifted = true;
+		if (!t.ignored) {
+			lifting = true;
+			if (@active != null or @hold != null) {
+				finished = true;
+				end_continuous(touch_gesture_ended, now);
+			}
+		}
+		if (tracks.length() > 0 and all_lifted(tracks) and extra_tracks.length() == 0) finish_session(now);
+	}
+
+	// The system took the finger away from us, for example because of a system gesture or an incoming call. Nothing that was in progress can be trusted.
+	void finger_cancel(uint64 id, uint64 now) {
+		if (@find_track(tracks, id) != null or @find_track(extra_tracks, id) != null) reset(now);
+	}
+
+	// Cancels any gesture in progress and forgets about all fingers.
+	void reset(uint64 now) {
+		pending_taps = 0;
+		touch_gesture@ a = active, h = hold;
+		clear_session();
+		if (@a != null) emit_phase(a, touch_gesture_cancelled, now);
+		if (@h != null) emit_phase(h, touch_gesture_cancelled, now);
+	}
+
+	// Must be called regularly as some gestures depend on time passing.
+	void update(uint64 now) {
+		if (tracks.length() == 0) {
+			if (pending_taps > 0 and now - pending_time > tap_interval) flush_taps();
+			return;
+		}
+		if (finished or lifting or anchored or @active != null or @hold != null) return;
+		if (!moved) {
+			if (now - group_time < long_press_time) return;
+			touch_gesture@ g = touch_gesture(touch_gesture_long_press);
+			g.fingers = tracks.length();
+			g.taps = take_taps(g.fingers);
+			set_position(g, tracks);
+			@hold = g;
+			emit_phase(g, touch_gesture_began, now);
+		} else if (!immediate_swipes and (tracks.length() == 1 or translating)) check_drag(now);
+	}
+
+	private _touch_track@ find_track(_touch_track@[]& list, uint64 id) {
+		for (uint i = 0; i < list.length(); i++) {
+			if (list[i].id == id and !list[i].lifted) return list[i];
+		}
+		return null;
+	}
+	private bool all_lifted(_touch_track@[]& list) {
+		for (uint i = 0; i < list.length(); i++) {
+			if (!list[i].lifted) return false;
+		}
+		return true;
+	}
+	private uint count_fingers(_touch_track@[]& list) {
+		uint count = 0;
+		for (uint i = 0; i < list.length(); i++) {
+			if (!list[i].ignored) count++;
+		}
+		return count;
+	}
+	private void clear_session() {
+		tracks.resize(0);
+		extra_tracks.resize(0);
+		@hold = null;
+		@active = null;
+		moved = lifting = finished = translating = anchored = false;
+	}
+	// Called whenever a finger joins the main group, movement is measured from this point.
+	private void start_group(uint64 now) {
+		moved = translating = false;
+		for (uint i = 0; i < tracks.length(); i++) {
+			tracks[i].ref_x = tracks[i].x;
+			tracks[i].ref_y = tracks[i].y;
+		}
+		get_center(path_x, path_y);
+		path_turn = 0;
+		path_has_heading = path_sharp = false;
+		segments_x.resize(0);
+		segments_y.resize(0);
+		segment_time = now;
+	}
+	private void get_center(float&out x, float&out y, bool reference = false) {
+		float sx = 0, sy = 0;
+		uint count = 0;
+		for (uint i = 0; i < tracks.length(); i++) {
+			if (tracks[i].ignored) continue;
+			sx += reference ? tracks[i].ref_x : tracks[i].x;
+			sy += reference ? tracks[i].ref_y : tracks[i].y;
+			count++;
+		}
+		x = count > 0 ? sx / count : 0;
+		y = count > 0 ? sy / count : 0;
+	}
+	private void get_displacement(float&out x, float&out y) {
+		float x1, y1, x2, y2;
+		get_center(x1, y1, true);
+		get_center(x2, y2);
+		x = x2 - x1;
+		y = y2 - y1;
+	}
+
+	// Splits the path into straight segments, and tracks how much it turns.
+	private void extend_path(float x, float y, uint64 now, float min_step = 0.03f) {
+		float dx = x - path_x, dy = y - path_y;
+		if (_touch_length(dx, dy) < min_step) return;
+		path_x = x;
+		path_y = y;
+		float heading = _touch_heading(dx, dy);
+		if (path_has_heading) {
+			float turn = _touch_wrap_angle(heading - path_heading);
+			path_turn += turn;
+			if (abs(turn) > 100.0f) path_sharp = true;
+		}
+		path_heading = heading;
+		path_has_heading = true;
+		int last = int(segments_x.length()) - 1;
+		if (last < 0 or abs(_touch_wrap_angle(heading - _touch_heading(segments_x[last], segments_y[last]))) > 60.0f) {
+			segments_x.insert_last(dx);
+			segments_y.insert_last(dy);
+			segment_time = now;
+		} else {
+			segments_x[last] = segments_x[last] + dx;
+			segments_y[last] = segments_y[last] + dy;
+		}
+	}
+
+	// Determines whether several fingers are moving together, moving apart or closer, or turning. Returns true if they are moving together.
+	private bool decide_group_motion(uint64 now) {
+		float sum_x = 0, sum_y = 0, sum = 0, largest = 0;
+		uint movers = 0;
+		for (uint i = 0; i < tracks.length(); i++) {
+			float d = tracks[i].moved;
+			sum_x += tracks[i].x - tracks[i].ref_x;
+			sum_y += tracks[i].y - tracks[i].ref_y;
+			sum += d;
+			if (d > largest) largest = d;
+			if (d >= move_threshold * 0.3f) movers++;
+		}
+		// Fingers never start moving at exactly the same time, so give the others a chance to follow.
+		if (movers < tracks.length() and largest < move_threshold * 2) return false;
+		if (movers > 1 and _touch_length(sum_x, sum_y) >= sum * 0.7f) {
+			translating = true;
+			return true;
+		}
+		float scale, angle, radius;
+		measure_group(scale, angle, radius);
+		float radial = abs(scale - 1) * radius, tangential = abs(angle) * 3.14159265f / 180.0f * radius;
+		if (radial < move_threshold * 0.5f and tangential < move_threshold * 0.5f) return false;
+		touch_gesture@ g = touch_gesture(radial >= tangential ? touch_gesture_pinch : touch_gesture_rotate);
+		g.fingers = tracks.length();
+		g.scale = scale;
+		g.angle = angle;
+		g.clockwise = angle > 0;
+		set_position(g, tracks);
+		@active = g;
+		emit_phase(g, touch_gesture_began, now);
+		return false;
+	}
+	// Compares the group with how it was at the start.
+	private void measure_group(float&out scale, float&out angle, float&out radius) {
+		float rx, ry, cx, cy, r0 = 0, r1 = 0, total = 0;
+		get_center(rx, ry, true);
+		get_center(cx, cy);
+		uint count = count_fingers(tracks);
+		for (uint i = 0; i < tracks.length(); i++) {
+			_touch_track@ t = tracks[i];
+			if (t.ignored) continue;
+			r0 += _touch_length(t.ref_x - rx, t.ref_y - ry);
+			r1 += _touch_length(t.x - cx, t.y - cy);
+			t.angle = _touch_heading(t.x - cx, t.y - cy);
+			total += _touch_wrap_angle(t.angle - _touch_heading(t.ref_x - rx, t.ref_y - ry));
+		}
+		radius = r0 / count;
+		if (radius < 0.01f) radius = 0.01f;
+		scale = r1 / count / radius;
+		angle = total / count;
+	}
+	private void update_active(uint64 now) {
+		touch_gesture@ g = active;
+		if (g.type != touch_gesture_drag) {
+			float scale, angle, radius, cx, cy, turned = 0;
+			// Accumulate small changes so that more than half a turn can be measured.
+			get_center(cx, cy);
+			for (uint i = 0; i < tracks.length(); i++) {
+				if (!tracks[i].ignored) turned += _touch_wrap_angle(_touch_heading(tracks[i].x - cx, tracks[i].y - cy) - tracks[i].angle);
+			}
+			measure_group(scale, angle, radius);
+			g.scale = scale;
+			g.angle += turned / g.fingers;
+			g.clockwise = g.angle > 0;
+		}
+		set_position(g, tracks);
+		emit_phase(g, touch_gesture_changed, now);
+	}
+	private void check_drag(uint64 now) {
+		if (now - segment_time > swipe_max_time) start_drag(now);
+	}
+	private void start_drag(uint64 now) {
+		touch_gesture@ g = touch_gesture(touch_gesture_drag);
+		g.fingers = tracks.length();
+		g.after_hold = @hold != null;
+		g.taps = g.after_hold ? hold.taps : take_taps(g.fingers);
+		set_position(g, tracks);
+		set_direction(g);
+		@active = g;
+		emit_phase(g, touch_gesture_began, now);
+	}
+	private void end_continuous(touch_gesture_phase phase, uint64 now) {
+		touch_gesture@ a = active, h = hold;
+		@active = null;
+		@hold = null;
+		if (@a != null) emit_phase(a, phase, now);
+		if (@h != null) emit_phase(h, phase, now);
+	}
+
+	private void set_position(touch_gesture@ g, _touch_track@[]& list) {
+		float x = 0, y = 0, rx = 0, ry = 0;
+		uint count = count_fingers(list);
+		if (count == 0) return;
+		for (uint i = 0; i < list.length(); i++) {
+			if (list[i].ignored) continue;
+			x += list[i].x;
+			y += list[i].y;
+			rx += list[i].ref_x;
+			ry += list[i].ref_y;
+		}
+		g.x = x / count / scale_x;
+		g.y = y / count / scale_y;
+		g.start_x = rx / count / scale_x;
+		g.start_y = ry / count / scale_y;
+		g.dx = g.x - g.start_x;
+		g.dy = g.y - g.start_y;
+		g.distance = _touch_length(g.dx * scale_x, g.dy * scale_y);
+	}
+	private void set_direction(touch_gesture@ g) {
+		g.direction = touch_direction_from_vector(g.dx * scale_x, g.dy * scale_y, eight_way);
+		g.main_direction = touch_direction_from_vector(g.dx * scale_x, g.dy * scale_y);
+	}
+	private touch_gesture@ make_swipe(touch_gesture_type type, _touch_track@[]& list, uint64 now) {
+		touch_gesture@ g = touch_gesture(type);
+		g.fingers = count_fingers(list);
+		set_position(g, list);
+		set_direction(g);
+		g.duration = now - list[0].down_time;
+		g.velocity = g.distance * 1000.0f / (g.duration > 0 ? g.duration : 1);
+		g.flick = g.velocity >= flick_velocity;
+		g.long_distance = g.distance >= long_swipe_distance;
+		bool horizontal = g.main_direction == swipe_touch_direction_left or g.main_direction == swipe_touch_direction_right;
+		if (horizontal) g.from_edge = g.dx > 0 ? g.start_x <= edge_size : g.start_x >= 1 - edge_size;
+		else g.from_edge = g.dy > 0 ? g.start_y <= edge_size : g.start_y >= 1 - edge_size;
+		return g;
+	}
+
+	// All fingers were lifted.
+	private void finish_session(uint64 now) {
+		if (finished or anchored) {
+			clear_session();
+			flush_taps();
+			return;
+		}
+		uint count = count_fingers(tracks);
+		if (!moved) {
+			bool is_tap = now - session_time < long_press_time;
+			touch_gesture@ g = touch_gesture(touch_gesture_tap);
+			set_position(g, tracks);
+			clear_session();
+			if (is_tap) add_tap(count, g.x * scale_x, g.y * scale_y, now);
+			else flush_taps();
+			return;
+		}
+		touch_gesture@ g = null;
+		if (count == 1 or translating) @g = classify_path(now);
+		clear_session();
+		if (@g != null) emit(g);
+		else flush_taps();
+	}
+	private touch_gesture@ classify_path(uint64 now) {
+		if (!immediate_swipes) {
+			float length = 0;
+			int[] directions;
+			for (uint i = 0; i < segments_x.length(); i++) {
+				float l = _touch_length(segments_x[i], segments_y[i]);
+				length += l;
+				if (l < swipe_min_distance) continue;
+				int d = touch_direction_from_vector(segments_x[i], segments_y[i], eight_way);
+				if (directions.length() == 0 or directions[directions.length() - 1] != d) directions.insert_last(d);
+			}
+			bool circle = !path_sharp and abs(path_turn) >= 300.0f and length >= swipe_min_distance * 2;
+			if (circle or directions.length() > 1) {
+				touch_gesture@ g = make_swipe(circle ? touch_gesture_circle : touch_gesture_compound_swipe, tracks, now);
+				g.distance = length;
+				g.velocity = length * 1000.0f / (g.duration > 0 ? g.duration : 1);
+				g.flick = g.long_distance = g.from_edge = false;
+				if (circle) {
+					g.clockwise = path_turn > 0;
+					g.turns = abs(path_turn) / 360.0f;
+				} else g.directions = directions;
+				return g;
+			}
+		}
+		touch_gesture@ g = make_swipe(touch_gesture_swipe, tracks, now);
+		return g.distance >= swipe_min_distance ? g : null;
+	}
+	private void finish_extra(_touch_track@[]& group, uint64 now) {
+		float largest = 0;
+		for (uint i = 0; i < group.length(); i++) {
+			if (group[i].moved > largest) largest = group[i].moved;
+		}
+		touch_gesture@ g = make_swipe(touch_gesture_anchored_swipe, group, now);
+		if (largest <= move_threshold) {
+			if (g.duration >= long_press_time) return;
+			g.type = touch_gesture_split_tap;
+			g.direction = g.main_direction = -1;
+		} else if (g.distance < swipe_min_distance) return;
+		g.flick = g.long_distance = g.from_edge = false;
+		emit(g);
+	}
+
+	private void add_tap(uint fingers, float x, float y, uint64 now) {
+		if (pending_taps > 0 and pending_fingers != fingers) flush_taps();
+		pending_taps++;
+		pending_fingers = fingers;
+		pending_time = now;
+		pending_x = x;
+		pending_y = y;
+		bool wait = @tap_wait_callback != null ? tap_wait_callback(pending_taps, fingers) : pending_taps < max_taps;
+		if (!wait) flush_taps();
+	}
+	private void flush_taps() {
+		if (pending_taps == 0) return;
+		touch_gesture@ g = touch_gesture(touch_gesture_tap);
+		g.taps = pending_taps;
+		g.fingers = pending_fingers;
+		g.x = g.start_x = pending_x / scale_x;
+		g.y = g.start_y = pending_y / scale_y;
+		pending_taps = 0;
+		if (@callback != null) callback(g);
+	}
+	// Makes any taps waiting to be reported part of a long press or drag instead.
+	private uint take_taps(uint fingers) {
+		if (pending_fingers != fingers) flush_taps();
+		uint result = pending_taps;
+		pending_taps = 0;
+		return result;
+	}
+
+	private void emit(touch_gesture@ g) {
+		flush_taps();
+		if (@callback != null) callback(g);
+	}
+	private void emit_phase(touch_gesture@ g, touch_gesture_phase phase, uint64 now) {
+		g.phase = phase;
+		g.duration = now - session_time;
+		emit(g);
+	}
+}
+
+// Receives gestures through methods that you can override. Either override on_gesture to receive all of them, or only the more specific methods that you need.
+class touch_gesture_interface : touch_interface {
+	touch_gesture_recognizer@ recognizer;
+
+	touch_gesture_interface(touch_gesture_manager@ parent, float minx = TOUCH_UNCOORDINATED, float maxx = TOUCH_UNCOORDINATED, float miny = TOUCH_UNCOORDINATED, float maxy = TOUCH_UNCOORDINATED) {
+		super(parent, minx, maxx, miny, maxy);
+		raw_only = true;
+		@recognizer = touch_gesture_recognizer(touch_gesture_callback(this._receive_gesture));
+		recognizer.eight_way = touch_enable_8_way_swipes;
+	}
+
+	void _receive_gesture(touch_gesture@ gesture) { on_gesture(gesture); }
+
+	void on_gesture(touch_gesture@ gesture) {
+		switch (gesture.type) {
+			case touch_gesture_tap: on_tap(gesture); break;
+			case touch_gesture_long_press: on_long_press(gesture); break;
+			case touch_gesture_swipe: on_swipe(gesture); break;
+			case touch_gesture_compound_swipe: on_compound_swipe(gesture); break;
+			case touch_gesture_circle: on_circle(gesture); break;
+			case touch_gesture_drag: on_drag(gesture); break;
+			case touch_gesture_pinch: on_pinch(gesture); break;
+			case touch_gesture_rotate: on_rotate(gesture); break;
+			case touch_gesture_split_tap: on_split_tap(gesture); break;
+			case touch_gesture_anchored_swipe: on_anchored_swipe(gesture); break;
+		}
+	}
+	void on_tap(touch_gesture@ gesture) {}
+	void on_long_press(touch_gesture@ gesture) {}
+	void on_swipe(touch_gesture@ gesture) {}
+	void on_compound_swipe(touch_gesture@ gesture) {}
+	void on_circle(touch_gesture@ gesture) {}
+	void on_drag(touch_gesture@ gesture) {}
+	void on_pinch(touch_gesture@ gesture) {}
+	void on_rotate(touch_gesture@ gesture) {}
+	void on_split_tap(touch_gesture@ gesture) {}
+	void on_anchored_swipe(touch_gesture@ gesture) {}
+
+	void on_raw_finger(touch_screen_finger@ finger, touch_finger_phase phase) override {
+		uint64 now = ticks(), id = uint64(finger.id);
+		float x = finger.current_pos.x, y = finger.current_pos.y;
+		if (phase == touch_finger_phase_down) {
+			recognizer.set_surface_size(get_window_width(), get_window_height());
+			recognizer.finger_down(id, x, y, now);
+		} else if (phase == touch_finger_phase_move) recognizer.finger_move(id, x, y, now);
+		else if (phase == touch_finger_phase_up) recognizer.finger_up(id, x, y, now);
+		else recognizer.finger_cancel(id, now);
+	}
+	void _monitor() override { recognizer.update(ticks()); }
+	void force_release_all() override { recognizer.reset(ticks()); }
+}
+
+/* Converts gestures to simulated keyboard input. The map is in the same format as that of touch_keyboard_interface, and supports all of the names returned by touch_gesture::get_names.
+ * Keys mapped to a long press, drag, pinch or rotation are held down until that gesture ends.
+*/
+class touch_gesture_keyboard_interface : touch_gesture_interface {
+	dictionary keymap;
+	private dictionary held_keys; // Keys being held for each type of gesture.
+
+	touch_gesture_keyboard_interface(touch_gesture_manager@ parent, dictionary@ map, float minx = TOUCH_UNCOORDINATED, float maxx = TOUCH_UNCOORDINATED, float miny = TOUCH_UNCOORDINATED, float maxy = TOUCH_UNCOORDINATED) {
+		super(parent, minx, maxx, miny, maxy);
+		keymap = map;
+		@recognizer.tap_wait_callback = touch_tap_wait_callback(this._should_wait_for_taps);
+	}
+
+	// Override these to do something else than simulating keys.
+	void press_keys(int[]@ keys) { simulate_keys_down(keys); }
+	void release_keys(int[]@ keys) { simulate_keys_up(keys); }
+
+	// Finds the keys for the most specific name that is mapped, or null.
+	int[]@ get_mapped_keys(touch_gesture@ gesture) {
+		string[]@ names = gesture.get_names();
+		for (uint i = 0; i < names.length(); i++) {
+			if (!keymap.exists(names[i])) continue;
+			int key;
+			int[] keys;
+			if (keymap.get(names[i], keys)) return keys;
+			if (keymap.get(names[i], key)) {
+				keys.resize(0);
+				keys.insert_last(key);
+				return keys;
+			}
+		}
+		return null;
+	}
+
+	void on_gesture(touch_gesture@ gesture) override {
+		string type = "" + int(gesture.type);
+		if (gesture.phase == touch_gesture_began) {
+			int[]@ keys = get_mapped_keys(gesture);
+			if (@keys != null) {
+				held_keys.set(type, @keys);
+				press_keys(keys);
+			}
+		} else if (gesture.phase != touch_gesture_changed) {
+			int[]@ keys;
+			if (held_keys.get(type, @keys)) {
+				held_keys.delete(type);
+				release_keys(keys);
+			} else if (!_is_continuous(gesture.type)) {
+				@keys = get_mapped_keys(gesture);
+				if (@keys != null) {
+					press_keys(keys);
+					release_keys(keys);
+				}
+			}
+		}
+		touch_gesture_interface::on_gesture(gesture);
+	}
+	private bool _is_continuous(touch_gesture_type type) { return type == touch_gesture_long_press or type == touch_gesture_drag or type == touch_gesture_pinch or type == touch_gesture_rotate; }
+
+	// Avoids delaying taps if nothing that starts with more taps is mapped.
+	bool _should_wait_for_taps(uint taps, uint fingers) {
+		string suffix = fingers + "f";
+		string next = _touch_multi_tap_prefix(taps + 1);
+		string[]@ names = keymap.get_keys();
+		for (uint i = 0; i < names.length(); i++) {
+			if (!names[i].ends_with(suffix)) continue;
+			if (names[i].starts_with(next + "_hold") or names[i].starts_with(next + "_drag")) return true;
+		}
+		touch_gesture g(touch_gesture_tap);
+		g.fingers = fingers;
+		for (g.taps = taps + 1; g.taps <= 10; g.taps++) {
+			if (@get_mapped_keys(g) != null) return true;
+			if (g.taps > taps + 1) {
+				string prefix = _touch_multi_tap_prefix(g.taps);
+				for (uint i = 0; i < names.length(); i++) {
+					if (names[i].ends_with(suffix) and (names[i].starts_with(prefix + "_hold") or names[i].starts_with(prefix + "_drag"))) return true;
+				}
+			}
+		}
+		return false;
+	}
+}
+
+/* An analog stick that appears wherever the finger lands within its bounds, usually one half of the screen.
+ * Read the x and y properties (-1.0 to 1.0, y being positive downwards), or set keys to have it hold down arrow keys for example.
+*/
+class touch_joystick_interface : touch_interface {
+	float radius = 0.15f; // How far to move for full strength, as a fraction of the shortest side of the window.
+	float dead_zone = 0.25f; // Portion of the radius that is ignored.
+	bool eight_way = true; // Whether 2 keys can be held to move diagonally.
+	int left_key = 0, right_key = 0, up_key = 0, down_key = 0;
+	float x = 0, y = 0;
+	private bool _active = false;
+	private int64 finger_id = 0;
+	private int[] held;
+
+	touch_joystick_interface(touch_gesture_manager@ parent, float minx = TOUCH_UNCOORDINATED, float maxx = TOUCH_UNCOORDINATED, float miny = TOUCH_UNCOORDINATED, float maxy = TOUCH_UNCOORDINATED) {
+		super(parent, minx, maxx, miny, maxy);
+		raw_only = true;
+	}
+	void set_keys(int left, int right, int up, int down) {
+		left_key = left;
+		right_key = right;
+		up_key = up;
+		down_key = down;
+	}
+	bool get_active() const property { return _active; }
+	float get_strength() const property { return _touch_length(x, y); }
+	int get_direction() const property { return touch_direction_from_vector(x, y, eight_way); } // -1 if centered.
+
+	void on_change() {} // Called when x or y changes.
+	void press_key(int key) { simulate_key_down(key); }
+	void release_key(int key) { simulate_key_up(key); }
+
+	void on_raw_finger(touch_screen_finger@ finger, touch_finger_phase phase) override {
+		if (phase == touch_finger_phase_down) {
+			if (_active) return;
+			_active = true;
+			finger_id = finger.id;
+			return;
+		}
+		if (!_active or finger.id != finger_id) return;
+		if (phase != touch_finger_phase_move) {
+			force_release_all();
+			return;
+		}
+		float w = get_window_width(), h = get_window_height();
+		float shortest = w < h ? w : h;
+		if (shortest <= 0) w = h = shortest = 1;
+		set_offset((finger.current_pos.x - finger.start_pos.x) * w / shortest, (finger.current_pos.y - finger.start_pos.y) * h / shortest);
+	}
+	// Moves the stick to the given distance from its center, in the same unit as radius.
+	void set_offset(float dx, float dy) {
+		float length = _touch_length(dx, dy), nx = 0, ny = 0;
+		float dead = radius * dead_zone;
+		if (length > dead) {
+			float strength = radius > dead ? (length - dead) / (radius - dead) : 1;
+			if (strength > 1) strength = 1;
+			nx = dx / length * strength;
+			ny = dy / length * strength;
+		}
+		if (nx == x and ny == y) return;
+		x = nx;
+		y = ny;
+		update_keys();
+		on_change();
+	}
+	void force_release_all() override {
+		_active = false;
+		set_offset(0, 0);
+	}
+	private void update_keys() {
+		int d = direction;
+		int[] wanted;
+		if (d == swipe_touch_direction_left or d == swipe_touch_direction_up_left or d == swipe_touch_direction_down_left) wanted.insert_last(left_key);
+		if (d == swipe_touch_direction_right or d == swipe_touch_direction_up_right or d == swipe_touch_direction_down_right) wanted.insert_last(right_key);
+		if (d == swipe_touch_direction_up or d == swipe_touch_direction_up_left or d == swipe_touch_direction_up_right) wanted.insert_last(up_key);
+		if (d == swipe_touch_direction_down or d == swipe_touch_direction_down_left or d == swipe_touch_direction_down_right) wanted.insert_last(down_key);
+		for (int i = int(held.length()) - 1; i >= 0; i--) {
+			if (wanted.find(held[i]) > -1) continue;
+			int key = held[i];
+			held.remove_at(i);
+			release_key(key);
+		}
+		for (uint i = 0; i < wanted.length(); i++) {
+			if (wanted[i] == 0 or held.find(wanted[i]) > -1) continue;
+			held.insert_last(wanted[i]);
+			press_key(wanted[i]);
+		}
+	}
+}
+
+// An area of the screen that can be found by sliding a finger over it, coordinates are normalized.
+class touch_explore_item {
+	string name;
+	float minx, maxx, miny, maxy;
+	touch_explore_item(const string&in name, float minx, float maxx, float miny, float maxy) {
+		this.name = name;
+		this.minx = minx;
+		this.maxx = maxx;
+		this.miny = miny;
+		this.maxy = maxy;
+	}
+	bool contains(float x, float y) const { return x >= minx and x <= maxx and y >= miny and y <= maxy; }
+}
+
+/* Explore by touch, as in screen readers. Slide a finger around to hear what is under it, then double tap anywhere or tap with a second finger to activate it.
+ * Other gestures are still received as with any touch_gesture_interface.
+*/
+class touch_explore_interface : touch_gesture_interface {
+	touch_explore_item@[] items; // The last ones are on top.
+	touch_explore_item@ focused; // Remains set after the finger is lifted.
+	bool activate_on_lift = false; // Activate as soon as the finger is lifted from an item, as when typing on a phone.
+	uint explore_delay = 150; // How long a finger must rest on an item before it gets focus. Quicker touches may be part of a double tap, which must not move the focus.
+	private bool exploring = false, explored = false;
+	private int64 explore_finger = 0;
+	private uint64 explore_time = 0;
+	private float explore_x = 0, explore_y = 0;
+
+	touch_explore_interface(touch_gesture_manager@ parent, float minx = TOUCH_UNCOORDINATED, float maxx = TOUCH_UNCOORDINATED, float miny = TOUCH_UNCOORDINATED, float maxy = TOUCH_UNCOORDINATED) {
+		super(parent, minx, maxx, miny, maxy);
+		recognizer.max_taps = 2;
+	}
+	touch_explore_item@ add_item(const string&in name, float minx, float maxx, float miny, float maxy) {
+		touch_explore_item@ item = touch_explore_item(name, minx, maxx, miny, maxy);
+		items.insert_last(item);
+		return item;
+	}
+	void clear_items() {
+		items.resize(0);
+		@focused = null;
+	}
+	touch_explore_item@ get_item_at(float x, float y) {
+		for (int i = int(items.length()) - 1; i >= 0; i--) {
+			if (items[i].contains(x, y)) return items[i];
+		}
+		return null;
+	}
+
+	void on_item_enter(touch_explore_item@ item) {} // Usually speaks the name of the item.
+	void on_item_exit(touch_explore_item@ item) {} // The finger moved off the item, but was not lifted.
+	void on_item_activate(touch_explore_item@ item) {}
+
+	// Moves the focus to whatever is at the given position. Empty space only clears the focus if the finger slid there, so that a double tap can be performed anywhere.
+	void explore(float x, float y, bool sliding) {
+		touch_explore_item@ item = get_item_at(x, y);
+		if (@item == @focused or @item == null and !sliding) return;
+		touch_explore_item@ previous = focused;
+		@focused = item;
+		if (@previous != null) on_item_exit(previous);
+		if (@item != null) on_item_enter(item);
+	}
+	void on_raw_finger(touch_screen_finger@ finger, touch_finger_phase phase) override {
+		if (phase == touch_finger_phase_down and !exploring) {
+			exploring = true;
+			explore_finger = finger.id;
+			explore_time = ticks();
+			explore_x = finger.current_pos.x;
+			explore_y = finger.current_pos.y;
+			explored = activate_on_lift; // There are no double taps in this mode, so no reason to wait.
+			if (explored) explore(explore_x, explore_y, false);
+		} else if (exploring and finger.id == explore_finger) {
+			if (phase == touch_finger_phase_move) {
+				if (recognizer.get_distance(finger.current_pos.x - finger.start_pos.x, finger.current_pos.y - finger.start_pos.y) > recognizer.move_threshold) {
+					explored = true;
+					explore(finger.current_pos.x, finger.current_pos.y, true);
+				}
+			} else {
+				exploring = false;
+				if (phase == touch_finger_phase_up and activate_on_lift and @focused != null and focused.contains(finger.current_pos.x, finger.current_pos.y)) on_item_activate(focused);
+			}
+		}
+		touch_gesture_interface::on_raw_finger(finger, phase);
+	}
+	void _monitor() override {
+		if (exploring and !explored and !recognizer.has_pending_taps and ticks() - explore_time >= explore_delay) {
+			explored = true;
+			explore(explore_x, explore_y, false);
+		}
+		touch_gesture_interface::_monitor();
+	}
+	void force_release_all() override {
+		exploring = false;
+		touch_gesture_interface::force_release_all();
+	}
+	void on_gesture(touch_gesture@ gesture) override {
+		if (!activate_on_lift and gesture.type == touch_gesture_tap and gesture.fingers == 1 and gesture.taps == 1) explore(gesture.x, gesture.y, false);
+		if (!activate_on_lift and @focused != null and gesture.fingers == 1 and (gesture.type == touch_gesture_split_tap or gesture.type == touch_gesture_tap and gesture.taps == 2)) on_item_activate(focused);
+		touch_gesture_interface::on_gesture(gesture);
+	}
+}
