@@ -176,12 +176,13 @@ int sqlite3DB::close() {
 		authorizer = NULL;
 	}
 	if (db) {
-		ret = sqlite3_close(db);
+		ret = sqlite3_close_v2(db); // Deferred until any remaining statements are released, so that the connection can't leak.
 		db = NULL;
 	}
 	return ret;
 }
 int sqlite3DB::open(const std::string& filename, int mode) {
+	if (db) close();
 	return sqlite3_open_v2(filename.c_str(), &db, mode, NULL);
 }
 sqlite3statement* sqlite3DB::prepare(const std::string& statement, int* statement_tail) {
