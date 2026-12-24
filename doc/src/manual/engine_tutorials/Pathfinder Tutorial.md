@@ -307,7 +307,7 @@ An enemy who is losing the fight might decide that a run through the fire isn't 
 // A wall of fire at x 5, with a gap far away at y 9.
 int fire_callback(int x, int y, int z, any@ data) {
 	if (z != 0 or x < 0 or x > 9 or y < 0 or y > 9) return 10;
-	if (x == 5 and y != 9) return 8;
+	if (x == 5 and y != 9) return 9;
 	return 0;
 }
 
