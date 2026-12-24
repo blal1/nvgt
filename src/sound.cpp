@@ -1808,6 +1808,11 @@ public:
 			spatializer->release();
 			spatializer = nullptr;
 		}
+		// The job thread may be waiting for data from a stalled network stream, and uninitializing the sound waits for that thread in turn.
+		ma_resource_manager_data_source* source = snd->pResourceManagerDataSource;
+		if (source && (source->flags & MA_RESOURCE_MANAGER_DATA_SOURCE_FLAG_STREAM) && source->backend.stream.isDecoderInitialized) {
+			if (prebuffer_istream* netstream = dynamic_cast<prebuffer_istream*>(static_cast<istream*>(source->backend.stream.decoder.data.vfs.file))) netstream->cancel();
+		}
 		ma_sound_uninit(&*snd);
 		snd.reset();
 		if (datasource) {

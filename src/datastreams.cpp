@@ -167,20 +167,7 @@ prebuffer_istreambuf::prebuffer_istreambuf(std::istream& source, std::size_t pre
 	reader = std::thread(&prebuffer_istreambuf::reader_loop, this);
 }
 prebuffer_istreambuf::~prebuffer_istreambuf() {
-	std::function<void()> cancel;
-	{
-		std::lock_guard<std::mutex> lock(mtx);
-		stopping = true;
-		cancel = cancel_cb;
-	}
-	drained.notify_all();
-	filled.notify_all();
-	if (cancel) {
-		try {
-			cancel();
-		} catch (...) {
-		}
-	}
+	cancel();
 	if (reader.joinable()) reader.join();
 	std::size_t remaining = 0;
 	{
@@ -189,6 +176,22 @@ prebuffer_istreambuf::~prebuffer_istreambuf() {
 	}
 	g_netstream_buffered.compare_exchange_strong(remaining, 0, std::memory_order_relaxed);
 	if (owns_source) delete source;
+}
+void prebuffer_istreambuf::cancel() {
+	std::function<void()> cb;
+	{
+		std::lock_guard<std::mutex> lock(mtx);
+		stopping = true;
+		cb.swap(cancel_cb);
+	}
+	drained.notify_all();
+	filled.notify_all();
+	if (cb) {
+		try {
+			cb();
+		} catch (...) {
+		}
+	}
 }
 void prebuffer_istreambuf::own_source(bool owns) { owns_source = owns; }
 void prebuffer_istreambuf::set_cancel_callback(std::function<void()> cb) {
@@ -348,6 +351,10 @@ std::istream& prebuffer_istream::set_cancel_callback(std::function<void()> cb) {
 	prebuffer_istreambuf* buf = static_cast<prebuffer_istreambuf*>(rdbuf());
 	if (buf != nullptr) buf->set_cancel_callback(std::move(cb));
 	return *this;
+}
+void prebuffer_istream::cancel() {
+	prebuffer_istreambuf* buf = static_cast<prebuffer_istreambuf*>(rdbuf());
+	if (buf != nullptr) buf->cancel();
 }
 
 // Global datastream singletons for cin, cout and cerr.
