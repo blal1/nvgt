@@ -1,0 +1,42 @@
+// AI generated tests for what the redis plugin returns when a command fails, using a pretend server on this computer.
+#pragma plugin redis
+funcdef void redis_test_call(redis_client@ r);
+// Runs a call in another thread while this one plays the server, which answers one command.
+void redis_test_answer(redis_client@ r, local_test_server@ server, const string&in reply, redis_test_call@ call) {
+	async<void> running(call, @r);
+	assert(!server.receive("\r\n").empty(), "no command arrived");
+	server.send(reply);
+	running.wait();
+}
+int64 redis_test_integer;
+bool redis_test_bool;
+void redis_test_incr(redis_client@ r) { redis_test_integer = r.incr("k"); }
+void redis_test_ttl(redis_client@ r) { redis_test_integer = r.ttl("k"); }
+void redis_test_bitpos(redis_client@ r) { redis_test_integer = r.bitpos("k", true); }
+void redis_test_exists(redis_client@ r) { redis_test_bool = r.exists("k"); }
+void redis_test_hset(redis_client@ r) { redis_test_bool = r.hset("k", "f", "v"); }
+void test_redis_command_failures() {
+	local_test_server server;
+	redis_client@ r = redis_client();
+	assert(r.connect("127.0.0.1", server.port), r.last_error);
+	assert(server.accept());
+	const string error = "-WRONGTYPE invented error\r\n";
+	for (int i = 0; i < 5; i++) { // Failures returned whatever was on the stack.
+		redis_test_answer(r, server, error, redis_test_incr);
+		assert(redis_test_integer == 0, "failed incr returned " + redis_test_integer);
+		assert(r.last_error.find("invented error") >= 0, "last_error is " + r.last_error);
+		redis_test_answer(r, server, error, redis_test_ttl);
+		assert(redis_test_integer == -2, "failed ttl returned " + redis_test_integer);
+		redis_test_answer(r, server, error, redis_test_bitpos);
+		assert(redis_test_integer == -1, "failed bitpos returned " + redis_test_integer);
+		redis_test_answer(r, server, error, redis_test_exists);
+		assert(!redis_test_bool, "failed exists returned true");
+		redis_test_answer(r, server, error, redis_test_hset);
+		assert(!redis_test_bool, "failed hset returned true");
+	}
+	redis_test_answer(r, server, ":7\r\n", redis_test_incr);
+	assert(redis_test_integer == 7);
+	redis_test_answer(r, server, ":0\r\n", redis_test_hset); // The field existed already, which is still a success.
+	assert(redis_test_bool and r.last_error.empty());
+	r.disconnect();
+}

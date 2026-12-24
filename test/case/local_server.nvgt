@@ -1,0 +1,71 @@
+// AI generated helper for tests that need a TCP server, which NVGT's sockets can't be: listens on a free port of 127.0.0.1 using the system's socket functions and serves one connection at a time. This file has no tests of its own.
+class local_test_server {
+	uint16 port;
+	private library lib;
+	private int listener = -1, connection = -1;
+	private uint64 buffer;
+	private bool windows = PLATFORM == "Windows";
+	local_test_server() {
+		buffer = memory_allocate_units(1, 4096);
+		bool mac = PLATFORM != "Windows" and PLATFORM != "Linux";
+		assert(lib.load(windows ? "ws2_32" : mac ? "libSystem.B.dylib" : "libc.so.6"), "can't load the system's socket functions");
+		if (windows) assert(int(lib.call("int WSAStartup(uint16, void*)", 0x202, buffer)) == 0);
+		listener = int(lib.call("int socket(int, int, int)", 2, 1, 0)); // AF_INET, SOCK_STREAM
+		assert(listener >= 0);
+		string address = hex_to_string((mac ? "1002" : "0200") + "00007f0000010000000000000000");
+		assert(int(lib.call("int bind(uint64, char*, int)", listener, address, 16)) == 0);
+		assert(int(lib.call("int listen(uint64, int)", listener, 5)) == 0);
+		memory_writer size(buffer + 32, 4);
+		size.write_int(16);
+		assert(int(lib.call("int getsockname(uint64, void*, void*)", listener, buffer, buffer + 32)) == 0);
+		string bound = string_create_from_pointer(buffer, 16);
+		port = uint8(bound[2]) * 256 + uint8(bound[3]);
+	}
+	~local_test_server() {
+		disconnect();
+		close_socket(listener);
+		memory_free(buffer);
+	}
+	private void close_socket(int s) {
+		if (s >= 0) lib.call(windows ? "int closesocket(uint64)" : "int close(int)", s);
+	}
+	private bool readable(int s, int timeout) {
+		memory_writer w(buffer, 16);
+		if (windows) w.write_int64(s);
+		else w.write_int(s);
+		w.write_int(windows ? 0x300 : 1); // POLLIN, with no returned events.
+		return int(lib.call(windows ? "int WSAPoll(void*, uint, int)" : "int poll(void*, uint64, int)", buffer, 1, timeout)) > 0;
+	}
+	// Waits for a client to connect, dropping the previous one.
+	bool accept(int timeout = 5000) {
+		disconnect();
+		if (!readable(listener, timeout)) return false;
+		connection = int(lib.call("int accept(uint64, void*, void*)", listener, uint64(0), uint64(0)));
+		return connection >= 0;
+	}
+	// Receives until what arrived ends with the given text, or until the timeout or the end of the connection.
+	string receive(const string&in end, int timeout = 5000) {
+		string data;
+		while (!data.ends_with(end) and readable(connection, timeout)) {
+			int count = int(lib.call("int recv(uint64, void*, uint64, int)", connection, buffer, 4096, 0));
+			if (count <= 0) break;
+			data += string_create_from_pointer(buffer, count);
+		}
+		return data;
+	}
+	void send(const string&in data) {
+		lib.call("int send(uint64, char*, uint64, int)", connection, data, data.length(), 0);
+	}
+	void disconnect() {
+		close_socket(connection);
+		connection = -1;
+	}
+	// Answers one HTTP request that has no body and returns it, or an empty string if none came.
+	string answer_http(const string&in status, const string&in headers = "", int timeout = 5000) {
+		if (!accept(timeout)) return "";
+		string request = receive("\r\n\r\n");
+		send("HTTP/1.1 " + status + "\r\n" + headers + "Content-Length: 0\r\nConnection: close\r\n\r\n");
+		disconnect();
+		return request;
+	}
+}
