@@ -1,0 +1,140 @@
+/* tween.nvgt - change values over time with easing, for volume, pan, pitch, positions and anything else that is a number.
+ *
+ * NVGT - NonVisual Gaming Toolkit
+ * Copyright (c) 2022-2026 Sam Tupy
+ * https://nvgt.dev
+ * This software is provided "as-is", without any express or implied warranty. In no event will the authors be held liable for any damages arising from the use of this software.
+ * Permission is granted to anyone to use this software for any purpose, including commercial applications, and to alter it and redistribute it freely, subject to the following restrictions:
+ * 1. The origin of this software must not be misrepresented; you must not claim that you wrote the original software. If you use this software in a product, an acknowledgment in the product documentation would be appreciated but is not required.
+ * 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+ * 3. This notice may not be removed or altered from any source distribution.
+*/
+
+// Easing functions turn the part of the time that has passed, from 0 to 1, into the part of the change that has been made.
+funcdef double easing_function(double t);
+double ease_linear(double t) { return t; }
+double ease_in_quad(double t) { return t * t; }
+double ease_out_quad(double t) { return 1 - ease_in_quad(1 - t); }
+double ease_in_out_quad(double t) { return t < 0.5 ? ease_in_quad(t * 2) / 2 : 1 - ease_in_quad(2 - t * 2) / 2; }
+double ease_in_cubic(double t) { return t * t * t; }
+double ease_out_cubic(double t) { return 1 - ease_in_cubic(1 - t); }
+double ease_in_out_cubic(double t) { return t < 0.5 ? ease_in_cubic(t * 2) / 2 : 1 - ease_in_cubic(2 - t * 2) / 2; }
+double ease_in_sine(double t) { return t >= 1 ? 1.0 : 1 - cos(t * 3.14159265358979323846 / 2); }
+double ease_out_sine(double t) { return 1 - ease_in_sine(1 - t); }
+double ease_in_out_sine(double t) { return (1 - cos(t * 3.14159265358979323846)) / 2; }
+double ease_in_expo(double t) { return t <= 0 ? 0.0 : pow(2.0, 10 * t - 10); }
+double ease_out_expo(double t) { return 1 - ease_in_expo(1 - t); }
+double ease_in_out_expo(double t) { return t < 0.5 ? ease_in_expo(t * 2) / 2 : 1 - ease_in_expo(2 - t * 2) / 2; }
+// These go past the start or the end on their way.
+double ease_in_back(double t) { return t * t * (2.70158 * t - 1.70158); }
+double ease_out_back(double t) { return 1 - ease_in_back(1 - t); }
+double ease_in_out_back(double t) { return t < 0.5 ? ease_in_back(t * 2) / 2 : 1 - ease_in_back(2 - t * 2) / 2; }
+double ease_in_elastic(double t) { return 1 - ease_out_elastic(1 - t); }
+double ease_out_elastic(double t) { return t <= 0 ? 0.0 : t >= 1 ? 1.0 : pow(2.0, -10 * t) * sin((t * 10 - 0.75) * 3.14159265358979323846 * 2 / 3) + 1; }
+double ease_in_bounce(double t) { return 1 - ease_out_bounce(1 - t); }
+double ease_out_bounce(double t) {
+	if (t < 1 / 2.75) return 7.5625 * t * t;
+	if (t < 2 / 2.75) { t -= 1.5 / 2.75; return 7.5625 * t * t + 0.75; }
+	if (t < 2.5 / 2.75) { t -= 2.25 / 2.75; return 7.5625 * t * t + 0.9375; }
+	t -= 2.625 / 2.75;
+	return 7.5625 * t * t + 0.984375;
+}
+
+funcdef void tween_callback(tween@ t);
+
+class tween {
+	double start, end;
+	uint64 duration; // Milliseconds of one run from start to end.
+	uint64 delay = 0; // Milliseconds before the first run.
+	int repeats = 0; // Additional runs, -1 for no end.
+	bool alternate = false; // Every second run goes from end to start.
+	easing_function@ easing;
+	tween_callback@ on_update, on_finish;
+	dictionary user; // Never touched by the tween.
+	private timer clock;
+	private bool finish_reported = false;
+
+	tween(double start, double end, uint64 duration, easing_function@ easing = ease_linear) {
+		this.start = start;
+		this.end = end;
+		this.duration = duration;
+		@this.easing = easing;
+	}
+
+	uint64 elapsed {
+		get const { return clock.elapsed; }
+		set { clock.force(value); if (!finished) finish_reported = false; }
+	}
+	bool paused { get const { return clock.paused; } }
+	bool finished { get const { return repeats >= 0 and elapsed >= delay and elapsed - delay >= duration * (uint64(repeats) + 1); } }
+	// The part of the change that has been made, usually from 0 to 1.
+	double progress {
+		get const {
+			uint64 now = elapsed;
+			if (now < delay) return ease(0);
+			now -= delay;
+			uint64 run = duration == 0 ? 0 : now / duration;
+			double t = duration == 0 ? 1.0 : double(now % duration) / duration;
+			if (repeats >= 0 and (duration == 0 or run > uint64(repeats))) {
+				run = repeats;
+				t = 1;
+			}
+			return ease(alternate and run % 2 == 1 ? 1 - t : t);
+		}
+	}
+	double value { get const { return start + (end - start) * progress; } }
+	vector interpolate(const vector&in from, const vector&in to) const { return from + (to - from) * float(progress); }
+
+	void pause() { clock.pause(); }
+	void resume() { clock.resume(); }
+	void restart() {
+		clock.restart();
+		finish_reported = false;
+	}
+	// Continues from the present value to a new one.
+	void retarget(double end, uint64 duration) {
+		start = value;
+		this.end = end;
+		this.duration = duration;
+		delay = 0;
+		repeats = 0;
+		restart();
+	}
+	// Calls the callbacks. Returns false once the tween has finished.
+	bool update() {
+		if (finish_reported) return false;
+		if (paused) return true;
+		bool done = finished; // Before the callback, so that the last value is always passed to it.
+		if (@on_update != null) on_update(this);
+		if (!done or !finished) return true; // The callback can restart the tween.
+		finish_reported = true;
+		if (@on_finish != null) on_finish(this);
+		return !finish_reported;
+	}
+	private double ease(double t) const { return @easing == null ? t : easing(t); }
+}
+
+// Updates any number of tweens and forgets those that have finished.
+class tween_group {
+	private tween@[] tweens;
+	uint size { get const { return tweens.length(); } }
+	tween@ add(tween@ t) {
+		if (@t != null and tweens.find_by_ref(t) < 0) tweens.insert_last(t);
+		return t;
+	}
+	bool remove(tween@ t) {
+		int i = tweens.find_by_ref(t);
+		if (i < 0) return false;
+		tweens.remove_at(i);
+		return true;
+	}
+	void clear() { tweens.resize(0); }
+	void pause() { for (uint i = 0; i < tweens.length(); i++) tweens[i].pause(); }
+	void resume() { for (uint i = 0; i < tweens.length(); i++) tweens[i].resume(); }
+	void update() {
+		tween@[] list = tweens; // Callbacks can add and remove tweens.
+		for (uint i = 0; i < list.length(); i++) {
+			if (tweens.find_by_ref(list[i]) >= 0 and !list[i].update()) remove(list[i]);
+		}
+	}
+}

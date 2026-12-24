@@ -1,0 +1,93 @@
+// Tests the tween include. AI-generated.
+#include "tween.nvgt"
+
+int tween_updates = 0, tween_finishes = 0;
+double tween_last = 0;
+void tw_update(tween@ t) { tween_updates++; tween_last = t.value; }
+void tw_finish(tween@ t) { tween_finishes++; }
+void tw_again(tween@ t) { tween_finishes++; t.restart(); }
+bool tw_near(double a, double b) { return abs(a - b) < 1e-6; }
+// Paused, so that the time only changes when the test says so.
+tween@ tw_paused(double start, double end, uint64 duration, easing_function@ easing = ease_linear) {
+	tween t(start, end, duration, easing);
+	t.pause();
+	return t;
+}
+
+void test_easing_functions() {
+	easing_function@[] all = {ease_linear, ease_in_quad, ease_out_quad, ease_in_out_quad, ease_in_cubic, ease_out_cubic, ease_in_out_cubic, ease_in_sine, ease_out_sine, ease_in_out_sine, ease_in_expo, ease_out_expo, ease_in_out_expo, ease_in_back, ease_out_back, ease_in_out_back, ease_in_elastic, ease_out_elastic, ease_in_bounce, ease_out_bounce};
+	for (uint i = 0; i < all.length(); i++) {
+		assert(tw_near(all[i](0), 0), "start of " + i);
+		assert(tw_near(all[i](1), 1), "end of " + i);
+		for (double t = 0; t < 1; t += 0.001) assert(abs(all[i](t + 0.001) - all[i](t)) < 0.03, "jump in " + i + " at " + t);
+	}
+	assert(tw_near(ease_in_quad(0.5), 0.25) and tw_near(ease_out_quad(0.5), 0.75) and tw_near(ease_in_out_cubic(0.5), 0.5));
+	assert(ease_in_back(0.3) < 0 and ease_out_back(0.7) > 1);
+}
+void test_tween_values() {
+	tween@ t = tw_paused(-10, 10, 1000);
+	t.elapsed = 0;
+	assert(t.value == -10 and !t.finished and t.paused);
+	t.elapsed = 250;
+	assert(tw_near(t.value, -5) and tw_near(t.progress, 0.25));
+	vector v = t.interpolate(vector(0, 0, 0), vector(4, 8, -4));
+	assert(tw_near(v.x, 1) and tw_near(v.y, 2) and tw_near(v.z, -1));
+	t.elapsed = 1000;
+	assert(t.value == 10 and t.finished);
+	t.elapsed = 99999;
+	assert(t.value == 10);
+	t.delay = 500;
+	t.elapsed = 499;
+	assert(t.value == -10);
+	t.elapsed = 1000;
+	assert(tw_near(t.value, 0));
+	@t = tw_paused(1, 2, 0);
+	assert(t.value == 2 and t.finished);
+}
+void test_tween_repeats() {
+	tween@ t = tw_paused(0, 100, 100);
+	t.repeats = 1;
+	t.elapsed = 150;
+	assert(tw_near(t.value, 50) and !t.finished);
+	t.elapsed = 200;
+	assert(t.value == 100 and t.finished);
+	t.alternate = true;
+	assert(t.value == 0);
+	t.elapsed = 125;
+	assert(tw_near(t.value, 75));
+	t.repeats = -1;
+	t.elapsed = 1000025;
+	assert(tw_near(t.value, 25) and !t.finished);
+}
+void test_tween_retarget() {
+	tween@ t = tw_paused(0, 100, 100);
+	t.elapsed = 40;
+	t.retarget(0, 1000);
+	assert(tw_near(t.start, 40) and t.end == 0 and t.value > 30 and !t.finished);
+}
+void test_tween_group() {
+	tween_updates = tween_finishes = 0;
+	tween_group g;
+	tween@ t = g.add(tween(0, 5, 20));
+	@t.on_update = tw_update;
+	@t.on_finish = tw_finish;
+	assert(@g.add(t) == @t and g.size == 1);
+	tween@ again = g.add(tween(0, 1, 1));
+	@again.on_finish = tw_again;
+	timer limit;
+	while (@t != null and g.size > 1 and limit.elapsed < 5000) {
+		wait(5);
+		g.update();
+	}
+	assert(g.size == 1 and tween_last == 5 and tween_updates > 1 and tween_finishes > 1, "" + tween_finishes);
+	assert(!t.update() and g.remove(again) and !g.remove(again) and g.size == 0);
+	@t = g.add(tween(0, 5, 1));
+	g.pause();
+	wait(5);
+	g.update();
+	assert(g.size == 1 and !t.finished);
+	g.resume();
+	wait(5);
+	g.update();
+	assert(g.size == 0 and t.finished);
+}

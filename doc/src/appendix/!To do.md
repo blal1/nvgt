@@ -37,7 +37,6 @@ Either we will see if SDL will improve message boxes soon, or switch to somethin
 ### Game logic includes
 Several building blocks are rewritten in nearly every game and should be provided as includes:
 * behavior_tree.nvgt: AI for non-player characters.
-* tween.nvgt: change values over time with easing, for volume, pan, pitch and positions.
 * i18n.nvgt: translation catalogs with plural forms, parameters and fallback languages, which form.nvgt and menu.nvgt should also be able to use.
 * save_game.nvgt: save slots with a format version, migration between versions, atomic writes and corruption detection. The Serialization Tutorial shows how to do parts of this by hand.
 
