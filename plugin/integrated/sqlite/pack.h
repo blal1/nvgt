@@ -93,6 +93,7 @@ public:
 private:
 	int64_t get_rowid(const std::string& filename) const;
 	void load_entry_cache() const;
+	void insert_stream(const std::string& pack_filename, std::istream& src, std::uint64_t size, bool allow_replace);
 	mutable std::unordered_map<std::string, pack_entry> entry_cache;
 };
 
