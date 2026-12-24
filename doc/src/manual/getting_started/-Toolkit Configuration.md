@@ -141,7 +141,7 @@ This section contains options that are directly related to the compiling/bundlin
 * product_version_semantic = string default 1.0.0: a numeric version string in the form major.minor.patch used by some platforms
 * shared_library_excludes = string default "": Space-, comma-, or semicolon-separated partial names (case-insensitive) of shared libraries that should not be copied from NVGT's source lib directory into the bundled product, even if requested by plugins.
 * shared_library_recopy: If this is set, any shared libraries will be copied from scratch instead of only if they're newer than already copied.
-* windows_bundle = integer default 2: 0 no bundle, 1 folder, 2 .zip, 3 both folder and .zip
+* windows_bundle = integer default 2: 0 no bundle, 1 folder, 2 .zip, 3 both folder and .zip. With 1 or 3, a folder left by an earlier build is replaced, but compiling fails if a folder of that name holds anything else. The same goes for linux_bundle
 * windows_console: when compiling for windows, build with the console subsystem instead of GUI
 
 #### scripting

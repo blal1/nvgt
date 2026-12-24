@@ -265,8 +265,6 @@ public:
 		}
 		replaceInPlace(outpath_str, "$platform"s, platform);
 		outpath_str = Path(outpath_str).makeAbsolute().toString();
-		// A previous bundle directory is only removed when it sits at least one level below the script's directory and does not contain the working directory, as anything else could be the script's directory, the working directory or one of their parents, and recursively deleting those has wiped entire projects (#484).
-		if (DirectoryExists(outpath_str) && Path(outpath_str).depth() >= Path(input_file).makeAbsolute().depth() && !toLower(Path::current()).starts_with(toLower(Path(outpath_str).makeDirectory().toString()))) File(outpath_str).remove(true);
 		outpath = outpath_str;
 		File(outpath.parent()).createDirectories();
 		alter_output_path(outpath);
@@ -324,6 +322,18 @@ protected:
 			else output += (output.empty()? "g" : format("%d", int(i)));
 		}
 		return format("%s.%s", config.getString("build.product_identifier_domain", "com.NVGTUser"), output);
+	}
+	void clear_previous_bundle(File& folder, const string& executable) {
+		// Called before a product is written to a folder, so that files of an earlier build don't end up in the new one. The folder is named after the script, so it could just as well be the game's sounds or source code: only delete it if it holds the executable of an earlier build.
+		if (!folder.exists() || !folder.isDirectory()) return;
+		// Never delete anything that isn't at least one level below the script's directory or that contains the working directory, as it could be the script's directory, the working directory or one of their parents, and recursively deleting those has wiped entire projects (#484).
+		Path p = Path(folder.path()).makeAbsolute().makeDirectory();
+		if (p.depth() <= Path(input_file).makeAbsolute().depth() || toLower(Path::current()).starts_with(toLower(p.toString()))) return;
+		vector<string> files;
+		folder.list(files);
+		if (files.empty()) return;
+		if (!File(Path(p, executable)).exists()) throw Exception(format("the folder %s already exists and doesn't seem to be a previous build of this script. Rename it, or choose another name for the product with the build.output_basename configuration option", folder.path()));
+		folder.remove(true);
 	}
 	void bundle_assets(const Path& resource_path, const Path& document_path) {
 		set_status("bundling assets...");
@@ -417,8 +427,9 @@ protected:
 		} else if(bundle_mode > 0) workplace = Path(output_path).makeFile().setExtension("");
 		else output_path.setExtension("exe");
 		if (bundle_mode) {
-			workplace.createDirectories();
 			Path tmp = Path(workplace.path()).append(output_path.getBaseName()).makeFile().setExtension("exe");
+			if (bundle_mode != 2) clear_previous_bundle(workplace, tmp.getFileName());
+			workplace.createDirectories();
 			final_output_path = output_path;
 			output_path = tmp;
 		}
@@ -726,8 +737,9 @@ protected:
 			workplace = *workplace_tmp;
 		} else if(bundle_mode > 0) workplace = Path(output_path).makeFile().setExtension("");
 		if (bundle_mode) {
-			workplace.createDirectories();
 			Path tmp = Path(workplace.path()).append(output_path.getBaseName()).makeFile();
+			if (bundle_mode != 2) clear_previous_bundle(workplace, tmp.getFileName());
+			workplace.createDirectories();
 			final_output_path = output_path;
 			output_path = tmp;
 		}
