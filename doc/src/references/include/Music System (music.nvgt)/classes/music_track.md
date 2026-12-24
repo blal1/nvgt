@@ -17,7 +17,7 @@ These are the methods:
 * `void play(int fade_ms = 0);`: starts the track, or continues it after a pause. The fade only applies when continuing. For the start use the option f.
 * `void pause(int fade_ms = 0);`: fades out and pauses. `play()` continues from there.
 * `void stop(int fade_ms = 0);`: fades out. When that is done, `loop()` loads the track again from the beginning.
-* `void loop(uint64 t);`: does all the work that depends on time. Pass the value of `ticks()`.
+* `void loop(uint64 t);`: does all the work that depends on time. It also starts a new track that you haven't started yourself, once its predelay is over. Pass the value of `ticks()`.
 
 These are the properties:
 * `bool playing`: true if the track can be heard. It is false once a fade to silence is complete. Read only.
