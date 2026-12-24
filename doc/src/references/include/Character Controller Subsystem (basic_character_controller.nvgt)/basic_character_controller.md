@@ -26,7 +26,7 @@ Position is measured in meters, speeds in meters per second and angles in degree
 
 ### Running
 
-In current versions, `should_run` is only asked when `rotate_left_by`, `rotate_right_by` or `turn_around` is called while a movement signal is set, not in every frame. To let the character run when a key is held, set the field `is_running` from a method of your subclass.
+To let the character run, for example while a key is held, override `should_run`. It is asked in every call to `update()` in which a movement signal is set and the character is not crouching. If you don't override it, you can instead set the field `is_running` from a method of your subclass, and it stays as you set it until the character crouches, which makes it false.
 
 ### A note on handedness
 
@@ -56,9 +56,9 @@ This class implements several callbacks. Override them to change the behavior of
 * `on_rotation_changed`: Called after the rotation values (yaw, forward, and right vectors) have been updated. The default implementation does nothing and returns true. If a subclass returns false from this callback, the rotation update is undone and the previous orientation is restored.
 * `on_vertical_movement`: Called following any modification to the vertical component of the velocity, such as when applying gravity or jump impulses. The default behavior is to return true and to do nothing. Returning false will revert the vertical component back to its previous value.
 * `on_horizontal_movement`: Called after adjustments are made to the horizontal components of the velocity based on movement inputs. By default, the function returns true and does nothing. If it returns false, the horizontal movement update is restored to the previous horizontal velocity state.
-* `on_friction_applied`: Called after friction is applied to the current velocity to dampen motion. The default implementation returns true and does nothing. If a subclass returns false, the velocity changes resulting from friction are undone.
+* `on_friction_applied`: Called after friction is applied to the current velocity to dampen motion. The default implementation returns true and does nothing. If a subclass returns false, the velocity changes resulting from friction are undone, so the character keeps sliding at the same speed.
 * `on_step_cycle`: Called when the cumulative horizontal distance traveled reaches a specified step threshold, typically used to signal step cycle events (such as footstep sounds). The default implementation is a no-op. Undoing this operation is not supported.
-* `should_run`: Evaluated to determine if the character should be in a running state, but only when the character is told to rotate by a number of degrees, see the section on running. The default behavior returns false, meaning the character does not transition into a running state. This callback is purely evaluative, does not modify state, and its return value affects only the choice of movement speed during horizontal motion calculations.
+* `should_run`: Evaluated in every update in which the character is told to move and isn't crouching, to determine if it should be in a running state. The default behavior returns `is_running`, meaning that the state doesn't change. As it is false at first, the character walks. This callback is purely evaluative, does not modify state, and its return value affects only the choice of movement speed during horizontal motion calculations.
 
 ## Fields
 
