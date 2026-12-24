@@ -7,6 +7,8 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 ### Changes that may affect existing scripts
 * Scripting language:
     * An exception that isn't caught in a thread or in the processing callback of an audio engine is now reported and ends the program, where it was once silently ignored. The exit code after an uncaught exception is 70, in compiled programs as well.
+    * When the program ends, threads that still run script code are stopped first. If one of them is stuck for more than a second, files are saved and the program ends without calling the remaining destructors.
+    * Functions can call each other 100000 levels deep by default, so endless recursion results in an exception soon. The scripting.max_call_stack_size setting changes this.
     * Functions declared in scripts can no longer have variadic parameters (`void f(int ...)`), which crashed the compiler.
     * An enum value that exists in several enums is now an error where nothing tells which one is meant, and so is a division of constants whose result is too large for the type.
     * Changing the size of an array or sorting it from within its own comparison function or a copy constructor throws an exception instead of corrupting memory.
@@ -47,6 +49,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 ### Added
 * The touch_gestures.nvgt include, which recognizes gestures made with several fingers, with an analog stick and explore by touch.
 * `dictionary::get` can take a default value.
+* Enums of any size can be stored in a dictionary.
 * force_key_down, force_key_up, reset_forced_key and reset_all_forced_keys, as in BGT.
 * string_encrypt_authenticated and string_decrypt_authenticated, which detect data that was changed.
 * predelay, repeat_f and repeat_intro in music.nvgt.
@@ -66,6 +69,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
     * Very deep recursion no longer takes seconds.
     * Errors in includes and pragmas name the file and line that contains them.
     * exit works while global variables are initialized, and sleep waits in functions that run in a thread.
+    * Programs could crash while they ended if threads were still running, or when exit was called from a thread. Each thread now has its own last_exception_call_stack.
 * Audio:
     * Loads that failed could be reported as successful, and opening and closing files on several threads could wait forever.
     * An audio_engine that is no longer used is destroyed, along with its device and threads. Its processing callback can be replaced at any time.
