@@ -173,8 +173,10 @@ void test_sound_environment_new_sources() { // New sounds are heard with the lis
 	e.set_listener_position(0, -2.5, -2, 1.5);
 	sound_environment_test_pump(e, env, 2);
 	assert(sound_environment_test_wait_for_reflections(e, env, 3), "reflection simulations should complete");
+	env.simulation_interval = 1000; // No simulation starts from here on, so neither sound below can get reflections of its own, however fast this renders. Without this the second sound, which joins the group the first one left behind, would have them whenever that group had been simulated.
 	sound@ s = env.new_sound();
 	assert(s.load_pcm(sound_environment_test_burst(), 44100, 2));
+	sound_environment_test_wait_for_decoding(s); // Or it could start blocks late, with the end of the burst itself heard in the energy after it.
 	s.set_position_3d(-2, 2, 1.5);
 	s.play();
 	sound_environment_source@ src = env.get_source(s);
@@ -185,6 +187,7 @@ void test_sound_environment_new_sources() { // New sounds are heard with the lis
 	sound_environment_test_energy(e, env, 250); // Let the first sound's reverb die away.
 	@s = env.new_sound();
 	assert(s.load_pcm(sound_environment_test_burst(), 44100, 2));
+	sound_environment_test_wait_for_decoding(s);
 	s.set_position_3d(-2, 2, 1.5);
 	s.play();
 	sound_environment_test_energy(e, env, 20);
