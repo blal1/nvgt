@@ -12,3 +12,13 @@ physics_sphere_shape@: the new shape, or null if it could not be created, such a
 
 ## Remarks:
 A sphere is the cheapest shape to simulate and rolls realistically, which makes it good for balls, grenades and other small projectiles.
+
+## Example:
+```NVGT
+void main() {
+	physics_sphere_shape@ ball = physics_sphere_shape_create(0.11, physics_material_get("rubber"));
+	ball.density = 80;
+	alert("Ball", "Radius " + round(ball.radius, 2) + " meters, mass " + round(ball.mass, 2) + " kilograms"); // 0.11 meters, 0.45 kilograms
+	if (physics_sphere_shape_create(-1) is null) alert("Ball", "A ball can't have a negative radius.");
+}
+```

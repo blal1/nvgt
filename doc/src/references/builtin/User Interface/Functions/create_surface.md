@@ -13,3 +13,13 @@ graphic@: the new image, or null if the size is negative or the format is PIXELF
 
 ## Remarks:
 See the graphic class for an example.
+
+## Example:
+```NVGT
+void main() {
+	graphic@ image = create_surface(64, 32, PIXELFORMAT_ARGB8888);
+	if (image is null) return;
+	alert("Graphic", image.width + " by " + image.height + " pixels"); // 64 by 32 pixels
+	if (create_surface(-1, 32, PIXELFORMAT_ARGB8888) is null) alert("Graphic", "The size can't be negative.");
+}
+```

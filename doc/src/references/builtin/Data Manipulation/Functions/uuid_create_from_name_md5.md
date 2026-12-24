@@ -12,3 +12,11 @@ uuid: the UUID of the name, which is version 3.
 
 ## Remarks:
 uuid_create_from_name() does the same with SHA1, which is preferred for new uses. This function exists for compatibility with identifiers that were already created with MD5.
+
+## Example:
+```NVGT
+void main() {
+	uuid id = uuid_create_from_name_md5(uuid_namespace_dns(), "nvgt.dev");
+	alert("Name based UUID", id.str + "\nVersion " + id.version); // Always the same UUID, version 3.
+}
+```
