@@ -117,9 +117,12 @@ void timer_queue::purge_deleting_timers() {
 			it++;
 			continue;
 		}
-		if ((*it)->callback) (*it)->callback->Release();
-		delete *it;
-		it = deleting_timers.erase(it);
+		// Releasing a callback can destroy a script object which changes the queue.
+		timer_queue_item* item = *it;
+		deleting_timers.erase(it);
+		if (item->callback) item->callback->Release();
+		delete item;
+		it = deleting_timers.begin();
 	}
 }
 CScriptArray* timer_queue::list_timers() {
@@ -141,7 +144,7 @@ void timer_queue::set(const std::string &id, asIScriptFunction *callback, const 
 	if (timeout < 1) timeout = 1;
 	auto it = timer_objects.find(id);
 	if (it != timer_objects.end()) {
-		if (it->second->callback) it->second->callback->Release();
+		asIScriptFunction* old_callback = it->second->callback;
 		it->second->callback = callback;
 		it->second->callback_data = callback_data;
 		it->second->timeout = timeout;
@@ -149,6 +152,7 @@ void timer_queue::set(const std::string &id, asIScriptFunction *callback, const 
 		it->second->is_scheduled = true;
 		it->second->cancel();
 		schedule(it->second, timeout);
+		if (old_callback) old_callback->Release();
 		return;
 	}
 	timer_objects[id] = new timer_queue_item(this, id, callback, callback_data, timeout, repeating);
@@ -209,9 +213,12 @@ bool timer_queue::loop(int max_timers, int max_catchup) {
 	uint64_t t = !open_tick ? ticks() - last_looped : 0;
 	if (t > max_catchup) t = max_catchup;
 	if (!open_tick && t <= 0) return true;
+	add_ref(); // A callback could release the last handle to the queue.
 	open_tick = !(max_timers > 0 ? timers.advance(t, max_timers) : timers.advance(t));
 	if (!open_tick) last_looped += t;
-	return !open_tick;
+	const bool finished = !open_tick;
+	release();
+	return finished;
 }
 
 void update_tm() {
@@ -360,6 +367,12 @@ template <class T, typename O> int timestuff_opCmp(T *self, O other) {
 		return 1;
 	else
 		return 0;
+}
+// Poco only validates what it is given in debug builds here, and looks the month up in a table.
+template <class T> T& timestuff_set(T* obj, int year, int month, int day, int hour, int minute, int second, int millisecond, int microsecond) {
+	if (month < 1 || month > 12) throw InvalidArgumentException("month must be between 1 and 12");
+	obj->assign(year, month, day, hour, minute, second, millisecond, microsecond);
+	return *obj;
 }
 // Assigns one of the datetime types to a new version of itself E. the current date and time.
 template <class T> void timestuff_reset(T *obj) {
@@ -752,7 +765,7 @@ void RegisterScriptTimestuffCore(asIScriptEngine *engine) {
 	engine->RegisterObjectMethod("datetime", "datetime& opAssign(const datetime&in other)", asMETHODPR(DateTime, operator=, (const DateTime&), DateTime&), asCALL_THISCALL);
 	engine->RegisterObjectMethod("datetime", "datetime& opAssign(const timestamp&in value)", asMETHODPR(DateTime, operator=, (const Timestamp&), DateTime&), asCALL_THISCALL);
 	engine->RegisterObjectMethod("datetime", "datetime& opAssign(double julian_day)", asMETHODPR(DateTime, operator=, (double), DateTime&), asCALL_THISCALL);
-	engine->RegisterObjectMethod("datetime", "datetime& set(int year, int month, int day, int hour = 0, int minute = 0, int second = 0, int millisecond = 0, int microsecond = 0)", asMETHOD(DateTime, assign), asCALL_THISCALL);
+	engine->RegisterObjectMethod("datetime", "datetime& set(int year, int month, int day, int hour = 0, int minute = 0, int second = 0, int millisecond = 0, int microsecond = 0)", asFUNCTION(timestuff_set<DateTime>), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("datetime", "int get_year() const property", asMETHOD(DateTime, year), asCALL_THISCALL);
 	engine->RegisterObjectMethod("datetime", "int get_yearday() const property", asMETHOD(DateTime, dayOfYear), asCALL_THISCALL);
 	engine->RegisterObjectMethod("datetime", "int get_month() const property", asMETHOD(DateTime, month), asCALL_THISCALL);
@@ -791,7 +804,7 @@ void RegisterScriptTimestuffCore(asIScriptEngine *engine) {
 	engine->RegisterObjectMethod("calendar", "calendar& opAssign(const calendar&in other)", asMETHODPR(LocalDateTime, operator=, (const LocalDateTime&), LocalDateTime&), asCALL_THISCALL);
 	engine->RegisterObjectMethod("calendar", "calendar& opAssign(const timestamp&in value)", asMETHODPR(LocalDateTime, operator=, (const Timestamp&), LocalDateTime&), asCALL_THISCALL);
 	engine->RegisterObjectMethod("calendar", "calendar& opAssign(double julian_day)", asMETHODPR(LocalDateTime, operator=, (double), LocalDateTime&), asCALL_THISCALL);
-	engine->RegisterObjectMethod("calendar", "calendar& set(int year, int month, int day, int hour = 0, int minute = 0, int second = 0, int millisecond = 0, int microsecond = 0)", asMETHODPR(LocalDateTime, assign, (int, int, int, int, int, int, int, int), LocalDateTime&), asCALL_THISCALL);
+	engine->RegisterObjectMethod("calendar", "calendar& set(int year, int month, int day, int hour = 0, int minute = 0, int second = 0, int millisecond = 0, int microsecond = 0)", asFUNCTION(timestuff_set<LocalDateTime>), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("calendar", "int get_year() const property", asMETHOD(LocalDateTime, year), asCALL_THISCALL);
 	engine->RegisterObjectMethod("calendar", "int get_yearday() const property", asMETHOD(LocalDateTime, dayOfYear), asCALL_THISCALL);
 	engine->RegisterObjectMethod("calendar", "int get_month() const property", asMETHOD(LocalDateTime, month), asCALL_THISCALL);
