@@ -309,8 +309,8 @@ bool tts_voice::set_voice(int voice) {
 		nvgt_pitch = get_pitch();
 		nvgt_volume = get_volume();
 	}
+	if (!new_voice->engine->set_voice(new_voice->engine_voice_index)) return false; // For example it was uninstalled since the last refresh. The engine keeps its previous voice, so we do too.
 	current_voice_index = voice;
-	new_voice->engine->set_voice(new_voice->engine_voice_index);
 	if (old_voice) {
 		set_rate(nvgt_rate);
 		set_pitch(nvgt_pitch);
