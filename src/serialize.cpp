@@ -30,6 +30,7 @@
 #include <scriptdictionary.h>
 #include "jolt.h"
 #include "nvgt.h"
+#include "nvgt_angelscript.h"
 #include "pocostuff.h"
 #include "serialize.h"
 
@@ -79,7 +80,7 @@ static void* invoke(asIScriptFunction* func, void* obj, void* arg = nullptr) {
 			if (result) g_ScriptEngine->AddRefScriptObject(result, g_ScriptEngine->GetTypeInfoById(func->GetReturnTypeId()));
 		}
 	}
-	g_ScriptEngine->ReturnContext(ctx);
+	end_nested_call(ctx, true);
 	return result;
 }
 // Locates a factory (constructor) taking exactly one dictionary@ argument, and a 0 argument method called opCast returning dictionary@; together these let a script class opt into serialization support.

@@ -1,0 +1,28 @@
+// Compiling game.nvgt used to delete a folder called "game" next to it, whatever the folder contained.
+int bundle_folder_compile(const string&in script, int mode) {
+	file f(script.replace(".nvgt", ".properties"), "wb");
+	f.write("build.windows_bundle = " + mode + "\nbuild.linux_bundle = " + mode + "\nbuild.mac_bundle = " + mode + "\n");
+	f.close();
+	process@ p = run({SCRIPT_EXECUTABLE, "-C", "-q", script}, PROCESS_CAPTURE);
+	return @p != null ? p.wait() : -1;
+}
+void test_bundle_folder() {
+	if (SCRIPT_COMPILED or (!system_is_windows and PLATFORM != "Linux")) return; // Mac bundles are .app folders, which never share the name of the game's own folders.
+	string dir = "tmp/bundle_folder_test", script = dir + "/game.nvgt", precious = dir + "/game/precious.txt";
+	if (directory_exists(dir)) directory_delete(dir);
+	assert(directory_create(dir + "/game"));
+	file f(script, "wb");
+	f.write("void main() {}\n");
+	f.close();
+	assert(file_put_contents(precious, "do not lose me"));
+	assert(bundle_folder_compile(script, 2) == 0, "compiling to an archive should succeed");
+	assert(file_exists(precious), "compiling to an archive must leave the game's own folder alone");
+	assert(bundle_folder_compile(script, 1) != 0, "compiling to a folder that holds something else should fail");
+	assert(file_exists(precious), "compiling to a folder must not delete one that holds something else");
+	assert(file_delete(precious));
+	assert(bundle_folder_compile(script, 1) == 0, "compiling to an empty folder should succeed");
+	assert(file_put_contents(dir + "/game/stale.txt", "from an earlier build"));
+	assert(bundle_folder_compile(script, 1) == 0, "compiling again should succeed");
+	assert(!file_exists(dir + "/game/stale.txt"), "an earlier build should be replaced");
+	directory_delete(dir);
+}

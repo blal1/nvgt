@@ -1,0 +1,24 @@
+// AI generated check of the pack streams of the legacy_sound plugin. It isn't one of the test cases because the plugin replaces the engine's own sound classes. Nothing is played.
+#pragma console
+#pragma namespace sound upcoming
+#pragma plugin legacy_sound
+void main() {
+	string filename = DIRECTORY_TEMP + "nvgt_legacy_pack_streams.pack";
+	pack p;
+	assert(p.open(filename, PACK_OPEN_MODE_CREATE) and p.add_memory("x.txt", "0123456789abcdefghijklmnopqrstuvwxyz") and p.close(), "creating a pack");
+	for (uint i = 0; i < 2; i++) {
+		assert(p.open(filename, PACK_OPEN_MODE_READ, i == 1), "opening it");
+		assert(p.raw_seek(0) and p.raw_seek(-4), "raw seeking from both ends");
+		uint s = p.stream_open("x.txt", 0);
+		assert(p.stream_read(s, 5) == "01234" and p.stream_pos(s) == 5, "reading the beginning");
+		assert(p.stream_seek(s, uint(-3), 2) == 1 and p.stream_pos(s) == 33, "seeking from the end");
+		assert(p.stream_read(s, 100) == "xyz", "a read past the end only returns what is left");
+		assert(p.stream_read(s, 100) == "", "reading at the end");
+		assert(p.stream_seek(s, 0, 0) == 1 and p.stream_seek(s, 4, 1) == 1 and p.stream_seek(s, uint(-2), 1) == 1 and p.stream_pos(s) == 2, "seeking from the start and the current position");
+		assert(p.stream_seek(s, 36, 0) == 0 and p.stream_seek(s, uint(-37), 2) == 0 and p.stream_pos(s) == 2, "seeking outside of the file fails");
+		assert(p.stream_close(s) and p.stream_read(s, 5) == "", "a closed stream has nothing to read");
+		assert(p.close(), "closing the pack");
+	}
+	file_delete(filename);
+	println("ok");
+}

@@ -1,0 +1,48 @@
+// AI generated tests for how a program ends when it calls exit() or fails to catch an exception somewhere other than directly in its main function. Each case runs as a child process and is checked for its output and exit code.
+void script_exit_check(const string&in name, const string&in code, int expected_code, const string&in expected_output, const string&in expected_error = "") {
+	string dir = "tmp/script_exit_test", script = dir + "/" + name + ".nvgt";
+	if (!directory_exists(dir)) directory_create(dir);
+	assert(file_put_contents(script, "#pragma console\nvoid on_exit() { print(\"on_exit;\"); }\n" + code));
+	process@ p = run({SCRIPT_EXECUTABLE, script}, PROCESS_CAPTURE);
+	assert(@p != null);
+	string output, error;
+	timer t;
+	while (p.running and t.elapsed < 20000) wait(5);
+	bool stuck = p.running;
+	if (stuck) p.kill();
+	int result = p.wait();
+	output = p.stdout.read();
+	error = p.stderr.read();
+	assert(!stuck, name + " never ended, it printed " + output);
+	assert(result == expected_code, "%0 returned %1 rather than %2, it printed %3 %4".format(name, result, expected_code, output, error));
+	assert(output == expected_output, "%0 printed %1".format(name, output));
+	if (expected_error.empty()) assert(error.empty(), "%0 printed an error: %1".format(name, error));
+	else assert(error.find(expected_error) > -1, "%0 should have printed an error containing %1, got: %2".format(name, expected_error, error));
+	file_delete(script);
+}
+void test_exception_in_coroutine() {
+	string endless = "void endless(dictionary@ args) { while (true) yield(); }\n";
+	script_exit_check("uncaught", "void bad(dictionary@ args) { throw(\"oops\"); }\nvoid main() { create_coroutine(bad, null); yield(); print(\"wrong;\"); }", 70, "on_exit;", "oops");
+	script_exit_check("uncaught_after_main", "void bad(dictionary@ args) { yield(); throw(\"oops\"); }\nvoid main() { create_coroutine(bad, null); }", 70, "on_exit;", "oops");
+	script_exit_check("caught", "void good(dictionary@ args) { try { throw(\"oops\"); } catch { print(\"caught;\"); } yield(); print(\"end;\"); }\nint main() { create_coroutine(good, null); yield(); print(\"main;\"); return 4; }", 4, "caught;main;end;on_exit;");
+	script_exit_check("main_uncaught", endless + "void main() { create_coroutine(endless, null); yield(); throw(\"from main\"); }", 70, "on_exit;", "from main"); // This once waited for the coroutine, which never ends.
+}
+void test_exit_in_coroutine() {
+	string endless = "void endless(dictionary@ args) { while (true) yield(); }\n";
+	script_exit_check("exit", endless + "void leave(dictionary@ args) { exit(3); print(\"wrong;\"); }\nvoid main() { create_coroutine(endless, null); create_coroutine(leave, null); yield(); print(\"wrong;\"); yield(); }", 3, "on_exit;");
+	script_exit_check("exit_after_main", "void leave(dictionary@ args) { yield(); exit(3); }\nvoid main() { create_coroutine(leave, null); }", 3, "on_exit;");
+	script_exit_check("exit_nested", "void leave() { exit(3); print(\"wrong;\"); }\nvoid co(dictionary@ args) { script_get_module(\"nvgt_game\").get_function_by_name(\"leave\").call(null); print(\"wrong;\"); }\nvoid main() { create_coroutine(co, null); yield(); print(\"wrong;\"); }", 3, "on_exit;");
+}
+void test_exit_in_main() {
+	script_exit_check("main_exit", "class c { ~c() { print(\"destroyed;\"); } }\nvoid main() { print(\"main;\"); exit(5); print(\"wrong;\"); }", 5, "main;on_exit;");
+	script_exit_check("main_return", "int main() { return 6; }", 6, "on_exit;");
+	script_exit_check("destructor", "class c { ~c() { exit(3); print(\"wrong;\"); } }\nvoid main() { { c x; } print(\"wrong;\"); }", 3, "on_exit;");
+}
+void test_exit_in_nested_calls() { // exit() once ended just the function called by the engine, after which the code that led to it carried on.
+	string leave = "void leave() { exit(3); print(\"wrong;\"); }\n";
+	script_exit_check("nested_call", leave + "void main() { script_get_module(\"nvgt_game\").get_function_by_name(\"leave\").call(null); print(\"wrong;\"); }", 3, "on_exit;");
+	script_exit_check("nested_timer", "uint tick(string id, string data) { exit(3); print(\"wrong;\"); return 0; }\nvoid main() { timer_queue q; q.set(\"a\", tick, 1); wait(5); q.loop(); print(\"wrong;\"); }", 3, "on_exit;");
+	script_exit_check("nested_sort", "bool less(const int&in a, const int&in b) { exit(3); return a < b; }\nvoid main() { int[] a = {3, 1, 2, 5}; a.sort(less); print(\"wrong;\"); }", 3, "on_exit;");
+	script_exit_check("nested_sort_object", "class c { int opCmp(const c&in o) const { exit(3); return 0; } }\nvoid main() { c[] a(5); a.sort_ascending(); print(\"wrong;\"); }", 3, "on_exit;");
+	script_exit_check("nested_limit", "void spin() { while (true) {} }\nvoid main() { script_get_module(\"nvgt_game\").get_function_by_name(\"spin\").call(null, null, 100); print(\"main;\"); }", 0, "main;on_exit;"); // Running out of statements is not a request to exit.
+}

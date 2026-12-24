@@ -1,0 +1,25 @@
+// AI generated tests for the placement of a mixer in a reverb3d, using an engine without a device so that nothing is played.
+void test_reverb3d_placement_change() { // Setting the same reverb again was once ignored, even at another placement.
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+	mixer@ m = e.mixer();
+	audio_freeverb_node freeverb(e);
+	reverb3d verb(freeverb, e.mixer(), e);
+	m.set_reverb3d_at(verb, reverb3d_prepan);
+	assert(m.reverb3d is verb and m.reverb3d_placement == reverb3d_prepan, "setting a reverb before the panner");
+	audio_node@ attachment = m.reverb3d_attachment;
+	m.set_reverb3d_at(verb, reverb3d_postattenuate);
+	assert(m.reverb3d is verb and m.reverb3d_placement == reverb3d_postattenuate, "moving it after the attenuator, got " + m.reverb3d_placement);
+	assert(m.reverb3d_attachment is attachment, "the same send is kept");
+	@m.reverb3d = verb;
+	assert(m.reverb3d_placement == reverb3d_postpan, "the property places it after the panner");
+	sound@ s = e.sound();
+	float[] pcm(8820);
+	for (uint i = 0; i < pcm.length(); i++) pcm[i] = 0.5;
+	assert(s.load_pcm(pcm, 44100, 2), "loading the test sound");
+	while (!s.load_complete) wait(1);
+	s.set_mixer(m);
+	s.play_looped();
+	assert(abs(e.read(2048)[2000]) > 0.1, "the mixer can still be heard");
+	@m.reverb3d = null;
+	assert(m.reverb3d is null and m.reverb3d_attachment is null, "removing the reverb");
+}

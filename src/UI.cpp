@@ -50,6 +50,7 @@
 #include <Poco/Format.h>
 #include "input.h"
 #include "misc_functions.h"
+#include "nvgt_angelscript.h"
 #include "scriptstuff.h"
 #include "timestuff.h"
 #include "UI.h"
@@ -200,7 +201,8 @@ void next_keyboard_layout() {
 	ActivateKeyboardLayout((HKL)HKL_NEXT, 0);
 	#endif
 }
-std::string input_box(const std::string& title, const std::string& text, const std::string& default_value) {
+// None of the platform dialogs behind input_box and info_box have any options yet, so flags is only there to match what is registered with scripts.
+std::string input_box(const std::string& title, const std::string& text, const std::string& default_value, uint64_t flags) {
 	#ifdef _WIN32
 	std::wstring titleU, textU, defaultU;
 	Poco::UnicodeConverter::convert(title, titleU);
@@ -235,7 +237,7 @@ std::string input_box(const std::string& title, const std::string& text, const s
 	return r;
 	#endif
 }
-bool info_box(const std::string& title, const std::string& text, const std::string& value) {
+bool info_box(const std::string& title, const std::string& text, const std::string& value, uint64_t flags) {
 	#ifdef _WIN32
 	std::wstring titleU, textU, valueU;
 	Poco::UnicodeConverter::convert(title, titleU);
@@ -479,22 +481,26 @@ static void present_window() {
 		if (renderer && renderer->is_valid()) {
 			// Wayland needs one buffer before a new window appears. Let existing drawing be that first frame.
 			if (!renderer->has_presented() && !renderer->has_pending_frame()) {
+				// This can happen at any time after the system uncovers or resizes the window, so leave the script's draw color alone.
+				unsigned int r = 0, g = 0, b = 0, a = 255;
+				renderer->get_draw_color(r, g, b, a);
 				g_window->clear(0, 0, 0);
+				renderer->set_draw_color(r, g, b, a);
 				renderer->mark_blank();
 			}
 			renderer->present_if_dirty();
 		}
 	}
 }
-// If a key_down and then a key_up from the same key gets received in one frame, we need to move the key_up to the next frame to make sure that nvgt code can detect the keydown between calls to wait.
+// If a key_down and then a key_up from the same key gets received in one frame, we need to move the key_up to the next frame to make sure that nvgt code can detect the keydown between calls to wait. Anything else that happens to that key must then wait behind the key_up, or a key that was quickly pressed again would end up released while it is held.
 static std::unordered_set<int> keys_pressed_this_frame;
-static bool defer_key_up(const SDL_Event& evt) {
-	if (evt.type == SDL_EVENT_KEY_DOWN) keys_pressed_this_frame.insert(evt.key.scancode);
-	else if (evt.type == SDL_EVENT_KEY_UP && keys_pressed_this_frame.find(evt.key.scancode) != keys_pressed_this_frame.end()) {
-		post_events.push_back(evt);
-		return true;
-	}
-	return false;
+static bool defer_key_event(const SDL_Event& evt) {
+	if (evt.type != SDL_EVENT_KEY_DOWN && evt.type != SDL_EVENT_KEY_UP) return false;
+	bool defer = evt.type == SDL_EVENT_KEY_UP && keys_pressed_this_frame.contains(evt.key.scancode);
+	for (const SDL_Event& e : post_events) defer |= e.key.scancode == evt.key.scancode;
+	if (defer) post_events.push_back(evt);
+	else if (evt.type == SDL_EVENT_KEY_DOWN) keys_pressed_this_frame.insert(evt.key.scancode);
+	return defer;
 }
 static void push_deferred_events() {
 	for (SDL_Event& e : post_events)
@@ -503,7 +509,7 @@ static void push_deferred_events() {
 }
 static bool g_callback_frame_refreshed = false; // Set when the script called wait() or refresh_window() during the current frame of callback mode.
 bool nvgt_callback_event(SDL_Event* evt) {
-	if (defer_key_up(*evt)) return false;
+	if (defer_key_event(*evt)) return false;
 	handle_sdl_event(evt);
 	return true;
 }
@@ -537,7 +543,7 @@ void refresh_window() {
 	InputClearFrame();
 	keys_pressed_this_frame.clear();
 	while (SDL_PollEvent(&evt)) {
-		if (!defer_key_up(evt)) handle_sdl_event(&evt);
+		if (!defer_key_event(evt)) handle_sdl_event(&evt);
 	}
 	push_deferred_events();
 }
@@ -644,8 +650,7 @@ void system_tray_menu_item::invoke_callback() {
 		ctx->Execute();
 		release(); // clean up the reference we provided for the parameter
 	}
-	if (new_context) g_ScriptEngine->ReturnContext(ctx);
-	else ctx->PopState();
+	end_nested_call(ctx, new_context);
 }
 system_tray_menu* system_tray_menu_item::get_submenu() {
 	if (_type != SYSTEM_TRAY_SUBMENU) return nullptr;

@@ -1,0 +1,59 @@
+// Tests the git2nvgt plugin with a local repository. AI-generated.
+#pragma plugin git2nvgt
+
+int git_test_calls;
+int git_test_match(git_repository@ repo, const string&in path, const string&in data) {
+	git_test_calls++;
+	assert(repo.active);
+	assert(data == "data");
+	return path == "skipped.txt" ? 1 : 0;
+}
+void git_test_write(const string&in path, const string&in text) {
+	file f(path, "wb");
+	f.write(text);
+	f.close();
+}
+void test_git_closed_repository() {
+	git_repository r;
+	assert(@r.commit_lookup("0123456789012345678901234567890123456789") == null);
+	assert(@r.commit_iterate() == null);
+	assert(@r.commit("a", "b", "c") == null);
+}
+void test_git_repository() {
+	string dir = "tmp/git2nvgt_test" + random(1, 1000000000); // Git makes its files read only, which can prevent deleting the folder.
+	directory_create(dir);
+	git_repository r;
+	assert(r.create(dir) == 0);
+	git_test_write(dir + "/added.txt", "one\n");
+	git_test_write(dir + "/skipped.txt", "two\n");
+	string[] all = {"*"};
+	git_test_calls = 0;
+	assert(r.add_all(all, 0, git_test_match, "data") == 0);
+	assert(git_test_calls == 2);
+	assert(r.entry_count == 1);
+	assert(@r.commit("Me", "me@localhost", "first") != null);
+	assert(r.add_all(all, 0, null, "") == 0);
+	assert(r.entry_count == 2);
+	assert(@r.commit("You", "you@localhost", "second") != null);
+	git_repository_commit_iterator@ it = r.commit_iterate();
+	assert(@it.commit == null); // This used to crash.
+	assert(it++);
+	git_repository_commit@ last = it.commit;
+	assert(last.summary == "second");
+	assert(it++);
+	assert(it.commit.summary == "first");
+	string diff = r.commit_diff(it.commit, last);
+	assert(diff.find("+two") > -1);
+	assert(!(it++));
+	@it = r.commit_iterate({"skipped.txt"});
+	assert(it++);
+	assert(it.commit.summary == "second");
+	assert(!(it++));
+	@it = r.commit_iterate({}, "Me");
+	assert(it++);
+	assert(it.commit.summary == "first");
+	@it = null;
+	assert(r.close());
+	assert(r.commit_diff(last, last) == "");
+	directory_delete(dir);
+}

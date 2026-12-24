@@ -1,0 +1,50 @@
+// AI generated tests for fades, using engines without a device so that nothing is played.
+sound@ fade_test_sound(audio_engine@ e) {
+	float[] pcm(44100 * 2);
+	for (uint i = 0; i < pcm.length(); i++) pcm[i] = 0.5;
+	sound@ s = e.sound();
+	assert(s.load_pcm(pcm, 44100, 2), "loading the test sound");
+	while (!s.load_complete) wait(1);
+	return s;
+}
+float fade_test_peak(float[]@ samples) {
+	float peak = 0;
+	for (uint i = 0; i < samples.length(); i++) {
+		if (!(abs(samples[i]) <= peak)) peak = abs(samples[i]);
+	}
+	return peak;
+}
+void fade_test_current_volume(uint flags, float half, float silence) { // Fading from FLOAT_MAX, meaning the current volume, was once only understood by engines using percentages, others multiplied the samples by it.
+	for (uint way = 0; way < 5; way++) {
+		audio_engine e(AUDIO_ENGINE_NO_DEVICE | AUDIO_ENGINE_NO_CLIP | flags, 44100, 2);
+		sound@ s = fade_test_sound(e);
+		s.play_looped();
+		s.set_fade_in_frames(half, half, 0);
+		e.read(4096);
+		assert(abs(fade_test_peak(e.read(256)) - 0.25) < 0.005, "the sound should start at half volume");
+		string message = "way " + way + ", flags " + flags;
+		if (way == 0) s.set_fade(FLOAT_MAX, silence, 200);
+		else if (way == 1) s.set_fade_in_frames(FLOAT_MAX, silence, 8820);
+		else if (way == 2) s.set_fade_in_milliseconds(FLOAT_MAX, silence, 200);
+		else if (way == 3) s.set_timed_fade_in_frames(FLOAT_MAX, 0, 8820, 0); // Timed fades always use linear volumes.
+		else s.set_timed_fade_in_milliseconds(FLOAT_MAX, 0, 200, 0);
+		float peak = fade_test_peak(e.read(6000));
+		assert(peak < 0.26, message + ": a fade from the current volume should never get louder, got " + peak);
+		assert(peak > 0.2, message + ": the fade should start from the current volume, got " + peak);
+		e.read(8820);
+		peak = fade_test_peak(e.read(256));
+		assert(peak < 0.001, message + ": the fade should have ended in silence, got " + peak);
+	}
+}
+void test_fade_from_current_volume() { fade_test_current_volume(0, 0.5, 0); }
+void test_fade_from_current_volume_percentage() { fade_test_current_volume(AUDIO_ENGINE_PERCENTAGE_ATTRIBUTES, -6.0206, -100); }
+void test_mixer_fade_from_current_volume() {
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE | AUDIO_ENGINE_NO_CLIP, 44100, 2);
+	mixer@ m = e.mixer();
+	sound@ s = fade_test_sound(e);
+	s.set_mixer(m);
+	s.play_looped();
+	m.set_fade(FLOAT_MAX, 0, 200);
+	float peak = fade_test_peak(e.read(6000));
+	assert(peak > 0.4 and peak < 0.51, "a mixer that was never faded starts from full volume, got " + peak);
+}

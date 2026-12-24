@@ -121,3 +121,18 @@ void test_plane() {
 	plane[] planes = {floor, p};
 	assert(planes[1] == p, "plane array storage");
 }
+void test_vector_index() {
+	vector v(1, 2, 3);
+	v[1] = 5;
+	assert(v[0] == 1 and v[1] == 5 and v[2] == 3);
+	int caught = 0;
+	for (uint i = 3; i < 100; i += 48) { // These once accessed whatever memory follows the vector.
+		try {
+			v[i] = 1;
+		} catch { caught++; }
+		try {
+			float f = v[i];
+		} catch { caught++; }
+	}
+	assert(caught == 6);
+}

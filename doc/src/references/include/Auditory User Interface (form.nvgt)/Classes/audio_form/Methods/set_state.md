@@ -14,7 +14,7 @@ bool: true if the state was successfully set, false otherwise.
 ## Remarks:
 A hidden control is skipped when the user presses tab, and `focus` fails on it. Your program can still read and change it. If you hide the control that is currently focused, call `focus` on another one. A button that is hidden is still pressed by enter or escape if it's the primary or cancel button.
 
-A disabled control is announced as disabled, but the form doesn't stop the user from using it: buttons can be pressed and checkboxes toggled. Check `is_enabled` before you act on a button, as in the example. For input boxes and checkboxes, use `set_read_only`.
+Buttons and links can't be pressed while they are disabled. Other types of controls are announced as disabled, but still react to the keyboard. For input boxes and checkboxes, use `set_read_only`.
 
 At least one control on the form must remain visible.
 
@@ -37,11 +37,8 @@ void main() {
 		f.monitor();
 		if (f.is_visible(gift) != f.is_checked(advanced)) f.set_state(gift, true, f.is_checked(advanced));
 		if (f.is_pressed(buy)) {
-			if (!f.is_enabled(buy)) speak("You have already bought this.");
-			else {
-				speak("Thank you!");
-				f.set_state(buy, false, true); // Now announced as a disabled button.
-			}
+			speak("Thank you!");
+			f.set_state(buy, false, true); // Now announced as disabled, and can't be pressed anymore.
 		}
 	}
 }

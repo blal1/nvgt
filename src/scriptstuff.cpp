@@ -31,6 +31,7 @@
 #include <scripthelper.h>
 #include "datastreams.h"
 #include "nvgt.h"
+#include "nvgt_angelscript.h"
 #include "scriptstuff.h"
 #include "timestuff.h"
 
@@ -195,8 +196,8 @@ std::string get_call_stack_ctx(asIScriptContext* ctx) {
 		const char* section = nullptr;
 		int line = 0, col = 0;
 		asIScriptFunction* func = ctx->GetFunction(i);
-		line = ctx->GetLineNumber(i, &col, &section);
-		if (func) {
+		if (func) { // There is none for the frame that separates a destructor or other nested call from the code it interrupted, and GetLineNumber would crash on it.
+			line = ctx->GetLineNumber(i, &col, &section);
 			const char* decl = func->GetDeclaration();
 			if (!decl) decl = "(unknown)";
 			if (!section) section = "(unknown)";
@@ -305,6 +306,7 @@ struct script_function_call_data {
 	int current_statement_count;
 };
 void script_function_line_callback(asIScriptContext* ctx, script_function_call_data* data);
+const asPWORD SCRIPT_FUNCTION_CALL_USERDATA = 0x4e565343; // Key for the script_function_call_data of the innermost script_function::call running on a context.
 static bool dictionary_value_to_primitive(const CScriptDictionary::CIterator& k, int target_type_id, void* dst) {
 	if (target_type_id == asTYPEID_BOOL) {
 		bool b = false;
@@ -477,10 +479,15 @@ CScriptDictionary* script_function_call(asIScriptFunction* func, CScriptDictiona
 		arg_index += 1;
 	}
 	call_data.current_statement_count = 0;
+	script_function_call_data* outer_call; // Set if this call was made from within another one on the same context, whose limit applies again afterwards.
+	outer_call = (script_function_call_data*)ctx->SetUserData(&call_data, SCRIPT_FUNCTION_CALL_USERDATA);
 	ctx->SetLineCallback(asFUNCTION(script_function_line_callback), &call_data, asCALL_CDECL);
 	int xr;
-	xr = ctx->Execute();
-	ctx->SetLineCallback(asFUNCTION(profiler_callback), NULL, asCALL_CDECL);
+	do xr = ctx->Execute();
+	while (xr == asEXECUTION_SUSPENDED); // Such as when the function yields, there is nothing to wait for here.
+	if (outer_call) ctx->SetLineCallback(asFUNCTION(script_function_line_callback), outer_call, asCALL_CDECL);
+	else ctx->SetLineCallback(asFUNCTION(nvgt_line_callback), NULL, asCALL_CDECL);
+	ctx->SetUserData(outer_call, SCRIPT_FUNCTION_CALL_USERDATA);
 	if (xr != asEXECUTION_FINISHED) {
 		if (xr == asEXECUTION_EXCEPTION) {
 			char msg[4096];
@@ -491,7 +498,7 @@ CScriptDictionary* script_function_call(asIScriptFunction* func, CScriptDictiona
 			int line = ctx->GetExceptionLineNumber(&col, &section);
 			snprintf(msg, 4096, "Exception: %s in %s %s at line %d, %d", exc, section ? section : "(unknown)", decl, line, col);
 			failure_reason = msg;
-		} else if (xr == asEXECUTION_SUSPENDED) {
+		} else if (call_data.max_statement_count > 0 && call_data.current_statement_count > call_data.max_statement_count) {
 			char msg[128];
 			snprintf(msg, 128, "maximum statement count of %d exceeded", call_data.max_statement_count);
 			failure_reason = msg;
@@ -529,8 +536,7 @@ CScriptDictionary* script_function_call(asIScriptFunction* func, CScriptDictiona
 		if (args && ret)
 			dictionary_set_value_widened(args, "0", ret, ret_type_id);
 	}
-	if (new_context) g_ScriptEngine->ReturnContext(ctx);
-	else ctx->PopState();
+	end_nested_call(ctx, new_context);
 	g_ScriptEngine->ClearMessageCallback();
 	if (errors)
 		errors->Release();
@@ -542,10 +548,7 @@ failure:
 		errors->InsertLast(&callstack2);
 	}
 	if (ctx) {
-		if (new_context) {
-			ctx->Unprepare();
-			g_ScriptEngine->ReturnContext(ctx);
-		} else ctx->PopState();
+		end_nested_call(ctx, new_context);
 	}
 	if (args) {
 		args->DeleteAll();
@@ -607,11 +610,11 @@ std::string script_function_get_script_property(asIScriptFunction* func) {
 	return std::string(script);
 }
 void script_function_line_callback(asIScriptContext* ctx, script_function_call_data* data) {
-	profiler_callback(ctx, NULL);
-	if (data->max_statement_count < 1) return;
+	nvgt_line_callback(ctx, NULL);
+	if (data->max_statement_count < 1 || ctx->GetState() != asEXECUTION_ACTIVE) return;
 	data->current_statement_count += 1;
 	if (data->current_statement_count > data->max_statement_count)
-		ctx->Suspend();
+		ctx->Abort(); // A suspended context could be neither cleaned up nor used again.
 	return;
 }
 class script_module_bytecode_stream : public asIBinaryStream {

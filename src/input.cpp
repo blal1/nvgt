@@ -103,13 +103,13 @@ void InputDestroy() {
 }
 bool InputEvent(SDL_Event* evt) {
 	if (evt->type == SDL_EVENT_KEY_DOWN) {
-		g_KeysReleased[evt->key.scancode] = 0;
-		if (!evt->key.repeat) g_KeyboardStateChange = true;
 		if (!evt->key.repeat) {
+			g_KeyboardStateChange = true;
+			g_KeysReleased[evt->key.scancode] = 0;
 			g_KeysPressed[evt->key.scancode] = 1;
 			on_key_press(evt->key.scancode);
 		} else {
-			g_KeysRepeating[evt->key.scancode] = 1;
+			if (!g_KeysReleased[evt->key.scancode]) g_KeysRepeating[evt->key.scancode] = 1; // Otherwise the key was forced up while held, and only a new press may bring it back.
 			on_key_repeat(evt->key.scancode);
 		}
 	} else if (evt->type == SDL_EVENT_KEY_UP) {
@@ -227,7 +227,10 @@ bool KeyReleased(int key) {
 	bool r = g_KeysReleased[key] == 1;
 	if (r && g_KeysDown[key] == 1)
 		return false;
-	if (g_LegacyInputMode) g_KeysReleased[key] = 0;
+	if (g_LegacyInputMode) {
+		g_KeysReleased[key] = 0;
+		if (r) g_KeyboardStateChange = true; // As in InputClearFrame.
+	}
 	return r;
 }
 bool key_up(int key) {
@@ -238,9 +241,10 @@ bool insure_key_up(int key) {
 		return false;
 	if (g_KeysDown[key] == 1)
 		g_KeysReleased[key] = 1;
-	else
+	else if (!g_KeysForced[key])
 		return false;
 	g_KeysForced[key] = false;
+	g_KeysRepeating[key] = 0;
 	return true;
 }
 inline bool post_key_event(int key, SDL_EventType evt_type) {
@@ -316,7 +320,7 @@ CScriptArray* keys_down() {
 	if (!g_KeysDown)
 		return array;
 	for (int i = 0; i < g_KeysDownArrayLen; i++) {
-		if (g_KeysDown[i] == 1 || g_KeysForced[i])
+		if (key_down(i))
 			array->InsertLast(&i);
 	}
 	return array;
@@ -700,18 +704,15 @@ std::string joystick::serial() const {
 }
 
 bool joystick::has_led() const {
-	// Only in SDL 3.2.0
-	return false;
+	return stick && SDL_GetBooleanProperty(SDL_GetGamepadProperties(stick), SDL_PROP_GAMEPAD_CAP_RGB_LED_BOOLEAN, false);
 }
 
 bool joystick::can_vibrate() const {
-	// Only in SDL 3.2.0
-	return stick != nullptr;
+	return stick && SDL_GetBooleanProperty(SDL_GetGamepadProperties(stick), SDL_PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN, false);
 }
 
 bool joystick::can_vibrate_triggers() const {
-	// Only in SDL 3.2.0
-	return false;
+	return stick && SDL_GetBooleanProperty(SDL_GetGamepadProperties(stick), SDL_PROP_GAMEPAD_CAP_TRIGGER_RUMBLE_BOOLEAN, false);
 }
 
 int joystick::touchpads() const {
@@ -844,13 +845,13 @@ bool joystick::set(int index) {
 	}
 	js_handle = SDL_GetGamepadJoystick(stick);
 	current_index = index;
-	button_states.resize(SDL_GAMEPAD_BUTTON_COUNT, false);
-	button_pressed_states.resize(SDL_GAMEPAD_BUTTON_COUNT, false);
-	button_released_states.resize(SDL_GAMEPAD_BUTTON_COUNT, false);
-	axis_values.resize(SDL_GAMEPAD_AXIS_COUNT, 0);
+	button_states.assign(SDL_GAMEPAD_BUTTON_COUNT, false);
+	button_pressed_states.assign(SDL_GAMEPAD_BUTTON_COUNT, false);
+	button_released_states.assign(SDL_GAMEPAD_BUTTON_COUNT, false);
+	axis_values.assign(SDL_GAMEPAD_AXIS_COUNT, 0);
 	if (js_handle) {
 		int num_hats = SDL_GetNumJoystickHats(js_handle);
-		hat_values.resize(num_hats < 4 ? num_hats : 4, SDL_HAT_CENTERED);
+		hat_values.assign(num_hats < 4 ? num_hats : 4, SDL_HAT_CENTERED);
 	}
 	// Pump to get most up-to-date info
 	SDL_PumpEvents();

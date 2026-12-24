@@ -5,7 +5,7 @@
 		* const string&in title: the title of the dialog.
 		* const string&in label: the text to display above the text field.
 		* const string&in text: the text to display in the text field.
-		* uint64 flags = 0: reserved, currently ignored.
+		* uint64 flags = 0: reserved, currently ignored. The values in message_box_flags have no effect on this dialog.
 	## Returns:
 		bool: true once the user has closed the dialog, false if it couldn't be shown.
 	## Remarks:

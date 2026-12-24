@@ -1,0 +1,14 @@
+diff --git a/sdk/angelscript/source/as_context.cpp b/sdk/angelscript/source/as_context.cpp
+--- a/sdk/angelscript/source/as_context.cpp
++++ b/sdk/angelscript/source/as_context.cpp
+@@ -5579,6 +5579,10 @@
+ 		{
+ 			int pos = m_currentFunction->scriptData->variables[n]->stackOffset;
+ 
++			// The parameters are alive for the whole function, so the catch block can still use them
++			if (exceptionCaught && pos <= 0)
++				continue;
++
+ 			// If the exception was caught, then only clean up objects within the try block
+ 			if (exceptionCaught)
+ 			{

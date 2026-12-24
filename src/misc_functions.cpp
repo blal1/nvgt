@@ -361,7 +361,7 @@ bool natural_number_sort(const std::string& first, const std::string& second) {
 	std::string a = first, b = second;
 	while (true) {
 		if (a.empty())
-			return true;
+			return !b.empty();
 		if (b.empty())
 			return false;
 		if (isdigit(a[0]) && !isdigit(b[0]))

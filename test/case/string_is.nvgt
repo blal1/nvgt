@@ -5,4 +5,6 @@ void test_string_is() {
 	string mixcase = "AAAaa";
 	assert(!mixcase.is_lower() and !mixcase.is_upper());
 	assert(" ".is_whitespace());
+	assert(" \t\r\n".is_whitespace() and string_recode("\u00a0\u2003", "UTF-8", "UTF-8").is_whitespace());
+	assert(!" a\t".is_whitespace() and !"".is_whitespace() and !"\x01".is_whitespace());
 }

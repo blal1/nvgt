@@ -9,7 +9,7 @@ int[]@: the codes of the keys that are held, or an empty array if there are none
 ## Remarks:
 The keys are in order of their codes, not in the order they were pressed.
 
-Calling this function doesn't use up any state, so you can call it as often as you like. To check a single key, `key_down()` is simpler. Unlike `key_down()`, this function still lists a key that has been marked as released with `insure_key_up()` while the user continues to hold it.
+Calling this function doesn't use up any state, so you can call it as often as you like. To check a single key, `key_down()` is simpler. The list contains exactly the keys for which `key_down()` returns true, so a key that was marked as released with `insure_key_up()` is not in it.
 
 Many keyboards can't report every combination of three or more held keys, so avoid controls that require it.
 

@@ -1,0 +1,10 @@
+#pragma plugin unicode
+
+void test_unicode_script() {
+	assert("A".get_script() == "Latn");
+	assert("α".get_script() == "Grek");
+	assert("А".get_script() == "Cyrl");
+	assert("中".get_script() == "Hani");
+	assert("5".get_script() == "Zyyy");
+	assert("A".has_script("A".get_script()));
+}

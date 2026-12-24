@@ -4,6 +4,6 @@ import os
 from pathlib import Path
 
 def get_version_info():
-	return Path("version").read_text().strip().replace("-", "_")
+	return Path("version").read_text().strip().replace("-", "_").removesuffix("_stable") # Must match the installer name from install/iss_genversion.py.
 
 with open(os.getenv("GITHUB_ENV"), "a") as f: f.write(f"nvgt_version={get_version_info()}\n")

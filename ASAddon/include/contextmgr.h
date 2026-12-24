@@ -19,6 +19,11 @@ BEGIN_AS_NAMESPACE
 
 class CScriptDictionary;
 
+// The id for the context manager user data.
+// The add-ons have reserved the numbers 1000
+// through 1999 for this purpose, so we should be fine.
+const asPWORD CONTEXT_MGR = 1002;
+
 void ScriptSleep(asUINT milliSeconds);
 
 // The internal structure for holding contexts
@@ -26,6 +31,9 @@ struct SContextInfo;
 
 // The signature of the get time callback function
 typedef asUINT (*TIMEFUNC_t)();
+
+// The signature of the function called with a context that ended because of an exception
+typedef void (*EXCEPTIONFUNC_t)(asIScriptContext *ctx);
 
 class CContextMgr
 {
@@ -35,6 +43,10 @@ public:
 
 	// Set the function that the manager will use to obtain the time in milliseconds
 	void SetGetTimeCallback(TIMEFUNC_t func);
+
+	// Set a function that ExecuteScripts() calls for each script or co-routine that fails to
+	// catch an exception. It may call AbortAll().
+	void SetExceptionCallback(EXCEPTIONFUNC_t func);
 
 	// Registers the following:
 	//
@@ -67,6 +79,14 @@ public:
 	// will be added as a co-routine in the same thread as the currCtx.
 	asIScriptContext *AddContextForCoRoutine(asIScriptContext *currCtx, asIScriptFunction *func);
 
+	// Let a context that the application executes by itself, outside of ExecuteScripts(),
+	// create co-routines. Such a context can't be suspended: when it yields, each co-routine
+	// is executed once before it carries on.
+	void AttachContext(asIScriptContext *ctx);
+
+	// Returns true if the manager executes this context, false if it is only attached.
+	bool IsManaged(asIScriptContext *ctx);
+
 	// Execute each script that is not currently sleeping. The function returns after 
 	// each script has been executed once. The application should call this function
 	// for each iteration of the message pump, or game loop, or whatever.
@@ -88,6 +108,9 @@ protected:
 	std::vector<SContextInfo*> m_freeThreads;
 	asUINT                     m_currentThread;
 	TIMEFUNC_t                 m_getTimeFunc;
+	EXCEPTIONFUNC_t            m_exceptionFunc;
+	bool                       m_executing;
+	bool                       m_hasAttached;
 
 	// Statistics for Garbage Collection
 	asUINT   m_numExecutions;

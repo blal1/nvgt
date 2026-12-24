@@ -12,14 +12,12 @@ The dialog contains:
 * a check box to use the screen reader when it is available, if main_config is true,
 * the list of voices,
 * a slider for the rate, from -10 to 10,
-* a slider for the volume, from 0 to 100,
+* a slider for the volume, from 0 to 100, where 100 is the full volume of the voice, 0 in its `volume` property,
 * buttons to save or cancel.
 
 The function returns when the player presses one of the buttons. If the player cancels, the previous settings are restored.
 
 The settings are not written to disk. Call `tts_dump_config()` afterwards and store the result yourself, as shown in the example.
-
-The volume slider currently does not fit the volume of a `tts_voice`, which goes from -100 to 0. As soon as the player moves the slider, the voice is set to full volume, whatever the slider says. If players of your game need to change the volume of the voice, offer your own setting for `tts.volume`.
 
 ## Example:
 ```NVGT

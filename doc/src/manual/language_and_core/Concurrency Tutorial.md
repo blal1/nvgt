@@ -107,6 +107,7 @@ Creating a coroutine doesn't run it yet, it only joins the others that are waiti
 * Your main loop must call `yield()`, or else the coroutines never run. `wait()` doesn't do this for you.
 * Coroutines share one core with the rest of your code, so they don't make a calculation finish sooner. They spread it over many turns of the main loop.
 * If `main` returns while there are coroutines left, NVGT keeps running them until they have all finished.
+* Catch the exceptions you expect within the coroutine itself. One that isn't caught is reported and ends the whole program, just as it would in your main function. Calling `exit()` in a coroutine ends the program too.
 * Don't call something slow such as `url_get` in a coroutine, as the whole game would wait for it. Start it with `async` in the coroutine instead, and yield until it is complete.
 
 This program looks for the factors of a number in a coroutine, while the main loop goes on:

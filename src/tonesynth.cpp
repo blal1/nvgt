@@ -26,6 +26,7 @@
 tone_synth::tone_synth() {
 	gen = new elz_tonar{};
 	el_tonar_reset(gen);
+	el_tonar_set_allow_silence(gen, 1);
 }
 tone_synth::~tone_synth() {
 	if (!gen) return;
@@ -51,7 +52,7 @@ void tone_synth::set_waveform(int type) {
 	el_tonar_set_waveform(gen, real_type);
 }
 int tone_synth::get_waveform() {
-	return bgt_to_tonar_waveform(el_tonar_get_waveform(gen));
+	return tonar_to_bgt_waveform(el_tonar_get_waveform(gen));
 }
 void tone_synth::set_volume(double db) {
 	el_tonar_set_volume(gen, db);
@@ -195,6 +196,12 @@ int tone_synth::bgt_to_tonar_waveform(int type) {
 	if (type == 2) return 2;
 	if (type == 3) return 0;
 	if (type == 4) return 1;
+	return -1;
+}
+int tone_synth::tonar_to_bgt_waveform(int type) {
+	for (int i = 1; i <= 4; i++) {
+		if (bgt_to_tonar_waveform(i) == type) return i;
+	}
 	return -1;
 }
 tone_synth *script_tone_synth_factory() {

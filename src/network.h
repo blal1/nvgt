@@ -31,6 +31,29 @@
 #include <scriptarray.h>
 
 extern bool g_enet_initialized;
+// A recursive mutex whose holder can let another thread in. Just unlocking and locking it again usually gives it straight back to the same thread.
+class network_mutex {
+	std::recursive_mutex mutex;
+	std::atomic<unsigned int> waiting, turns;
+public:
+	network_mutex() : waiting(0), turns(0) {}
+	void lock() {
+		waiting++;
+		mutex.lock();
+		waiting--;
+		turns++;
+	}
+	void unlock() {
+		mutex.unlock();
+	}
+	// Call with the lock held once: releases it, and if other threads wait for it, only takes it back after one of them got it.
+	void give_way() {
+		unsigned int turn = turns;
+		unlock();
+		while (waiting && turns == turn) std::this_thread::yield();
+		lock();
+	}
+};
 class network_event;
 // An event the host gave, with its peer's bookkeeping already done, waiting to become a network_event.
 struct network_pending_event {
@@ -47,7 +70,7 @@ class network {
 	unsigned char channel_count;
 	ENetPeer* get_peer(asQWORD peer_id);
 	// Keeping connections alive while the script can't call request(): a modal file dialog, a menu being navigated, a message box, a long load. Without servicing, enet sends no acknowledgements or pings, and peers time out after 10 to 35 seconds. Once request() hasn't been called for keep_alive_time milliseconds, a background thread services the host, keeping each event it gets in held_events, in order, for request() to return. All use of the host is under mutex.
-	std::recursive_mutex mutex;
+	network_mutex mutex;
 	std::thread keeper;
 	std::atomic<bool> keeper_stop;
 	std::atomic<unsigned int> keep_alive_ms;
@@ -71,7 +94,7 @@ class network {
 	void reset_totals() {
 		total_sent_data = total_sent_packets = total_received_data = total_received_packets = 0;
 	}
-	typedef std::lock_guard<std::recursive_mutex> host_lock;
+	typedef std::lock_guard<network_mutex> host_lock;
 public:
 	bool is_client;
 	bool IPv6enabled;

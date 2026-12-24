@@ -45,6 +45,86 @@ void test_network_keep_alive_basic() {
 	server.destroy();
 }
 
+// A thread waiting in request() must not hold up the other threads that use the same network object, must still wait for its whole timeout, and must get what arrives meanwhile in order.
+funcdef void network_wait_func();
+network@ network_wait_client;
+string[] network_wait_got;
+uint64 network_wait_time;
+void network_wait_none() {
+	timer t;
+	while (t.elapsed < 1000) {
+		if (network_wait_client.request(1000 - t.elapsed).type != event_none) return;
+	}
+	network_wait_time = t.elapsed;
+}
+void network_wait_receive() {
+	while (network_wait_got.length() < 50) {
+		const network_event@ e = network_wait_client.request(3000);
+		if (e.type != event_receive) return;
+		network_wait_got.insert_last(e.message);
+	}
+}
+void network_wait_destroyed() {
+	timer t;
+	network_wait_client.request(5000);
+	network_wait_time = t.elapsed;
+}
+void test_network_request_other_threads() {
+	network server;
+	network client;
+	@network_wait_client = client;
+	assert(server.setup_local_server(34993, 1, 1));
+	assert(client.setup_client(1, 1));
+	assert(client.connect("127.0.0.1", 34993) > 0);
+	uint64 peer = 0;
+	bool client_in = false;
+	timer t;
+	while ((peer == 0 or !client_in) and t.elapsed < 5000) {
+		const network_event@ s = server.request(5);
+		if (s.type == event_connect) peer = s.peer_id;
+		const network_event@ c = client.request(5);
+		if (c.type == event_connect) client_in = true;
+	}
+	assert(peer > 0 and client_in);
+	// Sending while another thread waits.
+	network_wait_time = 0;
+	async<void> none(network_wait_func(network_wait_none));
+	wait(100);
+	t.restart();
+	for (int i = 0; i < 10; i++) assert(client.send_reliable(1, "" + i, 0));
+	uint64 blocked = t.elapsed;
+	string heard;
+	while (heard.length() < 10 and t.elapsed < 800) {
+		const network_event@ s = server.request(5);
+		if (s.type == event_receive) heard += s.message;
+	}
+	none.wait();
+	assert(blocked < 500, "send blocked for " + blocked + " ms");
+	assert(heard == "0123456789");
+	assert(network_wait_time >= 990 and network_wait_time < 2000, "request waited " + network_wait_time + " ms");
+	// Receiving in one thread while another sends.
+	network_wait_got.resize(0);
+	async<void> receive(network_wait_func(network_wait_receive));
+	for (int i = 0; i < 50; i++) {
+		assert(server.send_reliable(peer, "" + i, 0));
+		assert(client.send_reliable(1, "x", 0));
+		server.request(1);
+	}
+	t.restart();
+	while (!receive.try_wait(0) and t.elapsed < 5000) server.request(5);
+	receive.wait();
+	assert(network_wait_got.length() == 50);
+	for (int i = 0; i < 50; i++) assert(network_wait_got[i] == "" + i);
+	// Destroying it ends the wait.
+	async<void> destroyed(network_wait_func(network_wait_destroyed));
+	wait(100);
+	client.destroy();
+	destroyed.wait();
+	assert(network_wait_time < 3000, "request still waited " + network_wait_time + " ms after destroy()");
+	@network_wait_client = null;
+	server.destroy();
+}
+
 // Level-3 test (16 s): a client that can't call request() for longer than ENet's shortest timeout (10 s) stays connected and receives queued packets in order.
 const int test_network_keep_alive_long_level = 3;
 void test_network_keep_alive_long() {

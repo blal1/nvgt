@@ -1,0 +1,12 @@
+// AI generated test: channels are numbered from 0, so a network with 2 of them has no channel 2.
+void test_network_send_invalid_channel() {
+	network server;
+	assert(server.setup_local_server(34994, 2, 1));
+	assert(server.send_reliable(0, "x", 0) and server.send_reliable(0, "x", 1));
+	assert(!server.send_reliable(0, "x", 2), "broadcasting on a channel that doesn't exist claimed success");
+	assert(!server.send_reliable(0, "x", 3));
+	server.destroy();
+	assert(server.setup_local_server(34994, 0, 1)); // 0 means as many as possible.
+	assert(server.send_reliable(0, "x", 0) and server.send_reliable(0, "x", 254));
+	server.destroy();
+}

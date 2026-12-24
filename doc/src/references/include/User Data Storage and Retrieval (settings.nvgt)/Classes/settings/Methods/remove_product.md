@@ -7,4 +7,4 @@ Deletes the settings file and the folder of the current product.
 bool: true on success, false if the object isn't active or something could not be deleted.
 
 ## Remarks:
-Keep nothing else in the folder of the product if you use this method, because everything in it may be deleted. If `has_other_products()` returns true, the method tries to delete the company folder instead, so don't use it on other platforms than Windows if you have several products.
+The folder of the product is deleted with everything in it, so keep nothing else there if you use this method. The folder of the company is deleted as well if nothing else, such as another product, remains in it.

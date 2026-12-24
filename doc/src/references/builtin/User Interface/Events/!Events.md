@@ -26,7 +26,7 @@ Remove a listener with the `-=` operator or with `remove(listener)`. You can als
 
 Object listeners and method listeners only hold a weak reference to their object, so being registered with an event doesn't keep an object alive. Once the object is destroyed, its listener is removed automatically the next time the event fires.
 
-A listener may add and remove listeners while it is being called. Be aware that if it removes itself or one that comes before it, the rest of the list moves up by one position, so the listener that comes next is skipped for this one event.
+A listener can add or remove listeners of the event that is calling it, itself included. A listener that is removed before its turn is not called. One that is added is first called the next time the event fires, wherever it was inserted.
 
 ## Polling or events?
 Polling, which means calling functions such as `key_pressed()` in your loop, keeps the whole flow of a game in one place and is the easiest way to start. Events are useful when the order of the input matters, when several independent parts of a program are interested in it, or when polling could miss something, such as very short touches.

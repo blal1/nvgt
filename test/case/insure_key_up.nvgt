@@ -1,0 +1,51 @@
+// Tests that insure_key_up releases simulated keys until they are pressed again, and that keys_down agrees with key_down, with legacy_input_mode on and off.
+// Scripts can't make a physical key repeat, see test/interact/insure_key_up.nvgt for that.
+string insure_key_up_state() {
+	bool down = key_down(KEY_F21);
+	assert((keys_down().find(KEY_F21) > -1) == down, "keys_down and key_down disagree");
+	return down ? "d" : "-";
+}
+string insure_key_up_log() {
+	string log;
+	simulate_key_down(KEY_F21);
+	refresh_window();
+	key_pressed(KEY_F21);
+	log += insure_key_up_state();
+	log += insure_key_up(KEY_F21) ? "t" : "f";
+	log += insure_key_up_state();
+	log += key_released(KEY_F21) ? "r" : "-"; // Forcing a key up must not pretend that the user released it.
+	for (int i = 0; i < 3; i++) refresh_window();
+	log += insure_key_up_state();
+	simulate_key_down(KEY_F21);
+	refresh_window();
+	log += insure_key_up_state();
+	key_pressed(KEY_F21);
+	simulate_key_up(KEY_F21);
+	refresh_window();
+	log += insure_key_up_state();
+	log += key_released(KEY_F21) ? "r" : "-";
+	log += insure_key_up(KEY_F21) ? "t" : "f"; // Nothing to do for a key that isn't held.
+	// A new press that wasn't processed yet is not visible anywhere until the next refresh.
+	simulate_key_down(KEY_F21);
+	refresh_window();
+	simulate_key_up(KEY_F21);
+	refresh_window();
+	simulate_key_down(KEY_F21);
+	log += insure_key_up_state();
+	refresh_window();
+	log += insure_key_up_state();
+	key_pressed(KEY_F21);
+	simulate_key_up(KEY_F21);
+	for (int i = 0; i < 2; i++) refresh_window();
+	key_released(KEY_F21);
+	return log;
+}
+void test_insure_key_up() {
+	clipboard_get_text(); // Initializes the input system without needing to show a window.
+	string legacy_log = insure_key_up_log();
+	legacy_input_mode = false;
+	string per_frame_log = insure_key_up_log();
+	legacy_input_mode = true;
+	assert(legacy_log == "dt---d-rf-d", legacy_log);
+	assert(per_frame_log == "dt---d-rf-d", per_frame_log);
+}

@@ -256,7 +256,9 @@ bool CDebugger::CheckBreakPoint(asIScriptContext *ctx)
 			// We need to check for a breakpoint at entering the function
 			if( m_breakPoints[n].func )
 			{
-				if( m_breakPoints[n].name == func->GetName() )
+				// Accept the name on its own, or qualified with the class or namespace the function is in
+				string scope = func->GetObjectName() ? func->GetObjectName() : func->GetNamespace();
+				if( m_breakPoints[n].name == func->GetName() || m_breakPoints[n].name == scope + "::" + func->GetName() )
 				{
 					stringstream s;
 					s << "Entering function '" << m_breakPoints[n].name << "'. Transforming it into break point" << endl;
@@ -921,6 +923,7 @@ void CDebugger::PrintCallstack(asIScriptContext *ctx)
 	int lineNbr = 0;
 	for( asUINT n = 0; n < ctx->GetCallstackSize(); n++ )
 	{
+		if (!ctx->GetFunction(n)) continue; // Separates a nested call such as a destructor from the code it interrupted.
 		lineNbr = ctx->GetLineNumber(n, 0, &file);
 		s << (file ? file : "{unnamed}") << ":" << lineNbr << "; " << ctx->GetFunction(n)->GetDeclaration() << endl;
 	}

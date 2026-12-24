@@ -11,7 +11,7 @@ Creates a link and adds it to the form.
 int: the control index of the new link, or -1 if there was an error. To get error information, see `audio_form::get_last_error();`.
 
 ## Remarks:
-When the user presses space on the link, the form opens the address with `urlopen` and says so. Enter currently doesn't activate links.
+When the user presses space or enter on the link, the form opens the address with `urlopen` and says so.
 
 The address is checked at that moment. It can have any scheme (`https:`, `mailto:`, `file:` and so on), or be a bare host name such as `nvgt.dev`, optionally with a port and a path. If the address is empty or invalid or can't be opened, the user hears a message about it.
 

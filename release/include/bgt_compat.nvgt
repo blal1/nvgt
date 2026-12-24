@@ -34,7 +34,7 @@ string string_trim_left(const string& in str, uint count) {
 }
 string string_trim_right(const string& in str, uint count) {
 	if (str == "") return str;
-	if (count > 0 and str.length() == 1) return "";
+	if (count >= str.length()) return "";
 	return str.slice(0, str.length() - count);
 }
 string string_mid(const string& in str, uint start, int count) {
@@ -84,7 +84,9 @@ string get_last_error_text() {
 	return "";
 }
 shared double string_to_number(const string& in num) {
-	return parse_double(num.trim_whitespace_left());
+	string text = num.trim_whitespace_left();
+	if (text.length() > 1 and text[0] == "+" and (text[1].is_digits() or text[1] == ".")) text.erase(0, 1); // parse_double refuses the plus sign that BGT accepted.
+	return parse_double(text);
 }
 bool show_game_window(const string& in title) {
 	return show_window(title) !is null;
@@ -149,9 +151,11 @@ const string get_DIRECTORY_MY_DOCUMENTS() property {
 //screen reader legacy function
 // Try to use NVGT's screen reader functions where possible. They are both much more efficient, and more powerful.
 bool screen_reader_is_running(int reader) {
-	if (reader == 1 and screen_reader_detect() == "JAWS") return (true);
-	if (reader == 2 and screen_reader_detect() == "SYSTEM_ACCESS") return (true);
-	if (reader == 4 and screen_reader_detect() == "NVDA") return (true);
+	string running = screen_reader_detect();
+	if (reader == JAWS and running == "JAWS") return (true);
+	if (reader == WINDOW_EYES and running == "WindowEyes") return (true);
+	if (reader == SYSTEM_ACCESS and running == "SystemAccess") return (true);
+	if (reader == NVDA and running == "NVDA") return (true);
 	return (false);
 }
 //screen reader constants
@@ -253,6 +257,7 @@ bool set_sound_storage(const string&in filename, bool reset = false) {
 	if (reset and filename.is_empty()) {
 		@sound_default_pack = null;
 		sound_storage = "";
+		return true;
 	}
 	pack@p = open_pack(filename);
 	if (@p == null) return false;
@@ -280,10 +285,12 @@ bool set_sound_storage(const string&in filename, const string&in key = "", bool 
 	if (reset and filename.is_empty()) {
 		@sound_default_pack = null;
 		sound_storage = "";
+		return true;
 	}
 	pack_file@p = open_pack(filename, key, force_encryption);
 	if(@p == null) return false;
 	@sound_default_pack = p;
+	sound_storage = filename;
 	return true;
 }
 string get_sound_storage() {

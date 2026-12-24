@@ -31,6 +31,7 @@
 
 #include <memory>
 #include <sstream>
+#include <atomic>
 #include <unordered_map>
 
 int g_StringTypeid = 0;  // Local copy for plugin use
@@ -347,7 +348,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("INCR", key), result);
 		return result;
 	}
@@ -357,7 +358,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("DECR", key), result);
 		return result;
 	}
@@ -367,7 +368,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("INCRBY", key, increment), result);
 		return result;
 	}
@@ -377,7 +378,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("DECRBY", key, decrement), result);
 		return result;
 	}
@@ -387,7 +388,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("APPEND", key, value), result);
 		return result;
 	}
@@ -397,7 +398,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("STRLEN", key), result);
 		return result;
 	}
@@ -418,7 +419,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("SETRANGE", key, offset, value), result);
 		return result;
 	}
@@ -428,7 +429,7 @@ public:
 			m_last_error = "Not connected";
 			return false;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("SETNX", key, value), result);
 		return result > 0;
 	}
@@ -544,7 +545,7 @@ public:
 			m_last_error = "Not connected";
 			return false;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("EXISTS", key), result);
 		return result > 0;
 	}
@@ -554,7 +555,7 @@ public:
 			m_last_error = "Not connected";
 			return false;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("DEL", key), result);
 		return result > 0;
 	}
@@ -564,7 +565,7 @@ public:
 			m_last_error = "Not connected";
 			return false;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("EXPIRE", key, seconds), result);
 		return result > 0;
 	}
@@ -574,7 +575,7 @@ public:
 			m_last_error = "Not connected";
 			return -2;
 		}
-		Int64 result;
+		Int64 result = -2;
 		execute_command(make_command("TTL", key), result);
 		return result;
 	}
@@ -620,7 +621,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("LPUSH", key, value), result);
 		return result;
 	}
@@ -630,7 +631,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("RPUSH", key, value), result);
 		return result;
 	}
@@ -662,7 +663,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("LLEN", key), result);
 		return result;
 	}
@@ -714,7 +715,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("LREM", key, count, value), result);
 		return result;
 	}
@@ -733,7 +734,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("LINSERT", key, before_after, pivot, value), result);
 		return result;
 	}
@@ -743,9 +744,8 @@ public:
 			m_last_error = "Not connected";
 			return false;
 		}
-		Int64 result;
-		execute_command(make_command("HSET", key, field, value), result);
-		return true;
+		Int64 result = 0;
+		return execute_command(make_command("HSET", key, field, value), result);
 	}
 
 	std::string hget(const std::string& key, const std::string& field) {
@@ -764,7 +764,7 @@ public:
 			m_last_error = "Not connected";
 			return false;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("HEXISTS", key, field), result);
 		return result > 0;
 	}
@@ -774,7 +774,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("HDEL", key, field), result);
 		return result;
 	}
@@ -784,7 +784,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("HLEN", key), result);
 		return result;
 	}
@@ -861,7 +861,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("HINCRBY", key, field, increment), result);
 		return result;
 	}
@@ -882,7 +882,7 @@ public:
 			m_last_error = "Not connected";
 			return false;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("HSETNX", key, field, value), result);
 		return result > 0;
 	}
@@ -892,7 +892,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("SADD", key, member), result);
 		return result;
 	}
@@ -910,7 +910,7 @@ public:
 			std::string* member = static_cast<std::string*>(members->At(i));
 			cmd.add(*member);
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(cmd, result);
 		return result;
 	}
@@ -920,7 +920,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("SCARD", key), result);
 		return result;
 	}
@@ -930,7 +930,7 @@ public:
 			m_last_error = "Not connected";
 			return false;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("SISMEMBER", key, member), result);
 		return result > 0;
 	}
@@ -962,7 +962,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("SREM", key, member), result);
 		return result;
 	}
@@ -1106,7 +1106,7 @@ public:
 			m_last_error = "Not connected";
 			return false;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("SMOVE", source, destination, member), result);
 		return result > 0;
 	}
@@ -1116,7 +1116,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("PUBLISH", channel, message), result);
 		return result;
 	}
@@ -1126,7 +1126,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("ZADD", key, score, member), result);
 		return result;
 	}
@@ -1136,7 +1136,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("ZCARD", key), result);
 		return result;
 	}
@@ -1146,7 +1146,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("ZCOUNT", key, min, max), result);
 		return result;
 	}
@@ -1217,7 +1217,7 @@ public:
 			m_last_error = "Not connected";
 			return -1;
 		}
-		Int64 result;
+		Int64 result = -1;
 		if (execute_command(make_command("ZRANK", key, member), result))
 			return result;
 		return -1;
@@ -1228,7 +1228,7 @@ public:
 			m_last_error = "Not connected";
 			return -1;
 		}
-		Int64 result;
+		Int64 result = -1;
 		if (execute_command(make_command("ZREVRANK", key, member), result))
 			return result;
 		return -1;
@@ -1239,7 +1239,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("ZREM", key, member), result);
 		return result;
 	}
@@ -1287,7 +1287,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("ZREMRANGEBYRANK", key, start, stop), result);
 		return result;
 	}
@@ -1297,7 +1297,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("ZREMRANGEBYSCORE", key, min, max), result);
 		return result;
 	}
@@ -1307,7 +1307,7 @@ public:
 			m_last_error = "Not connected";
 			return false;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("SETBIT", key, offset, value ? 1 : 0), result);
 		return result > 0;
 	}
@@ -1317,7 +1317,7 @@ public:
 			m_last_error = "Not connected";
 			return false;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("GETBIT", key, offset), result);
 		return result > 0;
 	}
@@ -1327,7 +1327,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result;
+		Int64 result = 0;
 		if (start == -1 || end == -1)
 			execute_command(make_command("BITCOUNT", key), result);
 		else
@@ -1350,7 +1350,7 @@ public:
 			std::string* key = static_cast<std::string*>(keys->At(i));
 			cmd.add(*key);
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(cmd, result);
 		return result;
 	}
@@ -1360,7 +1360,7 @@ public:
 			m_last_error = "Not connected";
 			return -1;
 		}
-		Int64 result;
+		Int64 result = -1;
 		if (start == -1 || end == -1)
 			execute_command(make_command("BITPOS", key, bit ? 1 : 0), result);
 		else
@@ -1389,7 +1389,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("DBSIZE"), result);
 		return result;
 	}
@@ -1430,7 +1430,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("LASTSAVE"), result);
 		return result;
 	}
@@ -1619,7 +1619,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("GEOADD", key, longitude, latitude, member), result);
 		return result;
 	}
@@ -1772,7 +1772,7 @@ public:
 			m_last_error = "Not connected";
 			return false;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("PFADD", key, element), result);
 		return result > 0;
 	}
@@ -1790,7 +1790,7 @@ public:
 			std::string* element = static_cast<std::string*>(elements->At(i));
 			cmd.add(*element);
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(cmd, result);
 		return result > 0;
 	}
@@ -1800,7 +1800,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("PFCOUNT", key), result);
 		return result;
 	}
@@ -1818,7 +1818,7 @@ public:
 			std::string* key = static_cast<std::string*>(keys->At(i));
 			cmd.add(*key);
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(cmd, result);
 		return result;
 	}
@@ -1996,7 +1996,7 @@ public:
 		Array cmd = make_command("MEMORY", "USAGE", key);
 		if (samples > 0)
 			cmd.add("SAMPLES").add(NumberFormatter::format(samples));
-		Int64 result;
+		Int64 result = 0;
 		execute_command(cmd, result);
 		return result;
 	}
@@ -2129,7 +2129,7 @@ public:
 			m_last_error = "Not connected";
 			return -1;
 		}
-		Int64 result;
+		Int64 result = -1;
 		execute_command(make_command("CLIENT", "ID"), result);
 		return result;
 	}
@@ -2210,7 +2210,7 @@ public:
 			m_last_error = "Not connected";
 			return false;
 		}
-		Int64 result;
+		Int64 result = 0;
 		execute_command(make_command("ACL", "DELUSER", username), result);
 		return result > 0;
 	}
@@ -2361,7 +2361,8 @@ private:
 	std::vector<std::string> m_channels;
 	std::unordered_map<std::string, std::vector<std::string>> m_messages;
 	Mutex m_messages_mutex;
-	bool m_running;
+	std::atomic<bool> m_running; // Cleared by the thread when it ends.
+	bool m_started = false; // The thread has yet to be joined.
 
 public:
 	blocking_redis_subscriber() : plugin_refcounted(new Client()), m_host("localhost"), m_port(6379), m_running(false) {}
@@ -2408,21 +2409,23 @@ public:
 			m_last_error = "Already running";
 			return false;
 		}
+		stop(); // In case the last thread ended by itself.
 		m_channels.clear();
 		for (uint32_t i = 0; i < channels->GetSize(); ++i) {
 			std::string* channel = static_cast<std::string*>(channels->At(i));
 			m_channels.push_back(*channel);
 		}
-		m_running = true;
+		m_stop_event.reset();
+		m_running = m_started = true;
 		m_thread.start(*this);
 		return true;
 	}
 
 	void stop() {
-		if (m_running) {
+		if (m_started) {
 			m_stop_event.set();
 			m_thread.join();
-			m_running = false;
+			m_running = m_started = false;
 		}
 	}
 
@@ -2521,6 +2524,7 @@ public:
 		} catch (...) {
 			m_last_error = "Unknown error in subscriber thread";
 		}
+		m_running = false;
 	}
 };
 
@@ -2591,8 +2595,8 @@ void RegisterRedis(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("redis_client", "bool setnx(const string&in, const string&in)", asMETHOD(redis_client, setnx), asCALL_THISCALL);
 	engine->RegisterObjectMethod("redis_client", "bool setex(const string&in, int64, const string&in)", asMETHOD(redis_client, setex), asCALL_THISCALL);
 	engine->RegisterObjectMethod("redis_client", "bool psetex(const string&in, int64, const string&in)", asMETHOD(redis_client, psetex), asCALL_THISCALL);
-	engine->RegisterObjectMethod("redis_client", "array<string>@ mget(array<string>@)", asMETHOD(redis_client, mget), asCALL_THISCALL);
-	engine->RegisterObjectMethod("redis_client", "bool mset(array<string>@)", asMETHODPR(redis_client, mset, (CScriptArray*), bool), asCALL_THISCALL);
+	engine->RegisterObjectMethod("redis_client", "array<string>@ mget(array<string>@+)", asMETHOD(redis_client, mget), asCALL_THISCALL);
+	engine->RegisterObjectMethod("redis_client", "bool mset(array<string>@+)", asMETHODPR(redis_client, mset, (CScriptArray*), bool), asCALL_THISCALL);
 	engine->RegisterObjectMethod("redis_client", "bool mset(dictionary@)", asMETHODPR(redis_client, mset, (CScriptDictionary*), bool), asCALL_THISCALL);
 	// Key operations
 	engine->RegisterObjectMethod("redis_client", "bool exists(const string&in)", asMETHOD(redis_client, exists), asCALL_THISCALL);
@@ -2627,7 +2631,7 @@ void RegisterRedis(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("redis_client", "bool hsetnx(const string&in, const string&in, const string&in)", asMETHOD(redis_client, hsetnx), asCALL_THISCALL);
 	// Set operations
 	engine->RegisterObjectMethod("redis_client", "int64 sadd(const string&in, const string&in)", asMETHODPR(redis_client, sadd, (const std::string&, const std::string&), int64_t), asCALL_THISCALL);
-	engine->RegisterObjectMethod("redis_client", "int64 sadd(const string&in, array<string>@)", asMETHODPR(redis_client, sadd, (const std::string&, CScriptArray*), int64_t), asCALL_THISCALL);
+	engine->RegisterObjectMethod("redis_client", "int64 sadd(const string&in, array<string>@+)", asMETHODPR(redis_client, sadd, (const std::string&, CScriptArray*), int64_t), asCALL_THISCALL);
 	engine->RegisterObjectMethod("redis_client", "int64 scard(const string&in)", asMETHOD(redis_client, scard), asCALL_THISCALL);
 	engine->RegisterObjectMethod("redis_client", "bool sismember(const string&in, const string&in)", asMETHOD(redis_client, sismember), asCALL_THISCALL);
 	engine->RegisterObjectMethod("redis_client", "array<string>@ smembers(const string&in)", asMETHOD(redis_client, smembers), asCALL_THISCALL);
@@ -2635,9 +2639,9 @@ void RegisterRedis(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("redis_client", "string spop(const string&in)", asMETHOD(redis_client, spop), asCALL_THISCALL);
 	engine->RegisterObjectMethod("redis_client", "string srandmember(const string&in)", asMETHOD(redis_client, srandmember), asCALL_THISCALL);
 	engine->RegisterObjectMethod("redis_client", "array<string>@ srandmember_count(const string&in, int64)", asMETHOD(redis_client, srandmember_count), asCALL_THISCALL);
-	engine->RegisterObjectMethod("redis_client", "array<string>@ sunion(array<string>@)", asMETHOD(redis_client, sunion), asCALL_THISCALL);
-	engine->RegisterObjectMethod("redis_client", "array<string>@ sinter(array<string>@)", asMETHOD(redis_client, sinter), asCALL_THISCALL);
-	engine->RegisterObjectMethod("redis_client", "array<string>@ sdiff(array<string>@)", asMETHOD(redis_client, sdiff), asCALL_THISCALL);
+	engine->RegisterObjectMethod("redis_client", "array<string>@ sunion(array<string>@+)", asMETHOD(redis_client, sunion), asCALL_THISCALL);
+	engine->RegisterObjectMethod("redis_client", "array<string>@ sinter(array<string>@+)", asMETHOD(redis_client, sinter), asCALL_THISCALL);
+	engine->RegisterObjectMethod("redis_client", "array<string>@ sdiff(array<string>@+)", asMETHOD(redis_client, sdiff), asCALL_THISCALL);
 	engine->RegisterObjectMethod("redis_client", "bool smove(const string&in, const string&in, const string&in)", asMETHOD(redis_client, smove), asCALL_THISCALL);
 	// Sorted set operations
 	engine->RegisterObjectMethod("redis_client", "int64 zadd(const string&in, double, const string&in)", asMETHOD(redis_client, zadd), asCALL_THISCALL);
@@ -2657,7 +2661,7 @@ void RegisterRedis(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("redis_client", "bool setbit(const string&in, int64, bool)", asMETHOD(redis_client, setbit), asCALL_THISCALL);
 	engine->RegisterObjectMethod("redis_client", "bool getbit(const string&in, int64)", asMETHOD(redis_client, getbit), asCALL_THISCALL);
 	engine->RegisterObjectMethod("redis_client", "int64 bitcount(const string&in, int64 = -1, int64 = -1)", asMETHOD(redis_client, bitcount), asCALL_THISCALL);
-	engine->RegisterObjectMethod("redis_client", "int64 bitop(const string&in, const string&in, array<string>@)", asMETHOD(redis_client, bitop), asCALL_THISCALL);
+	engine->RegisterObjectMethod("redis_client", "int64 bitop(const string&in, const string&in, array<string>@+)", asMETHOD(redis_client, bitop), asCALL_THISCALL);
 	engine->RegisterObjectMethod("redis_client", "int64 bitpos(const string&in, bool, int64 = -1, int64 = -1)", asMETHOD(redis_client, bitpos), asCALL_THISCALL);
 	// Server operations
 	engine->RegisterObjectMethod("redis_client", "string info(const string&in = \"\")", asMETHOD(redis_client, info), asCALL_THISCALL);
@@ -2676,7 +2680,7 @@ void RegisterRedis(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("redis_client", "redis_value@ exec()", asMETHOD(redis_client, exec), asCALL_THISCALL);
 	engine->RegisterObjectMethod("redis_client", "bool discard()", asMETHOD(redis_client, discard), asCALL_THISCALL);
 	engine->RegisterObjectMethod("redis_client", "bool watch(const string&in)", asMETHODPR(redis_client, watch, (const std::string&), bool), asCALL_THISCALL);
-	engine->RegisterObjectMethod("redis_client", "bool watch(array<string>@)", asMETHODPR(redis_client, watch, (CScriptArray*), bool), asCALL_THISCALL);
+	engine->RegisterObjectMethod("redis_client", "bool watch(array<string>@+)", asMETHODPR(redis_client, watch, (CScriptArray*), bool), asCALL_THISCALL);
 	engine->RegisterObjectMethod("redis_client", "bool unwatch()", asMETHOD(redis_client, unwatch), asCALL_THISCALL);
 	// Lua scripting
 	engine->RegisterObjectMethod("redis_client", "redis_value@ eval(const string&in, array<string>@ = null, array<string>@ = null)", asMETHOD(redis_client, eval), asCALL_THISCALL);
@@ -2686,17 +2690,17 @@ void RegisterRedis(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("redis_client", "bool script_flush()", asMETHOD(redis_client, script_flush), asCALL_THISCALL);
 	// Geospatial commands
 	engine->RegisterObjectMethod("redis_client", "int64 geoadd(const string&in, double, double, const string&in)", asMETHOD(redis_client, geoadd), asCALL_THISCALL);
-	engine->RegisterObjectMethod("redis_client", "array<array<double>@>@ geopos(const string&in, array<string>@)", asMETHOD(redis_client, geopos), asCALL_THISCALL);
+	engine->RegisterObjectMethod("redis_client", "array<array<double>@>@ geopos(const string&in, array<string>@+)", asMETHOD(redis_client, geopos), asCALL_THISCALL);
 	engine->RegisterObjectMethod("redis_client", "double geodist(const string&in, const string&in, const string&in, const string&in = \"m\")", asMETHOD(redis_client, geodist), asCALL_THISCALL);
 	engine->RegisterObjectMethod("redis_client", "array<string>@ georadius(const string&in, double, double, double, const string&in, bool = false, bool = false, bool = false, int64 = -1)", asMETHOD(redis_client, georadius), asCALL_THISCALL);
 	engine->RegisterObjectMethod("redis_client", "array<string>@ georadiusbymember(const string&in, const string&in, double, const string&in, bool = false, bool = false, bool = false, int64 = -1)", asMETHOD(redis_client, georadiusbymember), asCALL_THISCALL);
 	engine->RegisterObjectMethod("redis_client", "string geohash(const string&in, const string&in)", asMETHOD(redis_client, geohash), asCALL_THISCALL);
 	// HyperLogLog commands
 	engine->RegisterObjectMethod("redis_client", "bool pfadd(const string&in, const string&in)", asMETHODPR(redis_client, pfadd, (const std::string&, const std::string&), bool), asCALL_THISCALL);
-	engine->RegisterObjectMethod("redis_client", "bool pfadd(const string&in, array<string>@)", asMETHODPR(redis_client, pfadd, (const std::string&, CScriptArray*), bool), asCALL_THISCALL);
+	engine->RegisterObjectMethod("redis_client", "bool pfadd(const string&in, array<string>@+)", asMETHODPR(redis_client, pfadd, (const std::string&, CScriptArray*), bool), asCALL_THISCALL);
 	engine->RegisterObjectMethod("redis_client", "int64 pfcount(const string&in)", asMETHODPR(redis_client, pfcount, (const std::string&), int64_t), asCALL_THISCALL);
-	engine->RegisterObjectMethod("redis_client", "int64 pfcount(array<string>@)", asMETHODPR(redis_client, pfcount, (CScriptArray*), int64_t), asCALL_THISCALL);
-	engine->RegisterObjectMethod("redis_client", "bool pfmerge(const string&in, array<string>@)", asMETHOD(redis_client, pfmerge), asCALL_THISCALL);
+	engine->RegisterObjectMethod("redis_client", "int64 pfcount(array<string>@+)", asMETHODPR(redis_client, pfcount, (CScriptArray*), int64_t), asCALL_THISCALL);
+	engine->RegisterObjectMethod("redis_client", "bool pfmerge(const string&in, array<string>@+)", asMETHOD(redis_client, pfmerge), asCALL_THISCALL);
 	// Advanced Key Operations
 	engine->RegisterObjectMethod("redis_client", "array<string>@ scan(int64, const string&in = \"\", int64 = -1)", asMETHOD(redis_client, scan), asCALL_THISCALL);
 	engine->RegisterObjectMethod("redis_client", "string dump(const string&in)", asMETHOD(redis_client, dump), asCALL_THISCALL);
@@ -2724,10 +2728,10 @@ void RegisterRedis(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("redis_client", "array<string>@ acl_getuser(const string&in)", asMETHOD(redis_client, acl_getuser), asCALL_THISCALL);
 	// Pipelining support
 	engine->RegisterObjectMethod("redis_client", "bool pipeline_begin()", asMETHOD(redis_client, pipeline_begin), asCALL_THISCALL);
-	engine->RegisterObjectMethod("redis_client", "bool pipeline_add(array<string>@)", asMETHOD(redis_client, pipeline_add), asCALL_THISCALL);
+	engine->RegisterObjectMethod("redis_client", "bool pipeline_add(array<string>@+)", asMETHOD(redis_client, pipeline_add), asCALL_THISCALL);
 	engine->RegisterObjectMethod("redis_client", "array<redis_value@>@ pipeline_execute()", asMETHOD(redis_client, pipeline_execute), asCALL_THISCALL);
 	// Generic command execution
-	engine->RegisterObjectMethod("redis_client", "redis_value@ execute(array<string>@)", asMETHOD(redis_client, execute), asCALL_THISCALL);
+	engine->RegisterObjectMethod("redis_client", "redis_value@ execute(array<string>@+)", asMETHOD(redis_client, execute), asCALL_THISCALL);
 	engine->RegisterObjectType("blocking_redis_subscriber", 0, asOBJ_REF);
 	engine->RegisterObjectBehaviour("blocking_redis_subscriber", asBEHAVE_FACTORY, "blocking_redis_subscriber@ f()", asFUNCTION(blocking_redis_subscriber_factory), asCALL_CDECL);
 	engine->RegisterObjectBehaviour("blocking_redis_subscriber", asBEHAVE_ADDREF, "void f()", asMETHOD(blocking_redis_subscriber, add_ref), asCALL_THISCALL);
@@ -2740,7 +2744,7 @@ void RegisterRedis(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("blocking_redis_subscriber", "void set_password(const string&in) property", asMETHOD(blocking_redis_subscriber, set_password), asCALL_THISCALL);
 	engine->RegisterObjectMethod("blocking_redis_subscriber", "string get_last_error() const property", asMETHOD(blocking_redis_subscriber, get_last_error), asCALL_THISCALL);
 	engine->RegisterObjectMethod("blocking_redis_subscriber", "bool get_is_running() const property", asMETHOD(blocking_redis_subscriber, is_running), asCALL_THISCALL);
-	engine->RegisterObjectMethod("blocking_redis_subscriber", "bool subscribe(array<string>@)", asMETHOD(blocking_redis_subscriber, subscribe), asCALL_THISCALL);
+	engine->RegisterObjectMethod("blocking_redis_subscriber", "bool subscribe(array<string>@+)", asMETHOD(blocking_redis_subscriber, subscribe), asCALL_THISCALL);
 	engine->RegisterObjectMethod("blocking_redis_subscriber", "void stop()", asMETHOD(blocking_redis_subscriber, stop), asCALL_THISCALL);
 	engine->RegisterObjectMethod("blocking_redis_subscriber", "array<string>@ get_messages(const string&in)", asMETHOD(blocking_redis_subscriber, get_messages), asCALL_THISCALL);
 	engine->RegisterObjectMethod("blocking_redis_subscriber", "bool has_messages(const string&in)", asMETHOD(blocking_redis_subscriber, has_messages), asCALL_THISCALL);

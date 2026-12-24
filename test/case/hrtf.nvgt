@@ -210,3 +210,131 @@ void test_hrtf_smooth_attenuation_and_close() { // Issue #276: smooth click-free
 		tmp.close();
 	}
 }
+float hrtf_test_worst_step(audio_engine@ e, int blocks, float[]@ last) { // The largest change between consecutive samples, continuing from the last frame of the previous call.
+	float worst = 0;
+	for (int b = 0; b < blocks; b++) {
+		float[]@ frames = e.read(512);
+		for (uint i = 0; i < frames.length(); i++) {
+			assert(is_finite(frames[i]), "samples should stay finite");
+			float step = abs(frames[i] - last[i % 2]);
+			if (step > worst) worst = step;
+			last[i % 2] = frames[i];
+		}
+	}
+	return worst;
+}
+void test_hrtf_no_clicks() { // Issue #276: enabling HRTF again on a sound that already uses it, or moving a sound across with the basic panner, clicked.
+	for (int hrtf = 0; hrtf < 2; hrtf++) {
+		audio_engine e(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+		sound@ s = e.sound();
+		assert(s.load_pcm(hrtf_test_tone(2), 44100, 2));
+		hrtf_test_wait(s);
+		s.hrtf = hrtf == 1;
+		e.set_listener_position(0, 0, 0, 0);
+		s.set_position_3d(-6, 1, 0);
+		s.play_looped();
+		e.read(4096);
+		float[] last = {0, 0};
+		hrtf_test_worst_step(e, 1, last);
+		float worst = 0;
+		for (int i = 0; i < 40; i++) {
+			s.hrtf = hrtf == 1;
+			s.set_position_3d(i % 2 == 0 ? 6 : -6, 1, 0);
+			float step = hrtf_test_worst_step(e, 1, last);
+			if (step > worst) worst = step;
+		}
+		assert(worst < 0.03, (hrtf == 1 ? "hrtf" : "basic") + " panner should move a sound without clicking, largest step " + worst); // The tone itself steps by up to 0.018.
+	}
+}
+void test_hrtf_non_finite_positions() { // A single NaN position used to silence the sound for good, along with everything mixed with it.
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+	sound@ s = e.sound();
+	assert(s.load_pcm(hrtf_test_tone(2), 44100, 2));
+	hrtf_test_wait(s);
+	s.hrtf = true;
+	e.set_listener_position(0, 0, 0, 0);
+	s.set_position_3d(3, 1, 0);
+	s.play_looped();
+	double nan = sqrt(-1.0);
+	float[] last = {0, 0};
+	for (int i = 0; i < 5; i++) {
+		if (i == 0) s.set_position_3d(nan, 1, 0);
+		else if (i == 1) e.set_listener_position(0, 0, nan, 0);
+		else if (i == 2) e.set_listener_direction(0, nan, 1, 0);
+		else if (i == 3) e.set_listener_world_up(0, 0, 0, nan);
+		else s.rolloff = nan;
+		hrtf_test_worst_step(e, 4, last);
+	}
+	double[]@ energy = hrtf_test_render(e, 10);
+	assert(energy[0] + energy[1] > 1, "the sound should still be heard, energy " + (energy[0] + energy[1]));
+}
+void test_hrtf_mono_engine() { // Panners output stereo, so positioned sounds were silent in an engine with another channel count.
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE, 44100, 1);
+	sound@ s = e.sound();
+	assert(s.load_pcm(hrtf_test_tone(2), 44100, 2));
+	hrtf_test_wait(s);
+	s.hrtf = true;
+	s.set_position_3d(3, 1, 0);
+	s.play_looped();
+	double[]@ near = hrtf_test_render(e, 20);
+	s.set_position_3d(30, 1, 0);
+	hrtf_test_render(e, 4);
+	double[]@ far = hrtf_test_render(e, 20);
+	assert(near[0] + near[1] > 1 and far[0] + far[1] < (near[0] + near[1]) / 2, "a positioned sound should be heard and attenuated in a mono engine, energy " + (near[0] + near[1]) + " near and " + (far[0] + far[1]) + " far");
+}
+audio_engine@ hrtf_test_shared_engine;
+atomic_flag hrtf_test_reader_quit;
+float hrtf_test_reader() { // Returns the loudest sample, or infinity if any wasn't finite.
+	float peak = 0;
+	while (!hrtf_test_reader_quit.test()) {
+		float[]@ frames = hrtf_test_shared_engine.read(512);
+		for (uint i = 0; i < frames.length(); i++) {
+			if (!is_finite(frames[i])) return 1000;
+			if (abs(frames[i]) > peak) peak = abs(frames[i]);
+		}
+	}
+	return peak;
+}
+void test_hrtf_audio_thread_lifetime() { // Loading, repositioning, toggling and closing sounds while another thread reads audio used to crash, produce NaN or let blocks of sound through unattenuated. All of these sounds are out of earshot.
+	@hrtf_test_shared_engine = audio_engine(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+	hrtf_test_shared_engine.set_listener_position(0, 0, 0, 0);
+	hrtf_test_reader_quit.clear();
+	float[] dc(4410 * 2, 0.5f);
+	async<float> reader(hrtf_test_reader);
+	timer t;
+	for (int i = 0; t.elapsed < 1500; i++) {
+		sound@ missing = hrtf_test_shared_engine.sound(); // Sound pools choose the panner before loading.
+		missing.hrtf = true;
+		missing.load("tmp/no_such_sound.ogg");
+		if (i % 20 > 0) continue;
+		sound@ s = hrtf_test_shared_engine.sound();
+		s.hrtf = true;
+		s.load_pcm(dc, 44100, 2);
+		s.set_position_3d(60, 0, 0);
+		s.play_looped();
+		for (int k = 0; k < 50; k++) s.hrtf = k % 3 > 0;
+		s.close();
+	}
+	hrtf_test_reader_quit.test_and_set();
+	reader.wait();
+	@hrtf_test_shared_engine = null;
+	assert(!reader.failed and reader.value < 0.0001, "sounds out of earshot should stay silent, loudest sample " + reader.value);
+}
+int hrtf_test_churn() {
+	int count = 0;
+	for (timer t; t.elapsed < 1000; count++) {
+		sound@ s = hrtf_test_shared_engine.sound();
+		s.hrtf = count % 2 == 0;
+	}
+	return count;
+}
+void test_hrtf_sounds_on_several_threads() { // The global list of spatializers used to be corrupted.
+	@hrtf_test_shared_engine = audio_engine(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+	async<int>@[] threads;
+	for (int i = 0; i < 3; i++) threads.insert_last(async<int>(hrtf_test_churn));
+	for (int i = 0; i < 3; i++) {
+		threads[i].wait();
+		assert(!threads[i].failed and threads[i].value > 0);
+	}
+	@hrtf_test_shared_engine = null;
+}

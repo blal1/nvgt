@@ -60,6 +60,9 @@ void test_voiceover() {
 	assert(v.run("Hello| world ||hello") == "[hello][world][hello]");
 	assert(v.run("156") == "[one][hundred][fifty_six]");
 	assert(v.run("hello|-1.5") == "[hello][minus][one][point][five]");
+	v.available = "negative five";
+	assert(v.run("-5") == "[negative][five]");
+	v.available = "hello world a b five six fifty fifty_six hundred one point minus broken";
 	v.delimiter = "";
 	assert(v.run("a|b") == "[a][b]"); // Not split so spelled, there is no recording of the delimiter.
 	v.delimiter = ", ";

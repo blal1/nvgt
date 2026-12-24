@@ -118,8 +118,8 @@ General:
 
 What to produce:
 
-* windows_bundle = integer, default 2: 0 only the executable, 1 a folder, 2 a .zip file, 3 both the folder and the .zip file.
-* linux_bundle = integer, default 2: 0 only the executable, 1 a folder, 2 a .tar.gz file, 3 both the folder and the .tar.gz file.
+* windows_bundle = integer, default 2: 0 only the executable, 1 a folder, 2 a .zip file, 3 both the folder and the .zip file. With 1 or 3, a folder left by an earlier build is replaced, but compiling fails if a folder of that name holds anything else.
+* linux_bundle = integer, default 2: 0 only the executable, 1 a folder, 2 a .tar.gz file, 3 both the folder and the .tar.gz file. The same rule about an existing folder applies.
 * mac_bundle = integer, default 2: 0 only the executable, 1 an .app, 2 a disk image, 3 both. The disk image is a .dmg file when you compile on a Mac and an .iso file otherwise.
 * ios_bundle = integer, default 2: 0 only the executable, 1 an .app, 2 an .ipa file, 3 both.
 * windows_console: produce a console program on Windows, same as `#pragma console`.
@@ -183,7 +183,7 @@ Options with an integer:
 ## `#pragma` directives
 A `#pragma` line in a script gives NVGT an instruction that isn't part of the program's code. It can appear in the main script or in any script that it includes, and it applies to the whole program. An unknown directive is a compilation error.
 
-**Put quotes around any value that contains something other than letters, digits and underscores**, such as a period, a slash or a hyphen. NVGT splits a value without quotes into words, so `#pragma asset sounds.dat` looks for a file called "sounds . dat" and fails. `#pragma asset "sounds.dat"` is correct.
+**Put quotes around any value that contains spaces.** Other values work without quotes, but quotes never do any harm, so the simplest habit is to put them around every path. Earlier versions of NVGT split a value without quotes into words at every period, slash or hyphen, so scripts that should also compile with them need the quotes.
 
 ```
 #pragma asset "sounds.dat"
@@ -193,7 +193,7 @@ A `#pragma` line in a script gives NVGT an instruction that isn't part of the pr
 ```
 
 ### Available directives
-* `#pragma asset "<path>"`: add a file or directory that the game uses to the bundle. Relative paths start at the directory of the main script. To give it another name in the bundle, write that name after a semicolon: `"data/sounds.dat;sounds.dat"`. A dollar sign before the path, as in `#pragma asset "$music"`, stores it without compression in .zip, .apk and .ipa packages. The quotes are required here too; without them the directive is rejected.
+* `#pragma asset "<path>"`: add a file or directory that the game uses to the bundle. Relative paths start at the directory of the main script. To give it another name in the bundle, write that name after a semicolon: `"data/sounds.dat;sounds.dat"`. A dollar sign before the path, as in `#pragma asset "$music"`, stores it without compression in .zip, .apk and .ipa packages.
 * `#pragma document "<path>"`: the same for files meant for the player to read, such as a manual.
 * `#pragma embed "<packname>"`: put a pack file into the executable itself.
 * `#pragma include "<directory>"`: search for included scripts in this directory as well.
@@ -201,7 +201,7 @@ A `#pragma` line in a script gives NVGT an instruction that isn't part of the pr
 * `#pragma stub <name>`: choose the stub to compile with, see the remarks below.
 * `#pragma compiled_basename "<name>"`: the name of the result without its extension, same as the option build.output_basename. `"*"` goes back to the default.
 * `#pragma bytecode_compression <level>`: how strongly the compiled script is compressed, from 0 for not at all to 9.
-* `#pragma config "<name> = <value>"`: set one of the configuration options from this page, such as those of the build section. The options of the scripting section have no effect here, because NVGT applies them before it reads the script. Set those in a configuration file, or with the -s or -S argument.
+* `#pragma config "<name> = <value>"`: set one of the configuration options from this page, such as those of the build section.
 * `#pragma console`: produce a console program on Windows, for games or tools that print text.
 * `#pragma namespace sound <namespace>`: put NVGT's built in sound system in a namespace, so that its names are free for something else. `sound` is the only part of NVGT that this works for. See the remarks below.
 * `#pragma no_auto_chdir`: don't change to the script's or program's directory when it starts. Relative paths then start at the directory that the user started it from, which is what command line tools usually need.

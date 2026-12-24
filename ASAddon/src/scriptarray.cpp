@@ -1488,6 +1488,7 @@ struct CScriptArray::customLess
 	bool               asc;
 	asIScriptContext* cmpContext;
 	asIScriptFunction* cmpFunc;
+	bool*              aborted;
 	bool operator()(void* a, void* b) const
 	{
 		if (!asc)
@@ -1505,7 +1506,7 @@ struct CScriptArray::customLess
 		if (b == 0) return false;
 
 		// Execute object opCmp
-		if (cmpFunc)
+		if (cmpFunc && !*aborted)
 		{
 			// TODO: Add proper error handling
 			r = cmpContext->Prepare(cmpFunc); assert(r >= 0);
@@ -1517,6 +1518,8 @@ struct CScriptArray::customLess
 			{
 				return (int)cmpContext->GetReturnDWord() < 0;
 			}
+			if (r == asEXECUTION_ABORTED)
+				*aborted = true;
 		}
 
 		return false;
@@ -1601,7 +1604,8 @@ void CScriptArray::Sort(asUINT startAt, asUINT count, bool asc)
 			cmpContext = objType->GetEngine()->RequestContext();
 
 		// Do the sorting
-		CScriptArray::customLess customLess = { asc, cmpContext, cache ? cache->cmpFunc : 0 };
+		bool aborted = false;
+		CScriptArray::customLess customLess = { asc, cmpContext, cache ? cache->cmpFunc : 0, &aborted };
 		std::sort((void**)GetArrayItemPointer(start), (void**)GetArrayItemPointer(end), customLess);
 
 		// Clean up
@@ -1609,9 +1613,8 @@ void CScriptArray::Sort(asUINT startAt, asUINT count, bool asc)
 		{
 			if( isNested )
 			{
-				asEContextState state = cmpContext->GetState();
 				cmpContext->PopState();
-				if( state == asEXECUTION_ABORTED )
+				if( aborted )
 					cmpContext->Abort();
 			}
 			else
@@ -1686,7 +1689,8 @@ void CScriptArray::Sort(asIScriptFunction *func, asUINT startAt, asUINT count)
 
 	// Bubble sort
 	// TODO: optimize: Use an efficient sort algorithm
-	for (asUINT i = start; i+1 < end; i++)
+	bool aborted = false;
+	for (asUINT i = start; i+1 < end && !aborted; i++)
 	{
 		asUINT best = i;
 		for (asUINT j = i + 1; j < end; j++)
@@ -1695,6 +1699,7 @@ void CScriptArray::Sort(asIScriptFunction *func, asUINT startAt, asUINT count)
 			cmpContext->SetArgAddress(0, At(j));
 			cmpContext->SetArgAddress(1, At(best));
 			int r = cmpContext->Execute();
+			aborted = r == asEXECUTION_ABORTED;
 			if (r != asEXECUTION_FINISHED)
 				break;
 			if (*(bool*)(cmpContext->GetAddressOfReturnValue()))
@@ -1711,9 +1716,8 @@ void CScriptArray::Sort(asIScriptFunction *func, asUINT startAt, asUINT count)
 	{
 		if (isNested)
 		{
-			asEContextState state = cmpContext->GetState();
 			cmpContext->PopState();
-			if (state == asEXECUTION_ABORTED)
+			if (aborted)
 				cmpContext->Abort();
 		}
 		else

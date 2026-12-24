@@ -452,6 +452,13 @@ static Vec3* vec3_factory_xyz(float x, float y, float z) { return new_vec3(x, y,
 static Vec3* vec3_factory_copy(const Vec3& o) { return new_vec3(o); }
 static void vec3_release(Vec3* v) { v->~Vec3(); JPH::AlignedFree(v); }
 static Vec3& vec3_opAssign(Vec3& self, const Vec3& other) { self = other; return self; }
+static bool vec3_check_index(uint i) {
+	if (i < 3) return true;
+	if (asIScriptContext* ctx = asGetActiveContext()) ctx->SetException("Index out of bounds");
+	return false;
+}
+static float vec3_get_index(const Vec3& self, uint i) { return vec3_check_index(i) ? self[i] : 0; }
+static void vec3_set_index(Vec3& self, uint i, float v) { if (vec3_check_index(i)) self.SetComponent(i, v); }
 static float vec3_dot(const Vec3& self, const Vec3& other) { return self.Dot(other); }
 static Vec3& vec3_add_assign(Vec3& self, const Vec3& other) { return self += other; }
 static Vec3& vec3_sub_assign(Vec3& self, const Vec3& other) { return self -= other; }
@@ -637,7 +644,7 @@ static void dispatch_contact_event(asIScriptFunction* cb, const jolt_contact_eve
 	bool new_ctx = !ctx || ctx->PushState() < 0;
 	if (new_ctx) ctx = g_ScriptEngine->RequestContext();
 	if (!ctx) return;
-	if (ctx->Prepare(cb) < 0) { if (new_ctx) g_ScriptEngine->ReturnContext(ctx); else ctx->PopState(); return; }
+	if (ctx->Prepare(cb) < 0) { end_nested_call(ctx, new_ctx); return; }
 	ctx->SetArgObject(0, (void*)&ev.body1);
 	ctx->SetArgObject(1, (void*)&ev.body2);
 	if (ev.type != jolt_contact_event::Removed) {
@@ -646,7 +653,7 @@ static void dispatch_contact_event(asIScriptFunction* cb, const jolt_contact_eve
 		ctx->SetArgFloat(3, ev.penetration_depth);
 	}
 	ctx->Execute();
-	if (new_ctx) g_ScriptEngine->ReturnContext(ctx); else ctx->PopState();
+	end_nested_call(ctx, new_ctx);
 }
 
 static void jolt_characters_post_simulation(jolt_physics_world* w);
@@ -1220,8 +1227,8 @@ static void RegisterJoltMathTypes(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("vector", "vector@ get_absolute() const property", asFUNCTION((scoped_ret<Vec3, Vec3, &Vec3::Abs>)), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("vector", "int get_min_axis() const property", asMETHOD(Vec3, GetLowestComponentIndex), asCALL_THISCALL);
 	engine->RegisterObjectMethod("vector", "int get_max_axis() const property", asMETHOD(Vec3, GetHighestComponentIndex), asCALL_THISCALL);
-	engine->RegisterObjectMethod("vector", "float get_opIndex(uint i) const property", asMETHODPR(Vec3, operator[], (uint) const, float), asCALL_THISCALL);
-	engine->RegisterObjectMethod("vector", "void set_opIndex(uint i, float v) property", asMETHOD(Vec3, SetComponent), asCALL_THISCALL);
+	engine->RegisterObjectMethod("vector", "float get_opIndex(uint i) const property", asFUNCTION(vec3_get_index), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("vector", "void set_opIndex(uint i, float v) property", asFUNCTION(vec3_set_index), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("vector", "string opImplConv() const", asFUNCTION(vec3_to_string), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("vector", "float length_square() const", asMETHOD(Vec3, LengthSq), asCALL_THISCALL);
 	engine->RegisterGlobalFunction("vector@ get_VEC3_ZERO() property", asFUNCTION(vec3_sZero), asCALL_CDECL);

@@ -16,11 +16,6 @@ using namespace std;
 
 BEGIN_AS_NAMESPACE
 
-// The id for the context manager user data.
-// The add-ons have reserved the numbers 1000
-// through 1999 for this purpose, so we should be fine.
-const asPWORD CONTEXT_MGR = 1002;
-
 struct SContextInfo
 {
 	asUINT                    sleepUntil;
@@ -37,7 +32,7 @@ void ScriptSleep(asUINT milliSeconds)
 	{
 		// Get the context manager from the user data
 		CContextMgr *ctxMgr = reinterpret_cast<CContextMgr*>(ctx->GetUserData(CONTEXT_MGR));
-		if( ctxMgr )
+		if( ctxMgr && ctxMgr->IsManaged(ctx) )
 		{
 			// Suspend its execution. The VM will continue until the current
 			// statement is finished and then return from the Execute() method
@@ -57,7 +52,13 @@ static void ScriptYield()
 	{
 		// Get the context manager from the user data
 		CContextMgr *ctxMgr = reinterpret_cast<CContextMgr*>(ctx->GetUserData(CONTEXT_MGR));
-		if( ctxMgr )
+		if( ctxMgr && !ctxMgr->IsManaged(ctx) )
+		{
+			// An attached context can't be suspended, as the application is waiting for it
+			// to finish. Give each co-routine its turn from here instead.
+			ctxMgr->ExecuteScripts();
+		}
+		else if( ctxMgr )
 		{
 			// Let the context manager know that it should run the next co-routine
 			ctxMgr->NextCoRoutine();
@@ -109,7 +110,10 @@ void ScriptCreateCoRoutine_generic(asIScriptGeneric *gen)
 CContextMgr::CContextMgr()
 {
 	m_getTimeFunc   = 0;
+	m_exceptionFunc = 0;
 	m_currentThread = 0;
+	m_executing     = false;
+	m_hasAttached   = false;
 
 	m_numExecutions         = 0;
 	m_numGCObjectsCreated   = 0;
@@ -159,6 +163,16 @@ int CContextMgr::ExecuteScripts()
 	// TODO: There should be a time out per thread as well. If a thread executes for too
 	//       long, it should be aborted. A group of co-routines count as a single thread.
 
+	// A co-routine can end up here again, for example through an attached context that yields
+	// while the co-routine is running. The contexts can't be executed recursively.
+	if( m_executing ) return int(m_threads.size());
+	struct SExecuting
+	{
+		bool &flag;
+		SExecuting(bool &f) : flag(f) { flag = true; }
+		~SExecuting() { flag = false; }
+	} executing(m_executing);
+
 	// Check if the system time is higher than the time set for the contexts
 	asUINT time = m_getTimeFunc ? m_getTimeFunc() : asUINT(-1);
 	for( m_currentThread = 0; m_currentThread < m_threads.size(); m_currentThread++ )
@@ -175,6 +189,10 @@ int CContextMgr::ExecuteScripts()
 
 			// Execute the script for this thread and co-routine
 			int r = thread->coRoutines[currentCoRoutine]->Execute();
+
+			// Let the application see an exception that wasn't caught before the context is cleaned up
+			if( r == asEXECUTION_EXCEPTION && m_exceptionFunc )
+				m_exceptionFunc(thread->coRoutines[currentCoRoutine]);
 
 			// Determine how many new objects were created in the GC
 			engine->GetGCStatistics(&gcSize2);
@@ -233,6 +251,22 @@ int CContextMgr::ExecuteScripts()
 void CContextMgr::DoneWithContext(asIScriptContext *ctx)
 {
 	ctx->GetEngine()->ReturnContext(ctx);
+}
+
+void CContextMgr::AttachContext(asIScriptContext *ctx)
+{
+	ctx->SetUserData(this, CONTEXT_MGR);
+	m_hasAttached = true;
+}
+
+bool CContextMgr::IsManaged(asIScriptContext *ctx)
+{
+	for( asUINT n = 0; n < m_threads.size(); n++ )
+	{
+		if( m_threads[n]->coRoutines[m_threads[n]->currentCoRoutine] == ctx )
+			return true;
+	}
+	return false;
 }
 
 void CContextMgr::NextCoRoutine()
@@ -312,6 +346,11 @@ asIScriptContext *CContextMgr::AddContext(asIScriptEngine *engine, asIScriptFunc
 
 asIScriptContext *CContextMgr::AddContextForCoRoutine(asIScriptContext *currCtx, asIScriptFunction *func)
 {
+	// Without a main script to share turns with, each co-routine is a thread of its own
+	// so that they all run once each time the application calls ExecuteScripts().
+	if( m_hasAttached )
+		return AddContext(currCtx->GetEngine(), func);
+
 	asIScriptEngine *engine = currCtx->GetEngine();
 	asIScriptContext *coctx = engine->RequestContext();
 	if( coctx == 0 )
@@ -398,6 +437,11 @@ void CContextMgr::RegisterCoRoutineSupport(asIScriptEngine *engine)
 void CContextMgr::SetGetTimeCallback(TIMEFUNC_t func)
 {
 	m_getTimeFunc = func;
+}
+
+void CContextMgr::SetExceptionCallback(EXCEPTIONFUNC_t func)
+{
+	m_exceptionFunc = func;
 }
 
 END_AS_NAMESPACE

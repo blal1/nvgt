@@ -16,4 +16,4 @@ int git_repository::add_all(string[]@ paths, int flags, git_repository_match_cal
 int: 0 on success, or a negative error code.
 
 ## Remarks:
-By default, only files that have been modified or are new (untracked) are added. The callback, if provided, is called for each matching file.
+By default, only files that have been modified or are new (untracked) are added. The callback, if provided, is called for each matching file. It should return 0 to add the file, a positive number to skip it, or a negative number to stop the operation, which is then returned by this method.

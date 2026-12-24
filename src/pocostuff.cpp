@@ -12,6 +12,7 @@
  * 3. This notice may not be removed or altered from any source distribution.
 */
 
+#include <cstring>
 #include <limits>
 #include <sstream>
 #include <string>
@@ -20,6 +21,7 @@
 #include <aswrappedcall.h>
 #include <scriptarray.h>
 // Poco includes:
+#include <Poco/Ascii.h>
 #include <Poco/Base32Decoder.h>
 #include <Poco/Base32Encoder.h>
 #include <Poco/Base64Decoder.h>
@@ -114,7 +116,14 @@ std::string string_recode(const std::string& text, const std::string& in_encodin
 		TextConverter tc(TextEncoding::byName(in_encoding), TextEncoding::byName(out_encoding));
 		std::string output;
 		int ret = tc.convert(text, output);
-		if (errors) *errors = ret;
+		if (errors) { // The converter only counts characters it couldn't read, not those the output encoding lacks.
+			TextEncoding& out = TextEncoding::byName(out_encoding);
+			unsigned char buffer[TextEncoding::MAX_SEQUENCE_LENGTH];
+			for (TextIterator it(text, TextEncoding::byName(in_encoding)), end(text); it != end; ++it) {
+				if (*it != -1 && out.convert(*it, buffer, sizeof(buffer)) == 0) ret++;
+			}
+			*errors = ret;
+		}
 		return output;
 	} catch (Poco::Exception) {
 		if (errors) *errors = -1;
@@ -126,6 +135,9 @@ std::string string_recode(const std::string& text, const std::string& in_encodin
 static UTF8Encoding g_UTF8;
 bool character_is_alphanum(int ch) {
 	return Unicode::isAlpha(ch) || Unicode::isDigit(ch);
+}
+bool character_is_whitespace(int ch) {
+	return Unicode::isSpace(ch) || (ch >= '\t' && ch <= '\r') || ch == 0x85; // Poco only knows the separator category, which these control characters aren't part of.
 }
 bool string_is(std::string* str, const std::string& encoding, bool(x(int))) {
 	if (str->size() < 1) return false;
@@ -176,7 +188,7 @@ bool string_is_upper(std::string* str, const std::string& encoding) {
 	return string_is(str, encoding, Unicode::isUpper);
 }
 bool string_is_whitespace(std::string* str, const std::string& encoding) {
-	return string_is(str, encoding, Unicode::isSpace);
+	return string_is(str, encoding, character_is_whitespace);
 }
 bool string_is_punct(std::string* str, const std::string& encoding) {
 	return string_is(str, encoding, Unicode::isPunct);
@@ -208,8 +220,31 @@ void string_remove_BOM(std::string* str) {
 std::string string_escape(std::string* str, bool strict_json) {
 	return UTF8::escape(*str, strict_json);
 }
-std::string string_unescape(std::string* str) {
-	return UTF8::escape(*str);
+std::string string_unescape(std::string* str) { // UTF8::unescape alone doesn't understand the escaped quotes and slashes that UTF8::escape writes, and misreads characters outside of ASCII that aren't escaped, so only hand it the sequences it handles.
+	std::string result;
+	auto hex_digits = [str](size_t pos, size_t max) {
+		size_t count = 0;
+		while (count < max && pos + count < str->size() && Ascii::isHexDigit((unsigned char)(*str)[pos + count])) count++;
+		return count;
+	};
+	for (size_t i = 0; i < str->size();) {
+		char next = (*str)[i] == '\\' && i + 1 < str->size() ? (*str)[i + 1] : 0;
+		size_t length = 1;
+		if (next == '"' || next == '\'' || next == '/') {
+			i++;
+		} else if (next == 'u') {
+			size_t digits = hex_digits(i + 2, 4);
+			if (digits) length = 2 + digits;
+			if (digits == 4 && std::string("dD").find((*str)[i + 2]) != std::string::npos && std::string("89abAB").find((*str)[i + 3]) != std::string::npos && str->compare(i + 6, 2, "\\u") == 0 && hex_digits(i + 8, 4) == 4) length = 12; // surrogate pair
+		} else if (next == 'U') {
+			size_t digits = hex_digits(i + 2, 8);
+			if (digits) length = 2 + digits;
+		} else if (next && strchr("\\ntrbfva", next)) length = 2;
+		if (length > 1) result += UTF8::unescape(str->substr(i, length));
+		else result += (*str)[i];
+		i += length;
+	}
+	return result;
 }
 std::string string_trim_whitespace_left(std::string* str) {
 	return trimLeft<std::string>(*str);
@@ -437,6 +472,11 @@ poco_shared<Dynamic::Var>* poco_json_array::get(unsigned int index) const {
 	return new poco_shared<Dynamic::Var>(SharedPtr<Dynamic::Var>(new Dynamic::Var(ptr->get(index))));
 }
 poco_shared<Dynamic::Var>* poco_json_array::query(const std::string& path) const {
+	if (!path.empty() && path[0] == '[') { // Poco discards what it finds with a path that has no names in it, so look up this array through an object.
+		JSON::Object::Ptr root = new JSON::Object();
+		root->set("root", shared);
+		return new poco_shared<Dynamic::Var>(SharedPtr<Dynamic::Var>(new Dynamic::Var(JSON::Query(root).find("root" + path))));
+	}
 	JSON::Query q(shared);
 	return new poco_shared<Dynamic::Var>(SharedPtr<Dynamic::Var>(new Dynamic::Var(q.find(path))));
 }
@@ -458,6 +498,10 @@ poco_json_object* poco_json_array::get_object(unsigned int index) const {
 void poco_json_array::set(unsigned int index, poco_shared<Dynamic::Var>* v) {
 	if (index == UINT_MAX) throw InvalidArgumentException("json_array index out of range");
 	ptr->set(index, *v->ptr);
+}
+void poco_json_array::remove(unsigned int index) {
+	if (index >= ptr->size()) throw InvalidArgumentException("json_array index out of range");
+	ptr->remove(index);
 }
 void poco_json_array::add(poco_shared<Dynamic::Var>* v) {
 	ptr->add(*v->ptr);
@@ -733,7 +777,7 @@ void RegisterPocostuff(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("json_array", "void set_escape_unicode(bool value) property", asMETHOD(JSON::Array, setEscapeUnicode), asCALL_THISCALL, 0, asOFFSET(poco_json_array, ptr), true);
 	engine->RegisterObjectMethod("json_array", "bool get_empty() property", asMETHOD(JSON::Array, empty), asCALL_THISCALL, 0, asOFFSET(poco_json_array, ptr), true);
 	engine->RegisterObjectMethod("json_array", "void clear()", asMETHOD(JSON::Array, clear), asCALL_THISCALL, 0, asOFFSET(poco_json_array, ptr), true);
-	engine->RegisterObjectMethod("json_array", "void remove(uint index)", asMETHOD(JSON::Array, remove), asCALL_THISCALL, 0, asOFFSET(poco_json_array, ptr), true);
+	engine->RegisterObjectMethod("json_array", "void remove(uint index)", asMETHOD(poco_json_array, remove), asCALL_THISCALL);
 	engine->RegisterObjectMethod("json_array", "bool is_array(uint index)", asMETHOD(poco_json_array, is_array), asCALL_THISCALL);
 	engine->RegisterObjectMethod("json_array", "bool is_null(uint index)", asMETHOD(poco_json_array, is_null), asCALL_THISCALL);
 	engine->RegisterObjectMethod("json_array", "bool is_object(uint index)", asMETHOD(poco_json_array, is_object), asCALL_THISCALL);

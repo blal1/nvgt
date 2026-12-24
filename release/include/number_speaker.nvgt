@@ -14,7 +14,7 @@
 /*
 Number Speaker Class.
 
-This class makes it easier to have numbers spoken using concatenated sound files. It will look for them in the same folder, unless you set the prepend property to be something like "sounds/" for example. You may also set the append property in the class to something other than ".wav" which is the default. There is also a boolean property called include_and which decides whether the word "and" should be included in the appropriate places. The class will look for a sound file that matches the words in the number as closely as possible, separating the words with an underline. So if the number is 56, the class will first look to see if there is a file called "fifty_six.wav". If this is not found, it'll look to see if there is a file called "fifty.wav" and another called "six.wav" and use those instead. In short this means that you are able to record as many numbers as you wish to make the spoken output sound as flawless as possible, or you may record only the necessary ones which is to say "zero.wav" to "nineteen.wav", "twenty.wav" to "ninety.wav" and then optionally "hundred.wav", "thousand.wav" and "million.wav". You may also make a file called "minus.wav" if you wish the class to distinguish between positive and negative numbers, and a file called "and.wav" if you choose to include this word when speaking your number.
+This class makes it easier to have numbers spoken using concatenated sound files. It will look for them in the same folder, unless you set the prepend property to be something like "sounds/" for example. You may also set the append property in the class to something other than ".wav" which is the default. There is also a boolean property called include_and which decides whether the word "and" should be included in the appropriate places. The class will look for a sound file that matches the words in the number as closely as possible, separating the words with an underline. So if the number is 56, the class will first look to see if there is a file called "fifty_six.wav". If this is not found, it'll look to see if there is a file called "fifty.wav" and another called "six.wav" and use those instead. In short this means that you are able to record as many numbers as you wish to make the spoken output sound as flawless as possible, or you may record only the necessary ones which is to say "zero.wav" to "nineteen.wav", "twenty.wav" to "ninety.wav" and then optionally "hundred.wav", "thousand.wav" and "million.wav". To speak negative numbers you also need a file called either "negative.wav" or "minus.wav", "negative.wav" is used if both exist. You may also make a file called "and.wav" if you choose to include this word when speaking your number.
 
 To have a number spoken, call either the "speak" or the "speak_wait" method in the class. "speak_wait" will block the execution until the number has finished, while "speak" will let you run other things at the same time. If using "speak" you must also continuously call "speak_next" in order for the class to load the next sound file in the chain on time. "speak" and "speak_wait" take the number to be spoken as their only argument, and return an integer which is 0 on success and -1 on failure. "speak_next" also returns an integer which will be 0 if there are no more files to be played, 1 if there are more files yet to be played or if the last file has not yet finished playing, or -1 if an error occurs.
 */
@@ -105,6 +105,13 @@ class number_speaker {
 				// It didn't, so we remove the last entry from our current search.
 				look_until -= 1;
 				if (look_until == current_index) {
+					// Recordings of the sign can be named either negative or minus.
+					if (current_index == 0 and word_list[0] == "negative") {
+						word_list[0] = "minus";
+						look_until = word_list.length();
+						assembled_filename = prepend;
+						continue;
+					}
 					// No file matched the smallest possible search, so we get out.
 					word_list.resize(0);
 					has_number = false;

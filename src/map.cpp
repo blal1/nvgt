@@ -15,6 +15,7 @@
 #define _USE_MATH_DEFINES
 #include <cmath>
 #include "map.h"
+#include "nvgt_angelscript.h"
 #include <algorithm>
 #include <obfuscate.h>
 #include <limits>
@@ -25,7 +26,7 @@ using Vector3 = vector3;
 static asIScriptContext* fcallback_ctx = NULL;
 
 Vector3 rotate(const Vector3& p, const Vector3& o, double theta, bool maintain_z = true) {
-	int angle = (int)((180.0 / M_PI) * theta);
+	int angle = abs((int)((180.0 / M_PI) * theta));
 	float csx = angle != 90 && angle != 270 ? (float)cos(theta) : 0.0f;
 	float csy = angle != 180 ? (float)sin(theta) : 0.0f;
 	float rx = (csx * (p.GetX() - o.GetX())) - (csy * (p.GetY() - o.GetY())) + o.GetX();
@@ -50,7 +51,7 @@ bool polygons_intersect(const std::vector<Vector3>& a, const std::vector<Vector3
 		for (int i1 = 0; i1 < polygon.size(); ++i1) {
 			const int i2 = (i1 + 1) % polygon.size();
 			const double normalx = polygon[i2].GetY() - polygon[i1].GetY();
-			const double normaly = polygon[i2].GetX() - polygon[i1].GetX();
+			const double normaly = polygon[i1].GetX() - polygon[i2].GetX();
 			double minA = (std::numeric_limits<double>::max());
 			double maxA = (std::numeric_limits<double>::lowest());
 			for (int ai = 0; ai < a.size(); ++ai) {
@@ -72,12 +73,10 @@ bool polygons_intersect(const std::vector<Vector3>& a, const std::vector<Vector3
 	return true;
 }
 bool boxes_intersect(float minx1, float maxx1, float miny1, float maxy1, float r1, float minx2, float maxx2, float miny2, float maxy2, float r2) {
-	Vector3 c1 = get_center(minx1, maxx1 + 1, miny1, maxy1 + 1, 0, 0);
+	Vector3 c1 = get_center(minx1, maxx1, miny1, maxy1, 0, 0);
 	Vector3 c2 = get_center(minx2, maxx2, miny2, maxy2, 0, 0);
-	Vector3 min1 = Vector3(minx1, miny1, 0);
-	Vector3 min2 = Vector3(minx2, miny2, 0);
-	std::vector<Vector3> p1 = {min1 + rotate(Vector3(-c1.GetX(), -c1.GetY(), 0), Vector3(0, 0, 0), r1), min1 + rotate(Vector3(-c1.GetX(), c1.GetY(), 0), Vector3(0, 0, 0), r1), min1 + rotate(Vector3(c1.GetX(), c1.GetY(), 0), Vector3(0, 0, 0), r1), min1 + rotate(Vector3(c1.GetX(), -c1.GetY(), 0), Vector3(0, 0, 0), r1)};
-	std::vector<Vector3> p2 = {min2 + rotate(Vector3(-c2.GetX(), -c2.GetY(), 0), Vector3(0, 0, 0), r2), min2 + rotate(Vector3(-c2.GetX(), c2.GetY(), 0), Vector3(0, 0, 0), r2), min2 + rotate(Vector3(c2.GetX(), c2.GetY(), 0), Vector3(0, 0, 0), r2), min2 + rotate(Vector3(c2.GetX(), -c2.GetY(), 0), Vector3(0, 0, 0), r2)};
+	std::vector<Vector3> p1 = {rotate(Vector3(minx1, miny1, 0), c1, r1), rotate(Vector3(minx1, maxy1, 0), c1, r1), rotate(Vector3(maxx1, maxy1, 0), c1, r1), rotate(Vector3(maxx1, miny1, 0), c1, r1)};
+	std::vector<Vector3> p2 = {rotate(Vector3(minx2, miny2, 0), c2, r2), rotate(Vector3(minx2, maxy2, 0), c2, r2), rotate(Vector3(maxx2, maxy2, 0), c2, r2), rotate(Vector3(maxx2, miny2, 0), c2, r2)};
 	return polygons_intersect(p1, p2);
 }
 
@@ -121,12 +120,12 @@ bool map_area::is_unfiltered(asIScriptFunction* filter_callback) {
 	} else ctx = ACtx;
 	bool ret = true;
 	if (!ctx || ctx->Prepare(filter_callback) < 0 || ctx->SetArgObject(0, this) < 0 || ctx->Execute() != asEXECUTION_FINISHED) {
-		if (!new_context && ctx) ctx->PopState();
+		if (!new_context && ctx) end_nested_call(ctx, false);
 		return true;
 	}
 	profiler_last_func = NULL;
 	ret = ctx->GetReturnByte() != 0;
-	if (!new_context) ctx->PopState();
+	if (!new_context) end_nested_call(ctx, false);
 	return ret;
 }
 void map_area::unframe() {
@@ -147,7 +146,7 @@ void map_area::reframe() {
 	if (!framesize) framesize = get_frame_size(maxx - minx, maxy - miny, maxz - minz);
 	Vector3 MIN = Vector3(minx, miny, minz);
 	Vector3 MAX = Vector3(maxx, maxy, maxz);
-	if (rotation > 0) {
+	if (rotation != 0) {
 		Vector3 d = MAX - MIN;
 		std::vector<Vector3> points = {rotate(MIN, center, rotation), rotate(Vector3(MIN.GetX() + d.GetX(), MIN.GetY(), 0), center, rotation), rotate(Vector3(MIN.GetX(), MIN.GetY() + d.GetY(), 0), center, rotation), rotate(Vector3(MIN.GetX() + d.GetX(), MIN.GetY() + d.GetY(), 0), center, rotation)};
 		float minx = MIN.GetX(), miny = MIN.GetY(), maxx = MAX.GetX(), maxy = MAX.GetY();
@@ -203,7 +202,7 @@ bool map_area::is_in_area(float x, float y, float z, float d, asIScriptFunction*
 		return x >= center.GetX() - d - longest && x <= center.GetX() + d + longest && y >= center.GetY() - d - longest && y <= center.GetY() + d + longest && is_unfiltered(filter_callback);
 	}
 	Vector3 border = Vector3(1, 1, 1);
-	if (rotation > 0) {
+	if (rotation != 0) {
 		Vector3 r = rotate(Vector3(x, y, z), center, rotation);
 		x = r.GetX();
 		y = r.GetY();
@@ -232,13 +231,13 @@ int map_frame::find_after_callback(map_area* a, int i) {
 	auto it = std::find(areas.begin(), areas.end(), a);
 	return it == areas.end() ? i - 1 : it - areas.begin();
 }
-int map_frame::add_areas_for_point(std::vector<map_area*>& local_areas, float x, float y, float z, float d, int p, asIScriptFunction* filter_callback, asINT64 flags, asINT64 excluded_flags) {
+int map_frame::add_areas_for_point(std::vector<map_area*>& local_areas, float x, float y, float z, float d, int p, bool priority_check, asIScriptFunction* filter_callback, asINT64 flags, asINT64 excluded_flags) {
 	for (int i = 0; i < areas.size(); i++) {
 		map_area* a = areas[i];
 		if (a->priority < p) continue;
 		a->add_ref();
 		if (a->is_in_area(x, y, z, d, filter_callback, flags, excluded_flags) && a->framed) {
-			p = a->priority;
+			if (priority_check) p = a->priority;
 			local_areas.push_back(a);
 		}
 		i = find_after_callback(a, i);
@@ -307,12 +306,11 @@ map_area* coordinate_map::add_area(float minx, float maxx, float miny, float max
 }
 void coordinate_map::get_areas(float minx, float maxx, float miny, float maxy, float minz, float maxz, float d, std::vector<map_area*>& local_areas, bool priority_check, asIScriptFunction* filter_callback, asINT64 flags, asINT64 excluded_flags) {
 	int p = -1;
-	if (minx == maxx && miny == maxy && minz == maxz && d < 1) {
+	if (minx == maxx && miny == maxy && minz == maxz && d <= 0) {
 		for (int i = total_frame_sizes - 1; i >= 0; i--) {
 			map_frame* f = get_frame(minx, miny, minz, i, false);
 			if (!f) continue;
-			p = f->add_areas_for_point(local_areas, minx, miny, minz, d, p, filter_callback, flags, excluded_flags);
-			if (!priority_check) p = -1;
+			p = f->add_areas_for_point(local_areas, minx, miny, minz, d, p, priority_check, filter_callback, flags, excluded_flags);
 		}
 	} else {
 		for (int i = total_frame_sizes - 1; i >= 0; i--) {

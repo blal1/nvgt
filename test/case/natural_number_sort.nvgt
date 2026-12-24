@@ -1,0 +1,6 @@
+void test_natural_number_sort() {
+	string[] s = {"b10", "b9", "", "a2", "b9", "a10", "a2", "", "b"};
+	s.sort(natural_number_sort);
+	assert(join(s, ",") == ",,a2,a2,a10,b,b9,b9,b10", join(s, ","));
+	assert(!natural_number_sort("same 12", "same 12") and !natural_number_sort("", "") and natural_number_sort("", "a")); // Nothing comes before itself.
+}

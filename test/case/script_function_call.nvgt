@@ -104,3 +104,25 @@ void test_script_function_call_refs() {
 
 	m.discard();
 }
+void test_script_function_call_after_limit() { // Calling anything after a call that exceeded its statement limit used to crash.
+	script_module@ m = script_get_module("script_function_call_after_limit_test", 2);
+	m.add_section("test", "void inner(string text) { while (true) {} }\nvoid spin() { inner(\"x\"); }\nstring greet(string name) { return \"hi \" + name; }");
+	assert(m.build() >= 0);
+	for (int i = 0; i < 20; i++) {
+		string[] errors;
+		assert(m.get_function_by_name("spin").call(null, errors, 100) is null and errors.length() > 0 and errors[0].find("maximum statement count of 100") > -1);
+		string s;
+		assert(m.get_function_by_name("greet").call({{"1", "Sam"}}, errors, 100).get("0", s) and s == "hi Sam");
+	}
+	m.discard();
+}
+int script_function_call_yields() {
+	yield();
+	return 3;
+}
+void test_script_function_call_yield() { // There is nothing to yield to within the call, so it must continue rather than fail with a misleading statement limit error.
+	string[] errors;
+	int64 i = 0;
+	dictionary@ r = script_get_module("nvgt_game").get_function_by_name("script_function_call_yields").call(null, errors);
+	assert(@r != null and r.get("0", i) and i == 3, join(errors, " "));
+}
