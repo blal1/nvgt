@@ -6,9 +6,9 @@ Calculate the edit distance (Levenshtein distance) between two strings.
 ## Arguments:
 * const string&in string1: the first string.
 * const string&in string2: the second string.
-* uint insert_cost: the cost of inserting a character (default 1).
-* uint delete_cost: the cost of deleting a character (default 1).
-* uint replace_cost: the cost of replacing a character (default 1).
+* uint insert_cost = 1: the cost of inserting a character (default 1).
+* uint delete_cost = 1: the cost of deleting a character (default 1).
+* uint replace_cost = 1: the cost of replacing a character (default 1).
 
 ## Returns:
 uint: the minimum edit distance between the two strings.

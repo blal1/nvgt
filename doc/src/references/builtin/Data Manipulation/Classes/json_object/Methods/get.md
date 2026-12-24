@@ -5,7 +5,7 @@ Get a value from the JSON object with an optional default.
 
 ## Arguments:
 * const string&in key: the key to look up.
-* var@ default_value: the value to return if the key is not found (default: null).
+* var@ default_value = null: the value to return if the key is not found (default: null).
 
 ## Returns:
 var@: a handle to the value, or the default value if the key doesn't exist.

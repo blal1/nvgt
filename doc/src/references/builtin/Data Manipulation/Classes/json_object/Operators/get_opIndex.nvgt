@@ -1,6 +1,6 @@
 /**
 	Get a value out of the JSON object with literal syntax, for example `json["key"]`.
-	var@ json_object::get_opIndex(const string&in key) property;
+	var@ json_object::get_opIndex(const string&in key) property const;
 	## Arguments:
 		* const string&in key: the key of the object to get.
 	## Returns:
