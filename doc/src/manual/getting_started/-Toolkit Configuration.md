@@ -174,9 +174,9 @@ Options with an integer:
 * heredoc_trim_mode, default 1: when to remove the blank beginning and end of strings in triple quotes: 0 never, 1 if the string has several lines, 2 always.
 * init_call_stack_size, default 10: the initial size of the call stack of each script context.
 * init_stack_size, default 4096: the initial size in bytes of the stack of each script context.
-* max_call_stack_size, default 0: the maximum size of the call stack of each script context, 0 for no limit.
+* max_call_stack_size, default 100000: how many function calls can be nested in each script context before a "Stack overflow" exception is thrown, 0 for no limit.
 * max_nested_calls, default 10000: how deeply functions can call each other before a stack overflow exception is thrown.
-* max_stack_size, default 0: the maximum size in bytes of the stack of each script context, 0 for no limit.
+* max_stack_size, default 268435456 (256 MB): the maximum size in bytes of the stack of each script context, 0 for no limit.
 * member_init_mode, default 0: when class members that are given a value in their declaration receive it: 0 after the constructor of the parent class has been called, 1 at the beginning of the constructor.
 * property_accessor_mode, default 3: how `get_` and `set_` functions can be used as properties: 0 not at all, 1 only for those built into NVGT, 2 for script functions as well, 3 for script functions declared with the `property` keyword.
 

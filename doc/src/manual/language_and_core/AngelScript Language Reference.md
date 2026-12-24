@@ -651,7 +651,7 @@ Functions can't be declared inside other functions, except for the anonymous one
 
 `return` ends the function at once. In a void function it is written without a value.
 
-A function can call itself. NVGT sets no limit to the depth by default, so a function that never stops calling itself uses more and more memory until the program fails. While you search for such an error, set the option `scripting.max_call_stack_size` in a configuration file: beyond that depth you then get the exception "Stack overflow".
+A function can call itself. When 100000 calls are nested, which usually means that a function never stops calling itself, you get the exception "Stack overflow". The option `scripting.max_call_stack_size` in a configuration file changes that limit.
 
 ### Default Arguments
 
