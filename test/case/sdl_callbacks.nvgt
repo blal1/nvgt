@@ -142,5 +142,97 @@ void test_sdl_callbacks() {
 	assert(@p9 != null && p9.wait() == 0, "callback refresh script failed: " + p9.read());
 	assert(file_get_contents(refresh_out) == "-;p;-;", "unexpected refresh log: " + file_get_contents(refresh_out));
 
+	// 7. Coroutines created in app_init, app_iterate or another coroutine run once before each frame, and yield() in an entry point gives them one more turn.
+	string co_script = dir + "/coroutine.nvgt";
+	string co_out = dir + "/coroutine_out.txt";
+	assert(file_put_contents(co_script,
+		"string trace_log;\n"
+		"int n = 0;\n"
+		"void child(dictionary@ args) { trace_log += \"b1;\"; yield(); trace_log += \"b2;\"; }\n"
+		"void parent(dictionary@ args) {\n"
+		"    trace_log += string(args[\"name\"]) + \"1;\";\n"
+		"    create_coroutine(child, null);\n"
+		"    yield();\n"
+		"    trace_log += \"a2;\";\n"
+		"    yield();\n"
+		"    trace_log += \"a3;\";\n"
+		"}\n"
+		"void endless(dictionary@ args) { while (true) { trace_log += \"e;\"; yield(); } }\n"
+		"void broken(dictionary@ args) { int[] empty; empty[1] = 1; }\n"
+		"void app_init() {\n"
+		"    dictionary args = {{\"name\", \"a\"}};\n"
+		"    create_coroutine(parent, args);\n"
+		"    trace_log += \"init;\";\n"
+		"}\n"
+		"app_result app_iterate() {\n"
+		"    trace_log += \"i\" + (++n) + \";\";\n"
+		"    if (n == 3) { create_coroutine(broken, null); create_coroutine(endless, null); }\n"
+		"    if (n == 4) { yield(); trace_log += \"back;\"; }\n"
+		"    return n == 5 ? APP_SUCCESS : APP_CONTINUE;\n"
+		"}\n"
+		"void app_quit(app_result res) { file_put_contents(\"" + co_out + "\", trace_log + \"q=\" + int(res)); }\n"
+	));
+	process@ p10 = run({SCRIPT_EXECUTABLE, co_script}, PROCESS_CAPTURE);
+	assert(@p10 != null && p10.wait() == 0, "callback coroutine script failed: " + p10.read());
+	assert(file_get_contents(co_out) == "init;a1;b1;i1;a2;b2;i2;a3;i3;e;i4;e;back;e;i5;q=1", "unexpected coroutine log: " + file_get_contents(co_out));
+
+	// 8. exit() in a coroutine ends the app, whether app_iterate yielded to it or it had its turn between frames.
+	string[] turns = {"", "yield();"};
+	for (uint i = 0; i < turns.length(); i++) {
+		string co_exit_script = dir + "/coroutine_exit" + i + ".nvgt";
+		string co_exit_out = dir + "/coroutine_exit_out" + i + ".txt";
+		assert(file_put_contents(co_exit_script,
+			"string trace_log;\n"
+			"void other(dictionary@ args) { while (true) yield(); }\n"
+			"void leave(dictionary@ args) { trace_log += \"leave;\"; exit(4); trace_log += \"wrong;\"; }\n"
+			"app_result app_iterate() {\n"
+			"    create_coroutine(other, null);\n"
+			"    create_coroutine(leave, null);\n"
+			"    trace_log += \"iter;\";\n"
+			"    " + turns[i] + (i == 1 ? " trace_log += \"wrong;\";" : "") + "\n"
+			"    return APP_CONTINUE;\n"
+			"}\n"
+			"void app_quit(app_result res) { file_put_contents(\"" + co_exit_out + "\", trace_log + \"q=\" + int(res)); }\n"
+		));
+		process@ p11 = run({SCRIPT_EXECUTABLE, co_exit_script}, PROCESS_CAPTURE);
+		assert(@p11 != null);
+		int co_exit_code = p11.wait();
+		assert(co_exit_code == 4, "exit(4) in a coroutine should set the exit code, got " + co_exit_code);
+		assert(file_get_contents(co_exit_out) == "iter;leave;q=2", "unexpected coroutine exit log: " + file_get_contents(co_exit_out));
+	}
+
+	// 9. An exception in app_iterate still ends the app with an error while coroutines are waiting for their turn.
+	string throw_script = dir + "/throw.nvgt";
+	assert(file_put_contents(throw_script,
+		"#pragma console\n"
+		"void other(dictionary@ args) { while (true) yield(); }\n"
+		"void app_init() { create_coroutine(other, null); yield(); }\n"
+		"app_result app_iterate() { yield(); throw(\"from iterate\"); return APP_CONTINUE; }\n"
+	));
+	process@ p12 = run({SCRIPT_EXECUTABLE, throw_script}, PROCESS_CAPTURE);
+	assert(@p12 != null && p12.wait() != 0, "an exception in app_iterate should yield a non-zero exit code");
+
 	assert(directory_delete(dir));
+}
+
+// A context that ran a coroutine is reused for later calls, where yield() must do nothing instead of ending the call.
+void test_yield_in_reused_context() {
+	if (SCRIPT_COMPILED) return;
+	string script = cwdir() + "/tmp/yield_reuse.nvgt";
+	assert(file_put_contents(script,
+		"funcdef void call_func();\n"
+		"bool finished = false;\n"
+		"void coroutine_func(dictionary@ args) {}\n"
+		"void call() { yield(); finished = true; }\n"
+		"int main() {\n"
+		"    create_coroutine(coroutine_func, null);\n"
+		"    yield();\n"
+		"    async<void> a(call_func(call));\n"
+		"    a.wait();\n"
+		"    return finished && !a.failed ? 0 : 1;\n"
+		"}\n"
+	));
+	process@ p = run({SCRIPT_EXECUTABLE, script}, PROCESS_CAPTURE);
+	assert(@p != null and p.wait() == 0, "yield() ended an async call that reused the context of a coroutine");
+	assert(file_delete(script));
 }

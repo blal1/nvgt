@@ -937,6 +937,7 @@ void report_script_runtime_failure(asIScriptContext* ctx, int r, int& retcode) {
 int execute_callback(asIScriptContext* ctx) {
 	asIScriptContext* outer = g_callback_ctx; // SDL can deliver an event while another entry point is running.
 	g_callback_ctx = ctx;
+	g_ctxMgr->AttachContext(ctx); // So that create_coroutine() and yield() work, iterate runs the coroutines.
 	int r = ctx->Execute();
 	g_callback_ctx = outer;
 	return r;
@@ -1094,6 +1095,7 @@ int ExecuteScript(asIScriptEngine *engine, const string &scriptFile) {
 		g_active_callback_state = &state;
 		int r = run_app_callbacks();
 		g_active_callback_state = nullptr;
+		g_ctxMgr->AbortAll(); // Coroutines end with the app, and a context that is still suspended can't be returned to the pool.
 		retcode = state.retcode != 0 ? state.retcode : r; // SDL itself can fail to start, without calling any of ours.
 	} else {
 		asIScriptFunction *func = ep.main_func;
@@ -1317,6 +1319,7 @@ asIScriptContext* RequestContextCallback(asIScriptEngine *engine, void* /*param*
 }
 void ReturnContextCallback(asIScriptEngine *engine, asIScriptContext *ctx, void* /*param*/) {
 	ctx->Unprepare();
+	ctx->SetUserData(nullptr, CONTEXT_MGR); // Or yield() would act on the context manager wherever this context is reused, such as in an async call.
 	ScopedLock<Mutex> l(g_ctxPoolMutex);
 	g_ctxPool.push_back(ctx);
 }
