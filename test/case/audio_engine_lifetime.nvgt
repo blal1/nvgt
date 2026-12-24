@@ -1,0 +1,102 @@
+// AI generated tests for when an audio_engine and its processing callback are destroyed. Those that need an output device play nothing, and are skipped if there is none.
+int engine_test_destroyed = 0;
+class engine_test_callback {
+	int calls = 0;
+	bool remove = false;
+	int[] numbers(1000);
+	~engine_test_callback() { engine_test_destroyed++; }
+	void process(audio_engine@ e, memory_buffer<float>& data, uint64 frames) {
+		if (remove) {
+			@e.processing_callback = null;
+			@engine_test_engine = null;
+		}
+		for (uint i = 0; i < numbers.length(); i++) numbers[i]++; // Fails if this object no longer exists.
+		calls++;
+	}
+}
+audio_engine@ engine_test_engine;
+audio_engine@ engine_test_device() {
+	try { return audio_engine(0, 44100, 2); }
+	catch { return null; }
+}
+bool engine_test_wait(int destroyed) {
+	timer t;
+	garbage_collect(); // Delegates are only freed by it.
+	while (engine_test_destroyed < destroyed and t.elapsed < 5000) {
+		wait(1);
+		garbage_collect();
+	}
+	return engine_test_destroyed == destroyed;
+}
+void test_audio_engine_is_destroyed() { // An engine once kept itself alive, so that its device and threads were never freed.
+	engine_test_destroyed = 0;
+	audio_engine@ e = audio_engine(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+	@e.processing_callback = audio_engine_processing_callback(engine_test_callback().process);
+	assert(e.processing_callback !is null);
+	audio_node@ endpoint = e.endpoint;
+	sound@ s = e.sound();
+	@e = null;
+	garbage_collect();
+	assert(engine_test_destroyed == 0, "a sound and the endpoint still use the engine");
+	@s = null;
+	garbage_collect();
+	assert(engine_test_destroyed == 0, "the endpoint still uses the engine");
+	assert(endpoint.input_bus_count == 1);
+	@endpoint = null;
+	assert(engine_test_wait(1), "nothing uses the engine");
+}
+void test_audio_engine_replace_callback() { // The callback that was replaced could be destroyed while the audio thread was running it.
+	audio_engine@ e = engine_test_device();
+	if (e is null) return;
+	engine_test_destroyed = 0;
+	int created = 0;
+	timer t;
+	while (t.elapsed < 700) {
+		@e.processing_callback = audio_engine_processing_callback(engine_test_callback().process);
+		created++;
+		if (created % 7 == 0) @e.processing_callback = null;
+		if (created % 50 == 0) wait(1);
+	}
+	@e = null;
+	assert(engine_test_wait(created), "destroyed " + engine_test_destroyed + " of " + created);
+}
+void test_audio_engine_callback_removes_itself() {
+	@engine_test_engine = engine_test_device();
+	if (engine_test_engine is null) return;
+	engine_test_destroyed = 0;
+	engine_test_callback@ c = engine_test_callback();
+	c.remove = true;
+	@engine_test_engine.processing_callback = audio_engine_processing_callback(c.process); // It also releases the engine, whose last reference is then the one of the audio thread.
+	timer t;
+	while (c.calls == 0 and t.elapsed < 5000) wait(1);
+	wait(50);
+	assert(c.calls == 1 and engine_test_engine is null, "called " + c.calls + " times");
+	@c = null;
+	assert(engine_test_wait(1));
+}
+void test_audio_engine_destroyed_during_callback() {
+	if (engine_test_device() is null) return;
+	engine_test_destroyed = 0;
+	for (int i = 0; i < 5; i++) {
+		audio_engine@ e = engine_test_device();
+		@e.processing_callback = audio_engine_processing_callback(engine_test_callback().process);
+		wait(15 + i);
+		@e = null;
+	}
+	assert(engine_test_wait(5));
+}
+void test_audio_engine_callback_exception() { // Exceptions on the audio thread were ignored.
+	if (engine_test_device() is null) return;
+	string script = "tmp/audio_engine_exception.nvgt";
+	assert(file_put_contents(script, "#pragma console\nvoid bad(audio_engine@ e, memory_buffer<float>& data, uint64 frames) { throw(\"oops\"); }\nvoid main() { audio_engine e(0, 44100, 2); @e.processing_callback = bad; wait(10000); print(\"wrong\"); }"));
+	process@ p = run({SCRIPT_EXECUTABLE, script}, PROCESS_CAPTURE);
+	assert(@p != null);
+	timer t;
+	while (p.running and t.elapsed < 20000) wait(5);
+	bool stuck = p.running;
+	if (stuck) p.kill();
+	int result = p.wait();
+	string error = p.stderr.read();
+	file_delete(script);
+	assert(!stuck and result == 70 and p.stdout.read().empty() and error.find("oops") > -1, "returned " + result + " and printed " + error);
+}
