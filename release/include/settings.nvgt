@@ -108,6 +108,22 @@ class settings_helper {
 		var v;
 		return v;
 	}
+	// Reads and decrypts the settings file, giving an empty string if there is none yet. Returns false if there is one that can't be read or decrypted. The object must not become active in that case, as the next change would replace the player's file.
+	bool load_data(string&out data) {
+		data = "";
+		string filepath = this.get_data_path();
+		if (!file_exists(filepath)) return true;
+		file tempfile;
+		if (!tempfile.open(filepath, "rb")) return false;
+		string contents = tempfile.read();
+		tempfile.close();
+		if (this.encrypt_data and !contents.empty()) {
+			contents = string_aes_decrypt(contents, this.encryption_key);
+			if (contents.empty()) return false; // The key is wrong.
+		}
+		data = contents;
+		return true;
+	}
 	bool dump() {
 		if (!this.active) return false;
 		string filepath = this.get_data_path();
@@ -133,19 +149,13 @@ class ini_settings_helper: settings_helper {
 		return @this.config != null;
 	}
 	bool open() {
-		@this.config = ini();
-		string filepath = this.get_data_path();
-		if (!file_exists(filepath))
-			return true;
-		file tempfile;
-		tempfile.open(filepath, "rb");
-		string final_data = tempfile.read();
-		tempfile.close();
-		if (final_data.empty())
-			return true;
-		if (this.encrypt_data) final_data = string_aes_decrypt(final_data, this.encryption_key);
-		bool loaded = this.config.load_string(final_data, filepath);
-		return loaded;
+		@this.config = null;
+		string final_data;
+		if (!this.load_data(final_data)) return false;
+		ini loaded;
+		if (!final_data.empty() and !loaded.load_string(final_data, this.get_data_path())) return false;
+		@this.config = loaded;
+		return true;
 	}
 	bool clear() {
 		return this.config.clear_section("");
@@ -220,18 +230,19 @@ class json_settings_helper: settings_helper {
 		return @this.config != null;
 	}
 	bool open() {
-		string filepath = this.get_data_path();
-		if (!file_exists(filepath)) {
+		@this.config = null;
+		string final_data;
+		if (!this.load_data(final_data)) return false;
+		if (final_data.empty()) {
 			@this.config = json_object();
 			return true;
 		}
-		file tempfile;
-		tempfile.open(filepath, "rb");
-		string final_data = tempfile.read();
-		tempfile.close();
-		if (this.encrypt_data) final_data = string_aes_decrypt(final_data, this.encryption_key);
-		@this.config = parse_json(final_data);
-		return true;
+		try {
+			@this.config = parse_json(final_data);
+		} catch {
+			return false;
+		}
+		return this.active;
 	}
 	bool clear() {
 		this.config.clear();
@@ -299,17 +310,16 @@ class nvgt_settings_helper: settings_helper {
 		return @this.config != null;
 	}
 	bool open() {
-		string filepath = this.get_data_path();
-		if (!file_exists(filepath)) {
+		@this.config = null;
+		string final_data;
+		if (!this.load_data(final_data)) return false;
+		if (final_data.empty()) {
 			@this.config = dictionary();
 			return true;
 		}
-		file tempfile;
-		tempfile.open(filepath, "rb");
-		string final_data = tempfile.read();
-		if (this.encrypt_data) final_data = string_aes_decrypt(final_data, this.encryption_key);
-		@this.config = deserialize(final_data);
-		tempfile.close();
+		dictionary@ loaded = deserialize(final_data);
+		if (@loaded == null or loaded.is_empty()) return false; // Damaged data gives an empty dictionary.
+		@this.config = loaded;
 		return true;
 	}
 	bool clear() {

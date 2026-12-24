@@ -64,3 +64,38 @@ void test_settings_close_and_products() {
 		assert(!directory_exists("NVGTTesting"));
 	}
 }
+
+void test_settings_unreadable_file() {
+	directory_delete("NVGTTesting");
+	string[] formats = {"ini", "json", "nvgt"};
+	foreach (string format : formats) {
+		string filename = "NVGTTesting/damaged/settings" + (format == "nvgt" ? ".dat" : "." + format);
+		settings s, wrong;
+		s.set_encryption("right key");
+		assert(s.setup("NVGTTesting", "damaged", true, format));
+		assert(s.close()); // Nothing was written, so the file only contains encrypted empty settings.
+		assert(s.setup("NVGTTesting", "damaged", true, format));
+		assert(s.write_string("key", "value"));
+		assert(s.close());
+		// With a wrong key, setup used to succeed with empty settings, and the next change replaced the file.
+		string before = file_get_contents(filename);
+		wrong.set_encryption("wrong key");
+		assert(!wrong.setup("NVGTTesting", "damaged", true, format));
+		assert(!wrong.active);
+		assert(!wrong.write_string("key", "other"));
+		assert(file_get_contents(filename) == before);
+		assert(s.setup("NVGTTesting", "damaged", true, format));
+		assert(s.read_string("key") == "value");
+		assert(s.close());
+		// The same goes for a damaged file.
+		settings plain;
+		assert(file_put_contents(filename, "[this is damaged"));
+		assert(!plain.setup("NVGTTesting", "damaged", true, format));
+		assert(!plain.active);
+		assert(file_get_contents(filename) == "[this is damaged");
+		assert(file_put_contents(filename, "")); // An empty file counts as new settings.
+		assert(plain.setup("NVGTTesting", "damaged", true, format));
+		assert(plain.write_string("key", "value"));
+		assert(plain.remove_product());
+	}
+}
