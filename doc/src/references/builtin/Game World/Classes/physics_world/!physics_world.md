@@ -4,7 +4,7 @@ A physics_world is a simulation of rigid bodies, solid objects that fall, collid
 `physics_world@ physics_world(uint max_bodies = 1024, uint max_body_pairs = 1024, uint max_contact_constraints = 1024);`
 
 ## Arguments:
-* uint max_bodies = 1024: the most bodies that can exist in the world at once, including static ones such as walls. Adding a body beyond this fails.
+* uint max_bodies = 1024: the most bodies that can exist in the world at once, including static ones such as walls. Adding a body beyond this fails. It must be between 1 and 8388608, otherwise an exception is thrown.
 * uint max_body_pairs = 1024: the most pairs of bodies that may be close enough to need a collision check in one update. Raise this if you have many bodies packed together.
 * uint max_contact_constraints = 1024: the most contacts that may be resolved in a single update. Raise this if you have many bodies resting on or against each other.
 

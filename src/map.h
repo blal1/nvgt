@@ -45,7 +45,6 @@ public:
 	int priority;
 	asINT64 flags;
 	bool framed;
-	bool tmp_adding_to_result;
 	std::vector<map_frame*> frames;
 	map_area(coordinate_map* p, float minx, float max, float miny, float maxy, float minz, float maxz, float rotation, CScriptAny* primary_data, const std::string& data1, const std::string& data2, const std::string& data3, int priority, asINT64 flags);
 	void add_ref();
@@ -63,16 +62,19 @@ public:
 	std::vector<map_area*> areas;
 	int size;
 	int find_after_callback(map_area* a, int i);
+	// Areas are added to local_areas with a reference that the caller must release, because a filter callback could remove an area that was found earlier from the map.
 	int add_areas_for_point(std::vector<map_area*>& local_areas, float x, float y, float z, float d = 0.0, int p = -1, bool priority_check = true, asIScriptFunction* filter_callback = NULL, asINT64 flags = 0, asINT64 excluded_flags = 0);
-	int add_areas_for_range(std::vector<map_area*>& local_areas, float minx, float maxx, float miny, float maxy, float minz, float maxz, float d = 0.0, int p = -1, asIScriptFunction* filter_callback = NULL, asINT64 flags = 0, asINT64 excluded_flags = 0);
+	int add_areas_for_range(std::vector<map_area*>& local_areas, ankerl::unordered_dense::set<map_area*>& found, float minx, float maxx, float miny, float maxy, float minz, float maxz, float d = 0.0, int p = -1, asIScriptFunction* filter_callback = NULL, asINT64 flags = 0, asINT64 excluded_flags = 0);
 	void reset();
 };
 class coordinate_map {
 	ankerl::unordered_dense::map<hashpoint, map_frame*, hashpoint_hash, hashpoint_equals> frames[total_frame_sizes];
 	int ref_count;
+	int active_searches; // More than 1 if a filter callback searches too.
+	std::vector<map_frame*> discarded_frames; // Those of a reset by a filter callback, which the active searches could still use.
 public:
 	std::unordered_set<map_area*> areas;
-	coordinate_map() : ref_count(1) {}
+	coordinate_map() : ref_count(1), active_searches(0) {}
 	void add_ref();
 	void release();
 	vector3 get_frame_coordinates(int x, int y, int z, int size);

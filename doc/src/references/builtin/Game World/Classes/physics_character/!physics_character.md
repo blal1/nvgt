@@ -16,7 +16,7 @@ A physics_character is a body in a physics_world made for the player or another 
 * uint16 layer = PHYSICS_LAYER_MOVING: the layer of the character, see the `physics_object_layer` enum.
 
 ## Remarks:
-The second constructor builds a capsule, a good shape for a standing person that slides smoothly along walls, and stands it up along the direction that is opposite of the world's gravity, so set the world's gravity before creating characters. It returns null if the radius is not positive or the height is less than twice the radius. The first constructor returns null if the world or shape is null.
+The second constructor builds a capsule, a good shape for a standing person that slides smoothly along walls, and stands it up along the direction that is opposite of the world's gravity, so set the world's gravity before creating characters. It returns null if the radius is not positive or the height is less than twice the radius. The first constructor returns null if the world or shape is null, or the shape must be static, such as a plane. Both return null if the world already has its maximum number of bodies.
 
 The character's `up` direction, set when it is created, is the direction that its ground detection considers up and that slopes are measured against. Nothing the character touches makes it turn. You can set its `rotation`, but this makes no difference to the direction it moves in, so most games keep track of the direction the player faces themselves and use it to rotate the listener.
 
