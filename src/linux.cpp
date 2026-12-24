@@ -15,6 +15,7 @@
 #include "tts.h"
 #include <cstdlib>
 #include <memory>
+#include <mutex>
 #include <time.h>
 #include <Poco/File.h>
 #include <Poco/SharedLibrary.h>
@@ -104,6 +105,44 @@ unsigned long long system_running_milliseconds() {
 	struct timespec ts;
 	if (clock_gettime(CLOCK_BOOTTIME, &ts) != 0) return 0;
 	return (unsigned long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+// Asks logind how long the user's session has been idle. The session is only marked idle after the desktop's own delay, or on a text console after 5 minutes without input, so this is 0 until then and also wherever logind isn't available. sd-bus is loaded at runtime so that NVGT and compiled games don't depend on systemd.
+uint64_t linux_idle_ticks() {
+	static int (*bus_open_system)(void**) = nullptr;
+	static void* (*bus_unref)(void*) = nullptr;
+	static int (*bus_get_property_trivial)(void*, const char*, const char*, const char*, const char*, void*, char, void*) = nullptr;
+	static Poco::SharedLibrary lib;
+	static void* bus = nullptr;
+	static bool load_attempted = false;
+	static mutex bus_mutex; // An sd_bus connection must not be used by several threads at once.
+	lock_guard<mutex> lock(bus_mutex);
+	if (!load_attempted) {
+		load_attempted = true;
+		for (const char* name : {"libsystemd.so.0", "libelogind.so.0"}) {
+			try {
+				lib.load(name);
+				*(void**)&bus_open_system = lib.getSymbol("sd_bus_open_system");
+				*(void**)&bus_unref = lib.getSymbol("sd_bus_unref");
+				*(void**)&bus_get_property_trivial = lib.getSymbol("sd_bus_get_property_trivial");
+				break;
+			} catch (Poco::Exception&) {
+				if (lib.isLoaded()) lib.unload();
+			}
+		}
+	}
+	if (!lib.isLoaded() || (!bus && bus_open_system(&bus) < 0)) return 0;
+	auto get_property = [](const char* name, char type, void* value) { return bus_get_property_trivial(bus, "org.freedesktop.login1", "/org/freedesktop/login1/session/auto", "org.freedesktop.login1.Session", name, nullptr, type, value) >= 0; };
+	int idle = 0;
+	uint64_t idle_since = 0; // Microseconds on CLOCK_MONOTONIC.
+	if (!get_property("IdleHint", 'b', &idle) || (idle && !get_property("IdleSinceHintMonotonic", 't', &idle_since))) {
+		bus = bus_unref(bus); // Reconnect next time in case the connection was lost.
+		return 0;
+	}
+	struct timespec ts;
+	if (!idle || clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0;
+	uint64_t now = uint64_t(ts.tv_sec) * 1000000 + ts.tv_nsec / 1000;
+	return now > idle_since ? (now - idle_since) / 1000 : 0;
 }
 
 #endif

@@ -29,9 +29,7 @@
 	#include <stdexcept>
 	#include "android.h"
 #else
-	// Following commented includes are for determining user idle time using x11 screensaver extension. Disabled for now until viability of linking with this library is established or until we fix the idle_ticks() function to use dlopen/dlsym and friends.
-	//#include <X11/Xlib.h>
-	//#include <X11/extensions/scrnsaver.h>
+	#include "linux.h"
 #endif
 #ifndef _WIN32
 	#include <sys/time.h>
@@ -562,17 +560,10 @@ uint64_t idle_ticks() {
 		IOObjectRelease(entry);
 	}
 	return -1;
-	#else
-	/* Probably switch this to use dlopen instead of direct linkage at least until we can verify that it safely does not compromise portability.
-	Display* dpy = XOpenDisplay(NULL);
-	if (!dpy) return -1;
-	XScreenSaverInfo info;
-	XScreenSaverQueryInfo(dpy, DefaultRootWindow(dpy), &info);
-	uint64_t idleTime = info.idle;
-	XCloseDisplay(dpy);
-	return idleTime;
-	*/
+	#elif defined(__ANDROID__)
 	return 0; // currently unsupported
+	#else
+	return linux_idle_ticks();
 	#endif
 }
 
