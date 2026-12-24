@@ -314,8 +314,7 @@ public:
 		try {
 			std::string cid = content_id.empty() ? Path(path).getFileName() + "@nvgt.mail" : content_id;
 			FilePartSource* fps = new FilePartSource(path);
-			// For inline attachments, we use addPart with CONTENT_INLINE disposition
-			// and set the Content-ID header via the part name
+			fps->headers().set("Content-ID", "<" + cid + ">");
 			m_message.addPart("cid:" + cid, fps, MailMessage::CONTENT_INLINE, MailMessage::ENCODING_BASE64);
 			m_last_error.clear();
 			return cid;
@@ -329,8 +328,7 @@ public:
 		try {
 			std::string cid = content_id.empty() ? "inline@nvgt.mail" : content_id;
 			StringPartSource* sps = new StringPartSource(content, media_type);
-			// For inline attachments, we use addPart with CONTENT_INLINE disposition
-			// and set the Content-ID header via the part name
+			sps->headers().set("Content-ID", "<" + cid + ">");
 			m_message.addPart("cid:" + cid, sps, MailMessage::CONTENT_INLINE, MailMessage::ENCODING_BASE64);
 			m_last_error.clear();
 			return cid;
@@ -419,12 +417,12 @@ public:
 			if (m_use_ssl && m_port == 465) m_session = new SecureSMTPClientSession(SecureStreamSocket(SocketAddress(m_host, m_port), m_host)); // Implicit TLS, the connection is encrypted from the very first byte.
 			else if (m_use_ssl) m_session = new SecureSMTPClientSession(m_host, m_port);
 			else m_session = new SMTPClientSession(m_host, m_port);
+			m_session->setTimeout(Poco::Timespan(m_timeout * Poco::Timespan::TimeDiff(1000))); // Convert ms to microseconds, and before the server is first waited for.
 			m_session->login(m_host);
 			if (m_use_ssl && m_port != 465) {
 				if (!static_cast<SecureSMTPClientSession*>(m_session)->startTLS()) throw Poco::Exception("The server does not support STARTTLS");
 				m_session->login(m_host); // The server forgets the greeting once the connection is upgraded, so it must be repeated.
 			}
-			m_session->setTimeout(Poco::Timespan(m_timeout * 1000));  // Convert ms to microseconds
 			m_last_error.clear();
 			return true;
 		} catch (const Exception& e) {
