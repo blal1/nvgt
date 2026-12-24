@@ -78,8 +78,9 @@ void test_reset_keyboard_simulated_keys() {
 	// A key that was simulated before it was forced returns to the player as well.
 	simulate_key_down(KEY_F22);
 	refresh_window();
+	assert(key_pressed(KEY_F22));
 	force_key_down(KEY_F22);
 	reset_forced_key(KEY_F22);
 	refresh_window();
-	assert(key_pressed(KEY_F22) && !key_down(KEY_F22) && key_released(KEY_F22));
+	assert(!key_down(KEY_F22) && key_released(KEY_F22));
 }
