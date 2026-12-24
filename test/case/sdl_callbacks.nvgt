@@ -120,5 +120,27 @@ void test_sdl_callbacks() {
 	assert(@p8 != null && p8.wait() == 0, "callback input script failed: " + p8.read());
 	assert(file_get_contents(input_out) == "p-;-r;--;", "unexpected input log: " + file_get_contents(input_out));
 
+	// 6. A press gathered by refresh_window() at the end of a frame must still be there for the next frame.
+	string refresh_script = dir + "/refresh.nvgt";
+	string refresh_out = dir + "/refresh_out.txt";
+	assert(file_put_contents(refresh_script,
+		"string trace_log;\n"
+		"int n = 0;\n"
+		"void app_init() {\n"
+		"    clipboard_get_text();\n"
+		"    legacy_input_mode = false;\n"
+		"}\n"
+		"app_result app_iterate() {\n"
+		"    trace_log += key_pressed(KEY_F20) ? \"p;\" : \"-;\";\n"
+		"    if (++n == 1) simulate_key_down(KEY_F20);\n"
+		"    refresh_window();\n"
+		"    return n == 3 ? APP_SUCCESS : APP_CONTINUE;\n"
+		"}\n"
+		"void app_quit() { file_put_contents(\"" + refresh_out + "\", trace_log); }\n"
+	));
+	process@ p9 = run({SCRIPT_EXECUTABLE, refresh_script}, PROCESS_CAPTURE);
+	assert(@p9 != null && p9.wait() == 0, "callback refresh script failed: " + p9.read());
+	assert(file_get_contents(refresh_out) == "-;p;-;", "unexpected refresh log: " + file_get_contents(refresh_out));
+
 	assert(directory_delete(dir));
 }
