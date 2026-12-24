@@ -7,7 +7,7 @@ Select a voice.
 * int index: the index of the voice, from 0 to one less than `voice_count`.
 
 ## Returns:
-bool: true if the voice was selected, false if the index is invalid.
+bool: true if the voice was selected, false if the index is invalid or the voice can't be used, for example because it was uninstalled since the list of voices was last refreshed. The previous voice stays selected in that case.
 
 ## Remarks:
 The current rate, pitch and volume are applied to the new voice, without their fractions.

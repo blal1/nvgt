@@ -7,7 +7,7 @@ Set the currently active voice by index.
 * int index: the index of the voice to select (0-based).
 
 ## Returns:
-bool: true if the voice was successfully set, false if the index was invalid.
+bool: true if the voice was successfully set, false if the index was invalid or the voice can't be used.
 
 ## Remarks:
 This method is an alias for `set_voice()` provided for compatibility with legacy BGT code. When switching voices, the current rate, pitch, and volume settings are applied to the new voice, without their fractions.
