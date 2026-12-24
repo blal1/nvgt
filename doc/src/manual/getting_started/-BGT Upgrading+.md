@@ -187,8 +187,7 @@ There are also `file_get_contents` and `file_put_contents`, which read or write 
 * input_box: the same, with an optional default text.
 * get_characters, key_down, key_pressed, key_released, key_up, keys_down, keys_pressed, keys_released: the same.
 * keys_up: gone. Test single keys with `key_up`.
-* force_key_down, force_key_up: use `simulate_key_down` and `simulate_key_up`.
-* reset_forced_key, reset_all_forced_keys: use `simulate_key_up` for one key or `reset_keyboard` for all.
+* force_key_down, force_key_up, reset_forced_key, reset_all_forced_keys: the same. If you only want to imitate a key press, `simulate_key_down` and `simulate_key_up` leave the key under the control of the player.
 * install_keyhook, uninstall_keyhook: the same on Windows. On other systems, install_keyhook returns false.
 * mouse_down, mouse_pressed: the same names, other button numbers.
 * mouse_update, MOUSE_X, MOUSE_Y, MOUSE_Z: the same: the constants hold the movement since the last update. The position in the window is in MOUSE_ABSOLUTE_X and MOUSE_ABSOLUTE_Y. The mouse isn't captured by the window unless you set `mouse_relative_mode` or `mouse_grab` to true.

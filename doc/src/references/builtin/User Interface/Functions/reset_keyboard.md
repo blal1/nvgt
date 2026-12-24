@@ -4,11 +4,11 @@ Releases every key that is held, as far as NVGT is concerned.
 `void reset_keyboard();`
 
 ## Remarks:
-For every key that is down, this generates a release just as if the user had let go of it. This means that `key_released()` and `on_key_release` report these keys the next time events are processed, which happens in `wait()` or `refresh_window()`. Use it when one part of your game gives way to another, so that keys held during the change have no effect on the new part.
+For every key that is down, including those held by `simulate_key_down()`, this generates a release just as if the user had let go of it. This means that `key_released()` and `on_key_release` report these keys the next time events are processed, which happens in `wait()` or `refresh_window()`. Use it when one part of your game gives way to another, so that keys held during the change have no effect on the new part.
 
 This function is called automatically when your window loses focus, for example because a dialog appears or the user switches to another program.
 
-It doesn't change the text waiting to be returned by `get_characters()`. To release a single key, see `insure_key_up()`.
+Keys forced by `force_key_down()` are not affected, use `reset_all_forced_keys()` for them. It doesn't change the text waiting to be returned by `get_characters()`. To release a single key, see `insure_key_up()`.
 
 ## Example:
 ```NVGT

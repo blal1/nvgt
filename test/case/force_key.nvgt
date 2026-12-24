@@ -1,0 +1,85 @@
+// Tests that a forced key keeps its state whatever happens to the key until it is reset, with legacy_input_mode on and off.
+// Scripts can't press a physical key, but simulated presses reach the engine as the same events.
+string force_key_state() {
+	bool down = key_down(KEY_F22);
+	assert(key_up(KEY_F22) != down);
+	assert((keys_down().find(KEY_F22) > -1) == down, "keys_down and key_down disagree");
+	return (key_pressed(KEY_F22) ? "p" : "") + (down ? "d" : "-") + (key_released(KEY_F22) ? "r" : "") + " ";
+}
+string force_key_log() {
+	string log;
+	assert(force_key_down(KEY_F22));
+	log += key_down(KEY_F22) ? "now " : "late "; // Like simulated keys, a forced key counts as held at once.
+	refresh_window();
+	log += force_key_state();
+	assert(force_key_down(KEY_F22)); // Forcing it again isn't another press.
+	refresh_window();
+	log += force_key_state();
+	assert(!simulate_key_up(KEY_F22));
+	assert(!insure_key_up(KEY_F22));
+	force_key_reset_keyboard();
+	log += force_key_state();
+	assert(force_key_up(KEY_F22));
+	refresh_window();
+	log += force_key_state();
+	assert(!simulate_key_down(KEY_F22));
+	refresh_window();
+	log += force_key_state();
+	assert(reset_forced_key(KEY_F22));
+	refresh_window();
+	log += force_key_state();
+	// The key obeys normal events again.
+	simulate_key_down(KEY_F22);
+	refresh_window();
+	log += force_key_state();
+	// A held key can be forced up. After the reset it is up, because nothing physically holds it.
+	assert(force_key_up(KEY_F22));
+	refresh_window();
+	log += force_key_state();
+	assert(reset_forced_key(KEY_F22));
+	refresh_window();
+	log += force_key_state();
+	// Resetting a key that was forced down releases it.
+	force_key_down(KEY_F22);
+	force_key_down(KEY_F23);
+	refresh_window();
+	log += force_key_state();
+	assert(reset_all_forced_keys());
+	refresh_window();
+	log += force_key_state();
+	assert(key_up(KEY_F23) && key_released(KEY_F23));
+	key_pressed(KEY_F23);
+	refresh_window();
+	return log;
+}
+void force_key_reset_keyboard() {
+	reset_keyboard();
+	refresh_window();
+}
+void test_force_key() {
+	clipboard_get_text(); // Initializes the input system without needing to show a window.
+	assert(!force_key_down(-1) && !force_key_up(100000) && !reset_forced_key(-1));
+	string legacy_log = force_key_log();
+	legacy_input_mode = false;
+	string per_frame_log = force_key_log();
+	legacy_input_mode = true;
+	string expected = "now pd d d -r - - pd -r - pd -r ";
+	assert(legacy_log == expected, legacy_log);
+	assert(per_frame_log == expected, per_frame_log);
+}
+void test_reset_keyboard_simulated_keys() {
+	clipboard_get_text();
+	simulate_key_down(KEY_F22);
+	refresh_window();
+	assert(key_pressed(KEY_F22) && key_down(KEY_F22));
+	reset_keyboard();
+	refresh_window();
+	assert(!key_down(KEY_F22) && key_released(KEY_F22));
+	// A key that was simulated before it was forced returns to the player as well.
+	simulate_key_down(KEY_F22);
+	refresh_window();
+	force_key_down(KEY_F22);
+	reset_forced_key(KEY_F22);
+	refresh_window();
+	assert(key_pressed(KEY_F22) && !key_down(KEY_F22) && key_released(KEY_F22));
+}
