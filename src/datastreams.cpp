@@ -39,6 +39,7 @@
 #include <Poco/TextEncoding.h>
 #include <climits>
 #include <iostream>
+#include <memory>
 #include <sstream>
 #include <string>
 #include "datastreams.h"
@@ -562,7 +563,6 @@ void datastream::write_7bit_encoded(UInt64 integer) {
 		w->write7BitEncoded(integer);
 }
 bool datastream::can_write() {
-	// Todo: Cache whether most of the logic in this function needs to be performed so it doesn't happen on consequtive writes.
 	if (!w)
 		return false;
 	// if (r && w) _ostr->seekp(_istr->tellg()); // Make sure that read and write pointers are in sync.
@@ -890,10 +890,15 @@ bool file_stream_open(datastream* ds, const std::string& path, const std::string
 	if ((m & std::ios::in) == 0 && (m & std::ios::out) == 0)
 		return false; // invalid mode.
 	try {
-		std::iostream* iostr = new FileStream(path, m);
-		return ds->open((m & std::ios::in) != 0 ? iostr : nullptr, (m & std::ios::out) != 0 ? iostr : nullptr, p_streamargs, nullptr);
+		std::unique_ptr<std::iostream> iostr(new FileStream(path, m));
+		if (!ds->open((m & std::ios::in) != 0 ? iostr.get() : nullptr, (m & std::ios::out) != 0 ? iostr.get() : nullptr, p_streamargs, nullptr))
+			return false;
+		iostr.release(); // Now owned by the datastream.
+		return true;
 	} catch (FileException& e) {
 		return false; // Todo: get_last_error or similar.
+	} catch (PathSyntaxException& e) {
+		return false; // The filename contains characters that the system doesn't allow.
 	}
 }
 datastream* file_stream_factory(const std::string& path, const std::string& mode, f_streamargs) {
