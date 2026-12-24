@@ -621,6 +621,8 @@ Once this works, here are the usual next steps:
 * Combining small messages: if the server sends many messages per turn of its loop, set send_immediately to false, so that they can share packets.
 * Saving: write the data of a player to disk when they leave, and every few minutes, so that a crash of the server costs little.
 
+The network_sync.nvgt include can do several of these for you. It sends only what has changed to those who may know it, repeats the last position reliably, plays the movement of others smoothly, and calls functions on the other end by name. It is worth a look before you extend the protocol by yourself, though knowing how one works helps to use it.
+
 If traffic is a concern, measure it before changing anything. The bytes_sent and bytes_received properties show how much there really is.
 
 ## Accounts and passwords

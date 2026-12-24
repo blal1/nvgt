@@ -1,0 +1,549 @@
+/* network_sync.nvgt - remote procedure calls, replication of objects from a server to its clients, and interpolation, on top of the network object.
+ *
+ * NVGT - NonVisual Gaming Toolkit
+ * Copyright (c) 2022-2026 Sam Tupy
+ * https://nvgt.dev
+ * This software is provided "as-is", without any express or implied warranty. In no event will the authors be held liable for any damages arising from the use of this software.
+ * Permission is granted to anyone to use this software for any purpose, including commercial applications, and to alter it and redistribute it freely, subject to the following restrictions:
+ * 1. The origin of this software must not be misrepresented; you must not claim that you wrote the original software. If you use this software in a product, an acknowledgment in the product documentation would be appreciated but is not required.
+ * 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+ * 3. This notice may not be removed or altered from any source distribution.
+*/
+
+
+funcdef void network_rpc_handler(network_rpc_call@ call);
+funcdef void network_rpc_reply(network_rpc_result@ result);
+funcdef bool network_replication_filter(uint64 peer, network_object@ object);
+funcdef void network_object_callback(network_object@ object);
+funcdef void network_object_change_callback(network_object@ object, dictionary@ changes);
+
+// What arrives over a network can be anything, so nothing here may throw because of it.
+dictionary@ network_sync_decode(const string&in data) {
+	try { return deserialize(data); }
+	catch { return dictionary(); }
+}
+dictionary@ network_sync_new(network_object@ o) { return {{"t", o.type}, {"v", @o.values}}; }
+
+// Remote procedure calls. Both ends can register functions and call those of the other one.
+class network_rpc {
+	private network@ net;
+	private uint8 rpc_channel;
+	private dictionary handlers;
+	private network_rpc_pending@[] pending;
+	private int64 last_id = 0;
+
+	network_rpc(network@ net, uint8 channel = 0) {
+		if (@net == null) throw("network_rpc needs a network");
+		@this.net = net;
+		rpc_channel = channel;
+	}
+	uint8 channel { get const { return rpc_channel; } }
+	uint waiting { get const { return pending.length(); } }
+
+	// Replaces an earlier handler of that name, and removes it if the handler is null.
+	void register(const string&in name, network_rpc_handler@ handler) {
+		if (@handler == null) handlers.delete(name);
+		else handlers.set(name, @handler);
+	}
+	bool exists(const string&in name) const { return handlers.exists(name); }
+	bool call(uint64 peer, const string&in name, dictionary@ arguments = null, network_rpc_reply@ reply = null, uint timeout = 10000) {
+		if (@reply != null and peer == 0) throw("a call to every peer can't have a reply");
+		dictionary message = {{"f", name}};
+		if (@arguments != null and !arguments.is_empty()) message.set("a", @arguments);
+		if (@reply != null) message.set("i", ++last_id);
+		if (!net.send_reliable(peer, message.serialize(), rpc_channel)) return false;
+		if (@reply != null) pending.insert_last(network_rpc_pending(last_id, peer, name, reply, timeout));
+		return true;
+	}
+	// Give every event to this. Returns true if it was a message on the channel of this object.
+	bool process(const network_event@ event) {
+		if (@event == null) return false;
+		if (event.type == event_disconnect or event.type == event_disconnect_timeout) {
+			fail(event.peer_id, "disconnected");
+			return false;
+		}
+		if (event.type != event_receive or event.channel != rpc_channel) return false;
+		dictionary@ message = network_sync_decode(event.message);
+		string name, error;
+		int64 id = 0;
+		dictionary@ content;
+		if (!message.get("a", @content) or @content == null) @content = dictionary();
+		if (message.get("f", name)) {
+			message.get("i", id);
+			network_rpc_call c(this, event.peer_id, name, content, id);
+			network_rpc_handler@ handler;
+			if (handlers.get(name, @handler) and @handler != null) handler(c);
+			else c.fail("unknown function");
+		} else if (message.get("r", id)) {
+			for (uint i = 0; i < pending.length(); i++) {
+				if (pending[i].id != id or pending[i].peer != event.peer_id) continue; // Only the peer that was called can answer.
+				message.get("e", error);
+				finish(i, content, error);
+				break;
+			}
+		}
+		return true;
+	}
+	// Call this in the main loop, so that calls without an answer time out.
+	void update() {
+		for (uint i = 0; i < pending.length();) {
+			if (pending[i].age.elapsed < pending[i].timeout) i++;
+			else {
+				finish(i, dictionary(), "timeout");
+				i = 0; // The callback may have changed the list.
+			}
+		}
+	}
+	private void fail(uint64 peer, const string&in error) {
+		for (uint i = 0; i < pending.length();) {
+			if (pending[i].peer != peer) i++;
+			else {
+				finish(i, dictionary(), error);
+				i = 0;
+			}
+		}
+	}
+	private void finish(uint index, dictionary@ values, const string&in error) {
+		network_rpc_pending@ p = pending[index];
+		pending.remove_at(index);
+		p.reply(network_rpc_result(p.peer, p.name, values, error));
+	}
+	bool send_answer(uint64 peer, int64 id, dictionary@ values, const string&in error) {
+		dictionary message = {{"r", id}};
+		if (@values != null and !values.is_empty()) message.set("a", @values);
+		if (!error.is_empty()) message.set("e", error);
+		return net.send_reliable(peer, message.serialize(), rpc_channel);
+	}
+}
+
+// What a handler receives. Keep it to answer later.
+class network_rpc_call {
+	uint64 peer;
+	string name;
+	dictionary@ arguments;
+	private network_rpc@ rpc;
+	private int64 id;
+	network_rpc_call(network_rpc@ rpc, uint64 peer, const string&in name, dictionary@ arguments, int64 id) {
+		@this.rpc = rpc;
+		this.peer = peer;
+		this.name = name;
+		@this.arguments = arguments;
+		this.id = id;
+	}
+	bool wants_reply { get const { return id != 0; } }
+	// Both return false if the caller doesn't want an answer or has it already.
+	bool reply(dictionary@ values = null) { return answer(values, ""); }
+	bool fail(const string&in error) { return answer(null, error.is_empty() ? "failed" : error); }
+	private bool answer(dictionary@ values, const string&in error) {
+		if (id == 0) return false;
+		int64 answered = id;
+		id = 0;
+		return rpc.send_answer(peer, answered, values, error);
+	}
+}
+
+class network_rpc_result {
+	uint64 peer;
+	string name, error;
+	dictionary@ values;
+	network_rpc_result(uint64 peer, const string&in name, dictionary@ values, const string&in error) {
+		this.peer = peer;
+		this.name = name;
+		@this.values = values;
+		this.error = error;
+	}
+	bool success { get const { return error.is_empty(); } }
+}
+
+class network_rpc_pending {
+	int64 id;
+	uint64 peer;
+	string name;
+	network_rpc_reply@ reply;
+	uint timeout;
+	timer age;
+	network_rpc_pending(int64 id, uint64 peer, const string&in name, network_rpc_reply@ reply, uint timeout) {
+		this.id = id;
+		this.peer = peer;
+		this.name = name;
+		@this.reply = reply;
+		this.timeout = timeout;
+	}
+}
+
+// An object that exists on the server and on the clients that know it. The server changes values, and clients read them.
+class network_object {
+	string id, type;
+	dictionary values;
+	dictionary user; // Never sent, free for any data of the game, such as the slot of a sound.
+	dictionary tracks; // For the replicator and the replica only.
+	private network_replica@ replica;
+	network_object(const string&in id, const string&in type, network_replica@ replica = null) {
+		this.id = id;
+		this.type = type;
+		@this.replica = replica;
+	}
+	double number(const string&in name, double default_value = 0) const {
+		double value;
+		return values.get(name, value) ? value : default_value;
+	}
+	// The value a short time ago, between the two updates around it. On a client only, for names in network_replica::smooth.
+	double smooth(const string&in name, double default_value = 0) const {
+		network_interpolator@ track;
+		if (@replica == null or !tracks.get(name, @track) or @track == null) return number(name, default_value);
+		return track.get(replica.time);
+	}
+}
+
+// Sends the objects of a server to its clients. Only what has changed is sent.
+class network_replicator {
+	uint interval = 50; // The milliseconds between two updates.
+	string[] fast; // The names of values that change all the time, such as positions. Lost updates of these are skipped rather than repeated.
+	network_replication_filter@ filter; // Returns whether a peer may know an object. Without one, everybody knows everything.
+	private network@ net;
+	private uint8 sync_channel;
+	private dictionary objects;
+	private dictionary peers;
+	private int64 last_id = 0, tick = 0, last_time = 0;
+	private timer clock;
+
+	network_replicator(network@ net, uint8 channel = 1) {
+		if (@net == null) throw("network_replicator needs a network");
+		@this.net = net;
+		sync_channel = channel;
+	}
+	uint8 channel { get const { return sync_channel; } }
+	uint length { get const { return objects.size(); } }
+
+	network_object@ add(const string&in type, dictionary@ values = null) {
+		network_object o("" + (++last_id), type);
+		if (@values != null) o.values = values;
+		objects.set(o.id, @o);
+		return o;
+	}
+	network_object@ find(const string&in id) const {
+		network_object@ o;
+		objects.get(id, @o);
+		return o;
+	}
+	bool remove(network_object@ object) { return @object != null and @find(object.id) == @object and objects.delete(object.id); }
+	// The peer receives all objects with the next update. Do this once the player is known, not already when somebody connects.
+	bool add_peer(uint64 peer) {
+		if (peer == 0 or peers.exists("" + peer)) return false;
+		dictionary known;
+		peers.set("" + peer, @known);
+		return true;
+	}
+	bool remove_peer(uint64 peer) { return peers.delete("" + peer); }
+	bool has_peer(uint64 peer) const { return peers.exists("" + peer); }
+	// Give every event to this, so that peers are removed when they disconnect. Returns true for messages on the channel of this object, which clients have no reason to send.
+	bool process(const network_event@ event) {
+		if (@event == null) return false;
+		if (event.type == event_disconnect or event.type == event_disconnect_timeout) remove_peer(event.peer_id);
+		return event.type == event_receive and event.channel == sync_channel;
+	}
+	// Call this in the main loop. Returns true if it was time for an update.
+	bool update(bool now = false) {
+		if (!now and tick > 0 and clock.elapsed < interval) return false;
+		clock.restart();
+		tick++;
+		string[]@ ids = objects.get_keys();
+		network_object@[] all;
+		for (uint i = 0; i < ids.length(); i++) {
+			network_object@ o = find(ids[i]);
+			all.insert_last(o);
+			find_changes(o);
+		}
+		int64 time = ticks();
+		string[]@ names = peers.get_keys();
+		for (uint i = 0; i < names.length(); i++) {
+			dictionary@ known;
+			if (peers.get(names[i], @known)) send_changes(parse_int(names[i]), known, all, time);
+		}
+		last_time = time;
+		return true;
+	}
+	private void find_changes(network_object@ o) {
+		string[]@ names = o.values.get_keys();
+		for (uint i = 0; i < names.length(); i++) {
+			dictionary single;
+			single[names[i]] = o.values[names[i]];
+			string data = single.serialize();
+			network_sync_value@ v;
+			if (!o.tracks.get(names[i], @v) or v.deleted > 0) {
+				@v = network_sync_value();
+				o.tracks.set(names[i], @v);
+				v.sent = tick;
+			} else if (v.data != data) {
+				v.started = v.changed < tick - 1;
+				if (fast.find(names[i]) >= 0) v.settle = true;
+				else v.sent = tick;
+			} else {
+				if (v.settle) { // It has stopped changing. The last update may be the one that was lost.
+					v.settle = false;
+					v.sent = tick;
+				}
+				continue;
+			}
+			v.changed = tick;
+			v.data = data;
+		}
+		if (o.tracks.size() == names.length()) return;
+		@names = o.tracks.get_keys();
+		for (uint i = 0; i < names.length(); i++) {
+			network_sync_value@ v;
+			if (o.values.exists(names[i]) or !o.tracks.get(names[i], @v) or v.deleted > 0) continue;
+			v.deleted = tick;
+		}
+		for (uint i = 0; i < names.length(); i++) {
+			network_sync_value@ v;
+			if (o.tracks.get(names[i], @v) and v.deleted > 0 and v.deleted < tick) o.tracks.delete(names[i]); // Every peer has been told in the previous update.
+		}
+	}
+	private void send_changes(uint64 peer, dictionary@ known, network_object@[]& all, int64 time) {
+		dictionary added, changed, removed, visible, quick;
+		uint quick_size = 0;
+		for (uint i = 0; i < all.length(); i++) {
+			network_object@ o = all[i];
+			if (@filter != null and !filter(peer, o)) continue;
+			visible.set(o.id, true);
+			if (!known.exists(o.id)) {
+				known.set(o.id, true);
+				added.set(o.id, @network_sync_new(o));
+				continue;
+			}
+			dictionary values, quick_values, starts, quick_starts, gone;
+			string[]@ names = o.tracks.get_keys();
+			uint size = 0;
+			for (uint n = 0; n < names.length(); n++) {
+				network_sync_value@ v;
+				o.tracks.get(names[n], @v);
+				if (v.deleted == tick) gone.set(names[n], true);
+				else if (v.sent == tick) {
+					values[names[n]] = o.values[names[n]];
+					if (v.changed == tick and v.started) starts.set(names[n], true);
+				} else if (v.changed == tick) {
+					quick_values[names[n]] = o.values[names[n]];
+					if (v.started) quick_starts.set(names[n], true);
+					size += v.data.length() + names[n].length();
+				}
+			}
+			if (!values.is_empty() or !gone.is_empty()) changed.set(o.id, @entry(values, starts, gone));
+			if (quick_values.is_empty()) continue;
+			if (quick_size > 0 and quick_size + size > 900) { // Messages that don't fit in a packet would be sent reliably.
+				send(peer, {{"c", @quick}}, time, false);
+				quick = dictionary();
+				quick_size = 0;
+			}
+			quick.set(o.id, @entry(quick_values, quick_starts, gone));
+			quick_size += size + 40;
+		}
+		string[]@ ids = known.get_keys();
+		for (uint i = 0; i < ids.length(); i++) {
+			if (visible.exists(ids[i])) continue;
+			known.delete(ids[i]);
+			removed.set(ids[i], true);
+		}
+		dictionary message;
+		if (!added.is_empty()) message.set("n", @added);
+		if (!changed.is_empty()) message.set("c", @changed);
+		if (!removed.is_empty()) message.set("r", @removed);
+		if (!message.is_empty()) send(peer, message, time, true);
+		if (!quick.is_empty()) send(peer, {{"c", @quick}}, time, false);
+	}
+	private dictionary@ entry(dictionary& values, dictionary& starts, dictionary& gone) {
+		dictionary e;
+		if (!values.is_empty()) e.set("v", values);
+		if (!starts.is_empty()) e.set("s", starts);
+		if (!gone.is_empty()) e.set("d", gone);
+		return e;
+	}
+	private void send(uint64 peer, dictionary@ message, int64 time, bool reliable) {
+		message.set("t", time);
+		message.set("p", last_time);
+		net.send(peer, message.serialize(), sync_channel, reliable);
+	}
+}
+
+class network_sync_value {
+	string data; // Serialized, to notice changes of any type.
+	int64 changed = 0; // The update in which it last changed,
+	int64 sent = 0; // in which it is sent reliably,
+	int64 deleted = 0; // and in which it was deleted.
+	bool started = false; // Whether it didn't change in the update before.
+	bool settle = false;
+}
+
+// The objects of a server as a client knows them.
+class network_replica {
+	string[] smooth; // The names of numbers that network_object::smooth interpolates. Set this before objects arrive.
+	uint delay = 100; // How many milliseconds smooth values are in the past. Two intervals of the server are a good choice.
+	double wrap = 0; // If this isn't 0, smooth values in wrapped go round from here to 0, such as 360 for directions.
+	string[] wrapped;
+	network_object_callback@ on_add, on_remove;
+	network_object_change_callback@ on_change;
+	private uint8 sync_channel;
+	private uint64 server;
+	private dictionary known;
+	private bool synchronized = false;
+	private double offset = 0; // Of the clock of the server.
+
+	network_replica(uint64 server, uint8 channel = 1) {
+		this.server = server;
+		sync_channel = channel;
+	}
+	uint8 channel { get const { return sync_channel; } }
+	uint length { get const { return known.size(); } }
+	// The time of the server at which smooth values are read.
+	double time { get const { return ticks() - offset - delay; } }
+
+	network_object@ find(const string&in id) const {
+		network_object@ o;
+		known.get(id, @o);
+		return o;
+	}
+	network_object@[]@ get_objects(const string&in type = "") const {
+		network_object@[] result;
+		string[]@ ids = known.get_keys();
+		for (uint i = 0; i < ids.length(); i++) {
+			network_object@ o = find(ids[i]);
+			if (type.is_empty() or o.type == type) result.insert_last(o);
+		}
+		return result;
+	}
+	// Give every event to this. Returns true if it was a message on the channel of this object. All objects are removed when the server disconnects.
+	bool process(const network_event@ event) {
+		if (@event == null) return false;
+		if (event.type == event_disconnect or event.type == event_disconnect_timeout) {
+			if (event.peer_id == server) clear();
+			return false;
+		}
+		if (event.type != event_receive or event.channel != sync_channel) return false;
+		if (event.peer_id != server) return true;
+		dictionary@ message = network_sync_decode(event.message);
+		int64 time, previous = 0;
+		if (!message.get("t", time)) return true;
+		message.get("p", previous);
+		double difference = double(ticks()) - time;
+		if (!synchronized or difference < offset) offset = difference; // The message that took the least time tells the most about the clock.
+		else offset += (difference - offset) * 0.01; // Follow slowly if the connection becomes slower.
+		synchronized = true;
+		dictionary@ part;
+		if (message.get("r", @part) and @part != null) {
+			string[]@ ids = part.get_keys();
+			for (uint i = 0; i < ids.length(); i++) remove(ids[i]);
+		}
+		if (message.get("n", @part) and @part != null) {
+			string[]@ ids = part.get_keys();
+			for (uint i = 0; i < ids.length(); i++) {
+				dictionary@ e, values;
+				string type;
+				if (!part.get(ids[i], @e) or @e == null) continue;
+				e.get("t", type);
+				network_object o(ids[i], type, this);
+				if (e.get("v", @values) and @values != null) o.values = values;
+				known.set(o.id, @o);
+				record(o, o.values, null, time, previous);
+				if (@on_add != null) on_add(o);
+			}
+		}
+		if (message.get("c", @part) and @part != null) {
+			string[]@ ids = part.get_keys();
+			for (uint i = 0; i < ids.length(); i++) {
+				dictionary@ e, values, starts, gone;
+				network_object@ o = find(ids[i]);
+				if (@o == null or !part.get(ids[i], @e) or @e == null) continue;
+				if (!e.get("v", @values) or @values == null) @values = dictionary();
+				e.get("s", @starts);
+				string[]@ names = values.get_keys();
+				for (uint n = 0; n < names.length(); n++) o.values[names[n]] = values[names[n]];
+				if (e.get("d", @gone) and @gone != null) {
+					@names = gone.get_keys();
+					for (uint n = 0; n < names.length(); n++) {
+						o.values.delete(names[n]);
+						o.tracks.delete(names[n]);
+					}
+				}
+				record(o, values, starts, time, previous);
+				if (@on_change != null) on_change(o, values);
+			}
+		}
+		return true;
+	}
+	void clear() {
+		string[]@ ids = known.get_keys();
+		for (uint i = 0; i < ids.length(); i++) remove(ids[i]);
+		synchronized = false;
+	}
+	private void remove(const string&in id) {
+		network_object@ o = find(id);
+		if (@o == null) return;
+		known.delete(id);
+		if (@on_remove != null) on_remove(o);
+	}
+	private void record(network_object@ o, dictionary& values, dictionary@ starts, int64 time, int64 previous) {
+		for (uint i = 0; i < smooth.length(); i++) {
+			double value;
+			if (!values.get(smooth[i], value)) continue;
+			network_interpolator@ track;
+			if (!o.tracks.get(smooth[i], @track)) {
+				@track = network_interpolator(wrapped.find(smooth[i]) >= 0 ? wrap : 0);
+				o.tracks.set(smooth[i], @track);
+			}
+			if (@starts != null and starts.exists(smooth[i])) track.hold(previous); // It stood still until then.
+			track.add(time, value);
+		}
+	}
+}
+
+// A number that is known at some moments, and in between is assumed to change evenly.
+class network_interpolator {
+	double wrap; // If this isn't 0, values go round from here to 0, and the shorter way is taken.
+	double max_step = 0; // If this isn't 0, larger differences are jumped over, such as when a player is teleported.
+	private double[] times, samples;
+
+	network_interpolator(double wrap = 0) { this.wrap = wrap; }
+	uint length { get const { return times.length(); } }
+
+	// Values that are older than the newest one are ignored.
+	bool add(double time, double value) {
+		uint count = times.length();
+		if (count > 0 and time < times[count - 1]) return false;
+		if (count > 0 and time == times[count - 1]) {
+			samples[count - 1] = value;
+			return true;
+		}
+		times.insert_last(time);
+		samples.insert_last(value);
+		if (count >= 64) { // Far more than any delay needs.
+			times.remove_at(0);
+			samples.remove_at(0);
+		}
+		return true;
+	}
+	// The newest value was still the same at this time.
+	void hold(double time) {
+		if (times.length() > 0 and time > times[times.length() - 1]) add(time, samples[samples.length() - 1]);
+	}
+	// Before the first and after the last moment, the closest value is returned. Nothing is guessed.
+	double get(double time) const {
+		uint count = times.length();
+		if (count == 0) return 0;
+		if (time >= times[count - 1]) return samples[count - 1];
+		if (time <= times[0]) return samples[0];
+		uint next = count - 1;
+		while (times[next - 1] > time) next--;
+		double from = samples[next - 1], step = samples[next] - from;
+		if (wrap > 0) {
+			step -= floor(step / wrap) * wrap;
+			if (step > wrap / 2) step -= wrap;
+		}
+		if (max_step > 0 and abs(step) > max_step) return from;
+		double result = from + step * (time - times[next - 1]) / (times[next] - times[next - 1]);
+		return wrap > 0 ? result - floor(result / wrap) * wrap : result;
+	}
+	void clear() {
+		times.resize(0);
+		samples.resize(0);
+	}
+}

@@ -42,7 +42,6 @@ Several building blocks are rewritten in nearly every game and should be provide
 
 ### Networking additions
 * TLS for `http_server` and `server_socket`. Today a reverse proxy has to provide it.
-* Remote procedure calls and state replication on top of the `network` object, including interpolation helpers.
 
 ### Physics additions
 * Shape casts and overlap queries in `physics_world`, which only offers `cast_ray` for now.

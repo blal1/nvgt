@@ -61,6 +61,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 * The i18n.nvgt include, which translates games with plural forms, parameters and fallback languages.
 * The behavior_tree.nvgt include, which builds the decisions of characters from conditions and actions.
 * The task_scheduler.nvgt include, which delays, repeats, chains, waits for and cancels functions on the main thread.
+* The network_sync.nvgt include, with remote procedure calls, objects that a server keeps up to date on its clients, and smooth movement between updates.
 * `dictionary::get` can take a default value.
 * Enums of any size can be stored in a dictionary.
 * force_key_down, force_key_up, reset_forced_key and reset_all_forced_keys, as in BGT.

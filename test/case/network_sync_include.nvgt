@@ -1,0 +1,246 @@
+// Tests network_sync.nvgt between two network objects on this computer. AI-generated.
+#include "network_sync.nvgt"
+
+class ns_pair {
+	network server, client;
+	uint64 to_server, to_client = 0;
+	ns_pair(uint16 port) {
+		assert(server.setup_local_server(port, 4, 5) and client.setup_client(4, 1));
+		to_server = client.connect("127.0.0.1", port);
+		timer t;
+		bool connected = false;
+		while ((to_client == 0 or !connected) and t.elapsed < 5000) {
+			const network_event@ e = server.request(1);
+			if (e.type == event_connect) to_client = e.peer_id;
+			if (client.request(1).type == event_connect) connected = true;
+		}
+		assert(connected and to_client != 0);
+	}
+	~ns_pair() {
+		client.destroy();
+		server.destroy();
+	}
+}
+string ns_log;
+void ns_add(network_rpc_call@ c) {
+	int a, b;
+	c.arguments.get("a", a);
+	c.arguments.get("b", b);
+	ns_log += c.name + c.peer + c.wants_reply + ";";
+	c.reply({{"sum", a + b}});
+	assert(!c.reply() and !c.wants_reply);
+}
+network_rpc_call@ ns_kept;
+void ns_keep(network_rpc_call@ c) { @ns_kept = c; }
+void ns_result(network_rpc_result@ r) {
+	int sum = -1;
+	r.values.get("sum", sum);
+	ns_log += r.name + ":" + (r.success ? "" + sum : r.error) + ";";
+}
+void ns_pump(ns_pair@ p, network_rpc@ s, network_rpc@ c, string expected) {
+	timer t;
+	while (ns_log != expected and t.elapsed < 3000) {
+		s.process(p.server.request(1));
+		c.process(p.client.request(1));
+		s.update();
+		c.update();
+	}
+	assert(ns_log == expected, "expected " + expected + " but got " + ns_log);
+	ns_log = "";
+}
+void test_network_rpc() {
+	ns_pair p(34971);
+	network_rpc s(p.server), c(p.client);
+	s.register("add", ns_add);
+	s.register("keep", ns_keep);
+	c.register("add", ns_add);
+	ns_log = "";
+	assert(c.call(p.to_server, "add", {{"a", 2}, {"b", 3}}, ns_result) and c.waiting == 1);
+	ns_pump(p, s, c, "add" + p.to_client + "true;add:5;");
+	assert(c.waiting == 0);
+	assert(s.call(0, "add")); // The server to everyone, without an answer.
+	ns_pump(p, s, c, "add" + p.to_server + "false;");
+	assert(c.call(p.to_server, "missing", null, ns_result));
+	ns_pump(p, s, c, "missing:unknown function;");
+	assert(c.call(p.to_server, "keep", null, ns_result, 30));
+	ns_pump(p, s, c, "keep:timeout;");
+	assert(@ns_kept != null and ns_kept.reply({{"sum", 1}})); // Too late, and thus ignored.
+	assert(c.call(p.to_server, "keep", null, ns_result));
+	dictionary unasked = {{"r", 1}};
+	assert(p.client.send_reliable(p.to_server, "garbage", 0) and p.client.send_reliable(p.to_server, unasked.serialize(), 0));
+	timer t;
+	while (t.elapsed < 50) {
+		s.process(p.server.request(1));
+		c.process(p.client.request(1));
+	}
+	assert(ns_log == "");
+	p.server.disconnect_peer(p.to_client);
+	ns_pump(p, s, c, "keep:disconnected;");
+	assert(!c.call(p.to_server, "add", null, ns_result) and c.waiting == 0);
+	bool caught = false;
+	try { s.call(0, "add", null, ns_result); } catch { caught = true; }
+	assert(caught);
+	@ns_kept = null;
+}
+void ns_added(network_object@ o) { ns_log += "+" + o.type; }
+void ns_removed(network_object@ o) { ns_log += "-" + o.type; }
+void ns_changed(network_object@ o, dictionary@ changes) {
+	string[]@ names = changes.get_keys();
+	names.sort_ascending();
+	ns_log += "~" + o.type + "(" + join(names, ",") + ")";
+}
+bool ns_filter(uint64 peer, network_object@ o) { return !o.user.exists("secret"); }
+void ns_sync(ns_pair@ p, network_replicator@ s, network_replica@ c) {
+	s.update(true);
+	timer t;
+	while (t.elapsed < 60) {
+		s.process(p.server.request(1));
+		c.process(p.client.request(1));
+	}
+}
+string ns_take() {
+	string r = ns_log;
+	ns_log = "";
+	return r;
+}
+void test_network_replication() {
+	ns_pair p(34972);
+	network_replicator s(p.server);
+	network_replica c(p.to_server);
+	@c.on_add = ns_added;
+	@c.on_remove = ns_removed;
+	@c.on_change = ns_changed;
+	@s.filter = ns_filter;
+	s.fast = {"x"};
+	ns_log = "";
+	network_object@ door = s.add("door", {{"open", false}, {"name", "front"}});
+	network_object@ bot = s.add("bot", {{"x", 1.5}, {"hp", 10}});
+	ns_sync(p, s, c);
+	assert(ns_take() == "" and c.length == 0); // The peer isn't a player yet.
+	assert(s.add_peer(p.to_client) and !s.add_peer(p.to_client));
+	ns_sync(p, s, c);
+	string log = ns_take();
+	assert(log == "+door+bot" or log == "+bot+door", log);
+	network_object@ copy = c.find(door.id);
+	string name;
+	bool open = true;
+	assert(@copy != null and copy.values.get("name", name) and name == "front" and copy.values.get("open", open) and !open);
+	assert(c.get_objects("bot").length() == 1 and c.get_objects("bot")[0].number("x") == 1.5 and c.get_objects().length() == 2);
+	uint sent = p.server.bytes_sent;
+	s.update(true);
+	assert(p.server.bytes_sent == sent, "sent something though nothing had changed");
+	door.values["open"] = true;
+	ns_sync(p, s, c);
+	log = ns_take();
+	assert(log == "~door(open)", log);
+	assert(copy.values.get("open", open) and open);
+	bot.values["x"] = 2.5;
+	bot.values["hp"] = 9;
+	ns_sync(p, s, c);
+	log = ns_take();
+	assert(log == "~bot(hp)~bot(x)" or log == "~bot(x)~bot(hp)", log);
+	ns_sync(p, s, c); // The value no longer changes, so it is repeated reliably, once.
+	log = ns_take();
+	assert(log == "~bot(x)", log);
+	ns_sync(p, s, c);
+	assert(ns_take() == "");
+	bot.values.delete("hp");
+	ns_sync(p, s, c);
+	assert(ns_take() == "~bot()" and !c.find(bot.id).values.exists("hp"));
+	bot.values["hp"] = 5;
+	ns_sync(p, s, c);
+	assert(ns_take() == "~bot(hp)" and c.find(bot.id).number("hp") == 5);
+	bot.values.delete("hp");
+	ns_sync(p, s, c);
+	bot.values["hp"] = 5; // The same as before it was deleted.
+	ns_sync(p, s, c);
+	assert(ns_take() == "~bot()~bot(hp)" and c.find(bot.id).number("hp") == 5);
+	bot.values["x"] = 7;
+	s.update(true);
+	timer t;
+	while (t.elapsed < 60) p.client.request(1 + p.server.request().channel); // The message is lost.
+	assert(c.find(bot.id).number("x") == 2.5);
+	ns_sync(p, s, c);
+	assert(ns_take() == "~bot(x)" and c.find(bot.id).number("x") == 7);
+	door.user["secret"] = true; // Hidden, and shown again with its current values.
+	door.values["name"] = "hidden";
+	ns_sync(p, s, c);
+	assert(ns_take() == "-door" and @c.find(door.id) == null);
+	door.user.delete("secret");
+	ns_sync(p, s, c);
+	assert(ns_take() == "+door" and c.find(door.id).values.get("name", name) and name == "hidden");
+	assert(s.remove(bot) and !s.remove(bot) and !s.remove(null) and s.length == 1);
+	ns_sync(p, s, c);
+	assert(ns_take() == "-bot" and c.length == 1);
+	assert(p.client.send_reliable(p.to_server, "garbage", 1) and p.server.send_reliable(p.to_client, "garbage", 1));
+	ns_sync(p, s, c);
+	p.server.disconnect_peer(p.to_client);
+	ns_sync(p, s, c);
+	assert(ns_take() == "-door" and c.length == 0 and !s.has_peer(p.to_client));
+}
+void test_network_replication_many() {
+	ns_pair p(34973);
+	network_replicator s(p.server);
+	network_replica c(p.to_server);
+	s.fast = {"x"};
+	s.add_peer(p.to_client);
+	for (int i = 0; i < 200; i++) s.add("o", {{"x", i}});
+	ns_sync(p, s, c);
+	assert(c.length == 200);
+	string[]@ ids = {};
+	for (int round = 1; round <= 3; round++) {
+		for (int i = 0; i < 200; i++) s.find("" + (i + 1)).values["x"] = i * round;
+		ns_sync(p, s, c);
+	}
+	ns_sync(p, s, c);
+	for (int i = 0; i < 200; i++) assert(c.find("" + (i + 1)).number("x") == i * 3);
+}
+void test_network_replication_smooth() {
+	ns_pair p(34974);
+	network_replicator s(p.server);
+	network_replica c(p.to_server);
+	s.fast = {"x"};
+	s.interval = 20;
+	c.smooth = {"x"};
+	c.delay = 40;
+	network_object@ o = s.add("o", {{"x", 0}});
+	s.add_peer(p.to_client);
+	timer t;
+	double last = 0;
+	int moves = 0;
+	while (t.elapsed < 700) {
+		if (t.elapsed > 200) o.values["x"] = t.elapsed < 500 ? double(t.elapsed) - 200 : 300.0; // Stands still, moves for 300 ms, and stands still.
+		s.update();
+		s.process(p.server.request());
+		c.process(p.client.request());
+		network_object@ copy = c.find(o.id);
+		if (@copy != null) {
+			double x = copy.smooth("x");
+			assert(x >= last - 0.001, "went back from " + last + " to " + x);
+			assert(t.elapsed > 200 or x == 0);
+			if (x > last) moves++;
+			last = x;
+		}
+		wait(2);
+	}
+	assert(last == 300, "ended at " + last);
+	assert(moves > 40, "only " + moves + " moves"); // There were just 15 updates.
+}
+void test_network_interpolator() {
+	network_interpolator a;
+	assert(a.get(5) == 0);
+	assert(a.add(100, 10) and a.add(200, 20) and !a.add(150, 0));
+	assert(a.get(0) == 10 and a.get(150) == 15 and a.get(200) == 20 and a.get(900) == 20);
+	a.hold(300);
+	a.add(400, 30);
+	assert(a.get(300) == 20 and a.get(350) == 25);
+	a.max_step = 5;
+	assert(a.get(350) == 20 and a.get(400) == 30);
+	network_interpolator turn(360);
+	turn.add(0, 350);
+	turn.add(10, 10);
+	turn.add(20, 350);
+	assert(abs(turn.get(2.5) - 355) < 0.001 and abs(turn.get(7.5) - 5) < 0.001 and abs(turn.get(17.5) - 355) < 0.001);
+	for (int i = 0; i < 100; i++) a.add(1000 + i, i);
+	assert(a.length <= 65);
+}
