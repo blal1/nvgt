@@ -19,6 +19,8 @@ A stream created without arguments has to be opened with its open function, whic
 
 The stream given to the constructor receives the data, and so does each stream that you add.
 
+A stream can't be added to itself, whether directly or through others that write to it. This throws an exception.
+
 The added streams are not closed when this one is, even by close_all, so close them yourself.
 
 ## Example:

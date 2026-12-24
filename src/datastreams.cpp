@@ -14,6 +14,7 @@
  */
 
 #include <exception>
+#include <Poco/AutoPtr.h>
 #include <Poco/Base32Decoder.h>
 #include <Poco/Base32Encoder.h>
 #include <Poco/Base64Decoder.h>
@@ -39,6 +40,7 @@
 #include <Poco/TextEncoding.h>
 #include <climits>
 #include <iostream>
+#include <memory>
 #include <sstream>
 #include <string>
 #include "datastreams.h"
@@ -364,12 +366,32 @@ datastream* ds_cout = nullptr;
 datastream* ds_cin = nullptr;
 datastream* ds_cerr = nullptr;
 
+datastream_handles::~datastream_handles() {
+	if (!owned) return;
+	// Sometimes istr and ostr could be set to the same object when dealing with an iostream, thus insure we don't call delete twice on the same stream. Mainly only allow ostr to be deleted if either istr isn't present or we are not dealing with an iostream.
+	bool is_iostr = istr && dynamic_cast<std::iostream*>(istr) != nullptr || ostr && dynamic_cast<std::iostream*>(ostr) != nullptr;
+	bool delete_ostr = ostr && (!istr || !is_iostr);
+	delete istr;
+	if (delete_ostr) delete ostr;
+}
+bool datastream_handles::uses(const datastream_handles* other) const {
+	if (this == other) return true;
+	for (const auto& source : sources) if (source->uses(other)) return true;
+	return false;
+}
+bool datastream::connect_output(datastream* other) {
+	if (!handles || !other->handles || other->handles->uses(handles.get())) return false;
+	handles->sources.push_back(other->handles);
+	return true;
+}
 bool datastream::open(std::istream* istr, std::ostream* ostr, const std::string& encoding, int byteorder, datastream* obj) {
 	if (no_close)
 		return false; // This stream cannot be reopened.
 	for (datastream* parent = obj; parent; parent = parent->ds) {
 		if (parent == this) return false;
 	}
+	if (obj && obj->handles && handles && obj->handles->uses(handles.get())) return false;
+	if (!encoding.empty()) TextEncoding::byName(encoding); // Throws if there is no such encoding, which must happen before anything changes.
 	if (r || w)
 		close();
 	if (!istr && !ostr)
@@ -385,6 +407,10 @@ bool datastream::open(std::istream* istr, std::ostream* ostr, const std::string&
 	ds = obj;
 	_istr = istr;
 	_ostr = ostr;
+	handles = std::make_shared<datastream_handles>();
+	handles->istr = istr;
+	handles->ostr = ostr;
+	if (obj && obj->handles) handles->sources.push_back(obj->handles);
 	return true;
 }
 bool datastream::close(bool close_all) {
@@ -400,12 +426,9 @@ bool datastream::close(bool close_all) {
 		delete w;
 	r = nullptr;
 	w = nullptr;
-	// Sometimes _istr and _ostr could be set to the same object when dealing with an iostream, thus insure we don't call delete twice on the same stream. Mainly only allow _ostr to be deleted if either _istr isn't present or we are not dealing with an iostream.
-	bool is_iostr = _istr && dynamic_cast<std::iostream*>(_istr) != nullptr || _ostr && dynamic_cast<std::iostream*>(_ostr) != nullptr;
-	if (_istr)
-		delete _istr;
-	if (_ostr && (!_istr || !is_iostr))
-		delete _ostr;
+	handles->owned = true;
+	if (_ostr && handles.use_count() > 1) _ostr->flush(); // Another stream still uses this one, so it only gets deleted along with that.
+	handles.reset();
 	_istr = nullptr;
 	_ostr = nullptr;
 	if (ds) {
@@ -656,14 +679,30 @@ datastream* datastream_cast_from(datastream* ds) {
 	}
 	return nullptr;
 }
+// Opens a stream that was created for the datastream, or deletes it if that fails.
+template <class T>
+bool open_new_stream(datastream* ds, T* stream, bool read, bool write, const std::string& encoding, int byteorder, datastream* ds_connect = nullptr) {
+	std::unique_ptr<T> owner(stream);
+	std::istream* istr = nullptr;
+	std::ostream* ostr = nullptr;
+	if constexpr(std::is_base_of<std::istream, T>::value) if (read) istr = stream;
+	if constexpr(std::is_base_of<std::ostream, T>::value) if (write) ostr = stream;
+	if (!ds->open(istr, ostr, p_streamargs, ds_connect)) return false;
+	owner.release();
+	return true;
+}
+template <class T>
+bool open_new_stream(datastream* ds, T* stream, f_streamargs) { return open_new_stream(ds, stream, true, true, p_streamargs); }
 // Open and factory functions for datastreams who's internal stream takes no arguments and thus can be opened by default.
 template <class T>
 bool datastream_simple_open(datastream* ds, f_streamargs) {
-	return ds->open(new T(), p_streamargs);
+	return open_new_stream(ds, new T(), p_streamargs);
 }
 template <class T>
 datastream* datastream_simple_factory(f_streamargs) {
-	return new datastream(new T(), p_streamargs);
+	AutoPtr<datastream> ds(new datastream());
+	datastream_simple_open<T>(ds, p_streamargs);
+	return ds.duplicate();
 }
 
 // This function set registers all generic methods and/or properties of a datastream class, sans all non-default factory/open functions. The template parameter should be the c++ stream type being wrapped, such as stringstream of FileStream.
@@ -736,13 +775,13 @@ void RegisterDatastreamType(asIScriptEngine* engine, const std::string& classnam
 // Simple open and factory functions for a stream that does not connect to another one, but who's factory function takes arguments that require no extra processing as they are passed.
 template <class T, typename... Args>
 bool generic_stream_open(datastream* ds, Args... args, f_streamargs) {
-	return ds->open(new T(args...), p_streamargs, nullptr);
+	return open_new_stream(ds, new T(args...), p_streamargs);
 }
 template <class T, typename... Args>
 datastream* generic_stream_factory(Args... args, f_streamargs) {
-	datastream* ds = new datastream();
+	AutoPtr<datastream> ds(new datastream());
 	generic_stream_open<T, Args...>(ds, args..., p_streamargs);
-	return ds;
+	return ds.duplicate();
 }
 
 // The below template functions can handle the basic registration of any generic stream that connects to another one, including those that take arguments. The angelscript registration functions include factories and open functions for such streams, meaning that only custom functions on streams need to be registered. Sadly given my current experience we need to register them twice, once with and once without argument support. Even more sadly each version must have different names otherwise even when using asFUNCTIONPR with angelscript only some compilers complain about ambiguous calls, cross platform+lack of knowledge is exhausting sometimes!
@@ -760,30 +799,39 @@ T* connect_stream_new(datastream* ds_connect, Source& source, Args&... args) {
 		throw;
 	}
 }
+template <class T>
+bool connect_stream_attach(datastream* ds, T* stream, bool read, bool write, const std::string& encoding, int byteorder, datastream* ds_connect) {
+	try {
+		return open_new_stream(ds, stream, read, write, p_streamargs, ds_connect);
+	} catch (...) {
+		ds_connect->release();
+		throw;
+	}
+}
 template <class T, class S>
 bool connect_stream_open_argless(datastream* ds, datastream* ds_connect, f_streamargs) {
 	if (!ds_connect)
 		return false;
-	S* stream;
+	T* stream;
 	if constexpr(std::is_same<S, std::istream>::value) {
 		if (!ds_connect->get_istr())
 			return connect_stream_fail(ds_connect);
 		stream = connect_stream_new<T>(ds_connect, *ds_connect->get_istr());
-		if (!ds->open(stream, nullptr, p_streamargs, ds_connect))
+		if (!connect_stream_attach(ds, stream, true, false, p_streamargs, ds_connect))
 			return connect_stream_fail(ds_connect);
 		return true;
 	} else if constexpr(std::is_same<S, std::ostream>::value) {
 		if (!ds_connect->get_ostr())
 			return connect_stream_fail(ds_connect);
 		stream = connect_stream_new<T>(ds_connect, *ds_connect->get_ostr());
-		if (!ds->open(nullptr, stream, p_streamargs, ds_connect))
+		if (!connect_stream_attach(ds, stream, false, true, p_streamargs, ds_connect))
 			return connect_stream_fail(ds_connect);
 		return true;
 	} else if constexpr(std::is_same<S, std::iostream>::value) {
 		if (!ds_connect->get_iostr())
 			return connect_stream_fail(ds_connect);
 		stream = connect_stream_new<T>(ds_connect, *ds_connect->get_iostr());
-		if (!ds->open(stream, stream, p_streamargs, ds_connect))
+		if (!connect_stream_attach(ds, stream, true, true, p_streamargs, ds_connect))
 			return connect_stream_fail(ds_connect);
 		return true;
 	}
@@ -815,26 +863,26 @@ template <class T, class S, typename... Args>
 bool connect_stream_open(datastream* ds, datastream* ds_connect, Args... args, f_streamargs) {
 	if (!ds_connect)
 		return false;
-	S* stream;
+	T* stream;
 	if constexpr(std::is_same<S, std::istream>::value) {
 		if (!ds_connect->get_istr())
 			return connect_stream_fail(ds_connect);
 		stream = connect_stream_new<T>(ds_connect, *ds_connect->get_istr(), args...);
-		if (!ds->open(stream, nullptr, p_streamargs, ds_connect))
+		if (!connect_stream_attach(ds, stream, true, false, p_streamargs, ds_connect))
 			return connect_stream_fail(ds_connect);
 		return true;
 	} else if constexpr(std::is_same<S, std::ostream>::value) {
 		if (!ds_connect->get_ostr())
 			return connect_stream_fail(ds_connect);
 		stream = connect_stream_new<T>(ds_connect, *ds_connect->get_ostr(), args...);
-		if (!ds->open(nullptr, stream, p_streamargs, ds_connect))
+		if (!connect_stream_attach(ds, stream, false, true, p_streamargs, ds_connect))
 			return connect_stream_fail(ds_connect);
 		return true;
 	} else if constexpr(std::is_same<S, std::iostream>::value) {
 		if (!ds_connect->get_iostr())
 			return connect_stream_fail(ds_connect);
 		stream = connect_stream_new<T>(ds_connect, *ds_connect->get_iostr(), args...);
-		if (!ds->open(stream, stream, p_streamargs, ds_connect))
+		if (!connect_stream_attach(ds, stream, true, true, p_streamargs, ds_connect))
 			return connect_stream_fail(ds_connect);
 		return true;
 	}
@@ -890,16 +938,15 @@ bool file_stream_open(datastream* ds, const std::string& path, const std::string
 	if ((m & std::ios::in) == 0 && (m & std::ios::out) == 0)
 		return false; // invalid mode.
 	try {
-		std::iostream* iostr = new FileStream(path, m);
-		return ds->open((m & std::ios::in) != 0 ? iostr : nullptr, (m & std::ios::out) != 0 ? iostr : nullptr, p_streamargs, nullptr);
+		return open_new_stream(ds, new FileStream(path, m), (m & std::ios::in) != 0, (m & std::ios::out) != 0, p_streamargs);
 	} catch (FileException& e) {
 		return false; // Todo: get_last_error or similar.
 	}
 }
 datastream* file_stream_factory(const std::string& path, const std::string& mode, f_streamargs) {
-	datastream* ds = new datastream();
+	AutoPtr<datastream> ds(new datastream());
 	file_stream_open(ds, path, mode, p_streamargs);
-	return ds;
+	return ds.duplicate();
 }
 unsigned long long file_stream_size(datastream* ds) {
 	FileStream* stream = dynamic_cast<FileStream*>(ds->stream());
@@ -908,12 +955,12 @@ unsigned long long file_stream_size(datastream* ds) {
 
 // stringstream.
 bool stringstream_open(datastream* ds, const std::string& initial = "", f_streamargs) {
-	return ds->open(new std::stringstream(initial), p_streamargs, nullptr);
+	return open_new_stream(ds, new std::stringstream(initial), p_streamargs);
 }
 datastream* stringstream_factory(const std::string& initial, const std::string& encoding, int byteorder = BinaryReader::NATIVE_BYTE_ORDER) {
-	datastream* ds = new datastream();
+	AutoPtr<datastream> ds(new datastream());
 	stringstream_open(ds, initial, encoding, byteorder);
-	return ds;
+	return ds.duplicate();
 }
 datastream* stringstream_implicit_factory(const std::string& initial = "") {
 	datastream* ds = new datastream();
@@ -948,6 +995,11 @@ datastream* duplicating_stream_add(datastream* ds, datastream* ds_connect) {
 		ds->release();
 		ds_connect->release();
 		throw InvalidArgumentException(!ios ? "not a duplicating reader or writer" : "non-writer was connected to duplicator");
+	}
+	if (!ds->connect_output(ds_connect)) {
+		ds->release();
+		ds_connect->release();
+		throw InvalidArgumentException("a stream can't duplicate to itself");
 	}
 	std::vector<datastream*>* streams = ds->user ? (std::vector<datastream*>*)ds->user : new std::vector<datastream*>;
 	streams->push_back(ds_connect);
