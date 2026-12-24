@@ -41,7 +41,7 @@ def make_dmg(src_dir, filename):
 	subprocess.check_call(["hdiutil", "create", "-srcfolder", src_dir, filename])
 
 def get_version_info():
-	return Path("../version").read_text().strip().replace("-", "_")
+	return Path("../version").read_text().strip().replace("-", "_").removesuffix("_stable")
 
 def create_info_plist(plist_path, version):
 	print(f"Creating property list {plist_path}...")
