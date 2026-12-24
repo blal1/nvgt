@@ -15,7 +15,8 @@ begin
     if Pos(';' + Uppercase(Path) + ';', ';' + Uppercase(Paths) + ';') > 0 then exit;
 
     // Append string to the end of the path variable
-    Paths := Paths + ';'+ Path +';'
+    if (Paths <> '') and (Paths[Length(Paths)] <> ';') then Paths := Paths + ';';
+    Paths := Paths + Path;
 
     // Overwrite (or create if missing) path environment variable
     if RegWriteStringValue(HKLM, EnvironmentKey, 'Path', Paths)
@@ -36,8 +37,11 @@ begin
     P := Pos(';' + Uppercase(Path) + ';', ';' + Uppercase(Paths) + ';');
     if P = 0 then exit;
 
-    // Update path variable
-    Delete(Paths, P - 1, Length(Path) + 1);
+    // Update path variable. P counts the semicolon added in front, so it is the position in Paths of the one before the directory.
+    if P = 1 then
+        Delete(Paths, 1, Length(Path) + 1)
+    else
+        Delete(Paths, P - 1, Length(Path) + 1);
 
     // Overwrite path environment variable
     if RegWriteStringValue(HKLM, EnvironmentKey, 'Path', Paths)

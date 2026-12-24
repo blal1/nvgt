@@ -159,3 +159,51 @@ void test_mail_message_long_name() {
 	mail_message@ parsed = parse_email_message(mail_test_deliver(m)[0]);
 	mail_test_recipient(parsed, 0, RECIPIENT_CC, name, "kim@example.com");
 }
+void test_mail_message_encoded_names() {
+	mail_message m;
+	m.sender = "sam@example.com";
+	m.add_recipient("kim@example.com");
+	m.add_header("X-Place", "Orl\xC3\xA9ans");
+	assert(m.add_attachment_string("donn\xC3\xA9es.txt", "attached", "text/plain"));
+	assert(m.add_attachment_string("a\r\nX-Bad: b.txt", "attached", "text/plain"));
+	const string mail = mail_test_deliver(m)[0];
+	for (uint i = 0; i < mail.length(); i++) assert(mail[i] < "\x7f", "not encoded: " + mail);
+	const string name = "=?UTF-8?B?" + string_base64_encode("donn\xC3\xA9es.txt") + "?=";
+	assert(mail.find("; name=\"" + name + "\"") > 0 and mail.find("; filename=\"" + name + "\"") > 0, mail);
+	assert(mail.find("\r\nX-Place: =?UTF-8?B?" + string_base64_encode("Orl\xC3\xA9ans") + "?=\r\n") > 0, mail);
+	assert(mail.find("\nX-Bad") < 0, mail);
+}
+bool mail_test_login_result;
+void mail_test_login(mail_message@ m) { mail_test_login_result = mail_test_client.connect() and mail_test_client.login("kim", "p\xC3\xA9ss"); }
+// Servers ask for the username in their own words, and Poco only knew one of them.
+void test_smtp_login_prompts() {
+	string[] prompts = {"Username:", "User Name\0", "login:", "Password:", "", "not base64"};
+	for (uint i = 0; i < prompts.length(); i++) {
+		local_test_server server;
+		smtp_client c;
+		c.host = "127.0.0.1";
+		c.port = server.port;
+		c.timeout = 5000;
+		@mail_test_client = c;
+		mail_message m;
+		async<void> running(mail_test_login, @m);
+		assert(server.accept());
+		server.send("220 invented\r\n");
+		const string greeting = server.receive("\r\n");
+		assert(greeting.starts_with("EHLO ") and greeting.length() > 7 and greeting.find("127.0.0.1") < 0, greeting);
+		server.send("250-invented\r\n250 AUTH LOGIN\r\n");
+		assert(server.receive("\r\n") == "AUTH LOGIN\r\n");
+		server.send("334 " + (i == 5 ? prompts[i] : string_base64_encode(prompts[i])) + "\r\n");
+		string first = string_base64_decode(server.receive("\r\n").replace("\r\n", ""));
+		server.send("334 " + string_base64_encode("other") + "\r\n");
+		string second = string_base64_decode(server.receive("\r\n").replace("\r\n", ""));
+		const bool accept = i % 2 == 0;
+		server.send(accept ? "235 welcome\r\n" : "535 invented refusal\r\n");
+		running.wait();
+		if (i == 3) assert(first == "p\xC3\xA9ss" and second == "kim");
+		else assert(first == "kim" and second == "p\xC3\xA9ss", prompts[i] + ": " + first + ", " + second);
+		assert(mail_test_login_result == accept and c.is_authenticated == accept and (accept or c.last_error.find("invented refusal") > 0), c.last_error);
+		server.disconnect();
+		@mail_test_client = null;
+	}
+}

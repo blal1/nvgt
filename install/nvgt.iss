@@ -207,7 +207,7 @@
     
 [Icons]
 	Name: "{group}\NVGT Compiler (GUI mode)"; Filename: "{app}\nvgtw.exe"
-	Name: "{group}\NVGT Documentation"; Filename: "{app}\nvgt.chm"
+	Name: "{group}\NVGT Documentation"; Filename: "{app}\nvgt.chm"; Check: DocsAvailable
 
 [UninstallDelete]
 	type: filesandordirs; name: "{app}\android-tools"
@@ -218,7 +218,8 @@
 	type: filesandordirs; name: "{app}\lib"
 	type: filesandordirs; name: "{app}\stub"
 	type: files; name: "{app}\nvgt.chm"
-	type: filesandordirs; name: "{app}"
+	; The directory can contain scripts of the user, or be one that existed before.
+	type: dirifempty; name: "{app}"
 
 [UninstallRun]
 	Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\register_win11_menu.ps1"" -Uninstall"; Flags: runhidden waituntilterminated; MinVersion: 10.0.22000; RunOnceId: "UnregisterNVGTWin11Menu"
@@ -226,7 +227,7 @@
 [Run]
 	filename: "powershell.exe"; parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\register_win11_menu.ps1"" -InstallDir ""{app}"""; flags: runhidden waituntilterminated runasoriginaluser; components: associate; MinVersion: 10.0.22000
 	filename: "{app}\nvgtw.exe"; description: "Run NVGT Compiler"; flags: postinstall nowait runasoriginaluser unchecked
-	filename: "{app}\nvgt.chm"; description: "View documentation"; verb: "open"; flags: postinstall shellexec nowait runasoriginaluser unchecked
+	filename: "{app}\nvgt.chm"; description: "View documentation"; verb: "open"; flags: postinstall shellexec nowait runasoriginaluser unchecked; Check: DocsAvailable
 	filename: "https://nvgt.dev"; description: "View NVGT website"; verb: "open"; flags: postinstall shellexec nowait runasoriginaluser unchecked
 
 [Messages]
@@ -238,6 +239,11 @@
 		AndroidSdkDownloadPage, DocsDownloadPage: TDownloadWizardPage;
 
 	#include "pathmod.ish"
+
+	function DocsAvailable: Boolean;
+	begin
+		Result := FileExists(ExpandConstant('{app}\nvgt.chm'));
+	end;
 
 	function OnDownloadProgress(const Url, FileName: String; const Progress, ProgressMax: Int64): Boolean;
 	begin
@@ -282,6 +288,8 @@
 		try
 			try
 				AndroidSdkDownloadPage.Download;
+				if not ShellExec('', ExpandConstant('{tmp}\android-tools.exe'), ExpandConstant('-o"{app}\android-tools" -y'), '', SW_SHOWNORMAL, ewWaitUntilTerminated, ErrorCode) then
+					SuppressibleMsgBox(Format('An error occurred when extracting the android tools: %s', [SysErrorMessage(ErrorCode)]), mbCriticalError, MB_OK, IDOK);
 			except
 				if AndroidSdkDownloadPage.AbortedByUser then
 					SuppressibleMsgBox('The Android tools installation was aborted. You will not be able to create Android apps with this installation unless you download the tools in the future.', mbInformation, MB_OK, IDOK)
@@ -290,11 +298,6 @@
 			end;
 		finally
 			AndroidSdkDownloadPage.Hide;
-			if not ShellExec('', ExpandConstant('{tmp}\android-tools.exe'), ExpandConstant('-o{app}\android-tools -y'), '', SW_SHOWNORMAL, ewWaitUntilTerminated, ErrorCode) then
-			begin
-				SuppressibleMsgBox(Format('An error occurred when extracting the android tools: %s', [SysErrorMessage(ErrorCode)]), mbCriticalError, MB_OK, IDOK);
-				exit;
-			end;
 		end;
 	end;
 
@@ -306,11 +309,9 @@
 		try
 			try
 				DocsDownloadPage.Download;
+				ForceDirectories(ExpandConstant('{app}')); // This runs before the files are installed, so it doesn't exist yet the first time.
 				if not FileCopy(ExpandConstant('{tmp}\nvgt.chm'), ExpandConstant('{app}\nvgt.chm'), false) then
-				begin
-					MsgBox(Format('Could not copy %s to %s', [ExpandConstant('{tmp}\nvgt.chm'), ExpandConstant('{app}\nvgt.chm')]), MbCriticalError, MB_OK);
-					abort;
-				end;
+					SuppressibleMsgBox(Format('Could not copy %s to %s', [ExpandConstant('{tmp}\nvgt.chm'), ExpandConstant('{app}\nvgt.chm')]), mbCriticalError, MB_OK, IDOK);
 			except
 				if DocsDownloadPage.AbortedByUser then
 					SuppressibleMsgBox('Downloading of the documentation was cancelled. This installation may have broken shortcuts pointing to documentation.', mbInformation, MB_OK, IDOK)

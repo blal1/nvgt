@@ -23,6 +23,7 @@
 #include <Poco/Redis/Command.h>
 #include <Poco/Redis/Error.h>
 #include <Poco/Redis/Exception.h>
+#include <Poco/Redis/RedisStream.h>
 #include <Poco/Redis/Type.h>
 #include <Poco/Thread.h>
 #include <Poco/Timespan.h>
@@ -84,6 +85,10 @@ public:
 			const Type<BulkString>* bs = dynamic_cast<const Type<BulkString>*>(ptr);
 			return bs && bs->value().isNull();
 		}
+		if (ptr->isArray()) { // The answer of EXEC if a watched key has changed.
+			const Type<Array>* arr = dynamic_cast<const Type<Array>*>(ptr);
+			return arr && arr->value().isNull();
+		}
 		return false;
 	}
 
@@ -121,7 +126,7 @@ public:
 		CScriptArray* result = CScriptArray::Create(arrayType);
 		if (ptr && ptr->isArray()) {
 			const Type<Array>* arr = dynamic_cast<const Type<Array>*>(ptr);
-			if (arr) {
+			if (arr && !arr->value().isNull()) {
 				const Array& redisArray = arr->value();
 				for (auto it = redisArray.begin(); it != redisArray.end(); ++it) {
 					redis_value* val = new redis_value(*it);
@@ -2395,9 +2400,10 @@ public:
 	}
 };
 
-// Blocking subscriber implementation
-class blocking_redis_subscriber : public plugin_refcounted<Client>, public Runnable {
+// Blocking subscriber implementation. It has a connection of its own rather than a Poco::Redis::Client, which can only wait for a reply until one arrives, and gives up the connection after a timeout.
+class blocking_redis_subscriber : public Runnable {
 private:
+	int m_refcount;
 	Thread m_thread;
 	Event m_stop_event;
 	std::string m_host;
@@ -2406,32 +2412,50 @@ private:
 	std::string m_last_error;
 	std::vector<std::string> m_channels;
 	std::unordered_map<std::string, std::vector<std::string>> m_messages;
-	Mutex m_messages_mutex;
+	mutable Mutex m_mutex; // For the messages and the last error, which the thread and the script both use.
 	std::atomic<bool> m_running; // Cleared by the thread when it ends.
 	bool m_started = false; // The thread has yet to be joined.
 
-public:
-	blocking_redis_subscriber() : plugin_refcounted(new Client()), m_host("localhost"), m_port(6379), m_running(false) {}
-	blocking_redis_subscriber(blocking_redis_subscriber* other) : plugin_refcounted(other->shared),
-		m_host(other->m_host),
-		m_port(other->m_port),
-		m_password(other->m_password),
-		m_running(false) {}
-
-	blocking_redis_subscriber& operator = (blocking_redis_subscriber* other) {
-		shared = other->shared;
-		ptr = shared.get();
-		m_host = other->m_host;
-		m_port = other->m_port;
-		m_password = other->m_password;
-		return *this;
+	void set_last_error(const std::string& error) {
+		Mutex::ScopedLock lock(m_mutex);
+		m_last_error = error;
+	}
+	static void send(Net::StreamSocket& socket, const Array& cmd) {
+		const std::string data = cmd.toString();
+		for (size_t sent = 0; sent < data.size();) {
+			const int result = socket.sendBytes(data.data() + sent, int(data.size() - sent));
+			if (result <= 0) throw RedisException("Lost connection to Redis server");
+			sent += result;
+		}
+	}
+	// Waits for a reply until there is one, and returns null if the subscriber must stop first.
+	RedisType::Ptr receive(Net::StreamSocket& socket, RedisInputStream& input) {
+		// Several replies can arrive together, and the socket knows nothing of those that the stream has already read.
+		while (input.rdbuf()->in_avail() <= 0 && !socket.poll(Timespan(100 * 1000), Net::Socket::SELECT_READ))
+			if (m_stop_event.tryWait(0)) return RedisType::Ptr();
+		if (m_stop_event.tryWait(0)) return RedisType::Ptr();
+		const int type = input.get();
+		if (type == std::char_traits<char>::eof()) throw RedisException("Lost connection to Redis server");
+		RedisType::Ptr reply = RedisType::createRedisType(type);
+		if (!reply) throw RedisException("Invalid Redis type returned");
+		reply->read(input);
+		if (!input) throw RedisException("Lost connection to Redis server");
+		if (reply->isError()) throw RedisException(static_cast<const Type<Redis::Error>*>(reply.get())->value().getMessage());
+		return reply;
 	}
 
+public:
+	blocking_redis_subscriber() : m_refcount(1), m_stop_event(Event::EVENT_MANUALRESET), m_host("localhost"), m_port(6379), m_running(false) {}
+	blocking_redis_subscriber(const blocking_redis_subscriber&) = delete;
+	blocking_redis_subscriber& operator=(const blocking_redis_subscriber&) = delete;
 	~blocking_redis_subscriber() {
 		stop();
 	}
 
-	// Reference counting is handled by plugin_refcounted base class
+	void add_ref() { asAtomicInc(m_refcount); }
+	void release() {
+		if (asAtomicDec(m_refcount) < 1) delete this;
+	}
 
 	std::string get_host() const { return m_host; }
 	void set_host(const std::string& host) { m_host = host; }
@@ -2442,20 +2466,24 @@ public:
 	std::string get_password() const { return m_password; }
 	void set_password(const std::string& pwd) { m_password = pwd; }
 
-	std::string get_last_error() const { return m_last_error; }
+	std::string get_last_error() const {
+		Mutex::ScopedLock lock(m_mutex);
+		return m_last_error;
+	}
 
 	bool is_running() const { return m_running; }
 
 	bool subscribe(CScriptArray* channels) {
 		if (!channels || channels->GetSize() == 0) {
-			m_last_error = "No channels specified";
+			set_last_error("No channels specified");
 			return false;
 		}
 		if (m_running) {
-			m_last_error = "Already running";
+			set_last_error("Already running");
 			return false;
 		}
 		stop(); // In case the last thread ended by itself.
+		set_last_error("");
 		m_channels.clear();
 		for (uint32_t i = 0; i < channels->GetSize(); ++i) {
 			std::string* channel = static_cast<std::string*>(channels->At(i));
@@ -2480,7 +2508,7 @@ public:
 		asIScriptEngine* engine = ctx->GetEngine();
 		asITypeInfo* arrayType = engine->GetTypeInfoByDecl("array<string>");
 		CScriptArray* result = CScriptArray::Create(arrayType);
-		Mutex::ScopedLock lock(m_messages_mutex);
+		Mutex::ScopedLock lock(m_mutex);
 		auto it = m_messages.find(channel);
 		if (it != m_messages.end()) {
 			for (const auto& msg : it->second) {
@@ -2493,82 +2521,48 @@ public:
 	}
 
 	bool has_messages(const std::string& channel) {
-		Mutex::ScopedLock lock(m_messages_mutex);
+		Mutex::ScopedLock lock(m_mutex);
 		auto it = m_messages.find(channel);
 		return it != m_messages.end() && !it->second.empty();
 	}
 
 	void run() {
 		try {
-			Timespan connect_timeout(5 * 1000 * 1000);  // 5 seconds in microseconds
-			ptr->connect(m_host, m_port, connect_timeout);
-			Timespan receive_timeout(500 * 1000);  // 500ms in microseconds
-			ptr->setReceiveTimeout(receive_timeout);
+			Net::StreamSocket socket;
+			socket.connect(Net::SocketAddress(m_host, m_port), Timespan(5, 0));
+			socket.setReceiveTimeout(Timespan(5, 0)); // Only matters if the server stops in the middle of a reply.
+			socket.setSendTimeout(Timespan(5, 0));
+			RedisInputStream input(socket);
+			input.exceptions(std::ios::badbit); // Passes on what went wrong with the socket.
 			if (!m_password.empty()) {
-				Array cmd;
-				cmd.add("AUTH").add(m_password);
-				ptr->execute<std::string>(cmd);
+				Array auth;
+				auth.add("AUTH").add(m_password);
+				send(socket, auth);
+				if (!receive(socket, input)) {
+					m_running = false;
+					return;
+				}
 			}
 			Array cmd;
 			cmd.add("SUBSCRIBE");
-			for (const auto& channel : m_channels)
-				cmd.add(channel);
-			ptr->sendCommand(cmd);
-			for (size_t i = 0; i < m_channels.size(); ++i) {
-				try {
-					RedisType::Ptr reply = ptr->readReply();
-					// Each subscription confirmation is an array: ["subscribe", channel_name, subscription_count]
-					// We don't need to process it, just consume it
-				} catch (const Exception& e) {
-					m_last_error = "Failed to subscribe: " + e.displayText();
-					throw;
-				}
+			for (const auto& channel : m_channels) cmd.add(channel);
+			send(socket, cmd);
+			// The server confirms each channel with an array of its own, which begins with "subscribe" rather than "message". Messages can arrive in between.
+			while (RedisType::Ptr reply = receive(socket, input)) {
+				if (!reply->isArray()) continue;
+				const Array& message = static_cast<const Type<Array>*>(reply.get())->value();
+				if (message.isNull() || message.size() != 3 || message.getType(2) != RedisTypeTraits<BulkString>::TypeId) continue;
+				const BulkString type = message.get<BulkString>(0), channel = message.get<BulkString>(1), text = message.get<BulkString>(2);
+				if (type.isNull() || type.value() != "message" || channel.isNull() || text.isNull()) continue;
+				Mutex::ScopedLock lock(m_mutex);
+				m_messages[channel.value()].push_back(text.value());
 			}
-			// Read messages with timeout handling
-			while (!m_stop_event.tryWait(1)) {
-				try {
-					RedisType::Ptr reply = ptr->readReply();
-					if (reply && reply->isArray()) {
-						const Type<Array>* arr = dynamic_cast<const Type<Array>*>(reply.get());
-						if (arr && arr->value().size() >= 3) {
-							const Array& msg_array = arr->value();
-							BulkString type = msg_array.get<BulkString>(0);
-							BulkString channel = msg_array.get<BulkString>(1);
-							BulkString message = msg_array.get<BulkString>(2);
-							if (!type.isNull() && type.value() == "message" &&
-							    !channel.isNull() && !message.isNull()) {
-								Mutex::ScopedLock lock(m_messages_mutex);
-								m_messages[channel.value()].push_back(message.value());
-							}
-						}
-					}
-				} catch (const Poco::TimeoutException&) {
-					// This is expected - readReply timed out after 500ms
-					// Just continue the loop to check stop event
-				} catch (const Poco::Net::ConnectionResetException&) {
-					// Connection was reset, exit gracefully
-					m_last_error = "Connection reset by server";
-					break;
-				} catch (const Exception& e) {
-					// Log error but continue trying
-					m_last_error = e.displayText();
-				}
-			}
-			// Clean disconnect only if still connected
-			if (ptr->isConnected()) {
-				try {
-					Array unsub_cmd;
-					unsub_cmd.add("UNSUBSCRIBE");
-					ptr->execute<void>(unsub_cmd);
-					ptr->disconnect();
-				} catch (...) {
-					// Ignore errors during cleanup
-				}
-			}
+		} catch (const RedisException& e) {
+			set_last_error(e.message());
 		} catch (const Exception& e) {
-			m_last_error = e.displayText();
+			set_last_error(e.displayText());
 		} catch (...) {
-			m_last_error = "Unknown error in subscriber thread";
+			set_last_error("Unknown error in subscriber thread");
 		}
 		m_running = false;
 	}

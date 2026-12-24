@@ -12,6 +12,7 @@
 
 #include "mail.h"
 
+#include <Poco/Base64Decoder.h>
 #include <Poco/Base64Encoder.h>
 #include <Poco/Exception.h>
 #include <Poco/Net/FilePartSource.h>
@@ -139,6 +140,10 @@ static std::string encode_words(const std::string& text) {
 		start = end;
 	}
 	return result;
+}
+// Mail programs look for the name of an attachment in the name and filename parameters, most of which understand encoded words there.
+static std::string encode_file_name(const std::string& name) {
+	return replace(encode_words(replace(replace(name, "\r", " "), "\n", " ")), "\r\n ", " ");
 }
 static std::string format_address(const std::string& name, const std::string& address) {
 	const std::string clean = trim_spaces(name);
@@ -483,7 +488,8 @@ public:
 
 	bool add_attachment_file(const std::string& name, const std::string& path) {
 		try {
-			m_message.addAttachment(name, new FilePartSource(path));
+			const std::string encoded = encode_file_name(name);
+			m_message.addAttachment(encoded, new FilePartSource(path, encoded, "application/octet-stream"));
 			m_last_error.clear();
 			return true;
 		} catch (const Exception& e) {
@@ -494,7 +500,8 @@ public:
 
 	bool add_attachment_string(const std::string& name, const std::string& content, const std::string& media_type = "application/octet-stream") {
 		try {
-			m_message.addAttachment(name, new StringPartSource(content, media_type));
+			const std::string encoded = encode_file_name(name);
+			m_message.addAttachment(encoded, new StringPartSource(content, media_type, encoded));
 			m_last_error.clear();
 			return true;
 		} catch (const Exception& e) {
@@ -581,10 +588,10 @@ public:
 			m_message.NameValueCollection::clear();
 			for (const auto& header : headers) {
 				std::string value = clean_header(header.second);
-				if (icompare(header.first, "Subject") == 0) value = encode_words(value);
-				else for (const char* name : {"From", "Reply-To", "Return-Receipt-To", "Disposition-Notification-To"}) {
+				for (const char* name : {"From", "Reply-To", "Return-Receipt-To", "Disposition-Notification-To"}) {
 					if (icompare(header.first, name) == 0) value = format_address_header(value);
 				}
+				value = encode_words(value); // Changes nothing if there are only ASCII characters.
 				m_message.add(clean_header(header.first), value);
 			}
 			if (!to.empty()) m_message.set(MailMessage::HEADER_TO, to);
@@ -652,10 +659,10 @@ public:
 			else if (m_use_ssl) m_session = new SecureSMTPClientSession(m_host, m_port);
 			else m_session = new SMTPClientSession(m_host, m_port);
 			m_session->setTimeout(Poco::Timespan(m_timeout * Poco::Timespan::TimeDiff(1000))); // Convert ms to microseconds, and before the server is first waited for.
-			m_session->login(m_host);
+			m_session->login(); // Greets with the name of this computer.
 			if (m_use_ssl && m_port != 465) {
 				if (!static_cast<SecureSMTPClientSession*>(m_session)->startTLS()) throw Poco::Exception("The server does not support STARTTLS");
-				m_session->login(m_host); // The server forgets the greeting once the connection is upgraded, so it must be repeated.
+				m_session->login(); // The server forgets the greeting once the connection is upgraded, so it must be repeated.
 			}
 			m_last_error.clear();
 			return true;
@@ -666,13 +673,40 @@ public:
 		}
 	}
 
+	// Poco sends nothing, and reports success, if the server asks for the username in other words than "Username:". Each server has its own, such as "User Name" or "login:".
+	void login_method_login(const std::string& username, const std::string& password) {
+		auto encode = [](const std::string& text) {
+			std::ostringstream encoded;
+			Base64Encoder encoder(encoded);
+			encoder.rdbuf()->setLineLength(0);
+			encoder << text;
+			encoder.close();
+			return encoded.str();
+		};
+		std::string response;
+		int status = m_session->sendCommand("AUTH LOGIN", response);
+		if (status / 100 != 3) throw SMTPException("Cannot authenticate using LOGIN", response, status);
+		std::string prompt;
+		if (response.size() > 4) {
+			std::istringstream encoded(response.substr(4));
+			Base64Decoder decoder(encoded);
+			std::getline(decoder, prompt); // If it isn't base64, the prompt stays empty.
+		}
+		const bool password_first = icompare(trim(prompt), 0, 4, "pass") == 0;
+		status = m_session->sendCommand(encode(password_first ? password : username), response);
+		if (status / 100 != 3) throw SMTPException("Login using LOGIN failed", response, status);
+		status = m_session->sendCommand(encode(password_first ? username : password), response);
+		if (status / 100 != 2) throw SMTPException("Login using LOGIN failed", response, status);
+	}
+
 	bool login(const std::string& username, const std::string& password, int auth_method = SMTPClientSession::AUTH_LOGIN) {
 		if (!m_session) {
 			m_last_error = "Not connected";
 			return false;
 		}
 		try {
-			m_session->login(static_cast<SMTPClientSession::LoginMethod>(auth_method), username, password);
+			if (auth_method == SMTPClientSession::AUTH_LOGIN) login_method_login(username, password);
+			else m_session->login(static_cast<SMTPClientSession::LoginMethod>(auth_method), username, password);
 			m_is_authenticated = true;
 			m_last_error.clear();
 			return true;

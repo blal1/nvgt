@@ -84,6 +84,8 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
     * Files larger than 256 KiB that are streamed from a URL can loop.
 * Network:
     * mail_message returns the text of its content, keeps all parts when it is parsed, can be sent several times, and encodes names and subjects that aren't plain English text. Line breaks in them can't add headers.
+    * mail_message also encodes the names of attachments and other headers that aren't plain English text. smtp_client greets the server with the name of the computer, and SMTP_AUTH_LOGIN works with servers that ask for the username in their own words, where it once reported success without logging in.
+    * blocking_redis_subscriber no longer crashes once it is connected, doesn't miss the first message, stays connected while no messages arrive, and stops if the connection is lost. The answer of exec() in redis_client is nil if a watched key has changed.
     * http sends the port in the Host header, reuses the connection if keepalive is on, and doesn't try again after a certificate was rejected.
     * Git commits, iterators and entries remain usable after their repository is closed.
 * World:
@@ -100,7 +102,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 * User interface: renderers, textures, fonts and the menus of tray icons can still be used without a crash after their window or icon is gone.
 * input_box and info_box on Windows were written again, without the code they contained that came from an article under another license. They are now standard dialogs, info_box also accepts lines separated with \n alone, and an input of just "ÿ" is no longer taken for a canceled dialog.
 * legacy_sound no longer crashes with sound environments, several mixers or damaged packs.
-* The Windows installer only installs the plugins that were selected, and its context menu works if NVGT is in a folder with spaces.
+* The Windows installer only installs the plugins that were selected, and its context menu works if NVGT is in a folder with spaces. It can download the documentation for a new installation, and uninstalling keeps files of your own in the folder of NVGT.
 
 ## New in 0.89.1-beta (10/09/2024):
 * Fixes copying of shared libraries while bundling on MacOS which was resulting in an assertion violation from Poco.

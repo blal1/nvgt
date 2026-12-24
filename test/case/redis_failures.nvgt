@@ -74,3 +74,53 @@ void test_redis_georadius_places() {
 	assert(redis_test_names.length() == 1 and redis_test_names[0] == "Paris");
 	r.disconnect();
 }
+redis_value@ redis_test_value;
+void redis_test_exec(redis_client@ r) { @redis_test_value = r.exec(); }
+void test_redis_aborted_transaction() {
+	local_test_server server;
+	redis_client@ r = redis_client();
+	assert(r.connect("127.0.0.1", server.port), r.last_error);
+	assert(server.accept());
+	redis_test_answer(r, server, "*-1\r\n", redis_test_exec); // get_array threw an exception.
+	assert(redis_test_value.is_nil and redis_test_value.is_array and redis_test_value.get_array().length() == 0);
+	redis_test_answer(r, server, "*0\r\n", redis_test_exec);
+	assert(!redis_test_value.is_nil and redis_test_value.get_array().length() == 0);
+	r.disconnect();
+}
+bool redis_test_wait(blocking_redis_subscriber@ sub, bool messages) {
+	timer t;
+	while (t.elapsed < 5000 and (messages ? !sub.has_messages("a") : sub.is_running)) wait(5);
+	return t.elapsed < 5000;
+}
+void test_redis_subscriber() {
+	local_test_server server;
+	blocking_redis_subscriber sub;
+	sub.host = "127.0.0.1";
+	sub.port = server.port;
+	sub.password = "invented";
+	assert(sub.subscribe(string[] = {"a", "b"}) and !sub.subscribe(string[] = {"c"}) and sub.last_error == "Already running"); // It used to crash once it was connected.
+	assert(server.accept() and server.receive("invented\r\n").starts_with("*2\r\n$4\r\nAUTH\r\n"));
+	server.send("+OK\r\n");
+	assert(server.receive("$1\r\nb\r\n").find("SUBSCRIBE") > 0);
+	const string first = "*3\r\n$7\r\nmessage\r\n$1\r\na\r\n$5\r\nfirst\r\n";
+	server.send("*3\r\n$9\r\nsubscribe\r\n$1\r\na\r\n:1\r\n*3\r\n$9\r\nsubscribe\r\n$1\r\nb\r\n:2\r\n" + first + first);
+	assert(redis_test_wait(sub, true));
+	wait(50);
+	string[]@ got = sub.get_messages("a"); // The first was taken for a confirmation.
+	assert(got.length() == 2 and got[0] == "first" and !sub.has_messages("a") and !sub.has_messages("b"), "got " + got.length());
+	wait(700); // It gave up after half a second without messages.
+	assert(sub.is_running);
+	server.send("*3\r\n$7\r\nmessage\r\n$1\r\na\r\n$4\r\n\0\r\n\xff\r\n");
+	assert(redis_test_wait(sub, true) and sub.get_messages("a")[0] == "\0\r\n\xff");
+	server.disconnect();
+	assert(redis_test_wait(sub, false) and sub.last_error == "Lost connection to Redis server", sub.last_error);
+	sub.password = "";
+	assert(sub.subscribe(string[] = {"a"}) and sub.last_error.empty());
+	assert(server.accept() and !server.receive("$1\r\na\r\n").empty());
+	server.send("-NOAUTH invented error\r\n");
+	assert(redis_test_wait(sub, false) and sub.last_error.find("invented error") >= 0, sub.last_error);
+	assert(sub.subscribe(string[] = {"a"}) and server.accept());
+	timer t;
+	sub.stop();
+	assert(t.elapsed < 2000 and !sub.is_running and sub.last_error.empty(), sub.last_error);
+}

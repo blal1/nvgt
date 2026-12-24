@@ -38,11 +38,8 @@ void main() {
 		r.set("player:1:coins", coins - 50);
 		redis_value@ result = r.exec();
 		if (result is null || result.is_error) break;
-		try {
-			done = result.get_array().length() == 1;
-		} catch {
-			println("Somebody else has changed the coins, trying again.");
-		}
+		done = !result.is_nil;
+		if (!done) println("Somebody else has changed the coins, trying again.");
 	}
 	println(done ? "Paid." : "Not paid.");
 	r.disconnect();
