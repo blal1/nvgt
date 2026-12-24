@@ -1,0 +1,25 @@
+// Sounds that are stopped or sought once began with up to 512 frames that had been read ahead from their old position. AI-generated.
+void test_sound_restart_has_no_old_audio() {
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE | AUDIO_ENGINE_DURATIONS_IN_FRAMES, 44100, 2);
+	float[] pcm(8000);
+	for (uint i = 0; i < pcm.length(); i++) pcm[i] = (i + 1) / 10000.0; // Every frame tells its position.
+	sound@ s = e.sound();
+	assert(s.load_pcm(pcm, 44100, 1));
+	while (!s.load_complete) wait(1);
+	for (int i = 0; i < 6; i++) {
+		int position = i < 3 ? 0 : 3000;
+		s.stop();
+		if (position > 0) s.seek(position);
+		s.set_state_time(AUDIO_NODE_STATE_STARTED, e.time_in_frames + 100); // So that it doesn't start and stop at the edge of a block.
+		s.set_state_time(AUDIO_NODE_STATE_STOPPED, e.time_in_frames + 300);
+		s.play();
+		float[]@ res = e.read(1024);
+		int frames = 0;
+		for (uint j = 0; j < res.length(); j += 2) {
+			if (res[j] == 0) continue;
+			frames++;
+			assert(abs(res[j] * 10000 - position - frames) < 0.05, "play " + i + ": frame " + frames + " is that at " + (res[j] * 10000 - 1));
+		}
+		assert(frames >= 199 and frames <= 200, "play " + i + " had " + frames + " frames");
+	}
+}

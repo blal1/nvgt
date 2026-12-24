@@ -1,0 +1,13 @@
+--- a/miniaudio.h
++++ b/miniaudio.h
+@@ -77192,6 +77192,10 @@
+     seekTarget = ma_atomic_load_64(&pSound->seekTarget);
+     if (seekTarget != MA_SEEK_TARGET_NONE) {
+         ma_data_source_seek_to_pcm_frame(pSound->pDataSource, seekTarget);
++
++        /* Discard what was read ahead from the old position, or it would be heard before the audio at the new one. */
++        pSound->processingCacheFramesRemaining = 0;
++        ma_resampler_reset(&pSound->engineNode.resampler);
+ 
+         /* Any time-dependant effects need to have their times updated. */
+         ma_node_set_time(pSound, seekTarget);

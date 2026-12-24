@@ -94,6 +94,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
     * exit works while global variables are initialized, and sleep waits in functions that run in a thread.
     * Programs could crash while they ended if threads were still running, or when exit was called from a thread. Each thread now has its own last_exception_call_stack.
 * Audio:
+    * Sounds that were stopped or sought no longer begin with up to 512 frames of audio from their old position, about 11 milliseconds, when they were played again.
     * Loads that failed could be reported as successful, and opening and closing files on several threads could wait forever.
     * An audio_engine that is no longer used is destroyed, along with its device and threads. Its processing callback can be replaced at any time.
     * Files larger than 256 KiB that are streamed from a URL can loop.
