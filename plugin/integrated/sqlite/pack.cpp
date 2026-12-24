@@ -474,7 +474,7 @@ CScriptArray* pack::exec(const string& sql) {
 	asIScriptContext* ctx = asGetActiveContext();
 	asIScriptEngine* engine = ctx->GetEngine();
 	CScriptArray* array = CScriptArray::Create(engine->GetTypeInfoByDecl("array<dictionary@>"));
-	char* errmsg;
+	char* errmsg = nullptr;
 	if (const auto rc = sqlite3_exec(db, sql.data(), [](void* arr, int column_count, char** column_data, char** columns) -> int {
 		CScriptArray* array = (CScriptArray*)arr;
 		asIScriptContext* ctx = asGetActiveContext();
@@ -482,12 +482,14 @@ CScriptArray* pack::exec(const string& sql) {
 		asITypeInfo* string_type = engine->GetTypeInfoByDecl("string");
 		CScriptDictionary* d = CScriptDictionary::Create(engine);
 		for (auto i = 0; i < column_count; ++i) {
-			if (column_data[i]) d->Set(columns[i], column_data[i], string_type->GetTypeId());
-			else { string null_string = "NULL"; d->Set(columns[i], &null_string, string_type->GetTypeId()); }
+			string value = column_data[i] ? column_data[i] : "NULL";
+			d->Set(columns[i], &value, string_type->GetTypeId());
 		}
 		array->InsertLast(&d);
+		d->Release(); // The array now holds its own reference.
 		return 0;
 	}, array, &errmsg); rc != SQLITE_OK) {
+		array->Release();
 		if (errmsg) {
 			string error(errmsg);
 			sqlite3_free(errmsg);
@@ -669,7 +671,7 @@ void RegisterScriptPack(asIScriptEngine* engine) {
 	engine->RegisterObjectBehaviour("sqlite_pack", asBEHAVE_FACTORY, "sqlite_pack @p()", asFUNCTION(ScriptPack_Factory), asCALL_CDECL);
 	engine->RegisterObjectBehaviour("sqlite_pack", asBEHAVE_ADDREF, "void f()", asMETHOD(pack, duplicate), asCALL_THISCALL);
 	engine->RegisterObjectBehaviour("sqlite_pack", asBEHAVE_RELEASE, "void f()", asMETHOD(pack, release), asCALL_THISCALL);
-	engine->RegisterObjectMethod("sqlite_pack", "bool open(const string &in filename, const int mode = SQLITE_PACK_OPEN_MODE_READ_ONLY, const string& key = \"\")", asMETHODPR(pack, open, (const string&, int, const string&), bool), asCALL_THISCALL);
+	engine->RegisterObjectMethod("sqlite_pack", "bool open(const string &in filename, const int mode, const string& key = \"\")", asMETHODPR(pack, open, (const string&, int, const string&), bool), asCALL_THISCALL);
 	engine->RegisterObjectMethod("sqlite_pack", "bool rekey(const string& key)", asMETHOD(pack, rekey), asCALL_THISCALL);
 	engine->RegisterObjectMethod("sqlite_pack", "bool close()", asMETHOD(pack, close), asCALL_THISCALL);
 	engine->RegisterObjectMethod("sqlite_pack", "bool add_file(const string &in disc_filename, const string& in pack_filename, bool allow_replace = false)", asMETHOD(pack, add_file), asCALL_THISCALL);
