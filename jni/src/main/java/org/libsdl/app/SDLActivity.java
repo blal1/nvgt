@@ -45,6 +45,7 @@ import android.webkit.MimeTypeMap;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.RelativeLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -1720,6 +1721,15 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
                 }
                 if ((buttonFlags[i] & 0x00000002) != 0) {
                     mapping.put(KeyEvent.KEYCODE_ESCAPE, button); /* API 11 */
+                    // NVGT: let the back button choose the escape button.
+                    dialog.setCancelable(true);
+                    dialog.setCanceledOnTouchOutside(false);
+                    dialog.setOnCancelListener(new DialogInterface.OnCancelListener() {
+                        @Override
+                        public void onCancel(DialogInterface unused) {
+                            messageboxSelection[0] = id;
+                        }
+                    });
                 }
             }
             button.setText(buttonTexts[i]);
@@ -1757,7 +1767,10 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
 
         // add content to dialog and return
 
-        dialog.setView(content);
+        // NVGT: scroll the content, otherwise a long message pushes the buttons off the screen.
+        ScrollView scroller = new ScrollView(this);
+        scroller.addView(content);
+        dialog.setView(scroller);
         dialog.setOnKeyListener(new Dialog.OnKeyListener() {
             @Override
             public boolean onKey(DialogInterface d, int keyCode, KeyEvent event) {
