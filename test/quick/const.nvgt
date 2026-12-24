@@ -3,16 +3,15 @@
 // License: zlib (see license.md in the root of the NVGT distribution)
 
 class test {
-	int var;
-	void do_something() {
-		var = 20;
+	int var = 20;
+	int get() const {
+		return var;
 	}
 }
-void constref(const test& in t) {
-	t.do_something();
+int constref(const test& in t) { // Only const methods can be called on t.
+	return t.get();
 }
 void main() {
 	test t;
-	constref(t);
-	alert("test", t.var);
+	alert("test", constref(t));
 }
