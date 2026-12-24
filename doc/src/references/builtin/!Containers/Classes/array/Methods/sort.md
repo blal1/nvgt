@@ -15,11 +15,13 @@ The callback must have this signature, where T is the type of the items:
 
 It returns true if a belongs before b, and false otherwise, also if both are equal. Usually it is written directly in the call as an anonymous function. Then the types of the parameters can be left out. If you write a normal function instead, its parameters must be declared exactly as shown.
 
-Items that are equal don't necessarily keep their order.
+Items that are equal keep their order. So to sort by health, and by name where the health is the same, first sort by name, then by health.
 
-If startAt is not a valid index, an index out of bounds exception is thrown, unless count is less than 2. Don't change the array inside of the callback.
+If startAt is not a valid index, an index out of bounds exception is thrown, unless count is less than 2. While the callback runs, the array can't be made longer or shorter. An attempt throws an exception.
 
-This method calls your function very often, since every item is compared with all following ones. For large arrays, sort_ascending is much better suited, with an opCmp method in case of a class.
+If the callback throws an exception, you don't get to know, because it is ignored, and the method goes on as if false had been returned. Catch exceptions in the callback itself if you need to find an error in it.
+
+Numbers and strings are sorted faster by sort_ascending and sort_descending, since these don't have to call a function of your script.
 
 ## Example:
 ```NVGT
