@@ -1,7 +1,7 @@
 # position_ms
 The current cursor position in milliseconds (read only).
 
-`int position_ms { get; }`
+`const int tone_synth::position_ms;`
 
 ## Remarks:
-This property indicates where the next note or rest will be generated, measured in milliseconds from the beginning of the composition. It can be changed using the `seek_ms()`, `rest_ms()`, and `rewind_ms()` methods.
+This property indicates where the next note or rest will be generated, measured in milliseconds from the beginning of the composition. `rest_ms()` moves it forward and `seek_ms(0)` moves it back to the start. Writing a note does not change it.

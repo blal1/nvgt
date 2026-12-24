@@ -10,6 +10,23 @@ A sound created with `sound()` belongs to the default audio engine and goes into
 
 In a game where several sounds come from the same object, such as a character's footsteps and voice, put them into a mixer for that object and position the mixer rather than each sound, which is cheaper and moves all of them together. See the remarks of the mixer class.
 
+### Choosing how to load
+* `load()` decodes a whole file into memory, which suits sound effects.
+* `stream()` decodes a file while it plays, which suits music and long ambiences.
+* `stream_url()` plays audio from the internet. The other methods don't accept URLs.
+* `load_memory()` takes the bytes of a sound file that you already have in a string.
+* `load_pcm()` takes raw samples, and `stream_pcm()` takes raw samples that keep arriving.
+* `open()` plays from an audio_decoder, an audio_ring_buffer or a microphone.
+
+`load()` and `stream()` read from `sound_default_pack` if it is set, or from the pack given to them, and from disk otherwise.
+
+### Coming from BGT
+A sound in the default engine uses the units you know: `volume` is in decibels from 0 down to -100, `pan` goes from -100 to 100 and `pitch` is a percentage. These things differ:
+* Instead of `set_sound_storage()`, assign an open pack_file to `sound_default_pack`. The `bgt_compat.nvgt` include still provides `set_sound_storage()` for older scripts.
+* BGT's `load_from_memory()` is `load_memory()`, and takes the contents of a sound file.
+* There are no `sample_rate`, `channels` or `bits` properties. Call `get_data_format()`.
+* `pan` and `volume` don't have to be calculated from the player's position. Use `set_position_3d()`.
+
 ## Example:
 ```nvgt
 void main() {

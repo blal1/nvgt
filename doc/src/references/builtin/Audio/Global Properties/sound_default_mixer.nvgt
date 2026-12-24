@@ -2,7 +2,8 @@
 	The mixer that newly created sounds are attached to.
 	mixer@ sound_default_mixer;
 	## Remarks:
-		This is null by default, which means new sounds play directly through the audio engine. If you assign a mixer, every sound created afterwards is attached to it, so you can control the volume or effects of all your sounds in one place. Sounds that already exist are not moved.
+		This is null by default, which means new sounds play directly through the audio engine. If you assign a mixer, every sound created afterwards with `sound()` is attached to it, so you can control the volume or effects of all your sounds in one place. Sounds that already exist are not moved.
+		Sounds made by `sound_play()`, `audio_engine::play()` and `audio_engine::sound()` do not use this mixer. Pass it as the `mix` argument of the first two, or call `set_mixer()` on the sound.
 		A sound can still be moved to a different mixer at any time with `mixer::set_mixer()`, which sounds have because they are derived from mixer.
 */
 

@@ -1,13 +1,13 @@
 # seek_ms
-Move the cursor to a specific position in milliseconds.
+Move the cursor to a position in milliseconds.
 
-`bool seek_ms(int position);`
+`bool tone_synth::seek_ms(int position);`
 
 ## Arguments:
-* int position: the position in milliseconds to seek to.
+* int position: the position to move to, in milliseconds from the start.
 
 ## Returns:
-bool: true on success, false on failure.
+bool: true if the cursor was moved, false otherwise.
 
 ## Remarks:
-This method works like `seek()` but specifies the position in milliseconds rather than beats.
+This is the same as `seek()`, but takes the position in milliseconds. Because of a fault in the current version, almost every position other than 0 is refused and false is returned, leaving the cursor where it was. To reach any other point, call `seek(0)` and then `rest_ms()` for the distance from the start.

@@ -1,13 +1,13 @@
 # rewind
-Move the cursor backward by a specified number of beats.
+Move the cursor backward by a number of beats.
 
-`bool rewind(double amount);`
+`bool tone_synth::rewind(double amount);`
 
 ## Arguments:
-* double amount: the number of beats to rewind.
+* double amount: the number of beats to move back by.
 
 ## Returns:
-bool: true on success, false on failure.
+bool: true if the cursor was moved, false otherwise.
 
 ## Remarks:
-This method moves the cursor position backward by the specified amount. It is useful for going back to add overlapping notes or to overwrite part of the composition.
+Because of a fault in the current version, this almost always fails and returns false, leaving the cursor where it was. Call `seek(0)` and then `rest()` for the distance from the start instead.

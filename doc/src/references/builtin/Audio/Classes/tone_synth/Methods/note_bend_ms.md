@@ -1,17 +1,17 @@
 # note_bend_ms
-Generate a note with a pitch bend, with all timings in milliseconds.
+Write a note whose pitch slides to another one, with times in milliseconds.
 
-`bool note_bend_ms(string note, int bend_amount, int length, int bend_start, int bend_length);`
+`bool tone_synth::note_bend_ms(string note, int bend_amount, int length, int bend_start, int bend_length);`
 
 ## Arguments:
-* string note: a note or comma-separated list of notes to generate.
-* int bend_amount: the amount to bend the pitch, in semitones.
-* int length: the total length of the note in milliseconds.
+* string note: the note to start from, such as "C4".
+* int bend_amount: how far to bend in semitones, up if positive and down if negative.
+* int length: the length of the whole note in milliseconds.
 * int bend_start: when the bend begins, in milliseconds from the start of the note.
-* int bend_length: how long the bend takes to complete, in milliseconds.
+* int bend_length: how long the bend takes in milliseconds.
 
 ## Returns:
-bool: true on success, false on failure.
+bool: true on success, false if the note is not valid, a length is not usable or the bend would end outside 20 to 20000 Hz.
 
 ## Remarks:
-This method works like `note_bend()` but specifies all durations in milliseconds rather than beats.
+This is the same as `note_bend()`, but takes its times in milliseconds. Give a bend length above 0, as a bend with no length produces invalid audio.

@@ -11,3 +11,16 @@ bool: true if the data could be decoded, false otherwise.
 
 ## Remarks:
 This is useful for sound files that your game has downloaded, generated or unpacked itself. For raw samples rather than a file, use `load_pcm()`.
+
+## Example:
+```NVGT
+void main() {
+	string data = file_get_contents("C:/Windows/media/ding.wav");
+	sound s;
+	if (!s.load_memory(data)) {
+		alert("Error", "The data could not be decoded.");
+		return;
+	}
+	s.play_wait();
+}
+```

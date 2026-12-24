@@ -19,3 +19,24 @@ The first call closes anything that was loaded before, sets the sound up for str
 The buffer holds `buffer_size` frames. If more samples arrive than there is room for, because they arrive faster than they are played or the sound isn't playing, those that don't fit are dropped and false is returned. Make the buffer large enough to absorb the jitter of whatever is sending you the audio.
 
 A streamed sound can't be looped, paused or seeked, and playing it again with `play()` discards anything waiting to be played. The method is shown with two of its types, but every type accepted by `load_pcm()` works.
+
+## Example:
+```NVGT
+void main() {
+	const double pi = 3.14159265;
+	int rate = 44100;
+	sound s;
+	uint frame = 0;
+	timer t;
+	while (t.elapsed < 3000) {
+		// Keep about a tenth of a second queued ahead of what has been played.
+		while (frame < (t.elapsed + 100) * rate / 1000) {
+			float[] piece(441); // 10 milliseconds in mono.
+			for (uint i = 0; i < piece.length(); i++) piece[i] = sin(2 * pi * 440 * (frame + i) / rate) * 0.3;
+			s.stream_pcm(piece, rate, 1, rate); // The buffer holds up to one second.
+			frame += piece.length();
+		}
+		wait(5);
+	}
+}
+```

@@ -1,7 +1,7 @@
 # allow_silent_output
-Whether the synth generates output even when no notes have been added.
+Whether a tune that contains only rests can be written.
 
-`bool allow_silent_output;`
+`bool tone_synth::allow_silent_output;`
 
 ## Remarks:
-When true (the default), `write_wave_sound()`, `write_wave_file()`, and `write_samples()` will succeed even if no notes have been generated, producing silent audio. When false, these methods may fail if there is no audio data.
+The default is false, though `reset()` sets it to true. When it is false, `write_wave_sound()`, `write_wave_file()` and `write_samples()` fail for a tune without any notes. When it is true they produce silence as long as the rests. A synth to which nothing at all has been written always fails.

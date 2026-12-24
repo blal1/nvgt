@@ -11,3 +11,18 @@ bool: true if the fade was started.
 
 ## Remarks:
 Pausing with a short fade, such as 50 milliseconds, avoids the click that cutting a sound off suddenly can make. Playing the sound again continues from where it was paused, at full volume.
+
+## Example:
+```NVGT
+void main() {
+	sound music;
+	if (!music.load("C:/Windows/media/Ring05.wav")) return;
+	music.play_looped();
+	wait(2000);
+	music.pause_fade(500);
+	while (music.playing) wait(5); // It keeps playing until the fade is done.
+	wait(1000);
+	music.play_looped();
+	wait(2000);
+}
+```

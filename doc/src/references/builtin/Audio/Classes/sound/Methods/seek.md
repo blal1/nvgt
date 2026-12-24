@@ -11,3 +11,13 @@ bool: true if the sound was moved, false if nothing is loaded or the sound has n
 
 ## Remarks:
 The sound carries on playing from the new position if it was playing. The move is made by the audio thread before it next reads the sound, which makes this safe to call while the sound plays, unlike seeking the sound's `datasource` directly.
+
+## Example:
+```NVGT
+void main() {
+	sound s;
+	if (!s.load("C:/Windows/media/tada.wav")) return;
+	s.seek(s.length / 2); // Start from the middle.
+	s.play_wait();
+}
+```

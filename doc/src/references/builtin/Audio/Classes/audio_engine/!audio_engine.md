@@ -23,13 +23,16 @@ The audio_engine is itself an audio_node, so it can be cast to one and contains 
 ### Rendering without a device
 An engine created with AUDIO_ENGINE_NO_DEVICE does not play anything, and instead produces audio when you call `read()`. This is useful for encoding audio to a file, for applying effects to sounds offline and for testing.
 
+`read()` doesn't wait for anything, and `sound::load()` decodes in the background, so wait for a sound's `load_complete` before reading from an engine that plays it. Otherwise the beginning can be silent.
+
 ## Example:
 ```
 void main() {
 	// An engine that renders into memory rather than playing.
 	audio_engine engine(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
 	sound@ s = engine.sound();
-	s.load("music.ogg");
+	if (!s.load("C:/Windows/media/tada.wav")) return;
+	while (!s.load_complete) wait(1); // Reading is much faster than playing, so let the file finish decoding.
 	s.play();
 	float[]@ samples = engine.read(44100); // One second of audio, interleaved left and right.
 	alert("Rendered", samples.length() + " samples were rendered.");

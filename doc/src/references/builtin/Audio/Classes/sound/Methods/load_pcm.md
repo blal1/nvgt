@@ -20,3 +20,18 @@ bool: true if the samples could be loaded, false otherwise.
 
 ## Remarks:
 The samples are copied, so the array can be changed or freed afterwards. This is useful for sounds that your game generates itself, such as synthesized tones, and for audio produced by other parts of NVGT such as text to speech. To play samples that keep arriving, such as from a network, use `stream_pcm()` instead.
+
+## Example:
+```NVGT
+void main() {
+	const double pi = 3.14159265;
+	int rate = 44100;
+	float[] samples(rate); // One second in mono.
+	for (uint i = 0; i < samples.length(); i++) {
+		float fade = 1.0 - float(i) / samples.length(); // Die away to silence, like a plucked string.
+		samples[i] = sin(2 * pi * 440 * i / rate) * 0.5 * fade;
+	}
+	sound s;
+	if (s.load_pcm(samples, rate, 1)) s.play_wait();
+}
+```

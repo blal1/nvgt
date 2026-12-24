@@ -7,7 +7,7 @@
 		* float volume = FLOAT_MAX: the volume of the sound, in the units that sounds of this engine use. The default of FLOAT_MAX leaves the sound at its normal volume.
 		* float pan = FLOAT_MAX: the pan of the sound. The default of FLOAT_MAX leaves it centered.
 		* float pitch = FLOAT_MAX: the pitch of the sound. The default of FLOAT_MAX leaves it at its normal pitch.
-		* mixer@ mix = null: the mixer to play the sound through, if any.
+		* mixer@ mix = null: the mixer to play the sound through, or null to send it straight to the engine's output. `sound_default_mixer` is not used.
 		* const pack_interface@ pack_file = sound_default_pack: the pack to load the sound from.
 		* bool autoplay = true: whether to start playing the sound immediately.
 	## Returns:

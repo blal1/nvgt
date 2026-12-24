@@ -16,9 +16,7 @@ void main() {
 	audio_freeverb_node reverb;
 	reverb.room_size = 0.9;
 	reverb.dry = 0.5; // The sound only goes through the reverb, so let it be heard directly as well.
-	s.set_mixer(null);
-	s.attach_output_bus(0, reverb, 0);
-	reverb.attach_output_bus(0, sound_default_engine.endpoint, 0);
+	s.effects_chain.add_node(reverb);
 	s.play_wait();
 	wait(3000); // Let the reverb ring out.
 }

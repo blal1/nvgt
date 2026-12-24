@@ -1,13 +1,15 @@
 # write_wave_sound
 Get the generated audio as a sound object ready for playback.
 
-`sound@ write_wave_sound();`
+`sound@ tone_synth::write_wave_sound();`
 
 ## Returns:
-sound@: a sound object containing the generated audio, or null on failure.
+sound@: a sound object containing the generated audio, or null if there is nothing to write.
 
 ## Remarks:
-This method creates a sound object from the generated audio data. The sound is ready to play immediately.
+This method creates a sound object from the generated audio data. The sound is ready to play immediately, and is independent of the synth, which can be reset and used for something else.
+
+Fails if nothing has been written. If only rests have been written, it fails unless `allow_silent_output` is true.
 
 ## Example:
 ```NVGT

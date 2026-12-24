@@ -1,13 +1,13 @@
 # rest_ms
-Insert a rest or pause into the music for a specified number of milliseconds.
+Move the cursor forward by a number of milliseconds.
 
-`bool rest_ms(int ms);`
+`bool tone_synth::rest_ms(int ms);`
 
 ## Arguments:
-* int ms: the number of milliseconds to rest.
+* int ms: the number of milliseconds to move by.
 
 ## Returns:
-bool: true on success, false on failure.
+bool: true on success, false if the length is not above 0.
 
 ## Remarks:
-This method works like `rest()` but specifies the duration in milliseconds rather than beats.
+This is the same as `rest()`, but takes its length in milliseconds.

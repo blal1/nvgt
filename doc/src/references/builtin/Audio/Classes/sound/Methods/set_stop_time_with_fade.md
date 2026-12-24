@@ -9,3 +9,14 @@ Schedule the sound to fade out and stop at a time on the engine's clock.
 
 ## Remarks:
 See also `mixer::set_stop_time()`, which stops without a fade.
+
+## Example:
+```NVGT
+void main() {
+	sound s;
+	if (!s.load("C:/Windows/media/Ring05.wav")) return;
+	s.play_looped();
+	s.set_stop_time_with_fade(sound_default_engine.time_in_milliseconds + 3000, 1000); // Silent and stopped three seconds from now.
+	while (s.playing) wait(5);
+}
+```

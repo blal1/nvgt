@@ -1,716 +1,607 @@
 # Audio and 3D Spatialization Tutorial
 
 ## Introduction
+In an audio game, sound is how the player sees. This tutorial starts with playing one sound and ends with positioned sounds, mixers, effects, recording and synthesized sounds, in the order you are likely to need them.
 
-NVGT provides a powerful and comprehensive audio system built on miniaudio, with optional Steam Audio integration for realistic 3D spatial audio. This tutorial covers everything from playing simple sounds to creating immersive audio environments with HRTF (Head-Related Transfer Function), reverb, occlusion, and reflections.
+Every program here is complete. Copy it into a file ending in `.nvgt` and run it. The programs use sounds that come with Windows, such as `C:/Windows/media/ding.wav`, so that you can try them without having to find sounds first. On another system, or in your own game, replace these with the paths of your own files. WAV, OGG Vorbis, Opus, MP3 and FLAC files can be played.
 
-The audio system is designed to be accessible and intuitive while still offering professional-grade features for those who need them. Whether you're making a simple audio game or a complex 3D simulation, NVGT's audio APIs have you covered.
+You should know the basics of the language, such as functions, loops and classes, before you begin. The reference pages for `sound`, `mixer`, `audio_engine` and the other classes named here list everything they can do.
 
-## Basic Audio Concepts
+## Playing one sound
+A `sound` is an object that holds one piece of audio and plays it. Create it, load a file into it, and play it.
 
-Before diving into code, let's understand the key components of NVGT's audio system:
-
-* **audio_engine**: The central component that manages all audio processing. NVGT provides a default global engine, but you can create custom engines for special purposes.
-* **sound**: Represents a single audio source that can be played, positioned, and controlled.
-* **mixer**: Groups sounds together for collective volume control, effects processing, and bus routing.
-* **audio_node_chain**: Allows inserting DSP (Digital Signal Processing) effects into the audio path.
-* **audio_decoder**: Reads and decodes audio files into raw PCM data.
-* **sound_environment**: Provides Steam Audio integration for realistic room simulation, occlusion, and reflections.
-
-## Playing Your First Sound
-
-The simplest way to play audio in NVGT is with the global `sound_play` function:
-
-```nvgt
+```NVGT
 void main() {
-	show_window("Audio Demo");
-	sound@ s = sound_play("explosion.ogg");
-	// Wait for the sound to finish
-	while (s.playing) wait(5);
-}
-```
-
-This loads the sound, plays it immediately, and returns a handle you can use to control it. The sound automatically cleans up when it finishes playing.
-
-## The sound Class
-
-For more control, you can create and manage sound objects directly:
-
-```nvgt
-void main() {
-	show_window("Sound Control Demo");
 	sound s;
-	
-	// Load a sound file
-	if (!s.load("music.ogg")) {
-		alert("Error", "Failed to load sound");
+	if (!s.load("C:/Windows/media/tada.wav")) {
+		alert("Error", "The sound could not be loaded.");
 		return;
 	}
-	
-	// Wait for asynchronous loading to complete
-	while (!s.load_complete) wait(5);
-	
-	// Set properties before playing
-	s.volume = -6.0; // Volume in decibels
-	s.pitch = 1.0;   // Normal pitch
-	s.pan = 0.0;     // Center pan
-	
-	// Play the sound
-	s.play();
-	
-	// Main loop with controls
-	while (true) {
-		wait(5);
-		if (key_pressed(KEY_SPACE)) {
-			if (s.playing) s.pause();
-			else s.play();
-		}
-		if (key_pressed(KEY_LEFT)) s.pitch -= 0.1;
-		if (key_pressed(KEY_RIGHT)) s.pitch += 0.1;
-		if (key_pressed(KEY_UP)) s.volume += 1.0;
-		if (key_pressed(KEY_DOWN)) s.volume -= 1.0;
-		if (key_pressed(KEY_ESCAPE)) break;
-	}
+	s.play_wait();
 }
 ```
 
-### Loading Methods
+`load()` returns false if the file is missing or can't be decoded. Always check it while developing, because a sound that failed to load is simply silent, and a missing sound is hard to notice in a game full of them.
 
-The `sound` class provides several ways to load audio:
+`play_wait()` plays the sound and waits for it to end. Nothing else in your script happens in the meantime, so it suits a logo or an introduction but not a game in progress.
 
-* `load(filename)`: Load an entire sound file into memory (best for short sounds).
-* `stream(filename)`: Stream from disk (best for long music files).
-* `stream_url(url)`: Stream from a network URL.
-* `load_pcm(data, sample_rate, channels)`: Load raw PCM data from memory.
+## Playing while the game goes on
+`play()` starts the sound and returns at once, and the sound carries on in the background. This is what you will use nearly all of the time. It also means that something must keep the program running, which in a game is the main loop.
 
-```nvgt
+```NVGT
 void main() {
-	show_window("Loading Methods");
-	sound short_sfx;
-	sound music;
-	
-	// Load short sound effects into memory for low-latency playback
-	short_sfx.load("footstep.wav");
-	
-	// Stream long music to save memory
-	music.stream("background_music.ogg");
-	
-	while (!short_sfx.load_complete or !music.load_complete) wait(5);
-	music.play_looped();
-	
-	while (true) {
-		wait(5);
-		if (key_pressed(KEY_SPACE)) {
-			short_sfx.seek(0); // Restart from beginning
-			short_sfx.play();
-		}
-		if (key_pressed(KEY_ESCAPE)) break;
-	}
-}
-```
-
-### Essential sound Properties
-
-| Property | Type | Description |
-|----------|------|-------------|
-| `playing` | bool | True if the sound is currently playing |
-| `paused` | bool | True if the sound is paused |
-| `volume` | float | Volume in decibels (0.0 is full volume) |
-| `pitch` | float | Playback speed multiplier (1.0 is normal) |
-| `pan` | float | Stereo pan (-1.0 left, 0.0 center, 1.0 right) |
-| `position` | uint64 | Current playback position in PCM frames |
-| `length` | uint64 | Total length in PCM frames |
-| `load_complete` | bool | True when asynchronous loading is finished |
-| `looping` | bool | True if the sound loops when it reaches the end |
-
-### Fading
-
-NVGT supports smooth volume transitions:
-
-```nvgt
-void main() {
-	show_window("Fade Demo");
+	show_window("Press space to play, escape to quit");
 	sound s;
-	s.stream("music.ogg");
-	while (!s.load_complete) wait(5);
-	
-	s.volume = -60; // Start very quiet
-	s.play();
-	
-	// Fade in over 2 seconds
-	s.set_fade(-60, 0, 2000);
-	
-	wait(5000); // Let it play for a bit
-	
-	// Fade out and pause
-	s.pause_fade(2000);
-	
-	// When ready to resume, it will fade back in
-	wait(2000);
-	s.play();
-}
-```
-
-## Mixers and Bus Routing
-
-Mixers let you group sounds together and apply collective processing. This is essential for managing game audio, like having separate volume controls for music, sound effects, and voice.
-
-```nvgt
-void main() {
-	show_window("Mixer Demo");
-	
-	// Create mixers for different sound categories
-	mixer@ music_bus = mixer();
-	mixer@ sfx_bus = mixer();
-	mixer@ master_bus = mixer();
-	
-	// Route category mixers to the master bus
-	music_bus.set_mixer(master_bus);
-	sfx_bus.set_mixer(master_bus);
-	
-	// Create sounds and assign them to mixers
-	sound music;
-	music.stream("music.ogg");
-	music.set_mixer(music_bus);
-	
-	sound footstep;
-	footstep.load("footstep.wav");
-	footstep.set_mixer(sfx_bus);
-	
-	while (!music.load_complete or !footstep.load_complete) wait(5);
-	
-	music.play_looped();
-	
-	while (true) {
+	if (!s.load("C:/Windows/media/ding.wav")) {
+		alert("Error", "The sound could not be loaded.");
+		return;
+	}
+	while (!key_pressed(KEY_ESCAPE)) {
 		wait(5);
 		if (key_pressed(KEY_SPACE)) {
-			footstep.seek(0);
-			footstep.play();
+			s.stop();
+			s.play();
 		}
-		// Adjust category volumes
-		if (key_pressed(KEY_1)) music_bus.volume -= 3;
-		if (key_pressed(KEY_2)) music_bus.volume += 3;
-		if (key_pressed(KEY_3)) sfx_bus.volume -= 3;
-		if (key_pressed(KEY_4)) sfx_bus.volume += 3;
-		// Adjust master volume
-		if (key_pressed(KEY_UP)) master_bus.volume += 3;
-		if (key_pressed(KEY_DOWN)) master_bus.volume -= 3;
-		if (key_pressed(KEY_ESCAPE)) break;
 	}
 }
 ```
 
-## 3D Spatial Audio
+The call to `stop()` matters. Calling `play()` on a sound that is already playing does nothing, so without it, pressing space quickly would seem to miss some of your key presses. `stop()` also moves the sound back to its start.
 
-NVGT provides powerful 3D audio positioning. Sounds can be placed in virtual 3D space, and the audio engine calculates proper panning and attenuation based on the listener's position.
+A sound object can only play one copy of itself at a time. For sounds that should overlap, such as rapid gunfire, use a separate object for each, or `sound_play()`.
 
-### Basic 3D Positioning
+### Sounds you don't need to keep
+`sound_play()` loads and plays a sound in one call, and frees it once it has finished. It returns a handle to the sound, or null if the file could not be loaded, which you can ignore if you don't need to control the sound.
 
-```nvgt
+```NVGT
 void main() {
-	show_window("3D Audio Demo");
-	
-	sound ambient;
-	ambient.load("fountain.ogg");
-	while (!ambient.load_complete) wait(5);
-	
-	// Position the sound in 3D space (x, y, z)
-	// NVGT uses Y-forward, Z-up coordinate system
-	ambient.set_position_3d(5, 10, 0);
-	ambient.play_looped();
-	
-	// Listener position and rotation
-	float listener_x = 0, listener_y = 0, listener_z = 0;
-	float listener_facing = 0; // Angle in radians
-	
-	while (true) {
+	show_window("Press space quickly, escape to quit");
+	while (!key_pressed(KEY_ESCAPE)) {
 		wait(5);
-		
-		// Move with arrow keys
-		if (key_down(KEY_UP)) {
-			listener_y += 0.1 * cos(listener_facing);
-			listener_x += 0.1 * sin(listener_facing);
-		}
-		if (key_down(KEY_DOWN)) {
-			listener_y -= 0.1 * cos(listener_facing);
-			listener_x -= 0.1 * sin(listener_facing);
-		}
-		if (key_down(KEY_LEFT)) listener_facing -= 0.05;
-		if (key_down(KEY_RIGHT)) listener_facing += 0.05;
-		
-		// Update listener position and direction
-		sound_default_engine.set_listener_position(0, listener_x, listener_y, listener_z);
-		sound_default_engine.set_listener_direction(0, sin(listener_facing), cos(listener_facing), 0);
-		
-		if (key_pressed(KEY_ESCAPE)) break;
+		if (key_pressed(KEY_SPACE)) sound_play("C:/Windows/media/ding.wav"); // Each one overlaps the last.
 	}
 }
 ```
 
-### HRTF (Head-Related Transfer Function)
+## Where the sound's variable lives
+A sound stops when nothing refers to it any more. If you declare a sound inside a function and return from the function right after calling `play()`, the sound is destroyed before you can hear it. This surprises nearly everybody once.
 
-HRTF provides more realistic spatial audio by simulating how sound reaches each ear differently depending on direction. NVGT includes a built-in HRTF processor:
+Keep sounds that should outlive a function in global variables or in the objects they belong to, or play them with `sound_play()`, which looks after them for you.
 
-```nvgt
+## Volume, pan and pitch
+Three properties change how a sound is heard:
+
+* `volume` is in decibels. 0 is the original volume and -100 is silence.
+* `pan` goes from -100 for fully left to 100 for fully right, with 0 in the center.
+* `pitch` is a percentage. 100 is normal, 200 is twice as fast and an octave higher, and 50 is half as fast and an octave lower.
+
+Decibels are not a percentage. Every 6 decibels down halves the amplitude of the sound, so -6 is half, -12 a quarter and -20 a tenth. Set a volume to -50 expecting half and you will hear almost nothing. The same is true of pan, where 20 is already far to the right.
+
+```NVGT
 void main() {
-	show_window("HRTF Demo");
-	
+	show_window("Up and down for volume, left and right for pan, page up and down for pitch");
 	sound s;
-	s.load("alarm.ogg");
-	while (!s.load_complete) wait(5);
-	
-	// Enable HRTF for this sound
-	s.hrtf = true;
-	
-	// Position it to the right of the listener
-	s.set_position_3d(3, 0, 0);
+	if (!s.load("C:/Windows/media/Ring05.wav")) {
+		alert("Error", "The sound could not be loaded.");
+		return;
+	}
 	s.play_looped();
-	
-	// You can also set the 3D panner type explicitly
-	// audio_panner_hrtf uses the HRTF panner
-	// audio_panner_basic uses simple stereo panning
-	s.set_3d_panner(audio_panner_hrtf);
-	
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		if (key_pressed(KEY_UP) && s.volume < 0) s.volume += 2;
+		if (key_pressed(KEY_DOWN)) s.volume -= 2;
+		if (key_pressed(KEY_LEFT)) s.pan -= 2;
+		if (key_pressed(KEY_RIGHT)) s.pan += 2;
+		if (key_pressed(KEY_PAGEUP)) s.pitch += 5;
+		if (key_pressed(KEY_PAGEDOWN) && s.pitch > 10) s.pitch -= 5;
+		if (key_pressed(KEY_SPACE)) screen_reader_speak("Volume " + round(s.volume, 0) + ", pan " + round(s.pan, 0) + ", pitch " + round(s.pitch, 0), true);
+	}
+}
+```
+
+A small random change of pitch keeps a sound that is heard often, such as a footstep, from becoming tiresome. For example, `s.pitch = random(95, 105);` before each `play()`.
+
+These units belong to the default audio engine, which everything in this tutorial uses unless it says otherwise. An engine you create yourself uses plain multipliers instead, as described near the end.
+
+## Looping, pausing and streaming
+`play_looped()` repeats a sound until you stop it. `pause()` stops it without losing its position. To continue a looping sound, call `play_looped()` again, because `play()` turns looping off.
+
+Music and long ambiences should be opened with `stream()` rather than `load()`. `load()` decodes the whole file into memory, which is right for a short sound that is played often. `stream()` decodes the file a little at a time as it plays, so even an hour of music needs very little memory. Everything else about the sound works the same way.
+
+```NVGT
+void main() {
+	show_window("Press space to pause or resume, F to fade out, escape to quit");
+	sound music;
+	if (!music.stream("C:/Windows/media/Ring05.wav")) {
+		alert("Error", "The music could not be opened.");
+		return;
+	}
+	music.volume = -6;
+	music.play_looped();
+	music.set_fade(-100, 0, 1500); // Fade in.
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		if (key_pressed(KEY_SPACE)) {
+			if (music.paused) music.play_looped();
+			else music.pause();
+		}
+		if (key_pressed(KEY_F)) music.pause_fade(1500);
+	}
+}
+```
+
+`set_fade()` takes a starting volume, an ending volume and a length in milliseconds. A fade is applied on top of `volume`, so this one ends at the sound's own volume of -6 rather than at 0. Don't set `volume` to silence before fading in, or the sound will stay silent. `pause_fade()` fades out and then pauses, and the sound comes back at full strength when it is played again.
+
+## Loading from a pack
+Games are usually shipped with their sounds in a pack, which is one file containing many. Assign an open pack to `sound_default_pack`, and `load()`, `stream()` and `sound_play()` read from it instead of from the disk. The rest of your code doesn't change.
+
+```NVGT
+void main() {
+	// Build a small pack. You would normally do this once, before releasing your game.
+	pack_file builder;
+	if (!builder.create("sounds.dat")) return;
+	builder.add_file("C:/Windows/media/ding.wav", "ding.wav");
+	builder.close();
+	// This is the part that belongs in the game.
+	pack_file sounds;
+	if (!sounds.open("sounds.dat")) {
+		alert("Error", "The game's sounds are missing.");
+		return;
+	}
+	@sound_default_pack = sounds;
+	sound s;
+	if (s.load("ding.wav")) s.play_wait();
+}
+```
+
+See the Pack Files and Security Tutorial for how to build and protect packs.
+
+## Placing sounds around the player
+Panning by hand works in a game with a single line to walk along, but NVGT can work out the pan and volume for you from positions. Two things have positions: each sound, and the listener, which stands for the player's ears.
+
+Coordinates have three parts. x goes from left to right, y from back to front and z from down to up. The listener starts at 0, 0, 0 and faces along y, so `vector(5, 0, 0)` is 5 units to the right and `vector(0, 5, 0)` is 5 units ahead. A game on one line only needs x, and a game seen from above needs x and y.
+
+Call `set_position_3d()` on a sound to place it, and `sound_set_listener_position()` whenever the player moves.
+
+```NVGT
+void main() {
+	show_window("Walk with the arrow keys, escape to quit");
+	sound bell;
+	if (!bell.load("C:/Windows/media/Ring05.wav")) {
+		alert("Error", "The sound could not be loaded.");
+		return;
+	}
+	bell.set_position_3d(10, 10, 0);
+	bell.play_looped();
+	vector player;
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		bool moved = true;
+		if (key_pressed(KEY_LEFT)) player.x -= 1;
+		else if (key_pressed(KEY_RIGHT)) player.x += 1;
+		else if (key_pressed(KEY_UP)) player.y += 1;
+		else if (key_pressed(KEY_DOWN)) player.y -= 1;
+		else moved = false;
+		if (moved) sound_set_listener_position(player);
+		if (key_pressed(KEY_C)) screen_reader_speak(round(player.x, 0) + ", " + round(player.y, 0), true);
+	}
+}
+```
+
+If the sound moves instead of the player, call `set_position_3d()` again each time it does.
+
+### How far a sound carries
+With the default settings a sound is at a little under half its amplitude 10 units away, a fifth at 20, and silent at 50. Change this for each sound to suit the size of your world and the loudness of the thing making the sound:
+
+* `rolloff` is how quickly it gets quieter. The default is 0.375, and larger numbers make it fade faster.
+* `max_distance` is where it becomes silent, 50 by default.
+* `min_distance` is how close you must be to hear it at full volume, 1 by default.
+
+A sound can be too far away to hear without anything being wrong. When a positioned sound seems to be missing, check its distance with `get_distance_to_listener()` before looking for other causes.
+
+### Turning
+In a first person game the player also turns. Give the listener a direction, which is a vector pointing the way the player faces. The engine then works out that something ahead of you is on your left once you have turned right.
+
+```NVGT
+#include "rotation.nvgt" // For pi.
+
+void main() {
+	show_window("Left and right to turn, up to walk, escape to quit");
+	sound bell;
+	if (!bell.load("C:/Windows/media/Ring05.wav")) {
+		alert("Error", "The sound could not be loaded.");
+		return;
+	}
+	bell.set_position_3d(0, 10, 0);
+	bell.play_looped();
+	vector player;
+	float degrees = 0; // 0 is north, along y, and 90 is east, along x.
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		if (key_pressed(KEY_LEFT)) degrees -= 15;
+		if (key_pressed(KEY_RIGHT)) degrees += 15;
+		float radians = degrees * pi / 180;
+		vector facing(sin(radians), cos(radians), 0);
+		if (key_pressed(KEY_UP)) player += facing;
+		sound_default_engine.set_listener_position(0, player);
+		sound_default_engine.set_listener_direction(0, facing);
+	}
+}
+```
+
+The 0 is the number of the listener. There is only one unless you add more for something like a split screen.
+
+## Hearing in front and behind with HRTF
+Basic positioning only changes how loud each speaker is, so a sound 5 units ahead and one 5 units behind are identical. HRTF processing imitates how your head and ears change a sound depending on where it comes from, which lets the player tell front from back and above from below. It only works properly on headphones, so offer it as an option.
+
+```NVGT
+void main() {
+	show_window("HRTF");
+	bool hrtf = question("HRTF", "Are you wearing headphones?") == 1;
+	set_sound_global_hrtf(hrtf); // Before any sound is positioned.
+	sound s;
+	if (!s.load("C:/Windows/media/Ring05.wav")) {
+		alert("Error", "The sound could not be loaded.");
+		return;
+	}
+	s.play_looped();
 	float angle = 0;
-	while (true) {
+	while (!key_pressed(KEY_ESCAPE)) {
 		wait(5);
-		
-		// Move the sound in a circle around the listener
-		if (key_down(KEY_SPACE)) {
-			angle += 0.02;
-			s.set_position_3d(5 * sin(angle), 5 * cos(angle), 0);
+		angle += 0.005; // Circle around the listener.
+		s.set_position_3d(sin(angle) * 8, cos(angle) * 8, 0);
+	}
+}
+```
+
+`set_sound_global_hrtf()` decides what sounds use when they are positioned for the first time. Sounds that already have a position keep what they had, so if the player changes this option in the middle of a game, also set the `hrtf` property of the sounds and mixers that exist.
+
+Sounds very close to the listener are deliberately less directional, so test with sounds at least 5 units away.
+
+## Mixers
+A `mixer` combines sounds, and what you do to it happens to all of them. The first use is to give categories of sound their own volume.
+
+```NVGT
+mixer music_mixer, effects_mixer;
+
+void main() {
+	show_window("Up and down for music volume, space for an effect, escape to quit");
+	sound music;
+	if (!music.stream("C:/Windows/media/Ring05.wav")) return;
+	music.set_mixer(music_mixer);
+	music.play_looped();
+	sound effect;
+	if (!effect.load("C:/Windows/media/ding.wav")) return;
+	effect.set_mixer(effects_mixer);
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		if (key_pressed(KEY_UP) && music_mixer.volume < 0) music_mixer.volume += 2;
+		if (key_pressed(KEY_DOWN)) music_mixer.volume -= 2;
+		if (key_pressed(KEY_SPACE)) {
+			effect.stop();
+			effect.play();
 		}
-		
-		if (key_pressed(KEY_ESCAPE)) break;
 	}
 }
 ```
 
-The HRTF attenuator also simulates air absorption, making distant sounds duller, which adds to the realism.
+Volumes in decibels add up, so a sound at -6 in a mixer at -10 is heard at -16. A mixer can be put into another mixer with `set_mixer()` too. The volume of the whole game is `sound_master_volume`.
 
-### Sound Shapes
+If you set `sound_default_mixer`, every sound you create afterwards goes into that mixer by itself. `sound_play()` doesn't use it, but takes a mixer as an argument.
 
-Sound shapes allow a sound to occupy a region rather than a single point. This is useful for ambient sounds like a river or a noisy machine:
+### One mixer for each object
+The second use matters even more in a 3d game. A mixer can have a position, and every sound in it is then heard from there. Give each enemy, vehicle or door one mixer, move the mixer, and play all of the object's sounds through it. You then have one thing to move however many sounds the object makes, and NVGT has one thing to position rather than many.
 
-```nvgt
+```NVGT
+class robot {
+	vector position;
+	mixer output;
+	sound engine;
+	robot(const vector&in start) {
+		position = start;
+		output.set_position_3d(position);
+		if (engine.load("C:/Windows/media/Ring05.wav")) {
+			engine.set_mixer(output);
+			engine.volume = -8;
+			engine.play_looped();
+		}
+	}
+	void move(const vector&in amount) {
+		position += amount;
+		output.set_position_3d(position); // Moves the engine and any other sound that is playing.
+	}
+	void beep() {
+		sound_play("C:/Windows/media/ding.wav", mix: output);
+	}
+}
+
 void main() {
-	show_window("Sound Shape Demo");
-	
-	mixer@ river = mixer();
-	river.set_position_3d(0, 0, 0);
-	
-	// Create an AABB shape: the sound fills a box region
-	// Parameters: left_range, right_range, backward_range, forward_range, lower_range, upper_range
-	sound_aabb_shape@ shape = sound_aabb_shape(10, 10, 50, 50, 5, 5);
-	river.set_shape(shape);
-	
-	sound water;
-	water.load("water_flow.ogg");
-	water.set_mixer(river);
-	while (!water.load_complete) wait(5);
-	water.play_looped();
-	
-	float listener_y = -60;
-	while (true) {
+	show_window("Arrow keys move the robot, space makes it beep");
+	robot r(vector(0, 5, 0));
+	while (!key_pressed(KEY_ESCAPE)) {
 		wait(5);
-		
-		if (key_down(KEY_UP)) listener_y += 0.2;
-		if (key_down(KEY_DOWN)) listener_y -= 0.2;
-		
-		sound_default_engine.set_listener_position(0, 0, listener_y, 0);
-		
-		// When inside the shape, you hear the sound as if you're right at it
-		// When outside, the sound comes from the nearest point on the shape
-		
-		if (key_pressed(KEY_ESCAPE)) break;
+		if (key_pressed(KEY_LEFT)) r.move(vector(-1, 0, 0));
+		if (key_pressed(KEY_RIGHT)) r.move(vector(1, 0, 0));
+		if (key_pressed(KEY_UP)) r.move(vector(0, 1, 0));
+		if (key_pressed(KEY_DOWN)) r.move(vector(0, -1, 0));
+		if (key_pressed(KEY_SPACE)) r.beep();
 	}
 }
 ```
 
-## Audio DSP Effects
+Position the mixer or the sounds in it, but not both, or the distance is applied twice.
 
-NVGT provides a variety of built-in audio filters and effects that can be inserted into the audio path using `audio_node_chain`.
+### Sounds that fill an area
+A river is not a point. Give a sound or mixer a shape, and it is heard from the nearest part of that shape, or all around the player when they are inside it.
 
-### Available Filters
-
-* `audio_low_pass_filter`: Removes high frequencies
-* `audio_high_pass_filter`: Removes low frequencies
-* `audio_band_pass_filter`: Keeps only a specific frequency range
-* `audio_notch_filter`: Removes a specific frequency
-* `audio_peak_filter`: Boosts or cuts a specific frequency
-* `audio_low_shelf_filter`: Boosts or cuts low frequencies
-* `audio_high_shelf_filter`: Boosts or cuts high frequencies
-* `audio_fdn_reverb_node`: Feedback Delay Network reverb
-* `audio_splitter_node`: Splits audio to multiple outputs
-
-### Using Filters
-
-```nvgt
+```NVGT
 void main() {
-	show_window("DSP Effects Demo");
-	
-	// Create an effect chain
-	audio_node_chain chain(null, sound_default_engine.endpoint, sound_default_engine);
-	
-	// Add a low pass filter (cutoff frequency 1000Hz, order 2)
-	audio_low_pass_filter@ lowpass = audio_low_pass_filter(1000, 2, sound_default_engine);
-	chain.add_node(lowpass);
-	
-	// Add reverb
-	audio_fdn_reverb_node@ reverb = audio_fdn_reverb_node(sound_default_engine);
-	reverb.dry = 0.7;
-	reverb.wet = 0.3;
-	reverb.t60 = 1.5; // Reverb time in seconds
-	chain.add_node(reverb);
-	
-	// Create a sound and route it through the chain
+	show_window("Up and down to walk along the river, left and right to approach or leave it");
+	sound river;
+	if (!river.load("C:/Windows/media/Ring05.wav")) return;
+	// From the position given below, 0 to the left, 4 to the right, 0 back, 100 forward, and flat.
+	river.set_shape(sound_aabb_shape(0, 4, 0, 100, 0, 0));
+	river.set_position_3d(10, 0, 0);
+	river.play_looped();
+	vector player;
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		if (key_pressed(KEY_LEFT)) player.x -= 1;
+		if (key_pressed(KEY_RIGHT)) player.x += 1;
+		if (key_pressed(KEY_UP)) player.y += 1;
+		if (key_pressed(KEY_DOWN)) player.y -= 1;
+		sound_set_listener_position(player);
+	}
+}
+```
+
+## Effects
+Effects are nodes that audio passes through. Every sound and mixer has an `effects_chain`, a list of effects applied in order. Add an effect to a sound to change only that sound, or to a mixer to change everything in it. A single filter on the mixer that holds the world's sounds is enough to put the player under water.
+
+```NVGT
+void main() {
+	show_window("Space to dive or surface, escape to quit");
+	mixer world;
 	sound s;
-	s.load("voice.ogg");
-	s.set_mixer(null); // Disconnect from default mixer
-	s.attach_output_bus(0, chain.first, 0);
-	
-	while (!s.load_complete) wait(5);
-	s.play();
-	
-	while (true) {
+	if (!s.load("C:/Windows/media/Ring05.wav")) return;
+	s.set_mixer(world);
+	s.play_looped();
+	audio_low_pass_filter water(500, 4); // Removes what is above 500 hertz.
+	bool under_water = false;
+	while (!key_pressed(KEY_ESCAPE)) {
 		wait(5);
-		// Adjust filter cutoff
-		if (key_down(KEY_LEFT)) lowpass.cutoff_frequency = clamp(lowpass.cutoff_frequency - 50.0, 100.0, 10000.0);
-		if (key_down(KEY_RIGHT)) lowpass.cutoff_frequency = clamp(lowpass.cutoff_frequency + 50.0, 100.0, 10000.0);
-		// Adjust reverb
-		if (key_down(KEY_UP)) reverb.wet = clamp(reverb.wet + 0.01, 0.0, 1.0);
-		if (key_down(KEY_DOWN)) reverb.wet = clamp(reverb.wet - 0.01, 0.0, 1.0);
-		
-		if (key_pressed(KEY_ESCAPE)) break;
+		if (key_pressed(KEY_SPACE)) {
+			under_water = !under_water;
+			if (under_water) world.effects_chain.add_node(water);
+			else world.effects_chain.remove_node(water);
+		}
 	}
 }
 ```
 
-### Chain Operators
+These effects are available:
 
-The `audio_node_chain` class supports convenient operators:
+* `audio_low_pass_filter` and `audio_high_pass_filter` remove what is above or below a frequency.
+* `audio_band_pass_filter` keeps only what is around a frequency, like a radio.
+* `audio_notch_filter` removes a narrow band, and `audio_peak_filter` boosts or cuts one.
+* `audio_low_shelf_filter` and `audio_high_shelf_filter` are bass and treble controls.
+* `audio_delay_node` makes echoes.
+* `audio_freeverb_node` and `audio_fdn_reverb_node` add reverb.
+* `audio_stereo_width_node` narrows or widens stereo sound.
 
-```nvgt
+An effect can only be in one place at a time. To use the same settings on two mixers, create two effects.
+
+### Reverb that follows distance
+In a real room, something close is heard mostly directly and something far away mostly through the room's reverb. A `reverb3d` does this for any number of sounds with a single reverb effect.
+
+```NVGT
 void main() {
-	show_window("Chain Operators");
-	
-	audio_node_chain chain(null, sound_default_engine.endpoint, sound_default_engine);
-	
-	audio_low_pass_filter@ lp = audio_low_pass_filter(2000, 2, sound_default_engine);
-	audio_high_pass_filter@ hp = audio_high_pass_filter(100, 2, sound_default_engine);
-	
-	// Use += to add nodes
-	chain += lp;
-	chain += hp;
-	
-	// Or add multiple at once
-	audio_notch_filter@ notch = audio_notch_filter(60, 5, sound_default_engine);
-	audio_peak_filter@ peak = audio_peak_filter(1000, 3, 1, sound_default_engine);
-	chain += {notch, peak};
-	
-	// Use -= to remove
-	chain -= notch;
-	
-	// Access nodes by index
-	audio_node@ first = chain[0];
-	audio_node@ last = chain.last;
-	
-	// Find a node's position
-	int pos = chain.find(lp);
+	audio_freeverb_node hall;
+	hall.room_size = 0.8;
+	reverb3d reverb(hall);
+	mixer object;
+	object.set_position_3d(0, 2, 0);
+	@object.reverb3d = reverb;
+	sound s;
+	if (!s.load("C:/Windows/media/ding.wav")) return;
+	s.set_mixer(object);
+	for (int distance = 2; distance <= 26; distance += 8) {
+		object.set_position_3d(0, distance, 0);
+		s.play_wait();
+		wait(1500); // Let the reverb ring out.
+	}
 }
 ```
 
-## Audio Decoders and Encoders
+If you use an `audio_fdn_reverb_node` here, set its `dry` property to 0, because the sounds are already heard directly.
 
-For advanced audio processing, you can decode audio files directly and work with raw PCM data.
+### Walls and rooms
+NVGT can also work out from the walls of a `physics_world` how much of a sound is blocked and how the room responds. This is done by the `sound_environment` class of the nvgt_phonon plugin. The Physics Tutorial explains how to build the world.
 
-### Decoding Audio
+```NVGT
+#pragma plugin nvgt_phonon
 
-```nvgt
 void main() {
-	show_window("Decoder Demo");
-	
-	// Create an engine without a device for offline processing
-	audio_engine engine(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
-	
-	audio_decoder decoder(engine);
-	if (!decoder.open("input.ogg")) {
-		alert("Error", "Failed to open file");
+	show_window("Left and right to walk past the end of the wall, escape to quit");
+	physics_world world;
+	// A brick wall across the y axis. Box sizes are measured from the center, so this one is 10 wide.
+	world.create_and_add_body(physics_box_shape_create(vector(5, 0.2, 2), 0.05, physics_material_get("brick")), vector(0, 3, 0), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
+	sound_environment environment;
+	environment.set_raycaster(world);
+	mixer@ source = environment.new_mixer();
+	source.set_position_3d(0, 6, 0); // Behind the wall.
+	sound s;
+	if (!s.load("C:/Windows/media/Ring05.wav")) return;
+	s.set_mixer(source);
+	s.play_looped();
+	vector player;
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		if (key_pressed(KEY_LEFT)) player.x -= 1;
+		if (key_pressed(KEY_RIGHT)) player.x += 1;
+		sound_set_listener_position(player);
+		environment.update(); // Needed every time around the loop.
+	}
+}
+```
+
+The reference pages of the plugin cover reflections, materials and baking reverb ahead of time.
+
+## Playing from the internet
+`stream_url()` plays a file or radio station from an HTTP or HTTPS address. The address must lead to the audio itself, not to a page about it.
+
+```NVGT
+void main() {
+	show_window("Internet radio");
+	string url = input_box("Internet radio", "Enter the address of a stream or sound file.");
+	if (url.empty()) return;
+	sound_netstream_timeout = 5000; // Give up after five seconds.
+	sound radio;
+	if (!radio.stream_url(url)) {
+		alert("Error", "The stream could not be opened.");
 		return;
 	}
-	
-	// Get format information
-	println("Sample rate: " + decoder.sample_rate);
-	println("Channels: " + decoder.channels);
-	println("Length: " + decoder.length_frames + " frames");
-	
-	// Read the entire file
-	float[]@ frames = decoder.read(decoder.length_frames);
-	
-	// Process the audio data...
-	for (uint i = 0; i < frames.length(); i++) {
-		frames[i] *= 0.5; // Halve the volume
-	}
-	
-	// Create a new sound from the processed data
-	sound result;
-	result.load_pcm(frames, decoder.sample_rate, decoder.channels);
+	radio.play();
+	alert("Playing", "Press OK to stop.");
 }
 ```
 
-### Encoding to WAV
+The script waits inside `stream_url()` until the server answers or the timeout passes, so don't call it in the middle of the action. A live station has no length and can't be seeked.
 
-```nvgt
+## Recording
+A `microphone` records from an input device from the moment it is created. An encoder writes audio to a file, either as WAV with `audio_wav_encoder` or as the much smaller Opus with `audio_opus_encoder`. The easiest way to join them is to read from one and write to the other.
+
+```NVGT
 void main() {
-	show_window("Encoder Demo");
-	
-	audio_engine engine(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
-	
-	// Generate a simple sine wave
-	float[] frames(44100 * 2); // 1 second, stereo
-	for (uint i = 0; i < frames.length() / 2; i++) {
-		float sample = sin(2 * 3.14159 * 440 * i / 44100.0) * 0.5;
-		frames[i * 2] = sample;     // Left
-		frames[i * 2 + 1] = sample; // Right
+	show_window("Recording for five seconds");
+	if (sound_input_devices.length() == 0) {
+		alert("Error", "There is no microphone.");
+		return;
 	}
-	
-	// Encode to WAV
-	audio_wav_encoder wav(engine);
-	wav.open(44100, 2, AUDIO_ENCODER_WAV_S16); // 16-bit signed
-	wav.write(frames);
-	wav.close();
-	
-	// Save to file
-	string data = wav.read();
-	file f;
-	f.open("output.wav", "wb");
-	f.write(data);
-	f.close();
+	audio_wav_encoder recording;
+	if (!recording.open("recording.wav", sound_default_engine.sample_rate, sound_default_engine.channels)) return;
+	microphone mic;
+	timer t;
+	while (t.elapsed < 5000) {
+		wait(20); // The microphone only holds a fraction of a second, so read often.
+		recording.write(mic.read());
+	}
+	recording.close(); // The file is not complete until this is done.
+	sound s;
+	if (s.load("recording.wav")) s.play_wait();
 }
 ```
 
-## Steam Audio Integration (sound_environment)
+The constructor of `microphone` throws an exception if the device can't be opened, for example when the user hasn't given permission. On Android you must ask for permission first, see the microphone page.
 
-For the most realistic spatial audio, NVGT integrates with Steam Audio through the phonon plugin. This provides:
+You can also record the game itself. An encoder passes on whatever goes through it, so it can sit between a mixer and the speakers.
 
-* **Occlusion**: Sounds are muffled when walls block the direct path
-* **Transmission**: Sound passing through materials
-* **Reflections**: Room reverb based on actual geometry
-* **Pathing**: Sound finding its way around obstacles
-
-### Setting Up sound_environment
-
-```nvgt
-#pragma plugin nvgt_phonon
-
+```NVGT
 void main() {
-	show_window("Sound Environment Demo");
-	
-	// Create a physics world for the room geometry
-	physics_world world;
-	world.gravity = vector(0, 0, -9.81);
-	
-	// Get materials with acoustic properties
-	physics_material@ concrete = physics_material_get("concrete");
-	physics_material@ wood = physics_material_get("wood");
-	
-	// Create a simple room: floor, ceiling, and four walls
-	// Floor
-	world.create_and_add_body(
-		physics_box_shape_create(vector(10, 10, 0.25), 0.05, concrete),
-		vector(0, 0, -0.25), IDENTITY_QUATERNION,
-		PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING
-	);
-	// Ceiling
-	world.create_and_add_body(
-		physics_box_shape_create(vector(10, 10, 0.25), 0.05, concrete),
-		vector(0, 0, 4.25), IDENTITY_QUATERNION,
-		PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING
-	);
-	// Walls (simplified - add all four in practice)
-	world.create_and_add_body(
-		physics_box_shape_create(vector(0.25, 10, 2), 0.05, wood),
-		vector(-10.25, 0, 2), IDENTITY_QUATERNION,
-		PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING
-	);
-	
-	// Create the sound environment
-	sound_environment env(sound_default_engine);
-	env.set_raycaster(world);
-	
-	// Position the listener
-	sound_default_engine.set_listener_position(0, 0, 0, 1.6);
-	
-	// Create a sound through the environment
-	sound@ s = env.new_sound();
-	s.load("alarm.ogg");
-	s.set_position_3d(5, 5, 1.5);
-	
-	while (!s.load_complete) wait(5);
-	s.play_looped();
-	
-	while (true) {
-		wait(5);
-		env.update(); // Important: call this each frame
-		
-		// Move listener with arrow keys...
-		
-		if (key_pressed(KEY_ESCAPE)) break;
-	}
+	mixer game;
+	audio_opus_encoder recorder;
+	if (!recorder.open("game.opus", sound_default_engine.sample_rate, sound_default_engine.channels)) return;
+	recorder.attach_output_bus(0, sound_default_engine.endpoint, 0); // From the recorder to the speakers.
+	game.internal_node_chain.set_endpoint(recorder); // From the mixer to the recorder.
+	sound s;
+	if (!s.load("C:/Windows/media/tada.wav")) return;
+	s.set_mixer(game);
+	s.play_wait();
+	game.internal_node_chain.set_endpoint(sound_default_engine.endpoint);
+	recorder.close();
+	alert("Done", "The sound was recorded to game.opus.");
 }
 ```
 
-### Environment Source Properties
+Everything that carries audio is a node, and nodes are joined by connecting the output of one to the input of another. For a sound or mixer, always do this through `internal_node_chain.set_endpoint()` as above. Calling `attach_output_bus()` on the sound or mixer itself bypasses its effects and its position.
 
-Each sound in the environment gets a `sound_environment_source` that exposes simulation results:
+## Making sounds from nothing
+A `tone_synth` writes notes and tones, which is enough for menu beeps, alarms and simple tunes. Writing a note doesn't move forward in time, so notes written together form a chord. `rest()` moves forward.
 
-```nvgt
-sound_environment_source@ src = env.get_source(my_sound);
-if (src !is null and src.simulated) {
-	println("Occlusion: " + src.occlusion); // 0.0 = fully blocked, 1.0 = clear
-	println("Transmission low: " + src.transmission_low);
-	println("Transmission mid: " + src.transmission_mid);
-	println("Transmission high: " + src.transmission_high);
-	
-	if (src.reflections_simulated) {
-		println("Reverb time: " + src.reverb_time_mid);
-	}
-}
-```
-
-### Reflection Types
-
-The environment supports different reflection simulation modes:
-
-```nvgt
-// Most realistic but most expensive
-env.reflection_type = SOUND_ENVIRONMENT_REFLECTIONS_CONVOLUTION;
-
-// Balanced quality and performance
-env.reflection_type = SOUND_ENVIRONMENT_REFLECTIONS_HYBRID;
-
-// Fastest but least accurate
-env.reflection_type = SOUND_ENVIRONMENT_REFLECTIONS_PARAMETRIC;
-```
-
-### Baking Reverb
-
-For static scenes, you can pre-compute (bake) reverb data for faster runtime performance:
-
-```nvgt
-#pragma plugin nvgt_phonon
-
+```NVGT
 void main() {
-	// Set up world and environment as before...
-	sound_environment env(sound_default_engine);
-	env.set_raycaster(world);
-	
-	// Generate probe points throughout the room
-	int probe_count = env.generate_probes(
-		vector(-10, -10, 0),  // Min bounds
-		vector(10, 10, 4),    // Max bounds
-		2,                     // Spacing in meters
-		1.5                    // Height above floor
-	);
-	println("Generated " + probe_count + " probes");
-	
-	// Bake the reverb data (this takes time)
-	if (env.bake()) {
-		// Save for later use
-		string baked_data = env.save_baked_data();
-		file_put_contents("room_acoustics.dat", baked_data);
+	tone_synth synth;
+	synth.waveform_type = 3; // 1 is sawtooth, 2 square, 3 sine and 4 triangle.
+	string[] melody = {"C5", "E5", "G5", "C6"};
+	for (uint i = 0; i < melody.length(); i++) {
+		synth.note_ms(melody[i], 150);
+		synth.rest_ms(150);
 	}
-	
-	// Later, in your game:
-	string data = file_get_contents("room_acoustics.dat");
-	env.load_baked_data(data);
-	env.use_baked_reverb = true;
+	synth.seek(0); // Back to the start, to add a low note under the melody.
+	synth.waveform_type = 4;
+	synth.volume = -6;
+	synth.note_ms("C3", 600);
+	sound@ fanfare = synth.write_wave_sound();
+	if (fanfare !is null) fanfare.play_wait();
 }
 ```
 
-## Audio Device Management
+For complete control, calculate the samples yourself. A sample is a number from -1 to 1, and a sound is a list of them, such as 44100 for each second. This program makes a hit out of noise that dies away.
 
-NVGT automatically handles audio device selection, but you can enumerate and switch devices:
-
-```nvgt
+```NVGT
 void main() {
-	// Refresh the device list
-	refresh_audio_devices();
-	
-	// Get available output devices
-	string[]@ outputs = get_sound_output_devices();
-	for (uint i = 0; i < outputs.length(); i++) {
-		println(i + ": " + outputs[i]);
+	int rate = 44100;
+	float[] samples(rate / 4); // A quarter of a second in mono.
+	for (uint i = 0; i < samples.length(); i++) {
+		float remaining = 1.0 - float(i) / samples.length();
+		samples[i] = random(-1000, 1000) / 1000.0 * remaining * remaining * 0.5;
 	}
-	
-	// Get available input devices
-	string[]@ inputs = get_sound_input_devices();
-	
-	// Switch to a specific output device
-	// int device_index = ...;
-	// sound_default_engine.device = device_index;
+	sound hit;
+	if (!hit.load_pcm(samples, rate, 1)) return;
+	hit.play_wait();
 }
 ```
 
-## Custom Audio Engines
+## Choosing the output device
+`sound_output_devices` lists the names of the devices, and assigning an index in that list to `sound_output_device` switches to it. -1 is the system's default. Remember the device by its name in your settings, because its index can change when devices are plugged in.
 
-For special purposes like offline rendering or testing, you can create audio engines without output devices:
-
-```nvgt
+```NVGT
 void main() {
-	// Create an engine for offline processing
-	// AUDIO_ENGINE_NO_DEVICE: No audio device
-	// 48000: Sample rate
-	// 2: Channels
-	audio_engine offline(AUDIO_ENGINE_NO_DEVICE, 48000, 2);
-	
-	// Create sounds using this engine
-	sound@ s = offline.sound();
-	s.load("input.ogg");
-	while (!s.load_complete) wait(5);
+	string wanted = "Headphones"; // As saved in the game's settings.
+	const string[]@ devices = sound_output_devices;
+	for (uint i = 0; i < devices.length(); i++) {
+		if (devices[i].find(wanted) > -1) {
+			sound_output_device = i;
+			break;
+		}
+	}
+	int current = sound_output_device;
+	if (current > -1) alert("Output device", "Sound is playing through " + devices[current] + ".");
+}
+```
+
+## Rendering without speakers
+An `audio_engine` is what mixes everything. You have used the default one all along. Create another one with the `AUDIO_ENGINE_NO_DEVICE` flag to produce audio faster than it plays, for example to apply an effect to a file and save the result.
+
+```NVGT
+void main() {
+	audio_engine engine(AUDIO_ENGINE_NO_DEVICE, 48000, 2);
+	sound@ s = engine.sound(); // Not sound(), which always belongs to the default engine.
+	if (!s.load("C:/Windows/media/tada.wav")) return;
+	while (!s.load_complete) wait(1); // Otherwise the start would be silent.
+	audio_low_pass_filter filter(800, 4, engine);
+	s.effects_chain.add_node(filter);
+	s.volume = 0.5; // Here this is a multiplier, so half.
+	audio_wav_encoder encoder(engine);
+	if (!encoder.open("muffled.wav", 48000, 2)) return;
 	s.play();
-	
-	// Manually read audio frames
-	float[]@ output = offline.read(48000); // Read 1 second
-	
-	// Process or save the output...
+	while (s.playing) encoder.write(engine.read(4800)); // A tenth of a second at a time.
+	encoder.close();
+	alert("Done", "muffled.wav was written.");
 }
 ```
 
-## Best Practices
+An engine you create measures volume as a multiplier from 0 to 1, pan from -1 to 1, and pitch as a multiplier where 1 is normal. Pass `AUDIO_ENGINE_PERCENTAGE_ATTRIBUTES` along with the other flags to use the default engine's units instead.
 
-### Memory and Performance
+## When something can't be heard
+Go through these in order:
 
-1. **Use streaming for music**: Large audio files should use `stream()` instead of `load()` to avoid consuming too much memory.
+1. Did `load()` or `stream()` return false? Check the path, and whether `sound_default_pack` is set when the file is on disk or the other way around.
+2. Has the sound been destroyed because its variable went out of scope, or has the script ended?
+3. Is the volume of the sound, its mixer or `sound_master_volume` too low? Remember that -50 is nearly silent.
+4. Is the sound further from the listener than its `max_distance`? Has the listener been moved along with the player?
+5. Was the sound already playing when you called `play()`?
+6. Is its mixer stopped?
 
-2. **Reuse sounds**: Instead of creating new sound objects constantly, reuse them by calling `seek(0)` and `play()`.
-
-3. **Limit simultaneous sounds**: Too many sounds playing at once can cause performance issues and auditory confusion.
-
-4. **Use mixers**: Organize sounds into mixers for easier volume control and processing.
-
-### 3D Audio Tips
-
-1. **Consistent coordinate system**: NVGT uses Y-forward, Z-up. Keep this consistent throughout your game.
-
-2. **Appropriate rolloff**: Adjust the `rolloff` property on sounds to control how quickly they fade with distance.
-
-3. **Use HRTF for important sounds**: HRTF provides better spatialization but costs more CPU. Use it for key sounds, not ambient noise.
-
-4. **Update listener position smoothly**: Sudden jumps in listener position can cause audio artifacts.
-
-### Sound Environment Tips
-
-1. **Call `env.update()` every frame**: This is essential for the simulation to work properly.
-
-2. **Keep geometry simple**: Complex physics shapes are expensive to raycast. Use simplified acoustic geometry when possible.
-
-3. **Use appropriate materials**: Choose materials that match your environment for realistic acoustic behavior.
-
-4. **Consider baking**: For static environments, baked reverb data provides consistent quality at lower runtime cost.
-
-## Conclusion
-
-NVGT's audio system provides everything from simple sound playback to realistic 3D acoustic simulation. Start with the basics, and add complexity as your project requires. The layered API means you can achieve great results quickly while having access to advanced features when needed.
-
-For more details on specific classes and methods, consult the reference documentation for `sound`, `mixer`, `audio_engine`, `audio_node_chain`, and `sound_environment`.
+## Where to go next
+The Pathfinder and Physics tutorials show how to move things through a world, and the User Interface and Accessibility Tutorial covers menus and speech. For the details of anything used here, read its reference page.

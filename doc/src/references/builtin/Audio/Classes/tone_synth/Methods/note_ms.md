@@ -1,14 +1,14 @@
 # note_ms
-Generate a note or chord for a specified number of milliseconds.
+Write a note with a length in milliseconds.
 
-`bool note_ms(string note, int ms);`
+`bool tone_synth::note_ms(string note, int ms);`
 
 ## Arguments:
-* string note: a note or comma-separated list of notes to generate.
-* int ms: the length of the notes in milliseconds.
+* string note: the note, such as "C4", "F#3" or "Bb5".
+* int ms: the length of the note in milliseconds.
 
 ## Returns:
-bool: true on success, false on failure.
+bool: true on success, false if the note is not valid or out of range, or the length is not above 0.
 
 ## Remarks:
-This method works like `note()` but specifies the duration in milliseconds rather than beats. See `note()` for how to format note strings.
+This is the same as `note()`, but takes its length in milliseconds. The cursor does not move, so call `rest_ms()` with the same length before writing what comes next, or write another one straight away to make a chord.

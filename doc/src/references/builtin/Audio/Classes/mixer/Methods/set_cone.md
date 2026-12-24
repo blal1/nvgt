@@ -10,3 +10,17 @@ Make the mixer directional, so that it is quieter when it faces away from the li
 
 ## Remarks:
 A cone suits things that send sound in one direction, such as a loudspeaker, a person talking or the exhaust of a car. The angles are the whole width of the cone, so an inner angle of pi is a half circle facing the mixer's direction. The default cone has both angles at a full circle, which means no cone. Point it with `set_direction()`.
+
+## Example:
+```NVGT
+void main() {
+	sound speaker;
+	if (!speaker.load("C:/Windows/media/ding.wav")) return;
+	speaker.set_position_3d(0, 5, 0); // In front of the listener.
+	speaker.set_cone(1.57, 3.14, 0.1); // Full volume within a quarter circle, a tenth outside a half circle.
+	speaker.set_direction(0, -1, 0); // Facing the listener.
+	speaker.play_wait();
+	speaker.set_direction(0, 1, 0); // Facing away.
+	speaker.play_wait();
+}
+```

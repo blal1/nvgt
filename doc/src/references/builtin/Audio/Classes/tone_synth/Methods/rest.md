@@ -1,17 +1,13 @@
 # rest
-Insert a rest or pause into the music for a specified number of beats.
+Move the cursor forward by a number of beats.
 
-`bool rest(double length);`
+`bool tone_synth::rest(double length);`
 
 ## Arguments:
-* double length: the number of beats to rest.
+* double length: the number of beats to move by.
 
 ## Returns:
-bool: true on success, false on failure.
+bool: true on success, false if the length is not above 0.
 
 ## Remarks:
-This method advances the cursor position without generating any sound. It is essential for separating notes and creating rhythmic patterns.
-
-Since the tone_synth supports chords, calling this method before moving on to the next phrase ensures that notes are properly separated in time rather than all playing at once.
-
-This method can also be used as a fast forward option to skip ahead in the composition.
+Notes don't move the cursor, so follow each note or chord with a rest of the same length to put the next one after it, and use a longer one to leave a silence. A rest over something already written leaves it as it is, so this is also the way to move to a later point after `seek(0)`.

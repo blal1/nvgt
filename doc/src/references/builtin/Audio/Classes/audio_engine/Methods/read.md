@@ -11,3 +11,5 @@ float[]@: the samples, interleaved by channel, as values between -1 and 1. This 
 
 ## Remarks:
 Every call advances the engine by the number of frames read, so reading 44100 frames from an engine with a sample rate of 44100 hertz gives and moves it forward by one second. This is how audio is retrieved from an engine created with AUDIO_ENGINE_NO_DEVICE, but it can be called on any engine.
+
+Wait for `sound::load_complete` before reading from an engine that plays a sound opened with `sound::load()`, as the audio that hasn't been decoded yet is silent.

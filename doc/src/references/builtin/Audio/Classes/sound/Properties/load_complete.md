@@ -4,4 +4,4 @@ Whether a sound loaded with `load()` has finished decoding.
 `const bool sound::load_complete;`
 
 ## Remarks:
-`load()` returns before the file is fully decoded, and the sound can be played straight away. This is needed only when something depends on the whole sound being ready, such as reading its exact `length`.
+`load()` returns before the file is fully decoded, and the sound can be played straight away. This is needed only when something depends on the whole sound being ready, such as reading its exact `length` or rendering it with `audio_engine::read()`. It is also true when nothing is waiting to be loaded, including after `load()` has failed, so check what `load()` returns first.

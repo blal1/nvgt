@@ -3,7 +3,7 @@
 	audio_band_pass_filter(double cutoff_frequency, uint order, audio_engine@ engine = sound_default_engine);
 	## Arguments:
 		* double cutoff_frequency: the frequency in hertz at the center of the band that is kept.
-		* uint order: how narrow the band is and how steeply frequencies outside it are cut, see `order`.
+		* uint order: how narrow the band is and how steeply frequencies outside it are cut, see `order`. It must be an even number, 2, 4, 6 or 8. An odd number throws an exception.
 		* audio_engine@ engine = sound_default_engine: the engine to create the node in.
 	## Remarks:
 		This is an audio_node with one input and one output bus, and has all of the methods and properties of audio_node as well as the ones listed here. Its settings can be changed while audio is playing.

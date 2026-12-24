@@ -1,7 +1,7 @@
 # write_wave_file
 Write the generated audio to a wave file.
 
-`bool write_wave_file(const string&in filename);`
+`bool tone_synth::write_wave_file(const string&in filename);`
 
 ## Arguments:
 * const string&in filename: the path of the file to write.
@@ -10,13 +10,15 @@ Write the generated audio to a wave file.
 bool: true on success, false on failure.
 
 ## Remarks:
-The filename can be an absolute or relative path. The file may take a while to create depending on the complexity of the piece.
+The filename can be an absolute or relative path. Fails if nothing has been written. If only rests have been written, it fails unless `allow_silent_output` is true.
 
 ## Example:
 ```NVGT
 void main() {
 	tone_synth synth;
-	synth.note("C4, E4, G4", 2);
+	synth.note("C4", 2);
+	synth.note("E4", 2);
+	synth.note("G4", 2);
 	synth.rest(2);
 	if (synth.write_wave_file("chord.wav"))
 		alert("Done", "Wave file saved.");

@@ -4,10 +4,10 @@
 	## Arguments:
 		* const string&in path: the file to load the sound from.
 		* const vector&in position = vector(FLOAT_MAX, FLOAT_MAX, FLOAT_MAX): where to play the sound in 3d space. The default of FLOAT_MAX for every axis means the sound is not positioned.
-		* float volume = FLOAT_MAX: the volume of the sound, see `mixer::volume`. The default leaves it at full volume.
-		* float pan = FLOAT_MAX: the pan of the sound. The default leaves it centered.
-		* float pitch = FLOAT_MAX: the pitch of the sound. The default leaves it at its normal pitch.
-		* mixer@ mix = null: the mixer to play the sound through, such as the mixer of the object making the sound.
+		* float volume = FLOAT_MAX: the volume of the sound in decibels, where 0 is full volume, see `mixer::volume`. The default leaves it at full volume.
+		* float pan = FLOAT_MAX: the pan of the sound, from -100 for left to 100 for right. The default leaves it centered.
+		* float pitch = FLOAT_MAX: the pitch of the sound as a percentage, where 100 is normal. The default leaves it at its normal pitch.
+		* mixer@ mix = null: the mixer to play the sound through, such as the mixer of the object making the sound. If null, the sound goes straight to the engine's output, even if `sound_default_mixer` is set.
 		* const pack_interface@ pack_file = sound_default_pack: the pack to load the sound from.
 		* bool autoplay = true: whether to start playing straight away.
 	## Returns:
@@ -15,6 +15,7 @@
 	## Remarks:
 		This is the same as `audio_engine::play()` on the default engine. The sound has `autoclose` turned on, so it plays to its end and then frees itself even if you don't keep the handle, which makes this the easiest way to play one off sound effects. Keep the handle if you need to stop or move the sound.
 		Passing the mixer of the object making the sound positions it with the object, see the remarks of the mixer class.
+		This function returns straight away while the sound plays, so a script that ends right after calling it is not heard. A null handle is returned for a missing file, so check it before using the sound.
 */
 
 // Example:

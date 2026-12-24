@@ -12,3 +12,14 @@ bool: true if the range was set.
 
 ## Remarks:
 This lets one file hold several sounds, each played by limiting a source to its part.
+
+## Example:
+```NVGT
+void main() {
+	audio_decoder part;
+	if (!part.open("C:/Windows/media/tada.wav")) return;
+	part.set_range(0, part.sample_rate / 2); // Only the first half second exists as far as the sound is concerned.
+	sound s;
+	if (s.open(part)) s.play_wait();
+}
+```

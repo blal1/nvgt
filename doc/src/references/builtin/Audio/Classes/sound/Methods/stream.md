@@ -12,3 +12,23 @@ bool: true if the file could be opened, false otherwise.
 
 ## Remarks:
 Streaming uses very little memory however long the file is, which makes it right for music and long ambiences. It costs a little more processing while playing than a sound loaded with `load()`, and seeking can be slower.
+
+## Example:
+```NVGT
+void main() {
+	show_window("Press space to pause or resume, escape to quit");
+	sound music;
+	if (!music.stream("C:/Windows/media/Ring05.wav")) {
+		alert("Error", "The music could not be opened.");
+		return;
+	}
+	music.play_looped();
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		if (key_pressed(KEY_SPACE)) {
+			if (music.paused) music.play_looped();
+			else music.pause();
+		}
+	}
+}
+```

@@ -11,3 +11,17 @@ bool: true if the mixer was moved, false if it was already in that mixer, if the
 
 ## Remarks:
 The parent's volume, pitch, effects and position then apply to this mixer as well.
+
+## Example:
+```NVGT
+void main() {
+	mixer effects;
+	effects.volume = -12;
+	sound s;
+	if (!s.load("C:/Windows/media/ding.wav")) return;
+	s.set_mixer(effects);
+	s.play_wait(); // Quieter, because of the mixer.
+	s.set_mixer(null);
+	s.play_wait(); // At full volume again.
+}
+```

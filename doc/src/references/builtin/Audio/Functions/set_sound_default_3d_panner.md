@@ -1,18 +1,14 @@
 # set_sound_default_3d_panner
-Set the default 3D panner used for newly created sounds.
+Set the panner that sounds and mixers use when they are first positioned in 3d.
 
 `void set_sound_default_3d_panner(int panner_id);`
 
 ## Arguments:
-* int panner_id: the panner to use, a value from the audio_panner enum or one provided by a plugin.
+* int panner_id: the panner to use, a value of the audio_panner enum or one provided by a plugin.
 
 ## Remarks:
-This sets the default panner for 3D positioned sounds. When a new sound or mixer is created, it uses this panner unless you specify a different one.
+A panner decides how a positioned sound is placed between the speakers. The built in ones are `audio_panner_basic`, which is the default and only changes the volume of the left and right channels, and `audio_panner_hrtf`, which makes sounds seem to come from a direction around the listener and works best with headphones. Plugins such as nvgt_phonon can provide more.
 
-Panners control how sounds are positioned in the stereo or surround field. The built-in panners are:
-* `AUDIO_PANNER_NONE` - no panning
-* `AUDIO_PANNER_PAN` - simple stereo panning
-* `AUDIO_PANNER_STEREO_BALANCE` - stereo balance adjustment
-* `AUDIO_PANNER_HRTF` - HRTF-based binaural panning
+A sound or mixer takes the default the first time `set_position_3d()` is called on it and keeps it from then on, so set this before positioning anything, such as at the start of the game. Use `mixer::set_3d_panner()` to change one that is already positioned.
 
-Plugins such as nvgt_phonon may provide additional panners. Use `get_sound_default_3d_panner()` to read the current setting, and see also `set_sound_default_3d_attenuator()` and `set_sound_global_hrtf()`.
+The current default can be read from the `sound_default_3d_panner` property. To switch the panner and the attenuator together, use `set_sound_global_hrtf()` or `sound_set_spatialization()`.

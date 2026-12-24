@@ -10,16 +10,19 @@
 	## Remarks:
 		If the output bus was already attached somewhere, it is detached from there first. Several output buses can be attached to the same input bus, and their audio is added together.
 		The node keeps a reference to the destination for as long as it is attached.
+		Don't call this on a sound or mixer to reroute it, as it disconnects the sound from its own effects, 3d positioning and mixer. Use `internal_node_chain.set_endpoint()` on it instead. A sound this was done to is repaired with `s.attach_output_bus(0, s.internal_node_chain, 0);`.
 */
 
 // Example:
 void main() {
-	sound s;
-	s.load("music.ogg");
+	audio_low_pass_filter filter(2000, 2);
 	audio_freeverb_node reverb;
-	s.set_mixer(null);
-	s.attach_output_bus(0, reverb, 0);
-	reverb.attach_output_bus(0, sound_default_engine.endpoint, 0);
-	s.play_looped();
-	wait(5000);
+	reverb.dry = 0.5;
+	filter.attach_output_bus(0, reverb, 0); // From the filter to the reverb,
+	reverb.attach_output_bus(0, sound_default_engine.endpoint, 0); // and from the reverb to the speakers.
+	sound s;
+	if (!s.load("C:/Windows/media/ding.wav")) return;
+	s.internal_node_chain.set_endpoint(filter);
+	s.play_wait();
+	wait(2000); // Let the reverb ring out.
 }
