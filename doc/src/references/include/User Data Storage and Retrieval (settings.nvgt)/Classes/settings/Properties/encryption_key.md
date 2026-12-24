@@ -8,4 +8,4 @@ Set this before you call `setup()`, because an existing file is decrypted there.
 
 If you give a game that already has unencrypted settings a key, the old file can't be read any more. Use another `filename` in this case.
 
-A wrong key is not reported as an error in the ini and nvgt formats: `setup()` returns true, the object is empty, and the next change replaces the file. In the json format, `setup()` throws an exception.
+If the file was saved with another key, `setup()` returns false and leaves the file as it is.

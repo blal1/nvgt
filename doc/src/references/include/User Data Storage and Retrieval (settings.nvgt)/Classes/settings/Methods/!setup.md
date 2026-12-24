@@ -10,7 +10,7 @@ Choose where the settings are stored, and load them if they exist. This makes th
 * const string format = "ini": the format of the file, see remarks.
 
 ## Returns:
-bool: true if the object is ready to use, false if the folder could not be created or an existing ini file contains an error.
+bool: true if the object is ready to use, false if the folder could not be created, or if there is a settings file that can't be read.
 
 ## Remarks:
 These formats are supported:
@@ -24,4 +24,4 @@ If you want another name than "settings", set the `filename` property before you
 
 It is not an error if there is no file yet. The object is then simply empty.
 
-If an existing file is damaged, the result depends on the format. In the ini format this method returns false, and in the json format it throws an exception. In the nvgt format it returns true and the object is empty, so the next change replaces the damaged file.
+If there is a file but it is damaged, or it can't be decrypted with the `encryption_key`, this method returns false and the object isn't active. The file is left as it is, so nothing is lost. If you want to start again with empty settings in this case, rename or delete the file and call this method again.
