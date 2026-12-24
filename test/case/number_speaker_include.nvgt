@@ -1,0 +1,29 @@
+// AI-generated test for number_speaker.nvgt, checks which recordings are chosen for negative numbers.
+#include "number_speaker.nvgt"
+
+void test_number_speaker_negative() {
+	string dir = "tmp/number_speaker/";
+	directory_create("tmp/number_speaker");
+	// 50 milliseconds of silence, 8 bit mono at 8000hz.
+	string wav = hex_to_string("524946468401000057415645666d74201000000001000100401f0000401f0000010008006461746190010000") + "\x80" * 400;
+	string[] names = {"negative", "minus", "minus_six", "five", "six"};
+	for (uint i = 0; i < names.length(); i++) file_delete(dir + names[i] + ".wav");
+	number_speaker n;
+	n.prepend = dir;
+	file_put_contents(dir + "five.wav", wav);
+	assert(n.speak(5) == 0);
+	assert(n.speak(-5) == -1); // No recording of the sign.
+	file_put_contents(dir + "minus.wav", wav);
+	assert(n.speak(-5) == 0);
+	assert(n.word_list[0] == "minus" and n.current_index == 1);
+	assert(n.speak_wait(-5) == 0);
+	file_put_contents(dir + "minus_six.wav", wav);
+	assert(n.speak(-6) == 0);
+	assert(!n.has_number); // Everything was in one file.
+	file_put_contents(dir + "negative.wav", wav);
+	assert(n.speak(-5) == 0);
+	assert(n.word_list[0] == "negative" and n.current_index == 1);
+	assert(n.speak_wait(-5) == 0);
+	n.stop();
+	directory_delete("tmp/number_speaker");
+}

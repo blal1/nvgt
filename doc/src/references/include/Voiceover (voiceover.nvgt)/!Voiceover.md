@@ -7,7 +7,7 @@ This include provides the `voiceover` class, which lets a game speak with its ow
 ## Recordings
 A phrase is played from the file named `directory` + phrase + `extension`. If that file doesn't exist, the lowercase version of the name is tried. When there is no recording of a phrase, the following are attempted in order:
 
-1. If the phrase is a whole or decimal number such as `156` or `-3.5`, it is read using number recordings. The longest recordings available are preferred, so 56 uses `fifty_six.wav` if you have it, or else `fifty.wav` and `six.wav`. The recordings needed for full coverage are `zero` to `nineteen`, `twenty` to `ninety`, `hundred`, `thousand`, `million`, `billion`, `trillion`, `quadrillion`, `point` and `minus`, as well as `and` if you set `include_and`. Decimals, numbers with leading zeros and numbers of more than 18 digits are read one digit at a time.
+1. If the phrase is a whole or decimal number such as `156` or `-3.5`, it is read using number recordings. The longest recordings available are preferred, so 56 uses `fifty_six.wav` if you have it, or else `fifty.wav` and `six.wav`. The recordings needed for full coverage are `zero` to `nineteen`, `twenty` to `ninety`, `hundred`, `thousand`, `million`, `billion`, `trillion`, `quadrillion`, `point` and `minus` (or `negative`), as well as `and` if you set `include_and`. Decimals, numbers with leading zeros and numbers of more than 18 digits are read one digit at a time.
 2. If `speech_fallback` is true, the phrase is synthesized.
 3. Otherwise it is spelled using one recording per character, such as `a.wav`. Digits can use the number recordings.
 
