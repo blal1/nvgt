@@ -1,21 +1,24 @@
 # is_surrogate
-Checks if the first codepoint in a string is a surrogate codepoint.
+Checks whether a string begins with a surrogate.
 
-`bool string.is_surrogate();`
+`bool string::is_surrogate() const;`
 
-## Return Value:
-True if the first codepoint is a surrogate (U+D800 to U+DFFF), false otherwise.
+## Returns:
+bool: always false in practice, see remarks.
 
 ## Remarks:
-Surrogate codepoints are reserved for UTF-16 encoding and should never appear as individual codepoints in well-formed UTF-8 text. If this method returns true for text that should be valid UTF-8, the text may be corrupted or improperly encoded.
+Surrogates are the numbers U+D800 to U+DFFF. UTF-16 uses pairs of them to represent the characters above U+FFFF, and they are not allowed in UTF-8.
+
+The plugin replaces invalid UTF-8 with the replacement character U+FFFD before it looks at a character. That is why this always returns false, whatever the string contains. To find out whether a string is valid, use is_valid_unicode().
 
 ## Example:
-```nvgt
+```NVGT
+#pragma console
 #pragma plugin unicode
+
 void main() {
-	alert("A surrogate?", "A".is_surrogate() ? "Yes" : "No"); // No
-	alert("Emoji surrogate?", "\U0001F600".is_surrogate() ? "Yes" : "No"); // No
-	
-	// In valid UTF-8, you should not encounter true surrogates
+	string text = "\xED\xA0\x80"; // A surrogate, wrongly encoded in UTF-8.
+	println(text.is_surrogate()); // false
+	println(text.is_valid_unicode()); // false
 }
 ```

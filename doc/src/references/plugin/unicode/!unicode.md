@@ -1,76 +1,53 @@
 # unicode
-The unicode plugin extends NVGT's string type with comprehensive Unicode text processing capabilities, powered by the uni_algo library. It adds methods for case conversion (including locale-aware variants), Unicode normalization, string comparison and searching, and character property inspection.
+The unicode plugin adds methods to the string class that follow the rules of the Unicode standard for all languages. It can convert between upper and lower case, compare and search text, normalize it, remove accents, and tell what kind of character something is. It is based on the uni_algo library.
 
 To activate it, add the following line to your script:
 
 `#pragma plugin unicode`
 
-## Features
-Once loaded, the plugin registers the following methods directly on the `string` type:
+## Do I need it?
+The string class can do much of this already, see its documentation. Converting to lower or upper case with lower() and upper(), and checking whether text consists of letters, digits or spaces, don't need a plugin. Use this one if you want to:
 
-* **Case conversion:** `lowercase()`, `uppercase()`, `casefold()`, `titlecase()` and locale-aware variants that accept a locale string (e.g., `"tr"` for Turkish, `"lt"` for Lithuanian)
-* **Comparison:** `compare()` and `collate()` for case-sensitive or case-insensitive string comparison
-* **Searching:** `find()` for locating substrings with optional case sensitivity
-* **Normalization:** `to_nfc()`, `to_nfd()`, `to_nfkc()`, `to_nfkd()`, `to_unaccented()` and corresponding `is_nfc()`, `is_nfd()`, `is_nfkc()`, `is_nfkd()` checks
-* **Validation:** `is_valid_unicode()` to check if the string is valid UTF-8
-* **Character properties:** `general_category()`, `is_alphabetic()`, `is_numeric()`, `is_alphanumeric()`, `is_whitespace()`, `is_control()`, `is_reserved()`, `is_valid_char()`, `is_valid_scalar()`, `is_supplementary()`, `is_noncharacter()`, `is_surrogate()`, `is_private_use()`
-* **Script detection:** `get_script()` and `has_script()` to determine which writing system a character belongs to
+* Compare text regardless of case in any language, with casefold() or compare().
+* Sort a list of names or words so that accented letters are next to the others, with collate().
+* Recognize the same text if it was written in different ways, with to_nfc() or to_nfkc().
+* Search without regard to accents, with to_unaccented().
+* Check whether text that comes from elsewhere is valid UTF-8, with is_valid_unicode().
 
-The plugin also adds the `unicode::general_category` enum for detailed Unicode category inspection.
+## Methods
+* Changing case: lowercase(), uppercase(), titlecase() and casefold(). The first 3 can apply the rules of a language such as Turkish.
+* Comparing and searching: compare(), collate() and find().
+* Normalizing: to_nfc(), to_nfd(), to_nfkc(), to_nfkd() and to_unaccented(), as well as is_nfc(), is_nfd(), is_nfkc() and is_nfkd() to check whether a string is in one of these forms.
+* Checking a whole string: is_valid_unicode().
+* Examining the first character of a string: general_category(), get_script(), has_script(), is_numeric(), is_control(), is_private_use(), is_reserved(), is_noncharacter(), is_supplementary(), is_surrogate(), is_valid_char() and is_valid_scalar().
 
-## Example
-```nvgt
+The plugin also adds the `unicode::general_category` enum.
+
+## Remarks:
+All methods expect strings in UTF-8, which is what NVGT uses for the text in your script. None of them change the string that they are called on.
+
+## Example:
+```NVGT
+#pragma console
 #pragma plugin unicode
+
+bool by_collation(const string&in a, const string&in b) {
+	return a.collate(b, false) < 0;
+}
+
+// Turn a name into a form that is the same regardless of case, accents and the way it was typed.
+string simplify(const string&in name) {
+	return name.to_nfkc().to_unaccented().casefold();
+}
+
 void main() {
-	// Case conversion
-	string text = "Hello World!";
-	alert("Lowercase", text.lowercase()); // "hello world!"
-	alert("Uppercase", text.uppercase()); // "HELLO WORLD!"
-	alert("Titlecase", text.titlecase()); // "Hello World!"
-	
-	// Casefold for case-insensitive comparison
-	string a = "Strasse";
-	string b = "STRASSE";
-	if (a.casefold() == b.casefold())
-		alert("Match", "Casefolded strings match!");
-	
-	// Locale-aware case conversion (Turkish dotted/dotless i)
-	string turkish = "Istanbul";
-	alert("Turkish uppercase", turkish.uppercase("tr")); // Shows special Turkish I handling
-	
-	// Unicode normalization
-	string composed = "é"; // e with acute (single codepoint)
-	string decomposed = "é"; // e + combining acute (two codepoints)
-	if (composed.to_nfd() == decomposed)
-		alert("NFD", "Decomposed forms match!");
-	if (composed == decomposed.to_nfc())
-		alert("NFC", "Composed forms match!");
-	
-	// Remove accents
-	string accented = "café";
-	alert("Unaccented", accented.to_unaccented()); // "cafe"
-	
-	// Character property checks (work on first codepoint)
-	alert("Is alphabetic?", "A".is_alphabetic() ? "Yes" : "No"); // Yes
-	alert("Is numeric?", "5".is_numeric() ? "Yes" : "No"); // Yes
-	alert("Is whitespace?", " ".is_whitespace() ? "Yes" : "No"); // Yes
-	
-	// General category
-	unicode::general_category cat = "A".general_category();
-	if (cat == unicode::LU)
-		alert("Category", "Uppercase letter!");
-	
-	// Script detection
-	alert("Script", "А".get_script()); // Cyrillic A returns "Cyrl"
-	alert("Has Latin?", "A".has_script("Latn") ? "Yes" : "No"); // Yes
-	
-	// String searching with case sensitivity
-	string haystack = "Hello HELLO hello";
-	uint64[]@ result = haystack.find("hello", false); // case-insensitive
-	alert("Found at", result[0] + " to " + result[1]); // 0 to 5
-	
-	// Comparison and collation
-	int cmp = "apple".compare("Apple", false); // case-insensitive
-	alert("Compare", cmp == 0 ? "Equal" : "Different");
+	string[] players = {"Zoé", "Émile", "adam", "Eric"};
+	players.sort(by_collation);
+	println(join(players, ", ")); // adam, Eric, Émile, Zoé
+	string wanted = "emile";
+	for (uint i = 0; i < players.length(); i++) {
+		if (simplify(players[i]) == simplify(wanted)) println("Found " + players[i]);
+	}
+	println("straße".uppercase()); // STRASSE
 }
 ```

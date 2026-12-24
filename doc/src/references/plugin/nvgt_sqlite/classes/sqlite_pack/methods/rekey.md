@@ -10,7 +10,11 @@ Change the key that the pack is encrypted with.
 bool: true if the key was changed, false otherwise.
 
 ## Remarks:
-This doesn't work at this time and always returns false. To change the key, create a second pack with the new key and copy the files to it.
+The pack must be open for writing.
+
+Packs use a journal mode of SQLite called WAL, in which the key can't be changed and this method returns false. Switch to another mode first, as in the example. The next time you open the pack for writing, it uses WAL again.
+
+You can also use this to encrypt a pack that had no key.
 
 ## Example:
 ```NVGT
@@ -18,17 +22,14 @@ This doesn't work at this time and always returns false. To change the key, crea
 #pragma plugin nvgt_sqlite
 
 void main() {
-	sqlite_pack old_pack, new_pack;
-	old_pack.create("old.pack", "old key");
-	old_pack.add_memory("a.txt", "Some text", true);
-	new_pack.create("new.pack", "new key");
-	string[]@ files = old_pack.list_files();
-	for (uint i = 0; i < files.length(); i++)
-		new_pack.add_memory(files[i], old_pack.read_file(files[i], 0, old_pack.get_file_size(files[i])), true);
-	println("Files copied: " + new_pack.file_count);
-	old_pack.close();
-	new_pack.close();
-	file_delete("old.pack");
-	file_delete("new.pack");
+	sqlite_pack pack;
+	pack.create("example.pack", "old key");
+	pack.add_memory("a.txt", "Some text", true);
+	pack.exec("PRAGMA journal_mode=DELETE");
+	if (pack.rekey("new key")) println("The key was changed.");
+	pack.close();
+	if (pack.open("example.pack", "new key")) println(pack.read_file("a.txt", 0, 9));
+	pack.close();
+	file_delete("example.pack");
 }
 ```

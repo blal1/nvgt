@@ -1,7 +1,4 @@
 # summary
-The first line of the commit message.
+The first paragraph of the commit message on a single line, which is a short description of the change.
 
-`string summary;`
-
-## Remarks:
-This is typically used as a brief description of the commit.
+`const string git_repository_commit::summary;`

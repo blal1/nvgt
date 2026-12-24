@@ -4,7 +4,7 @@ Close the repository.
 `bool git_repository::close();`
 
 ## Returns:
-bool: true if the repository was closed, false if it wasn't open.
+bool: true if the repository was closed, false if none was open.
 
 ## Remarks:
-Frees all resources associated with the repository. Called automatically when the object is destroyed.
+The repository is also closed when the object is destroyed. Changes to the index that you didn't commit are lost.

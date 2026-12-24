@@ -1,48 +1,52 @@
 # has_script
-Checks if the first codepoint in a string belongs to a specified script.
+Checks whether the first character of a string is used in a given script (writing system).
 
-`bool string.has_script(const string& script);`
+`bool string::has_script(const string& script) const;`
 
 ## Arguments:
-* const string& script: a four-letter ISO 15924 script code to check against.
+* const string& script: the four letter ISO 15924 code of a script, such as "Latn".
 
-## Return Value:
-True if the character belongs to the specified script, false otherwise.
+## Returns:
+bool: true if the character is used in this script, false otherwise.
 
 ## Remarks:
-This method checks if a character belongs to the given script. Some characters may belong to multiple scripts (script extensions), so this method may return true even if `get_script()` returns a different primary script.
+Some common codes:
+* "Latn": Latin
+* "Cyrl": Cyrillic
+* "Grek": Greek
+* "Arab": Arabic
+* "Hebr": Hebrew
+* "Deva": Devanagari, used for Hindi among others
+* "Hani": Han, the Chinese characters that are also used in Japanese
+* "Hira" and "Kana": the Japanese hiragana and katakana
+* "Zyyy": common characters that aren't tied to a script, such as digits and most punctuation
 
-Common script codes to check:
-* "Latn" - Latin
-* "Cyrl" - Cyrillic
-* "Grek" - Greek
-* "Arab" - Arabic
-* "Hebr" - Hebrew
-* "Hani" - Han (CJK ideographs)
+A character that is shared by a few scripts gives true for each of them.
+
+Only the first character of the string is examined. Characters other than English letters, digits and common punctuation take several bytes in a string, so `text.substr(i, 1)` doesn't work to go through them. The example shows how to do it.
 
 ## Example:
-```nvgt
+```NVGT
+#pragma console
 #pragma plugin unicode
-void main() {
-	// Check Latin characters
-	alert("A is Latin?", "A".has_script("Latn") ? "Yes" : "No"); // Yes
-	alert("A is Cyrillic?", "A".has_script("Cyrl") ? "Yes" : "No"); // No
-	
-	// Check Greek
-	alert("Alpha is Greek?", "α".has_script("Grek") ? "Yes" : "No"); // Yes
-	alert("Alpha is Latin?", "α".has_script("Latn") ? "Yes" : "No"); // No
-	
-	// Useful for detecting mixed-script text (potential spoofing)
-	string text = "pаypal"; // Contains Cyrillic 'а' that looks like Latin 'a'
-	bool has_cyrillic = false;
-	for (uint i = 0; i < text.length(); i++) {
-		string ch = text.substr(i, 1);
-		if (ch.has_script("Cyrl")) {
-			has_cyrillic = true;
-			break;
-		}
+
+bool contains_script(const string&in text, const string&in script) {
+	uint i = 0;
+	while (i < text.length()) {
+		// Every byte of a character after its first one has a value from 0x80 to 0xBF.
+		uint size = 1;
+		while (i + size < text.length() && (character_to_ascii(text.substr(i + size, 1)) & 0xC0) == 0x80) size++;
+		if (text.substr(i, size).has_script(script)) return true;
+		i += size;
 	}
-	if (has_cyrillic)
-		alert("Warning", "Text contains Cyrillic characters!");
+	return false;
+}
+
+void main() {
+	println("A".has_script("Latn")); // true
+	println("A".has_script("Cyrl")); // false
+	// Many Cyrillic letters look or sound like Latin ones, so somebody could use them to imitate the name of another player.
+	println(contains_script("paypal", "Cyrl")); // false
+	println(contains_script("p\u0430ypal", "Cyrl")); // true, the first a is Cyrillic
 }
 ```

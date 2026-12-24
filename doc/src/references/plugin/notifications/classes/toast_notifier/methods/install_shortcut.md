@@ -4,7 +4,7 @@ Creates the shortcut in the user's start menu that Windows needs to show the not
 `bool toast_notifier::install_shortcut(const string&in app_id, const string&in name);`
 
 ## Arguments:
-* const string&in app_id: the app id of your program, such as "MyCompany.MyGame". It can have up to 128 characters and can't contain spaces.
+* const string&in app_id: the app id of your program, such as "MyCompany.MyGame". It can have up to 128 characters and can't contain spaces, control characters or backslashes.
 * const string&in name: the name of the shortcut, which is also what Windows shows as the source of the notifications. It must be valid as a filename.
 
 ## Returns:

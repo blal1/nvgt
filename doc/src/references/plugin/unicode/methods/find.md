@@ -1,48 +1,35 @@
 # find
-Searches for a substring within a string, with optional case sensitivity.
+Searches for text in a string, and tells where it begins and ends.
 
-`uint64[]@ string.find(const string& needle, const bool case_sensitive);`
+`uint64[]@ string::find(const string& needle, const bool case_sensitive) const;`
 
 ## Arguments:
-* const string& needle: the substring to search for.
-* const bool case_sensitive: if true, search is case-sensitive; if false, search ignores case differences.
+* const string& needle: the text to search for.
+* const bool case_sensitive: whether upper and lower case letters are different.
 
-## Return Value:
-An array of two `uint64` values:
-* Index 0: the starting byte position of the match (or the string length if not found).
-* Index 1: the ending byte position of the match (exclusive).
-
-If the substring is not found, both values equal the length of the string being searched.
+## Returns:
+uint64[]@: an array of 2 positions. The first is where the match begins, and the second is just after its end. If the text was not found, both are 18446744073709551615, the highest value of a uint64.
 
 ## Remarks:
-This method performs Unicode-aware substring searching. For case-insensitive search, it uses case folding to properly handle special characters like the German eszett.
+Positions are counted in bytes, as in the other methods of the string class, so you can give them to substr().
 
-The returned positions are byte offsets in the UTF-8 encoded string, not character or codepoint positions.
+Use the end position rather than the length of the needle. If case_sensitive is false, the text that was found can have a different length, as STRASSE also finds Straße.
+
+This only finds the first match. The string class has its own find method, which has other arguments and returns a single position. It remains available when this plugin is loaded.
 
 ## Example:
-```nvgt
+```NVGT
+#pragma console
 #pragma plugin unicode
+
 void main() {
 	string text = "Hello World, hello universe!";
-	
-	// Case-sensitive search
-	uint64[]@ result = text.find("hello", true);
-	if (result[0] < text.length())
-		alert("Found", "Found 'hello' at position " + result[0]); // Position 13
-	else
-		alert("Not found", "'hello' not found (case-sensitive)");
-	
-	// Case-insensitive search
-	@result = text.find("hello", false);
-	alert("Found", "Found 'hello' (case-insensitive) at position " + result[0]); // Position 0
-	
-	// Extract the matched substring
-	string match = text.substr(result[0], result[1] - result[0]);
-	alert("Match", "Matched: " + match); // "Hello"
-	
-	// Search for non-existent substring
+	uint64[]@ result = text.find("WORLD", false);
+	if (result[0] < text.length()) {
+		println("Found at " + result[0]); // 6
+		println(text.substr(result[0], result[1] - result[0])); // World
+	}
 	@result = text.find("xyz", true);
-	if (result[0] >= text.length())
-		alert("Not found", "'xyz' was not found");
+	if (result[0] >= text.length()) println("xyz was not found.");
 }
 ```

@@ -1,19 +1,24 @@
 # is_valid_scalar
-Checks if the first codepoint in a string is a valid Unicode scalar value.
+Checks whether the first character of a string is a Unicode scalar value.
 
-`bool string.is_valid_scalar();`
+`bool string::is_valid_scalar() const;`
 
-## Return Value:
-True if the first codepoint is a valid scalar value, false otherwise.
+## Returns:
+bool: always true in practice, see remarks.
 
 ## Remarks:
-A Unicode scalar value is any codepoint except surrogate codepoints (U+D800 to U+DFFF). Scalar values are the codepoints that can be encoded in UTF-8 and UTF-32. This check is stricter than `is_valid_char()` as it excludes surrogates.
+Scalar values are all numbers from U+0000 to U+10FFFF except for the surrogates, see is_surrogate(). These are the ones that can be encoded in UTF-8.
+
+The plugin replaces invalid UTF-8 with the replacement character U+FFFD before it looks at a character. That is why this always returns true, whatever the string contains. To find out whether a string is valid, use is_valid_unicode().
 
 ## Example:
-```nvgt
+```NVGT
+#pragma console
 #pragma plugin unicode
+
 void main() {
-	alert("A valid scalar?", "A".is_valid_scalar() ? "Yes" : "No"); // Yes
-	alert("Emoji valid scalar?", "\U0001F600".is_valid_scalar() ? "Yes" : "No"); // Yes
+	println("A".is_valid_scalar()); // true
+	println("\xFF".is_valid_scalar()); // true
+	println("\xFF".is_valid_unicode()); // false
 }
 ```

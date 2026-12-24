@@ -1,7 +1,4 @@
 # author
-The author's name.
+The name of the person who made the change.
 
-`const string author;`
-
-## Remarks:
-The author is the person who originally wrote the changes.
+`const string git_repository_commit::author;`

@@ -1,7 +1,7 @@
 # id
-The full SHA-1 hash of the commit.
+The id of the commit, which consists of 40 hexadecimal digits.
 
-`const string id;`
+`const string git_repository_commit::id;`
 
 ## Remarks:
-This is a 40-character hexadecimal string.
+To show it to people, the first 7 digits are usually enough. commit_lookup() needs all of them.

@@ -1,7 +1,9 @@
 # git_repository_entry
-Represents a file entry in the Git index (staging area).
+Represents a file in the index of a repository.
 
 ## Remarks:
-Index entries contain metadata about files that are tracked by Git, including their path, size, and timestamps.
+There is no constructor, call get_entry() of the `git_repository` class, which also has an example.
 
-Entries are obtained from git_repository::get_entry().
+The properties describe the file as it was when it was added, not as it is now in the working directory.
+
+Don't use an entry after you have changed the index or closed the repository.

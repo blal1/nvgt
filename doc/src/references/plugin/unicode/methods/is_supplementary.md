@@ -1,20 +1,23 @@
 # is_supplementary
-Checks if the first codepoint in a string is in a supplementary Unicode plane.
+Checks whether a string begins with a character that has a number above U+FFFF.
 
-`bool string.is_supplementary();`
+`bool string::is_supplementary() const;`
 
-## Return Value:
-True if the first codepoint is in a supplementary plane (U+10000 and above), false otherwise.
+## Returns:
+bool: true if the first character is above U+FFFF, false otherwise.
 
 ## Remarks:
-Supplementary characters are those outside the Basic Multilingual Plane (BMP), requiring more than 16 bits to represent. This includes many emoji, historic scripts, mathematical symbols, and CJK extension characters. These characters require 4 bytes in UTF-8 or surrogate pairs in UTF-16.
+Most emojis, historic scripts and rare Chinese characters are up there. They take 4 bytes in an NVGT string, and 2 units in UTF-16, which can matter if you exchange text with a program that uses that encoding.
+
+Only the first character of the string is examined. An empty string is treated like a string that begins with a null character, for which this returns false.
 
 ## Example:
-```nvgt
+```NVGT
+#pragma console
 #pragma plugin unicode
+
 void main() {
-	alert("A supplementary?", "A".is_supplementary() ? "Yes" : "No"); // No (BMP)
-	alert("Emoji supplementary?", "\U0001F600".is_supplementary() ? "Yes" : "No"); // Yes
-	alert("Musical note?", "\U0001D11E".is_supplementary() ? "Yes" : "No"); // Yes (G clef)
+	println("A".is_supplementary()); // false
+	println("\U0001F600".is_supplementary()); // true, a grinning face
 }
 ```

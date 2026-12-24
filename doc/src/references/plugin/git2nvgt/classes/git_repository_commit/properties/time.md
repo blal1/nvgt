@@ -1,7 +1,7 @@
 # time
-The commit timestamp as a Unix time.
+The time at which the commit was created, as a Unix timestamp.
 
-`const uint time;`
+`const uint git_repository_commit::time;`
 
 ## Remarks:
-This is the number of seconds since January 1, 1970 UTC.
+This is the number of seconds since the beginning of 1970 in UTC.

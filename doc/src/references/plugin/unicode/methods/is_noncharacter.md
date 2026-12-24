@@ -1,20 +1,23 @@
 # is_noncharacter
-Checks if the first codepoint in a string is a Unicode noncharacter.
+Checks whether a string begins with a noncharacter.
 
-`bool string.is_noncharacter();`
+`bool string::is_noncharacter() const;`
 
-## Return Value:
-True if the first codepoint is a noncharacter, false otherwise.
+## Returns:
+bool: true if the first character is a noncharacter, false otherwise.
 
 ## Remarks:
-Noncharacters are codepoints permanently reserved for internal use and should never appear in interchange. They include U+FFFE, U+FFFF, and the last two codepoints of each plane (U+1FFFE, U+1FFFF, etc.). Applications may use them internally but should not emit them in public data.
+Noncharacters are 66 numbers that Unicode promises to never assign to a character. A program can use them internally, but they shouldn't appear in text that is exchanged with others. They are U+FDD0 to U+FDEF, and all numbers that end with FFFE or FFFF.
+
+Only the first character of the string is examined. An empty string is treated like a string that begins with a null character, for which this returns false.
 
 ## Example:
-```nvgt
+```NVGT
+#pragma console
 #pragma plugin unicode
+
 void main() {
-	alert("A noncharacter?", "A".is_noncharacter() ? "Yes" : "No"); // No
-	alert("FFFE noncharacter?", "￾".is_noncharacter() ? "Yes" : "No"); // Yes
-	alert("FFFF noncharacter?", "￿".is_noncharacter() ? "Yes" : "No"); // Yes
+	println("A".is_noncharacter()); // false
+	println("\uFFFE".is_noncharacter()); // true
 }
 ```

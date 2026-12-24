@@ -1,31 +1,28 @@
 # titlecase
-Converts a string to titlecase, capitalizing the first letter of each word.
+Capitalizes the first letter of each word and converts the other letters to lowercase.
 
-`string string.titlecase();`
+1. `string string::titlecase() const;`
+2. `string string::titlecase(const string& locale) const;`
 
-`string string.titlecase(const string& locale);`
+## Arguments (2):
+* const string& locale: a language such as "tr", or a language and region such as "tr-TR".
 
-## Arguments (locale overload):
-* const string& locale: a locale identifier (e.g., "nl" for Dutch) for language-specific titlecasing rules.
-
-## Return Value:
-A new string with the first character of each word converted to titlecase and remaining characters converted to lowercase.
+## Returns:
+string: the converted string.
 
 ## Remarks:
-Titlecase differs from simply uppercasing the first letter of each word. Some characters have distinct titlecase forms, such as certain ligatures where only the first component should be capitalized. The locale-aware overload applies language-specific rules; for example, Dutch has special handling for the "ij" digraph.
+All words are treated alike. The plugin doesn't know which short words a title in a given language should leave in lowercase.
+
+The second version also applies the rules of a language. Those of Turkish (tr), Azerbaijani (az), Lithuanian (lt) and Dutch (nl) differ from the general ones. For example, both letters of ij are capitalized at the beginning of a Dutch word. Any other locale gives the same result as the first version.
 
 ## Example:
-```nvgt
+```NVGT
+#pragma console
 #pragma plugin unicode
+
 void main() {
-	string text = "hello world";
-	alert("Titlecase", text.titlecase()); // "Hello World"
-	
-	string sentence = "THE QUICK BROWN FOX";
-	alert("Titlecase", sentence.titlecase()); // "The Quick Brown Fox"
-	
-	// Dutch ij digraph (when available in font)
-	string dutch = "ijsselmeer";
-	alert("Dutch titlecase", dutch.titlecase("nl")); // May show special handling
+	println("THE QUICK BROWN FOX".titlecase()); // The Quick Brown Fox
+	println("ijsselmeer".titlecase()); // Ijsselmeer
+	println("ijsselmeer".titlecase("nl")); // IJsselmeer
 }
 ```

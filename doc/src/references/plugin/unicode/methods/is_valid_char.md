@@ -1,20 +1,25 @@
 # is_valid_char
-Checks if the first codepoint in a string is a valid Unicode codepoint.
+Checks whether the number of the first character in a string is within the range of Unicode.
 
-`bool string.is_valid_char();`
+`bool string::is_valid_char() const;`
 
-## Return Value:
-True if the first codepoint is valid, false otherwise.
+## Returns:
+bool: always true in practice, see remarks.
 
 ## Remarks:
-A valid Unicode codepoint is one that falls within the defined Unicode range (U+0000 to U+10FFFF) and is not a surrogate codepoint or noncharacter. This is a broad validity check for codepoint values.
+The range is U+0000 to U+10FFFF. Reserved numbers and noncharacters are within it, so this also returns true for them.
+
+The plugin replaces invalid UTF-8 with the replacement character U+FFFD before it looks at a character. That is why this always returns true, whatever the string contains. To find out whether a string is valid, use is_valid_unicode().
 
 ## Example:
-```nvgt
+```NVGT
+#pragma console
 #pragma plugin unicode
+
 void main() {
-	alert("A valid char?", "A".is_valid_char() ? "Yes" : "No"); // Yes
-	alert("Space valid char?", " ".is_valid_char() ? "Yes" : "No"); // Yes
-	alert("Emoji valid?", "\U0001F600".is_valid_char() ? "Yes" : "No"); // Yes (grinning face)
+	println("A".is_valid_char()); // true
+	println("\uFFFE".is_valid_char()); // true, even though this is a noncharacter
+	println("\xFF".is_valid_char()); // true
+	println("\xFF".is_valid_unicode()); // false
 }
 ```

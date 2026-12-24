@@ -4,11 +4,14 @@ Search for files by name.
 `string[]@ sqlite_pack::find(const string&in what, const sqlite_pack_find_mode mode = SQLITE_PACK_FIND_MODE_LIKE);`
 
 ## Arguments:
-* const string&in what: the pattern that the whole name must match.
+* const string&in what: the pattern to search for.
 * const sqlite_pack_find_mode mode = SQLITE_PACK_FIND_MODE_LIKE: the kind of pattern, see the `sqlite_pack_find_mode` enum.
 
 ## Returns:
 string[]@: the names of the files that match.
+
+## Remarks:
+With the modes LIKE and GLOB, the pattern must match the whole name. A regular expression can match any part of it, unless it begins with ^ and ends with $.
 
 ## Example:
 ```NVGT

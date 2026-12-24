@@ -1,7 +1,7 @@
 # entry_count
-The number of entries in the index.
+The number of files in the index.
 
-`const int entry_count;`
+`const int git_repository::entry_count;`
 
 ## Remarks:
-Use get_entry() to retrieve individual entries.
+This is -3 if no repository is open. Use get_entry() to get the individual files.

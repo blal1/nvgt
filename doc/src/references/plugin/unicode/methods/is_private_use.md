@@ -1,20 +1,23 @@
 # is_private_use
-Checks if the first codepoint in a string is in a Private Use Area.
+Checks whether a string begins with a private use character.
 
-`bool string.is_private_use();`
+`bool string::is_private_use() const;`
 
-## Return Value:
-True if the first codepoint is in a Private Use Area, false otherwise.
+## Returns:
+bool: true if the first character is in a private use area, false otherwise.
 
 ## Remarks:
-Private Use Areas are ranges of codepoints (U+E000 to U+F8FF, and supplementary areas) reserved for private agreement between parties. They have no standard meaning and are used by applications, fonts, or organizations for custom characters. For example, some fonts use private use codepoints for custom icons.
+Unicode never gives these characters a meaning, so that programs and fonts can use them for their own symbols. They are U+E000 to U+F8FF and nearly all characters from U+F0000 on. A screen reader usually can't say anything useful about them.
+
+Only the first character of the string is examined. An empty string is treated like a string that begins with a null character, for which this returns false.
 
 ## Example:
-```nvgt
+```NVGT
+#pragma console
 #pragma plugin unicode
+
 void main() {
-	alert("A private use?", "A".is_private_use() ? "Yes" : "No"); // No
-	alert("E000 private use?", "".is_private_use() ? "Yes" : "No"); // Yes
-	alert("F8FF private use?", "".is_private_use() ? "Yes" : "No"); // Yes (Apple logo in some fonts)
+	println("A".is_private_use()); // false
+	println("\uE000".is_private_use()); // true
 }
 ```

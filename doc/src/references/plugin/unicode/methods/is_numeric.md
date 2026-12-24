@@ -1,25 +1,25 @@
 # is_numeric
-Checks if the first codepoint in a string is a numeric character.
+Checks whether a string begins with a digit or another character that stands for a number.
 
-`bool string.is_numeric();`
+`bool string::is_numeric() const;`
 
-## Return Value:
-True if the first codepoint is numeric, false otherwise.
+## Returns:
+bool: true if the first character belongs to one of the number categories (ND, NL and NO), false otherwise.
 
 ## Remarks:
-This method checks the Unicode Numeric property, which includes decimal digits (0-9), digit characters from other scripts (Arabic-Indic, Thai, etc.), and other numeric characters like fractions and Roman numerals.
+This includes the digits of all scripts, as well as fractions, superscript digits and Roman numerals that are characters of their own. NVGT can't convert most of these to a number, so to check whether text can be converted, use the is_digits() method of the string class.
+
+Only the first character of the string is examined. An empty string is treated like a string that begins with a null character, for which this returns false.
 
 ## Example:
-```nvgt
+```NVGT
+#pragma console
 #pragma plugin unicode
+
 void main() {
-	alert("5 numeric?", "5".is_numeric() ? "Yes" : "No"); // Yes
-	alert("0 numeric?", "0".is_numeric() ? "Yes" : "No"); // Yes
-	alert("A numeric?", "A".is_numeric() ? "Yes" : "No"); // No
-	
-	// Numeric characters from other scripts
-	alert("Arabic-Indic 5?", "٥".is_numeric() ? "Yes" : "No"); // Yes
-	alert("Roman numeral V?", "Ⅴ".is_numeric() ? "Yes" : "No"); // Yes
-	alert("Fraction 1/2?", "½".is_numeric() ? "Yes" : "No"); // Yes
+	println("5".is_numeric()); // true
+	println("A".is_numeric()); // false
+	println("٥".is_numeric()); // true, the Arabic digit 5
+	println("½".is_numeric()); // true
 }
 ```

@@ -1,8 +1,8 @@
 # general_category
-The `unicode::general_category` enum represents the Unicode General Category of a character. Use `string.general_category()` to obtain this value for the first codepoint in a string.
+The categories that Unicode divides all characters into. The `general_category()` method of the string class returns the one of the first character in a string.
 
 ## Values
-The enum values follow the standard Unicode two-letter category abbreviations:
+The names are the abbreviations that the Unicode standard uses, in capital letters. Write them with the namespace, for example `unicode::LU`.
 
 ### Letters (L)
 * `LU`: Letter, uppercase (e.g., A, B, C)
@@ -44,27 +44,27 @@ The enum values follow the standard Unicode two-letter category abbreviations:
 ### Other (C)
 * `CC`: Other, control (e.g., tab, newline)
 * `CF`: Other, format (e.g., zero-width joiner)
-* `CS`: Other, surrogate (reserved for UTF-16)
+* `CS`: Other, surrogate (reserved for UTF-16, never returned)
 * `CO`: Other, private use
-* `CN`: Other, not assigned (unassigned codepoints)
+* `CN`: Other, not assigned (reserved numbers and noncharacters)
 
-## Example
-```nvgt
+## Example:
+```NVGT
+#pragma console
 #pragma plugin unicode
+
+string describe(const string&in character) {
+	unicode::general_category category = character.general_category();
+	if (category == unicode::LU) return "uppercase letter";
+	if (category == unicode::LL) return "lowercase letter";
+	if (category == unicode::ND) return "digit";
+	if (category == unicode::ZS) return "space";
+	if (category == unicode::SC) return "currency symbol";
+	return "something else";
+}
+
 void main() {
-	unicode::general_category cat = "A".general_category();
-	string description;
-	if (cat == unicode::LU) description = "Uppercase letter";
-	else if (cat == unicode::LL) description = "Lowercase letter";
-	else if (cat == unicode::ND) description = "Decimal digit";
-	else if (cat == unicode::ZS) description = "Space separator";
-	else if (cat == unicode::CC) description = "Control character";
-	else description = "Other category";
-	alert("Category", description);
-	
-	// Check various characters
-	alert("9 category", ("9".general_category() == unicode::ND) ? "Digit" : "Not digit");
-	alert("Space category", (" ".general_category() == unicode::ZS) ? "Space" : "Not space");
-	alert("$ category", ("$".general_category() == unicode::SC) ? "Currency" : "Not currency");
+	string[] characters = {"A", "é", "9", " ", "$", "?"};
+	for (uint i = 0; i < characters.length(); i++) println(characters[i] + ": " + describe(characters[i]));
 }
 ```

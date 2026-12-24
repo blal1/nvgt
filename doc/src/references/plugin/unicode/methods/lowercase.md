@@ -1,33 +1,28 @@
 # lowercase
-Converts a string to lowercase using Unicode case mapping rules.
+Converts a string to lowercase.
 
-`string string.lowercase();`
+1. `string string::lowercase() const;`
+2. `string string::lowercase(const string& locale) const;`
 
-`string string.lowercase(const string& locale);`
+## Arguments (2):
+* const string& locale: a language such as "tr", or a language and region such as "tr-TR".
 
-## Arguments (locale overload):
-* const string& locale: a locale identifier (e.g., "tr" for Turkish, "lt" for Lithuanian) for language-specific case mapping rules.
-
-## Return Value:
-A new string with all characters converted to lowercase.
+## Returns:
+string: the converted string.
 
 ## Remarks:
-This method performs full Unicode case mapping, which correctly handles characters beyond ASCII such as accented letters, Greek, Cyrillic, and other scripts. The locale-aware overload applies language-specific rules; for example, Turkish has special handling for dotted and dotless i.
+The plugin follows the case rules of the Unicode standard for all scripts, including those where the result depends on the surrounding letters. For example, a Greek capital sigma becomes a different small letter at the end of a word.
+
+The second version also applies the rules of a language. Those of Turkish (tr), Azerbaijani (az) and Lithuanian (lt) differ from the general ones. For example, a capital I becomes a dotless i in Turkish. Any other locale gives the same result as the first version.
 
 ## Example:
-```nvgt
+```NVGT
+#pragma console
 #pragma plugin unicode
+
 void main() {
-	string text = "HELLO WORLD!";
-	alert("Lowercase", text.lowercase()); // "hello world!"
-	
-	// Greek uppercase sigma
-	string greek = "Σ"; // Capital sigma
-	alert("Greek lowercase", greek.lowercase()); // Lowercase sigma
-	
-	// Turkish locale - special handling of I
-	string turkish_i = "I";
-	alert("Standard lowercase", turkish_i.lowercase()); // "i"
-	alert("Turkish lowercase", turkish_i.lowercase("tr")); // Dotless i
+	println("HELLO WORLD!".lowercase()); // hello world!
+	println("I".lowercase()); // i
+	println("I".lowercase("tr")); // ı, the dotless i
 }
 ```

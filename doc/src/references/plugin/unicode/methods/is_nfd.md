@@ -1,22 +1,21 @@
 # is_nfd
-Checks if a string is already in Unicode Normalization Form D (NFD).
+Checks whether a string is in the normalization form NFD.
 
-`bool string.is_nfd();`
+`bool string::is_nfd() const;`
 
-## Return Value:
-True if the string is in NFD form, false otherwise.
+## Returns:
+bool: true if the string is in NFD, which means that to_nfd() would not change it, false otherwise.
 
 ## Remarks:
-This method checks whether a string is already normalized to NFD without actually performing the normalization.
+See to_nfd() for what this form is.
 
 ## Example:
-```nvgt
+```NVGT
+#pragma console
 #pragma plugin unicode
+
 void main() {
-	string decomposed = "é"; // e + combining acute (NFD form)
-	string composed = "é"; // Precomposed e-acute
-	
-	alert("Decomposed is NFD?", decomposed.is_nfd() ? "Yes" : "No"); // Yes
-	alert("Composed is NFD?", composed.is_nfd() ? "Yes" : "No"); // No
+	println("e\u0301".is_nfd()); // true, an e followed by an accent
+	println("\u00E9".is_nfd()); // false, é as a single character
 }
 ```

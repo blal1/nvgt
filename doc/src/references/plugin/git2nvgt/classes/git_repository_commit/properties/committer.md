@@ -1,7 +1,7 @@
 # committer
-The committer's name.
+The name of the person who created the commit.
 
-`const string committer;`
+`const string git_repository_commit::committer;`
 
 ## Remarks:
-The committer is the person who applied the commit. This is often the same as the author, but may differ in cases like cherry-picking or rebasing.
+This is usually the author. They differ if somebody applied a change that somebody else wrote.

@@ -1,27 +1,21 @@
 # to_nfkd
-Converts a string to Unicode Normalization Form KD (NFKD), the compatibility decomposed form.
+Converts a string to the normalization form NFKD, which splits accented letters and replaces special forms of characters with the usual ones.
 
-`string string.to_nfkd();`
+`string string::to_nfkd() const;`
 
-## Return Value:
-A new string normalized to NFKD form.
+## Returns:
+string: the string in NFKD.
 
 ## Remarks:
-NFKD (Normalization Form Compatibility Decomposition) performs compatibility decomposition, breaking down both canonical and compatibility equivalents into their base forms. Like NFKC, it normalizes ligatures, fullwidth characters, and other compatibility variants, but leaves combining characters in decomposed form.
-
-This is useful when you need maximum decomposition for detailed text processing.
+This makes the same replacements as to_nfkc(), but leaves accents separate from their letters like to_nfd().
 
 ## Example:
-```nvgt
+```NVGT
+#pragma console
 #pragma plugin unicode
+
 void main() {
-	// Superscript characters
-	string superscript = "²³"; // Superscript 2 and 3
-	alert("NFKD", "Superscripts normalized: " + superscript.to_nfkd());
-	
-	// Accented character with compatibility decomposition
-	string text = "Ǆ"; // DZ with caron (single codepoint)
-	string nfkd = text.to_nfkd();
-	alert("NFKD", "DZ-caron decomposed to " + nfkd.length() + " bytes");
+	println("\u00B2\u00B3".to_nfkd()); // 23, from superscript digits
+	println("\u01C4".to_nfkd().length()); // 4 bytes: D, Z and a caron, from a single character
 }
 ```

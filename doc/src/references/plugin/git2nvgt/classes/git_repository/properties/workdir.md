@@ -1,7 +1,7 @@
 # workdir
-The path to the repository's working directory.
+The path to the working directory of the repository, with a slash at the end.
 
-`const string workdir;`
+`const string git_repository::workdir;`
 
 ## Remarks:
-This is the root directory where tracked files are stored, as opposed to the .git directory.
+This is the directory that contains your files. It is an empty string if no repository is open, or if you have opened a bare repository, which is one without a working directory.
