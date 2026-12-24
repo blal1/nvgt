@@ -30,6 +30,30 @@ void form_test_press(int key, audio_form& f) {
 	f.monitor();
 }
 
+string form_test_translate(const string&in text) { return text == "Alt+%0" ? "Alt et %0" : text == "%0 tab" ? "onglet %0" : text == "Selected" ? text : "<" + text + ">"; }
+void test_form_text_translation() {
+	form_test_mute();
+	audio_form f;
+	f.create_window();
+	int e = f.create_checkbox("&Music", true, true), t = f.create_tab_panel("pages");
+	f.add_list_item(t, "100% %0 %1");
+	f.focus(e);
+	string plain = speechbuff;
+	@form_text_translator = form_test_translate;
+	assert(form_text("Button") == "<Button>" and form_text("%0 characters", 5) == "<5 characters>");
+	f.focus(t);
+	f.focus(e);
+	string translated = speechbuff;
+	f.focus(t);
+	string item = speechbuff;
+	@form_text_translator = null;
+	form_test_unmute();
+	assert(form_text("Button") == "Button" and form_text("%0 characters", 5) == "5 characters");
+	assert(plain == "Music Read Only Check Box Checked Alt+M", plain);
+	assert(translated == "Music <Read Only <Check Box Checked>> Alt et M", translated);
+	assert(item.find("onglet 100% %0 %1") >= 0, item);
+}
+
 void test_form_list_search() {
 	form_test_mute();
 	audio_form f;

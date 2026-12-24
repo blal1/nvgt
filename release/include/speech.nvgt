@@ -94,18 +94,18 @@ void tts_config(tts_voice@ v, bool main_config = false) {
 	int orig_rate = v.rate;
 	int orig_volume = v.volume;
 	audio_form f;
-	f.create_window("Text to speech configuration", false, true);
-	int f_use_sr = f.create_checkbox("use screen reader when available", main_config and use_sr);
+	f.create_window(form_text("Text to speech configuration"), false, true);
+	int f_use_sr = f.create_checkbox(form_text("use screen reader when available"), main_config and use_sr);
 	if (!main_config)
 		f.set_state(f_use_sr, true, main_config);
-	int f_voices = f.create_list("Voice");
-	int f_rate = f.create_slider("Rate", v.rate, -10, 10);
-	int f_volume = f.create_slider("Volume", v.volume + 100, 0, 100);
-	int f_save = f.create_button("&Save settings", true);
-	int f_cancel = f.create_button("Cancel", false, true);
+	int f_voices = f.create_list(form_text("Voice"));
+	int f_rate = f.create_slider(form_text("Rate"), v.rate, -10, 10);
+	int f_volume = f.create_slider(form_text("Volume"), v.volume + 100, 0, 100);
+	int f_save = f.create_button(form_text("&Save settings"), true);
+	int f_cancel = f.create_button(form_text("Cancel"), false, true);
 	string[]@ voicenames = v.list_voices();
 	for (uint i = 0; i < voicenames.length(); i++)
-		f.add_list_item(f_voices, voicenames[i] != "" ? voicenames[i] : "Unknown voice " + (i + 1));
+		f.add_list_item(f_voices, voicenames[i] != "" ? voicenames[i] : form_text("Unknown voice %0", i + 1));
 	if (v.voice > -1)
 		f.set_list_position(f_voices, v.voice);
 	f.focus(main_config ? 0 : 1);
@@ -119,7 +119,7 @@ void tts_config(tts_voice@ v, bool main_config = false) {
 			if (v.voice != orig_voice) v.set_voice(orig_voice);
 			if (v.rate != orig_rate) v.set_rate(orig_rate);
 			if (v.volume != orig_volume) v.set_volume(orig_volume);
-			speak("Canceled");
+			speak(form_text("Canceled"));
 			break;
 		} else if (f.is_pressed(f_save)) {
 			if (!main_config) {
@@ -127,7 +127,7 @@ void tts_config(tts_voice@ v, bool main_config = false) {
 				v.set_rate(f.get_slider(f_rate));
 				v.set_volume(f.get_slider(f_volume) - 100);
 			}
-			speak("Text to speech settings saved");
+			speak(form_text("Text to speech settings saved"));
 			break;
 		}
 	}

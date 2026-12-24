@@ -22,6 +22,17 @@ void test_i18n_plural_rules() {
 	i18n_forms("sl", "other one two few other other other other other other one two other few");
 	i18n_forms("ar", "zero one two few few many many many many other other other many other");
 }
+void test_i18n_ui_texts() { // The texts that the includes themselves say.
+	translator previous = default_translator;
+	default_translator = translator();
+	assert(tr_ui("Button") == "Button" and default_translator.get_missing().empty());
+	default_translator.load_string("fr", """{"ui": {"Button": "Bouton", "%0 characters": "%0 caractères", "find &next": "chercher le &suivant"}}""");
+	default_translator.set_language("fr");
+	assert(tr_ui("Button") == "Bouton" and tr_ui("%0 characters").format(3) == "3 caractères" and tr_ui("Slider") == "Slider");
+	string[]@ missing = default_translator.get_missing();
+	assert(missing.length() == 1 and missing[0] == "ui.Slider");
+	default_translator = previous;
+}
 void test_i18n_texts() {
 	translator t;
 	assert(t.load_string("en", """{"hello": "Hello, {name}!", "menu": {"start": "Start", "quit": "Quit"}, "lives": {"=0": "No lives", "one": "{n} life", "other": "{n} lives"}, "braces": "{{x} {unknown} {"}"""));

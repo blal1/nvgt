@@ -104,8 +104,8 @@ class virtual_dialogs {
 		this.form.reset();
 		this.create_dialog(title);
 		text_box = this.form.create_input_box(label, text, read_only = true, multiline = true, multiline_enter = false);
-		close_button = this.form.create_button("Close", true);
-		cancel_button = this.form.create_button("Cancel", false, true);
+		close_button = this.form.create_button(form_text("Close"), true);
+		cancel_button = this.form.create_button(form_text("Cancel"), false, true);
 		this.form.set_state(cancel_button, true, false);
 		this.form.focus(text_box);
 		while (true) {
@@ -129,8 +129,8 @@ class virtual_dialogs {
 		this.form.reset();
 		this.create_dialog(title);
 		text_box = this.form.create_input_box(text, default_text);
-		ok_button = this.form.create_button("OK", true);
-		cancel_button = this.form.create_button("Cancel", cancel = true);
+		ok_button = this.form.create_button(form_text("OK"), true);
+		cancel_button = this.form.create_button(form_text("Cancel"), cancel = true);
 		this.form.focus(text_box);
 		while (true) {
 			this.monitor();
@@ -156,7 +156,7 @@ class virtual_dialogs {
 		pressed = false;
 		this.form.reset();
 		this.create_dialog(title);
-		control = this.form.create_button("Cancel", false, true);
+		control = this.form.create_button(form_text("Cancel"), false, true);
 		controls.insert_last(control);
 		for (uint i = 0, l = buttons.length(); i < l; i ++) {
 			button = buttons[i];
@@ -200,17 +200,17 @@ class virtual_dialogs {
 	}
 
 	int question(const string title, const string text, const bool can_cancel = false, const int flags = 0) {
-		string[] controls = {"Yes", "No"};
+		string[] controls = {form_text("Yes"), form_text("No")};
 		if (can_cancel)
-			controls.insert_last("Cancel");
+			controls.insert_last(form_text("Cancel"));
 
 		return this.message_box(title, text, controls, flags);
 	}
 
 	int alert(const string title, const string text, const bool can_cancel = false, const int flags = 0) {
-		string[] controls = {"OK"};
+		string[] controls = {form_text("OK")};
 		if (can_cancel)
-			controls.insert_last("Cancel");
+			controls.insert_last(form_text("Cancel"));
 
 		return this.message_box(title, text, controls, flags);
 	}

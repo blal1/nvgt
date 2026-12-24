@@ -245,3 +245,10 @@ translator default_translator;
 // Short forms for the default translator.
 string tr(const string&in key, dictionary@ params = null) { return default_translator.get(key, params); }
 string trn(const string&in key, double n, dictionary@ params = null) { return default_translator.plural(key, n, params); }
+// For what NVGT's own includes say. The keys are the English texts, in the group ui. Use it with @form_text_translator = tr_ui;
+string tr_ui(const string&in text) {
+	string key = "ui." + text;
+	if (!default_translator.exists(key) and (default_translator.language == "" or i18n_base_language(default_translator.language) == "en")) return text; // Not missing.
+	string result = default_translator.get(key);
+	return result == key ? text : result;
+}

@@ -68,11 +68,11 @@ class menu {
 		}
 		form.reset();
 		form.create_window();
-		f_list = form.create_list("Menu", repeat_boundary_items : true);
+		f_list = form.create_list(form_text("Menu"), repeat_boundary_items : true);
 		form.set_event_callback(f_list, on_control_event_callback(on_form_list_event));
-		f_ok = form.create_button("OK", true);
+		f_ok = form.create_button(form_text("OK"), true);
 		form.set_state(f_ok, true, false);
-		f_cancel = form.create_button("Cancel", false, allow_escape);
+		f_cancel = form.create_button(form_text("Cancel"), false, allow_escape);
 		form.set_state(f_cancel, true, false);
 		form.focus_silently(f_list);
 		//If the settings haven't been reset, restore the settings to the form, as it has been recreated.
@@ -254,11 +254,11 @@ class menu {
 
 // helper menus:
 // learn_game_sounds: takes a dictionary of sound descriptions mapped to sound filenames or lists of sound filenames and displays a menu which allows users to press enter on sound descriptions to hear associated sounds.
-void learn_game_sounds_menu(const name_value_collection&in sfx, const string&in audio_prefix = "", menu@ m = null, string go_back = "Go back") {
+void learn_game_sounds_menu(const name_value_collection&in sfx, const string&in audio_prefix = "", menu@ m = null, string go_back = form_text("Go back")) {
 	sound audio;
 	regexp random_select("""(.*)\{(\d*)\.\.\.(\d*)\}(.*)""");
 	if (@m == null) @m = menu();
-	if (m.intro_text.empty()) m.intro_text = "Select a sound with the up and down arrow keys and press enter to preview it.";
+	if (m.intro_text.empty()) m.intro_text = form_text("Select a sound with the up and down arrow keys and press enter to preview it.");
 	string select_sound = m.select_sound;
 	m.select_sound = "";
 	for (uint i = 0; i < sfx.size(); i++) m.add_item(sfx.name_at(i));
@@ -294,11 +294,11 @@ void learn_game_sounds_menu(const name_value_collection&in sfx, const string&in 
 			audio.load(filename);
 			loop? audio.play_looped() : audio.play();
 		}
-		else speak("Unable to play "+sfx.name_at(m.selected_item));
+		else speak(form_text("Unable to play %0", sfx.name_at(m.selected_item)));
 	}
 }
 // yes_no: A simple yes no menu that returns true if the user clicked yes, false if they clicked no or pressed escape. The prompt is inserted as the first item in the menu so that users can repeat it.
-bool yes_no(const string&in prompt, menu@ m = null, string yes = "yes", string no = "no") {
+bool yes_no(const string&in prompt, menu@ m = null, string yes = form_text("yes"), string no = form_text("no")) {
 	if (@m == null) @m = menu();
 	m.focus_first_item = true;
 	m.add_item(prompt);

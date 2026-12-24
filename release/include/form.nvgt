@@ -13,6 +13,12 @@
 
 #include "speech.nvgt"
 
+// Everything that forms, menus and dialogs say by themselves goes through this function, if one is set, so that it can be translated. It receives the English text, in which %0 stands for a value.
+funcdef string form_text_callback(const string&in text);
+form_text_callback@ form_text_translator = null;
+string form_text(const string&in text) { return @form_text_translator == null ? text : form_text_translator(text); }
+string form_text(const string&in text, const string&in value) { return form_text(text).format(value); }
+
 /* modified by Sam Tupy:
 	audioform_input_disable_ralt
 	added search text functionality
@@ -152,10 +158,10 @@ class audio_form {
 		if (speak_control_attributes_separately) {
 			speak(window_title, true);
 			if (say_dialog)
-				speak("Dialog", false);
+				speak(form_text("Dialog"), false);
 		} else {
 			if (say_dialog)
-				speak(window_title + " Dialog", true);
+				speak(form_text("%0 Dialog", window_title), true);
 			else
 				speak(window_title, true);
 		}
@@ -1100,7 +1106,7 @@ class audio_form {
 			return false;
 		}
 		if (speak_deletion_status)
-			speak(c_form[control_index].list[list_index].item + " deleted.", true);
+			speak(form_text("%0 deleted.", c_form[control_index].list[list_index].item), true);
 		c_form[control_index].list.remove_at(list_index);
 		c_form[control_index].list_length--;
 		if (reset_cursor or c_form[control_index].list.length() < 1)
@@ -1114,7 +1120,7 @@ class audio_form {
 		if ((speak_deletion_status) && (c_form[control_index].list_position > -1)) {
 			speak(c_form[control_index].list[get_list_position(control_index)].item, false);
 			if (c_form[control_index].list[get_list_position(control_index)].checked)
-				speak("Checked", false);
+				speak(form_text("Checked"), false);
 		}
 		return true;
 	}
@@ -1140,9 +1146,9 @@ class audio_form {
 		selections = get_list_selections(control_index);
 		if (speak_deletion_status) {
 			if (selections.length() == 1)
-				speak(c_form[control_index].list[selections[0]].item + " deleted.", true);
+				speak(form_text("%0 deleted.", c_form[control_index].list[selections[0]].item), true);
 			else
-				speak(selections.length() + " items deleted.", true);
+				speak(form_text("%0 items deleted.", selections.length()), true);
 		}
 		for (int counter = 0; counter < selections.length(); counter++) {
 			int current_delete = (selections[counter] - counter);
@@ -1160,7 +1166,7 @@ class audio_form {
 		if ((speak_deletion_status) && (c_form[control_index].list_position > -1)) {
 			speak(c_form[control_index].list[get_list_position(control_index)].item, false);
 			if (c_form[control_index].list[get_list_position(control_index)].checked)
-				speak("Checked", false);
+				speak(form_text("Checked"), false);
 		}
 		return true;
 	}
@@ -1362,7 +1368,7 @@ class audio_form {
 		if ((speak_new_item) && (c_form[control_index].list_position > -1)) {
 			speak(c_form[control_index].list[position].item, false);
 			if (c_form[control_index].list[position].checked)
-				speak("Checked", false);
+				speak(form_text("Checked"), false);
 		}
 		return true;
 	}
@@ -2733,7 +2739,7 @@ class control {
 		string typename = type_to_name();
 		string hotkey_text = "";
 		if (hotkey_letter != "")
-			hotkey_text = " Alt+" + hotkey_letter;
+			hotkey_text = " " + form_text("Alt+%0", hotkey_letter);
 		if (separate_attributes == true) {
 			if (interrupt_previous_speech == true)
 				speak(caption, true);
@@ -2747,24 +2753,24 @@ class control {
 				speak(caption + " " + typename + hotkey_text, false);
 		}
 		if (hotkey_letter != "" && separate_attributes == true)
-			speak("Alt+" + hotkey_letter, false);
+			speak(form_text("Alt+%0", hotkey_letter), false);
 		if ((type == ct_input) && (password_mask != "")) {
 			if (text.length() > 0)
-				speak(text.length() + " characters", false);
+				speak(form_text("%0 characters", text.length()), false);
 			else
-				speak("Blank", false);
+				speak(form_text("Blank"), false);
 		}
 		if ((type == ct_input) && (password_mask == "")) {
 			if (text.length() > 0) {
 				if (sel_start >= 0) {
 					if (sel_end - sel_start >= 1024)
-						speak(highlight_selection_speech_text + " " + (sel_end - sel_start + 1) + " characters", false);
+						speak(form_text(highlight_selection_speech_text) + " " + form_text("%0 characters", sel_end - sel_start + 1), false);
 					else
-						speak(highlight_selection_speech_text + " " + text.substr(sel_start, sel_end - sel_start + 1), false);
+						speak(form_text(highlight_selection_speech_text) + " " + text.substr(sel_start, sel_end - sel_start + 1), false);
 				} else
 					speak_line(current_line_start_position(), false);
 			} else
-				speak("Blank", false);
+				speak(form_text("Blank"), false);
 		}
 		if (type == ct_status_bar)
 			speak(text, false);
@@ -3021,16 +3027,16 @@ class control {
 					return;
 				if (list[list_position].checked) {
 					list[list_position].checked = false;
-					speak("Unchecked", true);
+					speak(form_text("Unchecked"), true);
 				} else {
 					list[list_position].checked = true;
-					speak("Checked", true);
+					speak(form_text("Checked"), true);
 				}
 			}
 			if (list_multiselect && (((key_down(KEY_LCTRL)) || (key_down(KEY_RCTRL))) && (key_repeating(KEY_A)))) {
 				for (int counter = 0; counter <= list_length; counter++)
 					list[counter].checked = true;
-				speak("All items selected", true);
+				speak(form_text("All items selected"), true);
 			}
 			if (key_repeating(list_is_tab_panel ? KEY_LEFT : KEY_UP)) {
 				if (list_position <= 0) {
@@ -3109,15 +3115,15 @@ class control {
 				return;
 			pressed = false;
 			if (link_url.empty()) {
-				speak("Error, link url is empty!");
+				speak(form_text("Error, link url is empty!"));
 				return;
 			}
 			if (!is_valid_link_url(link_url)) {
-				speak("Invalid url (%0)".format(link_url));
+				speak(form_text("Invalid url (%0)", link_url));
 				return;
 			}
 			bool open_response = urlopen(link_url);
-			speak(open_response ? "Opening %0".format(link_url) : "Couldn't open the url. Unexpected error occured!");
+			speak(open_response ? form_text("Opening %0", link_url) : form_text("Couldn't open the url. Unexpected error occured!"));
 		}
 	}
 	bool is_valid_link_url(const string&in url) const {
@@ -3156,7 +3162,7 @@ class control {
 		if (col < 1) col = 1;
 		int pos = line > 1? bgt_string_contains(text, "\n", line -1) : 0;
 		if (pos < 0) {
-			if (!silent) speak("line number out of range");
+			if (!silent) speak(form_text("line number out of range"));
 			return false;
 		}
 		int pos2 = bgt_string_contains(text, "\n", line);
@@ -3193,13 +3199,13 @@ class control {
 				if (nav_items[i].find(text) < 0) continue;
 				list_position = i;
 				if (!silent) {
-					if (wrapped != "") speak(wrapped);
+					if (wrapped != "") speak(form_text(wrapped));
 					speak_list_item();
 				}
 				return true;
 			}
 			if (!silent)
-				speak(already_on_result ? "nothing else found" : "nothing found");
+				speak(form_text(already_on_result ? "nothing else found" : "nothing found"));
 			return false;
 		} else if (type == ct_input) {
 			string wrapped = "";
@@ -3210,18 +3216,18 @@ class control {
 				idx = dir > 0 ? this.text.find(text, tmp_cursor) : this.text.rfind(text, tmp_cursor);
 			}
 			if (idx < 0) {
-				if (!silent) speak("nothing found");
+				if (!silent) speak(form_text("nothing found"));
 				return false;
 			}
 			if (cursor == idx) {
-				if (!silent) speak("nothing else found");
+				if (!silent) speak(form_text("nothing else found"));
 				return false;
 			}
 			cursor = idx;
 			sel_start = -1;
 			sel_end = -1;
 			if (!silent) {
-				if (wrapped != "") speak(wrapped);
+				if (wrapped != "") speak(form_text(wrapped));
 				speak_line(current_line_start_position(), wrapped == "");
 			}
 			return true;
@@ -3287,7 +3293,7 @@ class control {
 		}
 		int line_start = current_line_start_position();
 		if (line_start == text.length() || line_start < 0) {
-			speak("Blank", true);
+			speak(form_text("Blank"), true);
 			if (line_start == text.length())
 				cursor = text.length();
 			return;
@@ -3309,7 +3315,7 @@ class control {
 		if (line_start <= 0 || !multiline) {
 			cursor = 0;
 			if (text == "")
-				speak("Blank");
+				speak(form_text("Blank"));
 			else
 				speak_line(0);
 			return;
@@ -3324,7 +3330,7 @@ class control {
 		if (text == "") {
 			sel_start = -1;
 			sel_end = -1;
-			speak("nothing to select");
+			speak(form_text("nothing to select"));
 			return;
 		}
 		sel_start = 0;
@@ -3334,15 +3340,15 @@ class control {
 	}
 	private void speak_selected(const string& in selection) {
 		if (selection.length() >= 1024 || password_mask != "")
-			speak(selection.length() + " characters " + highlight_selection_speech_text);
+			speak(form_text("%0 characters", selection.length()) + " " + form_text(highlight_selection_speech_text));
 		else
-			speak(selection + " " + highlight_selection_speech_text, true, null);
+			speak(selection + " " + form_text(highlight_selection_speech_text), true, null);
 	}
 	private void speak_unselected(const string& in selection) {
 		if (selection.length() >= 1024 || password_mask != "")
-			speak(selection.length() + " characters " + highlight_unselection_speech_text);
+			speak(form_text("%0 characters", selection.length()) + " " + form_text(highlight_unselection_speech_text));
 		else
-			speak(selection + " " + highlight_unselection_speech_text, true, null);
+			speak(selection + " " + form_text(highlight_unselection_speech_text), true, null);
 	}
 	void add(string character, bool silent = false) {
 		if(type != ct_input)
@@ -3499,24 +3505,24 @@ class control {
 	}
 	void copy_highlighted() {
 		if (sel_start < 0 || sel_end < 0 || sel_start > sel_end) {
-			speak("Nothing selected", true);
+			speak(form_text("Nothing selected"), true);
 			return;
 		}
 		string copy_text = text.substr(0, sel_end + 1).substr(sel_start);
-		speak("Copied to clipboard", true);
+		speak(form_text("Copied to clipboard"), true);
 		clipboard_set_text(copy_text);
 	}
 	void cut_highlighted() {
 		if (read_only == true) {
-			speak("Cannot cut from a read only edit box.", true);
+			speak(form_text("Cannot cut from a read only edit box."), true);
 			return;
 		}
 		if (sel_start < 0 || sel_end < 0 || sel_start > sel_end) {
-			speak("Nothing selected", true);
+			speak(form_text("Nothing selected"), true);
 			return;
 		}
 		string copy_text = text.substr(0, sel_end + 1).substr(sel_start);
-		speak("Cut Selected", true);
+		speak(form_text("Cut Selected"), true);
 		clipboard_set_text(copy_text);
 		delete_highlighted(0, false);
 	}
@@ -3527,11 +3533,11 @@ class control {
 			paste = paste_single.length() > 0 ? paste_single[0] : "";
 		paste = paste.replace("\r", "", true);
 		if (paste == "") {
-			speak("clipboard empty", true);
+			speak(form_text("clipboard empty"), true);
 			return;
 		}
 		if ((max_length > 0) && (text.length() + paste.length() - (sel_start > -1 && sel_end > -1 ? sel_end - sel_start + 1 : 0) > max_length)) {
-			speak("clipboard data can't fit", true);
+			speak(form_text("clipboard data can't fit"), true);
 			return;
 		}
 		if (this.disallowed_chars.length() > 0 && this.is_disallowed_char(paste)) {
@@ -3547,7 +3553,7 @@ class control {
 		}
 		text = new_text.substr(0, cursor) + paste + new_text.substr(cursor);
 		cursor += paste.length();
-		speak("Text Pasted", true);
+		speak(form_text("Text Pasted"), true);
 	}
 	void delete_word_left() {
 		move_word_left(true, false);
@@ -3572,7 +3578,7 @@ class control {
 			sel_start = -1;
 			sel_end = -1;
 			if (speak_deleted)
-				speak("selection deleted");
+				speak(form_text("selection deleted"));
 			return;
 		} else if (from_start == 0 && cursor > 0) {
 			int old_cursor = cursor;
@@ -3583,7 +3589,7 @@ class control {
 				speak(input_box_speak(find_appropriate_character(text.substr(cursor, 4)), true) + (delete_speech_text != "" ? " " + delete_speech_text : ""), true);
 			text = text.substr(0, cursor) + text.substr(old_cursor);
 		} else if (from_start == 1) {
-			string del_char = "Blank";
+			string del_char = "\n"; // Spoken as blank.
 			if (cursor < text.length())
 				del_char = text.substr(cursor, 4);
 			text = text.substr(0, cursor) + text.substr(cursor + utf8size(text.substr(cursor, 1)));
@@ -3598,7 +3604,7 @@ class control {
 		if (cursor < 0)
 			cursor = 0;
 		if (cursor >= text.length())
-			speak("Blank");
+			speak(form_text("Blank"));
 		else
 			speak(input_box_speak(find_appropriate_character(text.substr(cursor, 4)), true), true);
 	}
@@ -3609,7 +3615,7 @@ class control {
 		if (cursor > text.length())
 			cursor = text.length();
 		if (cursor >= text.length())
-			speak("Blank");
+			speak(form_text("Blank"));
 		else
 			speak(input_box_speak(find_appropriate_character(text.substr(cursor, 4)), true), true);
 	}
@@ -3618,7 +3624,7 @@ class control {
 			return;
 		add("\n");
 		if (echo_flag != textflag_none)
-			speak("New Line", true);
+			speak(form_text("New Line"), true);
 	}
 	int current_line_start_position(bool word = false) {
 		if (text == "")
@@ -3644,39 +3650,39 @@ class control {
 		if (!custom_type.empty())
 			name = custom_type;
 		else if (type == ct_button)
-			name = "Button";
+			name = form_text("Button");
 		else if (type == ct_list) {
-			if (list_is_tab_panel) name = "Tab panel";
-			else name = "List";
+			if (list_is_tab_panel) name = form_text("Tab panel");
+			else name = form_text("List");
 		}
 		else if (type == ct_input) {
 			if (multiline == false)
-				name = "Edit";
+				name = form_text("Edit");
 			if (multiline == true)
-				name = "Edit Multi Line";
+				name = form_text("Edit Multi Line");
 			if (password_mask != "")
-				name = name + " Characters Hidden";
+				name = form_text("%0 Characters Hidden", name);
 		}
 		else if (type == ct_checkbox) {
 			if (checked)
-				name = "Check Box Checked";
+				name = form_text("Check Box Checked");
 			else
-				name = "Check Box Not Checked";
+				name = form_text("Check Box Not Checked");
 		}
 		else if (type == ct_progress)
-			name = "Progress Bar";
+			name = form_text("Progress Bar");
 		else if (type == ct_slider)
-			name = "Slider";
+			name = form_text("Slider");
 		else if (type == ct_status_bar)
-			name = "Status Bar";
+			name = form_text("Status Bar");
 		else if (type == ct_keyboard_area)
-			name = "Keyboard Area";
+			name = form_text("Keyboard Area");
 		else if (type == ct_link)
-			name = "Link";
+			name = form_text("Link");
 		if (enabled == false)
-			name = "Disabled " + name;
+			name = form_text("Disabled %0", name);
 		if (read_only == true)
-			name = "Read Only " + name;
+			name = form_text("Read Only %0", name);
 		return name;
 	}
 	string input_box_speak(string character) {
@@ -3684,84 +3690,84 @@ class control {
 	}
 	string input_box_speak(string character, bool ignore_echo_flag) {
 		if (character == " ")
-			return "Space";
+			return form_text("Space");
 		if (character == "\n")
-			return "Blank";
+			return form_text("Blank");
 		if (character == "-")
-			return "Dash";
+			return form_text("Dash");
 		if (character == ".")
-			return "Dot";
+			return form_text("Dot");
 		if (character == ",")
-			return "Comma";
+			return form_text("Comma");
 		if (character == "@")
-			return "At";
+			return form_text("At");
 		if (character == ">")
-			return "Greater";
+			return form_text("Greater");
 		if (character == ";")
-			return "Semicolon";
+			return form_text("Semicolon");
 		if (character == ":")
-			return "Colon";
+			return form_text("Colon");
 		if (character == "\t")
-			return "Tab";
+			return form_text("Tab");
 		if (character == "'")
-			return "Apostrophe";
+			return form_text("Apostrophe");
 		if (character == "<")
-			return "Less";
+			return form_text("Less");
 		if (character == "_")
-			return "Underline";
+			return form_text("Underline");
 		if (character == "+")
-			return "Plus";
+			return form_text("Plus");
 		if (character == "=")
-			return "Equals";
+			return form_text("Equals");
 		if (character == "!")
-			return "Exclamation Mark";
+			return form_text("Exclamation Mark");
 		if (character == "\"")
-			return "Quote";
+			return form_text("Quote");
 		if (character == "\\")
-			return "Backslash";
+			return form_text("Backslash");
 		if (character == "/")
-			return "Slash";
+			return form_text("Slash");
 		if (character == "£")
-			return "Pounds";
+			return form_text("Pounds");
 		if (character == "$")
-			return "Dollar";
+			return form_text("Dollar");
 		if (character == "%")
-			return "Percent";
+			return form_text("Percent");
 		if (character == "^")
-			return "Carret";
+			return form_text("Carret");
 		if (character == "&")
-			return "And";
+			return form_text("And");
 		if (character == "*")
-			return "Star";
+			return form_text("Star");
 		if (character == "(")
-			return "Left Parenthesis";
+			return form_text("Left Parenthesis");
 		if (character == ")")
-			return "Right Parenthesis";
+			return form_text("Right Parenthesis");
 		if (character == "[")
-			return "Left Bracket";
+			return form_text("Left Bracket");
 		if (character == "]")
-			return "Right Bracket";
+			return form_text("Right Bracket");
 		if (character == "{")
-			return "Left Brace";
+			return form_text("Left Brace");
 		if (character == "}")
-			return "Right Brace";
+			return form_text("Right Brace");
 		if (character == "|")
-			return "Bar";
+			return form_text("Bar");
 		if (character == "?")
-			return "Question Mark";
+			return form_text("Question Mark");
 		if (character == "`")
-			return "Grave";
+			return form_text("Grave");
 		if (character == "¬")
-			return "Not";
+			return form_text("Not");
 		if (character == "#")
-			return "Number";
+			return form_text("Number");
 		if (character == "~")
-			return "Tilda";
+			return form_text("Tilda");
 		if ((echo_flag == textflag_none) && (ignore_echo_flag == false))
 			return "";
 		if (character.is_alphanumeric()) {
 			if (character.is_upper())
-				return "Capital " + character + " ";
+				return form_text("Capital %0", character) + " ";
 			else
 				return character + " ";
 		}
@@ -3770,10 +3776,10 @@ class control {
 	void checkbox_toggle() {
 		if (checked == true) {
 			checked = false;
-			speak("Not Checked", true);
+			speak(form_text("Not Checked"), true);
 		} else {
 			checked = true;
-			speak("Checked", true);
+			speak(form_text("Checked"), true);
 		}
 	}
 	string find_appropriate_character(string original_character) {
@@ -3791,7 +3797,7 @@ class control {
 		speak_progress(true);
 	}
 	void speak_progress(bool interrupt) {
-		speak("" + progress + " " + percentage_speech_text, interrupt);
+		speak("" + progress + " " + form_text(percentage_speech_text), interrupt);
 	}
 	void beep_progress() {
 		string frequency = "";
@@ -3818,9 +3824,9 @@ class control {
 				break;
 		}
 		if (temp == "")
-			return "Blank";
+			return form_text("Blank");
 		if (password_mask != "")
-			return temp.length() + " characters";
+			return form_text("%0 characters", temp.length());
 		return temp;
 	}
 	private void speak_line(int position, bool interrupt = true) {
@@ -3832,9 +3838,9 @@ class control {
 				break;
 		}
 		if (temp == "")
-			speak("Blank", interrupt);
+			speak(form_text("Blank"), interrupt);
 		else if (password_mask != "")
-			speak(temp.length() + " characters", interrupt);
+			speak(form_text("%0 characters", temp.length()), interrupt);
 		else
 			speak(temp, interrupt, null);
 	}
@@ -3845,7 +3851,7 @@ class control {
 			if (text != "")
 				speak(input_box_speak(find_appropriate_character(text.substr(0, 4)), true));
 			else
-				speak("Blank");
+				speak(form_text("Blank"));
 			return;
 		}
 		int line_start = current_line_start_position();
@@ -3860,13 +3866,13 @@ class control {
 			if (i == text.length() or text[i] == "\n") break;
 		}
 		cursor = i;
-		speak("Blank");
+		speak(form_text("Blank"));
 		sel_start = -1;
 		sel_end = -1;
 	}
 	void move_word_left(bool highlighting = false, bool speak_selection_status = true) {
 		if (text == "") {
-			if (speak_selection_status) speak("Blank");
+			if (speak_selection_status) speak(form_text("Blank"));
 			return;
 		}
 		if (highlighting) {
@@ -3913,7 +3919,7 @@ class control {
 	}
 	void move_word_right(bool highlighting = false, bool speak_selection_status = true) {
 		if (text == "" || cursor < 0 || cursor >= text.length()) {
-			if (speak_selection_status) speak("Blank");
+			if (speak_selection_status) speak(form_text("Blank"));
 			return;
 		}
 		bool found_boundary = audioform_word_separators .find(text[cursor]) > -1;
@@ -3953,14 +3959,14 @@ class control {
 		if (cursor < text.length())
 			speak(read_word_from_position(cursor), true, null);
 		else
-			speak("Blank");
+			speak(form_text("Blank"));
 	}
 	void field_start() {
 		cursor = 0;
 		sel_start = -1;
 		sel_end = -1;
 		if (text.length() == 0) {
-			speak("Blank", true);
+			speak(form_text("Blank"), true);
 			return;
 		}
 		speak_line(0);
@@ -3969,7 +3975,7 @@ class control {
 		sel_start = -1;
 		sel_end = -1;
 		if (text.length() == 0) {
-			speak("Blank", true);
+			speak(form_text("Blank"), true);
 			return;
 		}
 		cursor = text.length();
@@ -4089,8 +4095,8 @@ class control {
 		sel_end = end;
 	}
 	void speak_list_item(bool interrupt = true) {
-		if (list_is_tab_panel) speak(list[list_position].item + " tab", (interrupt ? true : false));
-		else if (!list_is_tab_panel and list[list_position].checked) speak(list[list_position].item + " Checked", (interrupt ? true : false));
+		if (list_is_tab_panel) speak(form_text("%0 tab", list[list_position].item), (interrupt ? true : false));
+		else if (!list_is_tab_panel and list[list_position].checked) speak(form_text("%0 Checked", list[list_position].item), (interrupt ? true : false));
 		else speak(list[list_position].item, (interrupt ? true : false));
 	}
 	/*
@@ -4140,13 +4146,13 @@ class go_to_index : utility_form {
 		if (type != ct_input and type != ct_list)
 			return;
 		int current = type == ct_list ? parent.get_list_position(control_index) + 1 : parent.get_line_number(control_index);
-		f.create_window((type == ct_list ? "go to item" : "go to line"), false, true);
-		f_index = f.create_input_box((type == ct_list ? "item number" : "line number"), current, "", 6);
+		f.create_window(form_text(type == ct_list ? "go to item" : "go to line"), false, true);
+		f_index = f.create_input_box(form_text(type == ct_list ? "item number" : "line number"), current, "", 6);
 		f.set_enable_go_to_index(f_index, false);
 		f.select_text(f_index, 0, -1);
 		int index_to_focus = f_index;
 		if (type == ct_input) {
-			f_col = f.create_input_box("line column", parent.get_line_column(control_index), "", 6);
+			f_col = f.create_input_box(form_text("line column"), parent.get_line_column(control_index), "", 6);
 			f.select_text(f_col, 0, -1);
 			f.set_enable_go_to_index(f_col, false);
 			if (!parent.is_multiline(control_index)) {
@@ -4154,8 +4160,8 @@ class go_to_index : utility_form {
 				f.set_state(f_index, false, false); //Set to hidden because not multiline input.
 			}
 		}
-		f_ok = f.create_button("ok", true);
-		f_cancel = f.create_button("cancel", false, true);
+		f_ok = f.create_button(form_text("ok"), true);
+		f_cancel = f.create_button(form_text("cancel"), false, true);
 		f.focus(index_to_focus);
 		@parent.utility_form = this;
 	}
@@ -4167,13 +4173,13 @@ class go_to_index : utility_form {
 		} else if (f.is_pressed(f_ok)) {
 			string idx = f.get_text(f_index);
 			if (!idx.is_digits() or idx.substr(0, 1) == "0") {
-				speak("enter a positive number");
+				speak(form_text("enter a positive number"));
 				f.focus(f_index);
 				return;
 			}
 			if (parent.get_control_type(control_index) == ct_list) {
 				if (!parent.set_list_position(control_index, parse_int(idx) - 1)) {
-					speak("invalid item number!");
+					speak(form_text("invalid item number!"));
 					f.focus(f_index);
 				} else {
 					@parent.utility_form = null;
@@ -4183,12 +4189,12 @@ class go_to_index : utility_form {
 			}
 			string col = f.get_text(f_col);
 			if (!col.is_digits()) {
-				speak("enter a positive number");
+				speak(form_text("enter a positive number"));
 				f.focus(f_col);
 				return;
 			}
 			if (!parent.set_line(control_index, parse_int(idx), parse_int(col))) {
-				speak("invalid line number!");
+				speak(form_text("invalid line number!"));
 				f.focus(f_index);
 			} else {
 				@parent.utility_form = null;
@@ -4209,18 +4215,18 @@ class search_for : utility_form {
 		this.control_index = control_index;
 		if (type != ct_input and type != ct_list or parent.get_password_mask(control_index) != "") {
 			if (type == ct_input)
-				speak("this is a protected text field");
+				speak(form_text("this is a protected text field"));
 			return;
 		}
 		string current = "";
 		parent.utility_form_data.get("last_search", current);
-		f.create_window((type == ct_list ? "search for item" : "search for text"), false, true);
-		f_text = f.create_input_box((type == ct_list ? "search for items containing text" : "search text"), current, "", 256);
+		f.create_window(form_text(type == ct_list ? "search for item" : "search for text"), false, true);
+		f_text = f.create_input_box(form_text(type == ct_list ? "search for items containing text" : "search text"), current, "", 256);
 		if (current != "")
 			f.select_text(f_text, 0, current.length() - 1);
-		f_next = f.create_button("find &next", true);
-		f_prev = f.create_button("find &previous");
-		f_cancel = f.create_button("cancel", false, true);
+		f_next = f.create_button(form_text("find &next"), true);
+		f_prev = f.create_button(form_text("find &previous"));
+		f_cancel = f.create_button(form_text("cancel"), false, true);
 		f.focus(f_text);
 		@parent.utility_form = this;
 	}
@@ -4233,13 +4239,13 @@ class search_for : utility_form {
 		} else if (search_forward or f.is_pressed(f_prev)) {
 			string text = f.get_text(f_text);
 			if (text == "") {
-				speak("enter some text to search for");
+				speak(form_text("enter some text to search for"));
 				f.focus(f_text);
 				return;
 			}
 			parent.utility_form_data.set("last_search", text);
 			if (!parent.search(control_index, text, search_forward ? 1 : -1)) {
-				speak("nothing found");
+				speak(form_text("nothing found"));
 				f.focus(f_text);
 			} else {
 				@parent.utility_form = null;

@@ -33,6 +33,14 @@ A text with plural forms is a group with the forms `zero`, `one`, `two`, `few`, 
 ## Functions
 * `string tr(const string&in key, dictionary@ params = null);` Returns a text from `default_translator`.
 * `string trn(const string&in key, double n, dictionary@ params = null);` Returns the text for a number from `default_translator`.
+* `string tr_ui(const string&in text);` Returns the translation of an English text that one of NVGT's includes says, or the text itself if there is none.
+
+## The words of forms and menus
+Forms, menus and dialogs say some words by themselves, such as "Button" or "Copied to clipboard". To translate them, write `@form_text_translator = tr_ui;` at the start of your program, and add a group called `ui` to your files whose keys are the English texts:
+```
+{"ui": {"Button": "Bouton", "Copied to clipboard": "Copié dans le presse-papiers", "%0 characters": "%0 caractères"}}
+```
+Keep `%0`, which is replaced with a value. To find out which texts remain to be translated, use your program in the other language and look at `default_translator.get_missing()`.
 
 ## translator
 `translator(const string&in fallback = "en");`
@@ -62,4 +70,4 @@ Language codes are not case sensitive, and `pt_BR` is the same as `pt-BR`.
 
 Languages order words differently, so don't join a sentence from several translated parts. Use one text with parameters.
 
-The texts work with every include, for example `menu.add_item(tr("menu.start"), "start")`. After changing the language, menus and forms that already exist must be created again. The words that form.nvgt itself speaks, such as the types of controls, aren't translated by this include.
+The texts work with every include, for example `menu.add_item(tr("menu.start"), "start")`. After changing the language, menus and forms that already exist must be created again.
