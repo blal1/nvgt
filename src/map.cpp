@@ -26,9 +26,10 @@ using Vector3 = vector3;
 static asIScriptContext* fcallback_ctx = NULL;
 
 Vector3 rotate(const Vector3& p, const Vector3& o, double theta, bool maintain_z = true) {
-	int angle = abs((int)((180.0 / M_PI) * theta));
-	float csx = angle != 90 && angle != 270 ? (float)cos(theta) : 0.0f;
-	float csy = angle != 180 ? (float)sin(theta) : 0.0f;
+	double angle = std::abs((180.0 / M_PI) * theta);
+	auto is_angle = [angle](double degrees) { return std::abs(angle - degrees) < 0.001; }; // Right angles give exact results, even if theta was rounded to a float.
+	float csx = !is_angle(90) && !is_angle(270) ? (float)cos(theta) : 0.0f;
+	float csy = !is_angle(180) ? (float)sin(theta) : 0.0f;
 	float rx = (csx * (p.GetX() - o.GetX())) - (csy * (p.GetY() - o.GetY())) + o.GetX();
 	float ry = (csy * (p.GetX() - o.GetX())) + (csx * (p.GetY() - o.GetY())) + o.GetY();
 	return Vector3(rx, ry, maintain_z ? p.GetZ() : 0.0f);
@@ -94,7 +95,7 @@ static bool map_area_sort(map_area* a1, map_area* a2) {
 	return a1 == NULL || a2 == NULL || a1->priority < a2->priority;
 }
 
-map_area::map_area(coordinate_map* p, float minx, float maxx, float miny, float maxy, float minz, float maxz, float rotation, CScriptAny* primary_data, const std::string& data1, const std::string& data2, const std::string& data3, int priority, asINT64 flags) : parent(p), minx(minx), maxx(maxx), miny(miny), maxy(maxy), minz(minz), maxz(maxz), rotation(rotation), framesize(0), primary_data(primary_data), data1(data1), data2(data2), data3(data3), priority(priority), flags(flags), framed(false), tmp_adding_to_result(false), ref_count(1) {
+map_area::map_area(coordinate_map* p, float minx, float maxx, float miny, float maxy, float minz, float maxz, float rotation, CScriptAny* primary_data, const std::string& data1, const std::string& data2, const std::string& data3, int priority, asINT64 flags) : parent(p), minx(minx), maxx(maxx), miny(miny), maxy(maxy), minz(minz), maxz(maxz), rotation(rotation), framesize(0), primary_data(primary_data), data1(data1), data2(data2), data3(data3), priority(priority), flags(flags), framed(false), ref_count(1) {
 	center = get_center(minx, maxx, miny, maxy, minz, maxz);
 	reframe();
 }
@@ -147,14 +148,14 @@ void map_area::reframe() {
 	Vector3 MIN = Vector3(minx, miny, minz);
 	Vector3 MAX = Vector3(maxx, maxy, maxz);
 	if (rotation != 0) {
-		Vector3 d = MAX - MIN;
-		std::vector<Vector3> points = {rotate(MIN, center, rotation), rotate(Vector3(MIN.GetX() + d.GetX(), MIN.GetY(), 0), center, rotation), rotate(Vector3(MIN.GetX(), MIN.GetY() + d.GetY(), 0), center, rotation), rotate(Vector3(MIN.GetX() + d.GetX(), MIN.GetY() + d.GetY(), 0), center, rotation)};
+		// The area contains the points that is_in_area rotates into the box, so the corners of the box are rotated the other way. The highest tile is included in it.
+		std::vector<Vector3> points = {rotate(MIN, center, -rotation), rotate(Vector3(maxx + 1, miny, 0), center, -rotation), rotate(Vector3(minx, maxy + 1, 0), center, -rotation), rotate(Vector3(maxx + 1, maxy + 1, 0), center, -rotation)};
 		float minx = MIN.GetX(), miny = MIN.GetY(), maxx = MAX.GetX(), maxy = MAX.GetY();
-		for (int i = 0; i < (int)points.size(); i++) {
-			if (points[i].GetX() < minx) minx = points[i].GetX() - 1;
-			else if (points[i].GetX() > maxx) maxx = points[i].GetX() + 1;
-			if (points[i].GetY() < miny) miny = points[i].GetY() - 1;
-			else if (points[i].GetY() > maxy) maxy = points[i].GetY() + 1;
+		for (const Vector3& p : points) {
+			minx = std::min(minx, p.GetX() - 1);
+			maxx = std::max(maxx, p.GetX() + 1);
+			miny = std::min(miny, p.GetY() - 1);
+			maxy = std::max(maxy, p.GetY() + 1);
 		}
 		MIN = Vector3(minx, miny, MIN.GetZ());
 		MAX = Vector3(maxx, maxy, MAX.GetZ());
@@ -239,21 +240,23 @@ int map_frame::add_areas_for_point(std::vector<map_area*>& local_areas, float x,
 		if (a->is_in_area(x, y, z, d, filter_callback, flags, excluded_flags) && a->framed) {
 			if (priority_check) p = a->priority;
 			local_areas.push_back(a);
+			a->add_ref();
 		}
 		i = find_after_callback(a, i);
 		a->release();
 	}
 	return p;
 }
-int map_frame::add_areas_for_range(std::vector<map_area*>& local_areas, float minx, float maxx, float miny, float maxy, float minz, float maxz, float d, int p, asIScriptFunction* filter_callback, asINT64 flags, asINT64 excluded_flags) {
+int map_frame::add_areas_for_range(std::vector<map_area*>& local_areas, ankerl::unordered_dense::set<map_area*>& found, float minx, float maxx, float miny, float maxy, float minz, float maxz, float d, int p, asIScriptFunction* filter_callback, asINT64 flags, asINT64 excluded_flags) {
 	for (int i = 0; i < areas.size(); i++) {
 		map_area* a = areas[i];
-		if (a->tmp_adding_to_result || a->priority < p) continue;
+		if (a->priority < p || found.contains(a)) continue; // Areas are usually in several frames.
 		a->add_ref();
 		if (a->is_in_area_range(minx, maxx, miny, maxy, minz, maxz, d, 0, filter_callback, flags, excluded_flags) && a->framed) {
 			//p=areas[i]->priority; // Object can be reframed at the end of frame with lower priority than something that is higher in the frame, such item will not be included in list if p keeps getting reset.
 			local_areas.push_back(a);
-			a->tmp_adding_to_result = true;
+			found.insert(a);
+			a->add_ref();
 		}
 		i = find_after_callback(a, i);
 		a->release();
@@ -305,7 +308,7 @@ map_area* coordinate_map::add_area(float minx, float maxx, float miny, float max
 	return a;
 }
 void coordinate_map::get_areas(float minx, float maxx, float miny, float maxy, float minz, float maxz, float d, std::vector<map_area*>& local_areas, bool priority_check, asIScriptFunction* filter_callback, asINT64 flags, asINT64 excluded_flags) {
-	int p = -1;
+	int p = std::numeric_limits<int>::min(); // The lowest priority that still matters.
 	if (minx == maxx && miny == maxy && minz == maxz && d <= 0) {
 		for (int i = total_frame_sizes - 1; i >= 0; i--) {
 			map_frame* f = get_frame(minx, miny, minz, i, false);
@@ -313,21 +316,19 @@ void coordinate_map::get_areas(float minx, float maxx, float miny, float maxy, f
 			p = f->add_areas_for_point(local_areas, minx, miny, minz, d, p, priority_check, filter_callback, flags, excluded_flags);
 		}
 	} else {
+		ankerl::unordered_dense::set<map_area*> found;
 		for (int i = total_frame_sizes - 1; i >= 0; i--) {
 			for (int x = minx - d; x <= maxx + d + frame_sizes[i]; x += frame_sizes[i]) {
 				for (int y = miny - d; y <= maxy + d + frame_sizes[i]; y += frame_sizes[i]) {
 					for (int z = minz - d; z <= maxz + d + frame_sizes[i]; z += frame_sizes[i]) {
 						map_frame* f = get_frame(x, y, z, i, false);
 						if (!f) continue;
-						p = f->add_areas_for_range(local_areas, minx, maxx, miny, maxy, minz, maxz, d, p, filter_callback, flags, excluded_flags);
-						if (!priority_check) p = -1;
+						p = f->add_areas_for_range(local_areas, found, minx, maxx, miny, maxy, minz, maxz, d, p, filter_callback, flags, excluded_flags);
 					}
 				}
 			}
 		}
 	}
-	for (auto i : local_areas)
-		i->tmp_adding_to_result = false;
 	if (priority_check && local_areas.size() > 1) {
 		map_area* final = NULL;
 		for (auto i : local_areas) {
@@ -345,8 +346,10 @@ CScriptArray* coordinate_map::get_areas_script(float x, float y, float z, float 
 	CScriptArray* array = CScriptArray::Create(g_MapAreaArrayType);
 	get_areas(x, x, y, y, z, z, d, local_areas, false, filter_callback, flags, excluded_flags);
 	array->Reserve(local_areas.size());
-	for (int i = 0; i < local_areas.size(); i++)
+	for (int i = 0; i < local_areas.size(); i++) {
 		array->InsertLast(&local_areas[i]);
+		local_areas[i]->release();
+	}
 	return array;
 }
 CScriptArray* coordinate_map::get_areas_in_range_script(float minx, float maxx, float miny, float maxy, float minz, float maxz, float d, asIScriptFunction* filter_callback, asINT64 flags, asINT64 excluded_flags) {
@@ -356,24 +359,22 @@ CScriptArray* coordinate_map::get_areas_in_range_script(float minx, float maxx, 
 	CScriptArray* array = CScriptArray::Create(g_MapAreaArrayType);
 	get_areas(minx, maxx, miny, maxy, minz, maxz, d, local_areas, false, filter_callback, flags, excluded_flags);
 	array->Reserve(local_areas.size());
-	for (int i = 0; i < local_areas.size(); i++)
+	for (int i = 0; i < local_areas.size(); i++) {
 		array->InsertLast(&local_areas[i]);
+		local_areas[i]->release();
+	}
 	return array;
 }
 map_area* coordinate_map::get_area(float x, float y, float z, int max_priority, float d, asIScriptFunction* filter_callback, asINT64 flags, asINT64 excluded_flags) {
 	std::vector<map_area*> local_areas;
 	get_areas(x, x, y, y, z, z, d, local_areas, max_priority < 0, filter_callback, flags, excluded_flags);
-	if (local_areas.size() < 1)return NULL;
-	if (max_priority < 0) {
-		local_areas[local_areas.size() - 1]->add_ref();
-		return local_areas[local_areas.size() - 1];
+	map_area* result = NULL;
+	for (int i = local_areas.size() - 1; i >= 0 && !result; i--) {
+		if (max_priority < 0 || local_areas[i]->priority < max_priority) result = local_areas[i];
 	}
-	for (int i = local_areas.size() - 1; i >= 0; i--) {
-		if (local_areas[i]->priority >= max_priority) continue;
-		local_areas[i]->add_ref();
-		return local_areas[i];
-	}
-	return NULL;
+	if (result) result->add_ref();
+	for (map_area* a : local_areas) a->release();
+	return result;
 }
 void coordinate_map::reset() {
 	for (int i = 0; i < total_frame_sizes; i++) {

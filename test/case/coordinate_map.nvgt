@@ -48,3 +48,48 @@ void test_boxes_intersect() {
 	assert(!boxes_intersect(100, 110, 100, 110, half_turn / 4, 109.5, 120, 109.5, 120, 0));
 	assert(boxes_intersect(0, 20, 9, 11, half_turn / 6, 17, 19, 14, 16, 0) and !boxes_intersect(0, 20, 9, 11, half_turn / 6, 17, 19, 4, 6, 0));
 }
+void test_coordinate_map_negative_priorities() {
+	coordinate_map m;
+	m.add_area(0, 5, 0, 5, 0, 0, 0, null, "cellar", "", "", -5);
+	assert(m.get_area(1, 1, 0).data1 == "cellar"); // Priorities below -1 were once ignored.
+	m.add_area(0, 5, 0, 5, 0, 0, 0, null, "floor", "", "", -2);
+	assert(m.get_area(1, 1, 0).data1 == "floor" and m.get_area(1, 1, 0, 0).data1 == "floor");
+	assert(m.get_area(1, 1, 0, -2).data1 == "floor"); // Every negative argument means any priority.
+	coordinate_map_area@[]@ areas = m.get_areas(1, 1, 0);
+	assert(areas.length() == 2 and areas[0].data1 == "cellar" and areas[1].data1 == "floor");
+	assert(m.get_areas(0, 9, 0, 9, 0, 0).length() == 2 and m.get_areas(7, 1, 0, 3).length() == 2);
+}
+coordinate_map@ filtered_map;
+uint filter_nested_found;
+bool nested_search_filter(coordinate_map_area@ area) {
+	filter_nested_found = filtered_map.get_areas(0, 40, 0, 40, 0, 0).length();
+	return true;
+}
+bool unframing_filter(coordinate_map_area@ area) {
+	if (area.data1 == "second") filtered_map.get_area(1, 1, 0, -1, 0, null, 1).unframe();
+	return true;
+}
+void test_coordinate_map_filter_uses_map() {
+	coordinate_map m;
+	@filtered_map = m;
+	for (int i = 0; i < 5; i++) m.add_area(i, i, 0, 0, 0, 0, 0, null, "", "", "", 0);
+	assert(m.get_areas(0, 40, 0, 40, 0, 0, 0, nested_search_filter).length() == 5);
+	assert(filter_nested_found == 5); // The areas that the outer search had found were once missing.
+	coordinate_map m2;
+	@filtered_map = m2;
+	m2.add_area(0, 5, 0, 5, 0, 0, 0, null, "the first area, which is removed", "", "", 1, 1);
+	m2.add_area(0, 5, 0, 5, 0, 0, 0, null, "second", "", "", 2);
+	coordinate_map_area@[]@ areas = m2.get_areas(1, 1, 0, 0, unframing_filter); // The first area was once freed while it was in the result.
+	assert(areas.length() == 2 and areas[0].data1 == "the first area, which is removed" and !areas[0].framed);
+	@filtered_map = null;
+}
+void test_coordinate_map_rotation_lookup() {
+	coordinate_map m;
+	coordinate_map_area@ a = m.add_area(32, 50, 32, 40, 0, 0, half_turn, null, "", "", "", 1);
+	assert(a.is_in_area(31.5, 36, 0) and m.get_areas(31.5, 36, 0).length() == 1); // Was once not found, because it is in another frame than the unrotated area.
+	coordinate_map_area@ b = m.add_area(64, 65, 96, 97, 0, 0, half_turn / 2, null, "", "", "", 1);
+	assert(b.is_in_area(64.5, 95.5, 0) and m.get_areas(64.5, 95.5, 0).length() == 1);
+	vector v = rotate(vector(100, 0), vector(0, 0), half_turn / 2 + 0.015); // Angles up to a degree above 90, 180 and 270 were once rounded down.
+	assert(abs(v.x + 1.49994) < 0.001 and abs(v.y - 99.98875) < 0.001);
+	assert(rotate(vector(100, 0), vector(0, 0), half_turn / 2).x == 0);
+}

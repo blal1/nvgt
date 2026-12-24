@@ -3,7 +3,7 @@
 	coordinate_map();
 	## Remarks:
 		Audio games often describe their worlds as boxes: a room of carpet from 0 to 20 on x and y, a wall at x 21, a pool of water in one corner, a zone where a certain music plays. A coordinate_map stores such boxes as coordinate_map_area objects, each with a priority, optional rotation, flags and data of your choosing, and finds the ones at any position without checking every area, as they are divided into frames of the grid.
-		Coordinates are whole tiles, so an area from minx 0 to maxx 9 covers the 10 tiles 0 through 9, as well as any position from 0.0 up to but not including 10.0. Two rooms that touch therefore end and begin at different numbers, such as 0 to 9 and 10 to 19. Where areas overlap, the one with the highest priority usually wins, such as a rug placed over a floor, and get_area() returns it. Use priorities of 0 and up, because areas with a priority lower than -1 are never found.
+		Coordinates are whole tiles, so an area from minx 0 to maxx 9 covers the 10 tiles 0 through 9, as well as any position from 0.0 up to but not including 10.0. Two rooms that touch therefore end and begin at different numbers, such as 0 to 9 and 10 to 19. Where areas overlap, the one with the highest priority usually wins, such as a rug placed over a floor, and get_area() returns it. Priorities of 0 and up are the most practical, because get_area() can look for what is under an area only if its priority is not negative.
 		An area stays in the map until it is unframed with coordinate_map_area::unframe() or the map is reset, even if the script no longer holds a handle to it.
 */
 
