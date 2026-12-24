@@ -434,7 +434,7 @@ unsigned int legacy_pack::read_file(const string& pack_filename, unsigned int of
 	if (offset >= item_size)
 		return 0;
 	unsigned int bytes_to_read = size;
-	if (offset + size > item_size)
+	if (size > item_size - offset)
 		bytes_to_read = item_size - offset;
 	if (!buffer)
 		return bytes_to_read;
@@ -469,7 +469,7 @@ bool legacy_pack::raw_seek(int offset) {
 	if (offset < 0)
 		return fseek(fptr, offset, SEEK_END) == 0;
 	else
-		return fseek(fptr, offset, SEEK_SET);
+		return fseek(fptr, offset, SEEK_SET) == 0;
 }
 
 // Closes an opened stream, basically freeing it's structure of data.
@@ -508,8 +508,10 @@ pack_stream* legacy_pack::stream_open(const string& pack_filename, unsigned int 
 	s->close = false;
 	if (!mptr) {
 		s->reader = fopen(current_filename.c_str(), "rb");
-		if (!s->reader)
+		if (!s->reader) {
+			delete s;
 			return NULL;
+		}
 	} else
 		s->reader = NULL;
 	pack_streams[next_stream_idx] = s;
@@ -545,9 +547,8 @@ unsigned int legacy_pack::stream_read_script(unsigned int idx, unsigned char* bu
 }
 std::string legacy_pack::stream_read_string(unsigned int idx, unsigned int size) {
 	std::string result(size, '\0');
-	int actual_size = stream_read_script(idx, (unsigned char*)&result.front(), size);
-	if (actual_size > -1)
-		result.resize(size);
+	unsigned int actual_size = stream_read_script(idx, (unsigned char*)result.data(), size);
+	result.resize(actual_size != 0xffffffff ? actual_size : 0);
 	return result;
 }
 
@@ -557,7 +558,7 @@ bool legacy_pack::stream_seek(pack_stream* stream, unsigned int offset, int orig
 		stream->offset = offset;
 	else if (origin == SEEK_CUR && stream->offset + offset >= 0 && stream->offset + offset < stream->filesize)
 		stream->offset += offset;
-	else if (origin == SEEK_END && offset < 0 && offset >= -stream->filesize)
+	else if (origin == SEEK_END && offset != 0 && 0u - offset <= stream->filesize) // A negative offset, which has wrapped around because it is unsigned.
 		stream->offset = stream->filesize + offset;
 	else
 		return false;
@@ -565,7 +566,7 @@ bool legacy_pack::stream_seek(pack_stream* stream, unsigned int offset, int orig
 		fseek(stream->reader, file_offset + stream->offset, SEEK_SET);
 	return true;
 }
-bool legacy_pack::stream_seek_script(unsigned int idx, unsigned int offset, int origin) {
+unsigned int legacy_pack::stream_seek_script(unsigned int idx, unsigned int offset, int origin) {
 	if (pack_streams.find(idx) == pack_streams.end())
 		return false;
 	return stream_seek(pack_streams[idx], offset, origin);
@@ -609,7 +610,7 @@ void RegisterScriptLegacyPack(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod(_O("pack"), _O("bool raw_seek(int offset)"), asMETHOD(legacy_pack, raw_seek), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("pack"), _O("bool stream_close(uint index)"), asMETHOD(legacy_pack, stream_close_script), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("pack"), _O("uint stream_open(const string &in pack_filename, uint offset_in_file) const"), asMETHOD(legacy_pack, stream_open_script), asCALL_THISCALL);
-	engine->RegisterObjectMethod(_O("pack"), _O("string stream_read(uint index, uint read_byte_count) const"), asMETHOD(legacy_pack, stream_read), asCALL_THISCALL);
+	engine->RegisterObjectMethod(_O("pack"), _O("string stream_read(uint index, uint read_byte_count) const"), asMETHOD(legacy_pack, stream_read_string), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("pack"), _O("uint stream_pos(uint index) const"), asMETHOD(legacy_pack, stream_pos_script), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("pack"), _O("uint stream_seek(uint index, uint offset, int origin) const"), asMETHOD(legacy_pack, stream_seek_script), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("pack"), _O("uint stream_size(uint index) const"), asMETHOD(legacy_pack, stream_size_script), asCALL_THISCALL);

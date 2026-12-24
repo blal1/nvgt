@@ -2026,7 +2026,7 @@ void RegisterScriptSound(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("sound", "bool set_mixer(mixer@ mixer = null)", asMETHOD(legacy_sound, set_mixer), asCALL_THISCALL);
 	engine->RegisterObjectMethod("sound", "void set_hrtf(bool enable = true)", asMETHOD(legacy_sound, set_hrtf), asCALL_THISCALL);
 	engine->RegisterObjectMethod("sound", "void set_length(float length = 0.0)", asMETHOD(legacy_sound, set_length), asCALL_THISCALL);
-	engine->RegisterObjectMethod("sound", "bool set_fx(const string &in fx, int index = -1)", asMETHOD(legacy_sound, set_fx), asCALL_THISCALL);
+	engine->RegisterObjectMethod("sound", "bool set_fx(const string &in fx, int index = -1)", asMETHOD(legacy_sound, set_fx_script), asCALL_THISCALL);
 	engine->RegisterObjectMethod("sound", "bool play(bool reset_loop_state = true)", asMETHOD(legacy_sound, play), asCALL_THISCALL);
 	engine->RegisterObjectMethod("sound", "bool play_wait()", asMETHOD(legacy_sound, play_wait), asCALL_THISCALL);
 	engine->RegisterObjectMethod("sound", "bool play_looped()", asMETHOD(legacy_sound, play_looped), asCALL_THISCALL);
@@ -2052,7 +2052,7 @@ void RegisterScriptSound(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("sound", "void set_volume(float) property", asMETHOD(legacy_sound, set_volume_alt), asCALL_THISCALL);
 	engine->RegisterObjectMethod("sound", "bool slide_volume(float, uint)", asMETHOD(legacy_sound, slide_volume_alt), asCALL_THISCALL);
 	engine->RegisterObjectMethod("sound", "double get_pitch_lower_limit() const property", asMETHOD(legacy_sound, pitch_lower_limit), asCALL_THISCALL);
-	engine->RegisterObjectMethod("mixer", "bool set_fx(const string &in, int = -1)", asMETHOD(legacy_mixer, set_fx), asCALL_THISCALL);
+	engine->RegisterObjectMethod("mixer", "bool set_fx(const string &in, int = -1)", asMETHOD(legacy_mixer, set_fx_script), asCALL_THISCALL);
 	engine->RegisterObjectMethod("mixer", "bool set_position(float, float, float, float, float, float, float, float, float)", asMETHOD(legacy_mixer, set_position), asCALL_THISCALL);
 	engine->RegisterObjectMethod("mixer", "bool set_mixer(mixer@ = null)", asMETHOD(legacy_mixer, set_mixer), asCALL_THISCALL);
 	engine->RegisterObjectMethod("mixer", "void set_hrtf(bool = true)", asMETHOD(legacy_mixer, set_hrtf), asCALL_THISCALL);

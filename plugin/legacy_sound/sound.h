@@ -170,6 +170,7 @@ public:
 	BOOL postload(const std::string& filename = std::string(""));
 	BOOL close();
 	int set_fx(const std::string& fx, int idx = -1);
+	bool set_fx_script(const std::string& fx, int idx = -1) { return set_fx(fx, idx) >= 0; }
 	void set_length(float len) {
 		if (len >= 0) length = len;
 	}
@@ -230,6 +231,7 @@ public:
 	BOOL remove_sound(legacy_sound& s, BOOL internal = FALSE);
 	bool set_impulse_response(const std::string& response, float dry, float wet);
 	int set_fx(const std::string& fx, int idx = -1);
+	bool set_fx_script(const std::string& fx, int idx = -1) { return set_fx(fx, idx) >= 0; }
 	BOOL set_mixer(legacy_mixer* m);
 	BOOL is_sliding();
 	BOOL is_pan_sliding();
