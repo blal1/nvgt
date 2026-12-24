@@ -32,6 +32,19 @@ void test_bgt_compat_file_decrypt() {
 	assert(!file_decrypt(folder + "missing.dat", result, "key"));
 	assert(directory_delete(folder));
 }
+void test_bgt_compat_numbers() {
+	assert(exponent(0) == 1);
+	assert(abs(exponent(1) - 2.718281828459045) < 1e-12);
+	assert(abs(exponent(-2.5) * exponent(2.5) - 1) < 1e-12);
+	assert(number_to_hex_string(255) == "FF");
+	assert(list_sound_devices().length() == sound_output_devices.length());
+}
+void test_bgt_compat_weekday() {
+	// December 21, 2026 is a Monday.
+	for (int i = 0; i < 7; i++) assert(bgt_weekday(calendar(2026, 12, 21 + i)) == i + 1);
+	int before = DATE_WEEKDAY, today = bgt_weekday();
+	if (before == DATE_WEEKDAY) assert(today == (before == 1 ? 7 : before - 1)); // Otherwise midnight passed.
+}
 void test_bgt_compat_screen_reader() {
 	string running = screen_reader_detect();
 	assert(screen_reader_is_running(SYSTEM_ACCESS) == (running == "SystemAccess"));

@@ -129,6 +129,10 @@ double power(double x, double y) {
 	return (pow(x, y));
 }
 
+double exponent(double x) {
+	return (exp(x));
+}
+
 double square_root(double value) {
 	return (sqrt(value));
 }
@@ -139,6 +143,21 @@ double ceiling(double x) {
 
 double tangent(double x) {
 	return (tan(x));
+}
+
+string number_to_hex_string(int64 number) {
+	return format_int(number, "H");
+}
+
+// BGT numbered the days of the week from 1 for Monday to 7 for Sunday, in DATE_WEEKDAY as well as in the calendar. A script can't replace those of NVGT, so call this instead. Without an argument it is about today.
+int bgt_weekday(calendar@ date = null) {
+	int day = @date == null ? DATE_WEEKDAY - 1 : date.weekday; // 0 for Sunday to 6 for Saturday.
+	return day == 0 ? 7 : day;
+}
+
+string[]@ list_sound_devices() {
+	string[] devices = sound_output_devices;
+	return devices;
 }
 
 // Most of these directory constants are functional.
