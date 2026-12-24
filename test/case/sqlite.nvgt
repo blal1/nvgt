@@ -1,0 +1,78 @@
+// AI generated tests for the nvgt_sqlite plugin, covering the sqlite3 classes and sqlite_pack.
+#pragma plugin nvgt_sqlite
+string sqlite_test_dir() {
+	string dir = "tmp/sqlite_test_é中";
+	if (!directory_exists(dir)) assert(directory_create(dir));
+	return dir;
+}
+void test_sqlite_values() {
+	sqlite3 db(":memory:");
+	string[][] rows;
+	assert(db.execute("select eval('select 5')", rows) == 0 and rows[0][0] == "5", "a database opened by its constructor should have the bundled extensions, " + db.get_last_error_text());
+	assert(db.execute("create table t(a, b)") == 0);
+	sqlite3statement@ insert = db.prepare("insert into t values(?, ?)");
+	insert.bind_blob(1, "a\0b\0");
+	insert.bind_text(2, "x\0y");
+	assert(insert.step() == 101);
+	sqlite3statement@ query = db.prepare("select a, b, null from t");
+	assert(query.step() == 100);
+	assert(query.column_bytes(0) == 4 and query.column_blob(0) == "a\0b\0", "a blob should keep its zero bytes");
+	assert(query.column_text(1) == "x\0y", "text should keep its zero bytes");
+	assert(query.column_type(2) == 5 and query.column_text(2) == "" and query.column_blob(2) == "" and query.column_bytes(2) == 0, "a null column should be empty");
+	assert(query.column_text(50) == "", "a column that doesn't exist should be empty");
+	// The text used to be read after the string was freed if the last parameter was false.
+	insert.reset();
+	string text = "text that is long enough to be stored on the heap";
+	insert.bind_text(1, text + text, false);
+	insert.bind_blob(2, text + "\0", false);
+	string[] junk;
+	for (uint i = 0; i < 100; i++) junk.insert_last(text.replace("t", "Z") + text);
+	assert(insert.step() == 101);
+	assert(db.execute("select a, length(b) from t where rowid = 2", rows) == 0 and rows[rows.length() - 1][0] == text + text and rows[rows.length() - 1][1] == "" + (text.length() + 1));
+	// Statements can outlive the connection.
+	assert(db.close() == 0 and query.step() == 100 and db.execute("select 1") != 0);
+}
+void test_sqlite_pack_paths_and_key() {
+	string dir = sqlite_test_dir(), path = dir + "/pàck.dat";
+	file_delete(path);
+	sqlite_pack p;
+	assert(p.create(path, "one") and file_exists(path), "a pack's path may contain any characters");
+	assert(file_put_contents(dir + "/f中.txt", "abc") and p.add_file(dir + "/f中.txt", "f", true));
+	assert(p.extract_file("f", dir + "/ó.txt") and file_get_contents(dir + "/ó.txt") == "abc");
+	assert(p.rekey("two") and p.read_file("f", 0, 3) == "abc", "the key should be changeable");
+	assert(p.close());
+	assert(p.open(path, "two") and p.read_file("f", 0, 3) == "abc");
+	assert(p.close());
+	bool failed = false;
+	try { failed = !p.open(path, "one"); } catch { failed = true; }
+	assert(failed, "the old key should no longer work");
+	p.close();
+	assert(directory_delete(dir));
+}
+void test_sqlite_pack_errors() {
+	sqlite_pack p;
+	string error;
+	try { p.add_memory("a", "b"); } catch { error = get_exception_info(); }
+	assert(error == "No pack is open", error);
+	assert(p.create(":memory:") and p.add_memory("a", "1"));
+	error = "";
+	try { p.find("a", sqlite_pack_find_mode(7)); } catch { error = get_exception_info(); }
+	assert(error == "Invalid find mode", error);
+	p.exec("insert into pack_files values('text', 'héé')");
+	assert(p.get_file_size("text") == 5, "the size of a file is a number of bytes, got " + p.get_file_size("text"));
+}
+void test_sqlite_pack_locked() { // Used to retry forever.
+	string dir = sqlite_test_dir(), path = dir + "/locked.dat";
+	file_delete(path);
+	sqlite_pack p;
+	assert(p.create(path) and p.add_memory("a", "1"));
+	sqlite3 db(path);
+	assert(db.execute("begin immediate") == 0);
+	string error;
+	try { p.add_memory("b", "2"); } catch { error = get_exception_info(); }
+	assert(error.find("locked") >= 0, "writing to a pack that is locked should fail, got " + error);
+	assert(db.execute("commit") == 0 and p.add_memory("b", "2"), "writing should work again once the lock is gone");
+	db.close();
+	p.close();
+	assert(directory_delete(dir));
+}

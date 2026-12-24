@@ -94,17 +94,23 @@ bool load_nvgt_plugin(const std::string& name, std::string* errmsg, void* user) 
 		dllname += ".so";
 		#endif
 		obj = SDL_LoadObject(dllname.c_str());
+		const std::string load_error = obj ? "" : SDL_GetError();
 		if (!obj) obj = SDL_LoadObject(Poco::format("lib%s", dllname).c_str());
-		if (!obj) return false;
+		if (!obj) {
+			if (errmsg) *errmsg = Poco::format("Failed to load plugin %s: %s", name, load_error);
+			return false;
+		}
 		entry = (nvgt_plugin_entry*)SDL_LoadFunction(obj, "nvgt_plugin");
 		version = (nvgt_plugin_version_func*)SDL_LoadFunction(obj, "nvgt_plugin_version");
 	}
 	if (!version) {
 		if (errmsg) *(errmsg) = Poco::format("Failed to determine API version used for plugin %s, the plugin is old or defective.", name);
+		if (obj) SDL_UnloadObject(obj);
 		return false;
 	}
 	else if (version() != NVGT_PLUGIN_API_VERSION) {
 		if (errmsg) (*errmsg) = Poco::format("Failed API version check for plugin %s, plugin was compiled with API version %d while NVGT is using version %d. A compatible version of the plugin must be used.", name, version(), NVGT_PLUGIN_API_VERSION);
+		if (obj) SDL_UnloadObject(obj);
 		return false;
 	}
 	nvgt_plugin_shared* shared = (nvgt_plugin_shared*)malloc(sizeof(nvgt_plugin_shared));

@@ -6,7 +6,11 @@ class test {
 	int get_length() const property {
 		return 0;
 	}
-	int length(int x) {
-		return 0;
+	int count(int x) { // Can't be called length, as a method can't share the name of a property.
+		return x;
 	}
+}
+void main() {
+	test t;
+	alert(t.length, t.count(5));
 }

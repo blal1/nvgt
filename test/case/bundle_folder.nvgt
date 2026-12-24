@@ -24,5 +24,14 @@ void test_bundle_folder() {
 	assert(file_put_contents(dir + "/game/stale.txt", "from an earlier build"));
 	assert(bundle_folder_compile(script, 1) == 0, "compiling again should succeed");
 	assert(!file_exists(dir + "/game/stale.txt"), "an earlier build should be replaced");
+	if (system_is_windows) {
+		// What a link in an earlier build points to isn't part of it.
+		assert(directory_create(dir + "/real") and file_put_contents(dir + "/real/precious.txt", "do not lose me"));
+		string link = cwdir() + "/" + dir + "/game/link", real = cwdir() + "/" + dir + "/real";
+		process@ p = run({"cmd", "/c", "mklink", "/J", link.replace("/", "\\"), real.replace("/", "\\")}, PROCESS_CAPTURE);
+		assert(@p != null and p.wait() == 0, "creating a link failed");
+		assert(bundle_folder_compile(script, 1) == 0, "compiling over a build with a link should succeed");
+		assert(file_exists(dir + "/real/precious.txt") and !directory_exists(dir + "/game/link"), "only the link should be deleted");
+	}
 	directory_delete(dir);
 }

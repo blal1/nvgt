@@ -20,7 +20,6 @@
 #include <bass.h>
 #include <bass_fx.h>
 #include <phonon.h>
-#include <Poco/Event.h>
 #include <Poco/Mutex.h>
 #include <thread.h>
 #include <verblib.h>
@@ -66,20 +65,16 @@ typedef struct {
 class sound_base;
 class sound_environment {
 	IPLScene scene;
-	std::vector<sound_base*> attached;
-	std::vector<sound_base*> detaching;
 	std::unordered_map<std::string, IPLMaterial> materials;
-	bool scene_needs_commit = false;
-	bool _detach(sound_base* s);
+	bool scene_needs_commit, sim_needs_commit;
 public:
 	int ref_count;
 	IPLSimulator sim;
 	IPLSimulationSharedInputs sim_inputs;
 	float listener_x, listener_y, listener_z, listener_rotation;
-	bool listener_modified;
-	Poco::Event listener_modifying;
+	std::atomic<bool> listener_modified;
 	thread_ptr_t env_thread;
-	Poco::Mutex env_thread_sim_running;
+	Poco::Mutex sim_mutex; // Held while the scene or the simulator's list of sources is changed or committed, and by the direct simulation. Only the environment's thread commits, as that must not happen while it simulates reflections.
 	sound_environment();
 	~sound_environment();
 	void add_ref();
@@ -90,7 +85,6 @@ public:
 	legacy_sound* new_sound();
 	bool attach(sound_base* s);
 	bool detach(sound_base* s);
-	void _detach_all();
 	void update();
 	void background_update(); // Runs on an internal thread, where as update is called by the user.
 	void set_listener(float x, float y, float z, float rotation);
@@ -106,7 +100,6 @@ public:
 	IPLDirectEffect direct_effect;
 	IPLReflectionEffect reflection_effect;
 	IPLAmbisonicsDecodeEffect reflection_decode_effect;
-	Poco::Event env_detaching;
 	HDSP pos_effect;
 	legacy_mixer* output_mixer;
 	legacy_mixer* parent_mixer;
@@ -127,7 +120,7 @@ public:
 	float volume_step;
 	unsigned int channel;
 	hstream_entry* store_channel;
-	sound_base() : env(NULL), source(NULL), direct_effect(NULL), reflection_effect(NULL), reflection_decode_effect(NULL), use_hrtf(false) {}
+	sound_base() : hrtf_effect(NULL), source(NULL), direct_effect(NULL), reflection_effect(NULL), reflection_decode_effect(NULL), pos_effect(0), output_mixer(NULL), parent_mixer(NULL), env(NULL), use_hrtf(false), x(0), y(0), z(0), listener_x(0), listener_y(0), listener_z(0), last_x(1), last_y(1), last_z(1), last_rotation(0), rotation(0), pan_step(1), volume_step(1), channel(0), store_channel(NULL) {}
 	virtual void AddRef();
 	virtual void Release();
 	void set_hrtf(BOOL enable) {

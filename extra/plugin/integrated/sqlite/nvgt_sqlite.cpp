@@ -12,6 +12,7 @@
 
 #include "nvgt_sqlite.h"
 #include "pack.h"
+#include <clocale>
 // Before this became a plugin it used to support obfuscation of angelscript function signatures, replace the below macro to reenable that.
 #define _O(s) s
 static asIScriptEngine* g_ScriptEngine = NULL;
@@ -52,14 +53,15 @@ std::string sqlite3statement::get_expanded_sql_statement() {
 std::string sqlite3statement::get_sql_statement() { return stdstr(sqlite3_sql(statement)); }
 int sqlite3statement::get_column_count() { return sqlite3_column_count(statement); }
 int sqlite3statement::get_bind_param_count() { return sqlite3_bind_parameter_count(statement); }
-int sqlite3statement::bind_blob(int index, const std::string& val, bool transient) { return sqlite3_bind_blob(statement, index, (void*)&val[0], val.size(), (transient ? SQLITE_TRANSIENT : SQLITE_STATIC)); }
+// SQLite always makes its own copy of bound values, as the strings that scripts pass by reference are freed before the statement is executed. The last parameter of bind_blob and bind_text only remains for compatibility.
+int sqlite3statement::bind_blob(int index, const std::string& val, bool) { return sqlite3_bind_blob64(statement, index, val.data(), val.size(), SQLITE_TRANSIENT); }
 int sqlite3statement::bind_double(int index, double val) { return sqlite3_bind_double(statement, index, val); }
 int sqlite3statement::bind_int(int index, int val) { return sqlite3_bind_int(statement, index, val); }
 int sqlite3statement::bind_int64(int index, asINT64 val) { return sqlite3_bind_int64(statement, index, val); }
 int sqlite3statement::bind_null(int index) { return sqlite3_bind_null(statement, index); }
 int sqlite3statement::bind_param_index(const std::string& name) { return sqlite3_bind_parameter_index(statement, name.c_str()); }
 std::string sqlite3statement::bind_param_name(int index) { return stdstr(sqlite3_bind_parameter_name(statement, index)); }
-int sqlite3statement::bind_text(int index, const std::string& val, bool transient) { return sqlite3_bind_text(statement, index, val.c_str(), val.size(), (transient ? SQLITE_TRANSIENT : SQLITE_STATIC)); }
+int sqlite3statement::bind_text(int index, const std::string& val, bool) { return sqlite3_bind_text64(statement, index, val.data(), val.size(), SQLITE_TRANSIENT, SQLITE_UTF8); }
 int sqlite3statement::clear_bindings() { return sqlite3_clear_bindings(statement); }
 std::string sqlite3statement::column_blob(int index) { return stdstr((const char*)sqlite3_column_blob(statement, index), column_bytes(index)); }
 int sqlite3statement::column_bytes(int index) { return sqlite3_column_bytes(statement, index); }
@@ -162,6 +164,7 @@ void sqlite3func_callback(sqlite3_context* sctx, int argc, sqlite3_value** argv)
 
 sqlite3DB::sqlite3DB() : db(NULL), authorizer(NULL), ref_count(1) { init_sqlite(); }
 sqlite3DB::sqlite3DB(const std::string& filename, int mode) : db(NULL), authorizer(NULL), ref_count(1) {
+	init_sqlite();
 	open(filename, mode);
 }
 void sqlite3DB::add_ref() {
@@ -283,6 +286,11 @@ plugin_main(nvgt_plugin_shared* shared) {
 		return false;
 	}
 	CScriptArray::SetMemoryFunctions(asAllocMem, asFreeMem); // The addon's own defaults are read before prepare_plugin has set them.
+	#ifdef _WIN32
+	// The plugin's own copy of the C runtime would otherwise take the paths of packs and files in the system's code page.
+	setlocale(LC_ALL, ".UTF8");
+	setlocale(LC_NUMERIC, "C");
+	#endif
 	g_ScriptEngine = shared->script_engine;
 	RegisterSqlite3(shared->script_engine);
 	RegisterScriptPack(shared->script_engine);
