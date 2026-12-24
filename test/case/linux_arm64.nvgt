@@ -1,0 +1,66 @@
+// Tests the Linux ARM64 target platform (-plinux_arm64): preprocessor defines, ELF stub bundling and output names that don't clash with those of x64 Linux builds (issue #404).
+string build_synthetic_elf_stub(uint16 machine) {
+	// Just an ELF64 header with "NV" stamped at offset 0 (like NvgtStampStub.cmake).
+	datastream ds;
+	ds.binary = true;
+	ds.write("NVLF");
+	for (uint i = 4; i < 18; i++) ds.write_uint8(0);
+	ds.write_uint16(machine); // e_machine
+	for (uint i = 20; i < 64; i++) ds.write_uint8(0);
+	return ds.str();
+}
+
+void check_linux_target(const string&in dir, const string&in platform, uint16 machine, const string&in expected_defines, const string&in expected_output) {
+	string defines_path = spec::path(dir + "/defines.txt").make_absolute().to_string().replace("\\", "/");
+	string script = "void main() {\n\tstring res;\n";
+	string[] words = {"linux_arm64", "linux", "arm64", "desktop", "mobile"};
+	for (uint i = 0; i < words.length(); i++) script += "\t#if " + words[i] + "\n\tres += \"" + words[i] + ";\";\n\t#endif\n";
+	script += "\tfile f(\"" + defines_path + "\", \"wb\");\n\tf.write(res);\n\tf.close();\n}\n";
+	file f;
+	assert(f.open(dir + "/app.nvgt", "wb"));
+	f.write(script);
+	f.close();
+	process@ p = run({SCRIPT_EXECUTABLE, "-p" + platform, dir + "/app.nvgt"}, PROCESS_CAPTURE);
+	assert(@p != null && p.wait() == 0, "nvgt should accept -p" + platform);
+	assert(f.open(defines_path, "rb"));
+	string defines = f.read();
+	f.close();
+	assert(defines == expected_defines, "unexpected defines for -p" + platform + ": " + defines);
+	string stub = spec::path(SCRIPT_EXECUTABLE).make_parent().append("stub").append("nvgt_" + platform + ".bin").to_string();
+	bool created_stub = !file_exists(stub);
+	if (created_stub) {
+		string stub_dir = spec::path(stub).make_parent().to_string();
+		if (!directory_exists(stub_dir)) directory_create(stub_dir);
+		assert(f.open(stub, "wb"));
+		f.write(build_synthetic_elf_stub(machine));
+		f.close();
+	}
+	@p = run({SCRIPT_EXECUTABLE, "-p" + platform, "-C", "-q", dir + "/app.nvgt"}, PROCESS_CAPTURE);
+	int rc = @p != null ? p.wait() : -1;
+	if (created_stub) file_delete(stub);
+	assert(rc == 0, "compiling for " + platform + " failed with rc=" + rc);
+	assert(f.open(dir + "/" + expected_output, "rb"), "expected the " + platform + " executable to be called " + expected_output);
+	string header = f.read(20);
+	f.close();
+	assert(header.substr(0, 4) == "\x7f" + "ELF", "the ELF header must be restored");
+	datastream rd(header);
+	rd.binary = true;
+	rd.seek(18);
+	uint16 output_machine = rd.read_uint16();
+	assert(output_machine == machine, "unexpected ELF machine type " + output_machine);
+}
+
+void test_linux_arm64() {
+	if (SCRIPT_COMPILED) return;
+	string dir = "tmp/linux_arm64_test";
+	if (directory_exists(dir)) directory_delete(dir);
+	assert(directory_create(dir));
+	file f;
+	assert(f.open(dir + "/app.properties", "wb"));
+	f.write("build.linux_bundle = 0\n");
+	f.close();
+	check_linux_target(dir, "linux", 62, "linux;desktop;", "app"); // EM_X86_64
+	check_linux_target(dir, "linux_arm64", 183, "linux_arm64;linux;arm64;desktop;", "app_arm64"); // EM_AARCH64
+	assert(file_exists(dir + "/app"), "the x64 output should not be replaced by the ARM64 one");
+	assert(directory_delete(dir));
+}

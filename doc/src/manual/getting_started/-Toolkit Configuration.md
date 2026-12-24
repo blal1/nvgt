@@ -20,7 +20,7 @@ Finally, a special argument, two hyphens without any following text, indicates t
 The following is a list of all available command line arguments, though note that it is best to directly run `nvgt --help` yourself encase this list is in any way out of date as nvgt's --help argument will always be more accurate because the text it prints is dynamically generated.
 * -c, --compile: compile script in release mode
 * -C, --compile-debug: compile script in debug mode
-* -pplatform, --platform=platform: select target platform to compile for (auto|windows|windows_arm64|linux|mac|android|ios)
+* -pplatform, --platform=platform: select target platform to compile for (auto|windows|windows_arm64|linux|linux_arm64|mac|android|ios)
 * -q, --quiet: do not output anything upon successful compilation
 * -Q, --silent: do not output anything (work in progress), error status must be determined by process exit code (intended for automation)
 * -d, --debug: run with the Angelscript debugger
@@ -125,7 +125,7 @@ This section contains options that are directly related to the compiling/bundlin
 * linux_bundle = integer default 2: 0 no bundle, 1 folder, 2 .zip, 3 both folder and .zip
 * mac_bundle = integer default 2: 0 no bundle, 1 .app, 2 .dmg/.zip, 3 both .app and .dmg/.zip
 * no_success_message: specifically hides the compilation success message if defined
-* output_basename = string default set from input filename: the output file or directory name of the final compiled package without an extension
+* output_basename = string default set from input filename: the output file or directory name of the final compiled package without an extension. By default `_arm64` is added when compiling for linux_arm64 so that the x64 Linux package isn't overwritten, setting this option disables that. `$platform` is replaced with the name of the target platform.
 * precommand = string: a custom system command that will be executed before the build begins if no platform specific command is set
 * `precommand_<platform>` = string: allows the execution of custom prebuild commands on a per-platform basis
 * `precommand_<platform>_<debug or release>` = string: allows the execution of custom prebuild commands on a per-platform basis  with the condition of only exicuting on debug or release builds

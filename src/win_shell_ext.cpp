@@ -180,6 +180,7 @@ static const CompilePlatformDef kCompilePlatforms[] = {
 	{ L"nvgt_windows_arm64.bin", L"windows_arm64", L"Windows ARM64", 0x22 },
 	{ L"nvgt_mac.bin",           L"mac",           L"macOS",         0x24 },
 	{ L"nvgt_linux.bin",         L"linux",         L"Linux",         0x26 },
+	{ L"nvgt_linux_arm64.bin",   L"linux_arm64",   L"Linux ARM64",   0x2C },
 	{ L"nvgt_android.bin",       L"android",       L"Android",       0x28 },
 	{ L"nvgt_ios.bin",           L"ios",           L"iOS",           0x2A },
 };
