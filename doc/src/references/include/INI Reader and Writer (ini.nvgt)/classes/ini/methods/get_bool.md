@@ -1,11 +1,11 @@
 # get_bool
 Fetch a boolean value from the INI data given a section and key.
 
-`bool ini::get_bool(string section, string key, bool default_value = false);`
+`bool ini::get_bool(const string&in section, const string&in key, bool default_value = false);`
 
 ## Arguments:
-* string section: the section to get the value from (if any).
-* string key: the key of the value.
+* const string&in section: the section to get the value from (if any).
+* const string&in key: the key of the value.
 * bool default_value = false: the default value to return if the key isn't found.
 
 ## Returns:

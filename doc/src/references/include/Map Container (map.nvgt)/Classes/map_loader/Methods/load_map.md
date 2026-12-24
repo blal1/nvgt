@@ -9,7 +9,7 @@ map@ map_loader::load_map(const string&in code, bool allow_compilation, map@ map
 ## Arguments
 
 - const string&in code: The map source code or bytecode
-- bool allow_compilation: If true, code may be source code, which is compiled, or bytecode; if false, code is always treated as bytecode
+- bool allow_compilation: If true, code may be source code, which is compiled, or bytecode; if false, only bytecode is accepted
 - map@ map_object: An existing map object to populate, or null to create a new one using map_factory
 - string[]@ err: An array to receive error messages, or null
 
@@ -21,7 +21,7 @@ map@: A handle to the loaded map, or null if loading failed.
 
 This method handles both source code and bytecode. When `allow_compilation` is true and the code doesn't start with bytecode markers (`\x00` or `\x01`), it compiles the source code first.
 
-With `allow_compilation` set to false, passing source code or damaged bytecode crashes the program. Bytecode is not checked when it is loaded, so never load any from a source you don't trust, see the introduction to this include.
+With `allow_compilation` set to false, null is returned for source code, and the reason is added to err. Damaged bytecode can still crash the program. Bytecode is not checked when it is loaded, so never load any from a source you don't trust, see the introduction to this include.
 
 The map script must contain a `void map()` function which will be executed to populate the map with areas. Null is returned if the code doesn't compile, if there is no such function, or if it throws an exception. The reason is added to err.
 

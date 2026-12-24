@@ -5,12 +5,10 @@ Warning: Due to the fact that NVGT's timestamp precision is microseconds, round-
 
 ## Constructors
 
-| Signature | Purpose |
-| --- | --- |
-| `mp_timestamp(mp_ext &in);` | Construct an **mp_timestamp** object from an ext object of the correct type and format. If the ext object is not a timestamp, the type mismatch exception will be thrown, and if its payload has the wrong length or too many nanoseconds, an exception beginning with "msgpack invalid timestamp" will be. This constructor is used for explicit conversions. |
-| `mp_timestamp(int64 seconds, uint nanoseconds);` | Construct an **mp_timestamp** object holding the specified timestamp, expressed in seconds since the epoch and nanoseconds since that second. Throws an exception beginning with "msgpack invalid timestamp" if nanoseconds is greater than 999999999. |
-| `mp_timestamp(int64 microseconds);` | Construct an **mp_timestamp** object from the provided number of microseconds, which like the NVGT timestamp expresses the number of microseconds since the Unix epoch. |
-| `mp_timestamp(timestamp&);` | Construct an **mp_timestamp** object based on the provided NVGT timestamp object. |
+- `mp_timestamp(mp_ext &in);`: Construct an **mp_timestamp** object from an ext object of the correct type and format. If the ext object is not a timestamp, the type mismatch exception will be thrown, and if its payload has the wrong length or too many nanoseconds, an exception beginning with "msgpack invalid timestamp" will be. This constructor is used for explicit conversions.
+- `mp_timestamp(int64 seconds, uint nanoseconds);`: Construct an **mp_timestamp** object holding the specified timestamp, expressed in seconds since the epoch and nanoseconds since that second. Throws an exception beginning with "msgpack invalid timestamp" if nanoseconds is greater than 999999999.
+- `mp_timestamp(int64 microseconds);`: Construct an **mp_timestamp** object from the provided number of microseconds, which like the NVGT timestamp expresses the number of microseconds since the Unix epoch.
+- `mp_timestamp(timestamp&);`: Construct an **mp_timestamp** object based on the provided NVGT timestamp object.
 
 ## Methods
 ### as_microseconds

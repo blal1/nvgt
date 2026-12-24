@@ -8,4 +8,4 @@ Store a key/value entry in this section.
 * `const var&in value`: Value to store (string, integer, float/double, bool, or `json_array`).
 
 ## Returns:
-`bool`: `true` if stored, `false` if the key or the value is empty.
+`bool`: `true` if stored, `false` if the key is an empty string or the value is a `var` that contains nothing. An empty string is a valid value.

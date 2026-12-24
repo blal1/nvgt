@@ -13,6 +13,10 @@ Holds a JSON object and provides methods to load, change and save it.
 ## Remarks:
 The top level of the data must be a JSON object, which is text in braces. Text that contains only an array can't be loaded with this class, use the built-in `parse_json()` for that.
 
+To wrap a part of the data, pass the result of `get()` or of the call operator to the second constructor. `json player(world["player"])` does not compile, because the index operator can't be used directly in this place.
+
+The new object is a copy. Setting a key in it doesn't change the data it was taken from, so store it again with `set()` when you have finished, as in `world.set("player", player)`.
+
 ## Example:
 ```NVGT
 #include "json.nvgt"
@@ -20,7 +24,7 @@ The top level of the data must be a JSON object, which is text in braces. Text t
 void main() {
 	json world;
 	world.loads("""{"player": {"name": "Alex", "items": ["rope", "lantern"]}}""");
-	json player(world["player"]); // Wrap a part of the data to work with it.
+	json player(world.get("player")); // Wrap a part of the data to work with it.
 	alert("Player", string(player["name"]) + " has " + string(world("player.items[1]")));
 }
 ```

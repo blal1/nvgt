@@ -10,6 +10,6 @@ Continue a sound that was paused with `pause_sound()`.
 bool: true if the slot is in use and was paused, false otherwise.
 
 ## Remarks:
-This currently only restarts looping sounds. For a sound that does not loop, the method returns true but the sound stays silent. If you need to pause such sounds, play them with a sound object of your own.
+The sound continues from where it was paused.
 
 If the listener has moved out of range since the sound was paused, the sound starts when the listener comes back.

@@ -11,6 +11,8 @@ They are divided into these groups, each of which has a page of its own:
 * Limit constants are used with `sqlite3::limit`.
 * Status codes are defined for completeness, the plugin has no function that uses them.
 
+In spite of their name, these are ordinary global variables of the type int. Never assign a value to one of them. They can't be used as the labels of a switch statement either, as those must be constants, so compare values with if and else if instead.
+
 The `sqlite_pack` class doesn't need this include, because the plugin itself provides its constants.
 
 ## Example

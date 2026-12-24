@@ -18,7 +18,7 @@ The value of each sound can be more than a simple filename:
 * A tilde (`~`) at the beginning: the sound is looped until the user moves away or presses enter again.
 * A slash (`/`) at the beginning, after the tilde if there is one: `audio_prefix` isn't added.
 
-The intro is currently spoken twice when the menu opens, unless you pass a menu of which `automatic_intro` is false as in this example. The `select_sound` of the menu that you pass is emptied, so that it doesn't cover the sounds. It's only played for the last item.
+The `automatic_intro` property of the menu that you pass is set to false, as the function speaks the intro itself. The `select_sound` of the menu that you pass is emptied, so that it doesn't cover the sounds. It's only played for the last item.
 
 ## Example
 ```NVGT
@@ -30,8 +30,6 @@ void main() {
 	sounds.add("Footsteps", "step{1...5}.ogg");
 	sounds.add("Monster", "growl.ogg,roar.ogg");
 	sounds.add("Wind", "~wind.ogg");
-	menu m;
-	m.automatic_intro = false;
-	learn_game_sounds_menu(sounds, "sounds/", m);
+	learn_game_sounds_menu(sounds, "sounds/");
 }
 ```

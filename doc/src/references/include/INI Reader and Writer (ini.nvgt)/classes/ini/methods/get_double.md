@@ -1,12 +1,12 @@
 # get_double
 Fetch a double from the INI data given a section and key.
 
-`double ini::get_double(string section, string key, double default_value = 0.0);`
+`double ini::get_double(const string&in section, const string&in key, double default_value = 0);`
 
 ## Arguments:
-* string section: the section to get the value from (if any).
-* string key: the key of the value.
-* double default_value = 0.0: the default value to return if the key isn't found.
+* const string&in section: the section to get the value from (if any).
+* const string&in key: the key of the value.
+* double default_value = 0: the default value to return if the key isn't found.
 
 ## Returns:
 double: the value at the particular key if found, the default value if not.

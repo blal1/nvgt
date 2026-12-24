@@ -1,11 +1,11 @@
 # key_exists
 Determine if a particular key exists in the INI data.
 
-`bool ini::key_exists(string section, string key);`
+`bool ini::key_exists(const string&in section, const string&in key);`
 
 ## Arguments:
-* string section: the name of the section to look for the key in.
-* string key: the name of the key.
+* const string&in section: the name of the section to look for the key in.
+* const string&in key: the name of the key.
 
 ## Returns:
 bool: true if the specified key exists, false otherwise.

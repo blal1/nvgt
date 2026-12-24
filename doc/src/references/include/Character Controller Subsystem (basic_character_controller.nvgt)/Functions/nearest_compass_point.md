@@ -17,4 +17,4 @@ float nearest_compass_point(const float deg, const float step = 2.8125);
 
 ## Remarks
 
-In current versions the yaw is hardly changed: 47 with a step of 45 gives 47 rather than 45, as the number of steps is rounded to 5 decimal places instead of to a whole number. Use `snap_to_degree()` instead, or `round(yaw / step, 0) * step`.
+For example, 47 with a step of 45 gives 45, and 350 gives 0. To choose from a list of angles that aren't evenly spaced, use `snap_to_degree()`.

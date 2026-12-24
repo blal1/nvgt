@@ -110,8 +110,12 @@ This method functions very similarly to `get_value`, including its behavior in r
 ### try_read_value
 Attempt to read a value from a msgpack stream, working through all steps possible.
 ```nvgt
-mp_decoder_state try_read_value();
+mp_decoder_state try_read_value(bool skip = false);
 ```
+
+#### Arguments
+
+- `bool skip`: Whether to jump over the content of a str, bin or ext value instead of storing it. There is then no value to retrieve, and the state becomes **MPDS_READY**. It has no effect on arrays and maps. Defaults to false.
 
 #### Returns
 `mp_decoder_state`: The state of the decoder after the attempted read.
@@ -133,7 +137,7 @@ mp_decoder_state read_format(mp_format &out outformat = void);
 `mp_decoder_state`: The state of the decoder after attempting to read a format byte. The resulting state indicates what methods should be called next.
 
 #### Remarks
-Depending on the specific format encountered, the decoder will most likely need to read more data to build a whole value, but the specifics vary for each format. Sometimes it must read a count (which is also used for reading integers and floats), sometimes it must read an extension type code, sometimes it must read the contents of a string, bin, map or array, and sometimes it can transition to **MPDS_READ** immediately, which is the case for small integers, booleans and nil. It can also return **MPDS_INVALID** indicating an invalid format byte. attempting to call this method in any state other than **MPDS_READY** will return **MPDS_INVALID_OPERATION** immediately.
+Depending on the specific format encountered, the decoder will most likely need to read more data to build a whole value, but the specifics vary for each format. Sometimes it must read a count (which is also used for reading integers and floats), sometimes it must read an extension type code, sometimes it must read the contents of a string, bin, map or array, and sometimes it can transition to **MPDS_READ** immediately, which is the case for small integers, booleans and nil. It can also return **MPDS_INVALID** indicating an invalid format byte. Attempting to call this method in any state other than **MPDS_READY** will return **MPDS_INVALID_OPERATION** immediately, except that it returns **MPDS_END_DATA** again if the decoder is in that state.
 
 ### read_count
 Read the count (size) or numeric value of the item indicated by the previously read format.
@@ -170,8 +174,12 @@ This method simply reads a signed 8-bit integer from the stream, which represent
 ### read_content
 Reads the contents of a msgpack value from the stream.
 ```nvgt
-mp_decoder_state read_content();
+mp_decoder_state read_content(bool skip = false);
 ```
+
+#### Arguments
+
+- `bool skip`: Whether to jump over the content of a str, bin or ext value instead of storing it. There is then no value to retrieve, and the state becomes **MPDS_READY**. It has no effect on arrays and maps. Defaults to false.
 
 #### Returns
 `mp_decoder_state`: The state of the decoder after attempting to read the content. The resulting state indicates what methods should be called next.
@@ -189,3 +197,22 @@ Should the recursive decoder ever end up in an invalid state, this will reach th
 
 If the content has been read completely, the decoder will transition to **MPDS_READ** and the value may then be obtained, as there are no steps after this for any kind of value.
 Calling this method in any state other than **MPDS_CONTENT** will return **MPDS_INVALID_OPERATION** immediately.
+
+## Example
+```NVGT
+#include "msgpack.nvgt"
+
+void main() {
+	// Data that arrives in two parts, cut in the middle of the second string.
+	string data = mp_dumps(mp_value("hello")) + mp_dumps(mp_value("world")) + mp_dumps(mp_value("again"));
+	string[] parts = {data.substr(0, 8), data.substr(8)};
+	mp_decoder decoder;
+	string received;
+	for (uint i = 0; i < parts.length(); i++) {
+		decoder.push(parts[i]);
+		while (decoder.try_read_value() == MPDS_READ)
+			received += "Part " + (i + 1) + " completed the value " + decoder.get_value().get_string() + ".\n";
+	}
+	alert("Decoder", received);
+}
+```

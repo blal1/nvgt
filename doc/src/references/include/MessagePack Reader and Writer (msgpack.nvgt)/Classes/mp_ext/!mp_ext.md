@@ -25,6 +25,6 @@ Ext objects support equality comparison (`==`) which compares by type and data.
 
 An ext object with the type code **MP_EXT_TIMESTAMP** can be cast to an **mp_timestamp** object.
 
-An ext object with the type code **MP_EXT_VECTOR** can be converted to a **vector** object defined by NVGT, using the explicit conversion of the form `vector(ext)`.
+An ext object with the type code **MP_EXT_VECTOR** can be converted to a **vector** object defined by NVGT, using the explicit conversion of the form `vector(ext)`. The type mismatch exception is thrown if the type code is another one or the payload isn't 12 bytes long.
 A **vector** object can likewise be implicitly or explicitly converted to an ext object.  
 The serialization of vectors, which is a custom implementation by this library, is achieved by using the type code 86 (ASCII V), and a payload consisting of the three floats (in network byte order) written in the order x y z.

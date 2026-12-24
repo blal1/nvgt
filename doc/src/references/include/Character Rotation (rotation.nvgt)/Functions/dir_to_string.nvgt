@@ -2,13 +2,12 @@
 	Get the name of a direction.
 	string dir_to_string(int direction, bool more_detail = true);
 	## Arguments:
-		* int direction: the direction in degrees, 0 or more. Angles of 360 and above wrap around.
+		* int direction: the direction in degrees. Negative angles and those of 360 and above wrap around, so -10 is the same as 350.
 		* bool more_detail = true: whether to use 16 names, such as north - northeast, or only the 8 main ones.
 	## Returns:
 		string: the name in English.
 	## Remarks:
 		With more detail, the names of the 8 main directions are only used for the exact angles, such as 45. Everything in between gets the name of the direction between the two, so 1 degree is already north - northeast. Without it the angle is rounded down to the last main direction.
-		Bring a negative direction into range with degree_limit() first. Otherwise the result can be wrong: -10 gives north - northeast instead of north - northwest.
 		The names come from the global arrays rotation_directions and detailed_rotation_directions.
 */
 

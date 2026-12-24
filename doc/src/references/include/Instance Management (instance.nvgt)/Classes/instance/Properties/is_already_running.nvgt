@@ -1,6 +1,8 @@
 /**
 	Determines if an instance of the application is already running.
 	bool instance::is_already_running;
+	## Remarks:
+		This is checked again each time you read the property. If the other copy has closed in the meantime, the result is false, and your copy counts as the running one from then on.
 */
 
 // Example:

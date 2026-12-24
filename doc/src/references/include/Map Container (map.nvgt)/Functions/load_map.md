@@ -9,7 +9,7 @@ map@ load_map(const string&in code, bool allow_compilation = true, map@ map_obje
 ## Arguments
 
 - const string&in code: The map source code or bytecode
-- bool allow_compilation: If true (default), code may be source code or bytecode; if false, expects bytecode, and crashes when given anything else
+- bool allow_compilation: If true (default), code may be source code or bytecode; if false, only bytecode is accepted and null is returned for source code
 - map@ map_object: Optional existing map object to populate
 - string[]@ err: Optional array to receive error messages
 

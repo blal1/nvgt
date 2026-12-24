@@ -1,5 +1,5 @@
 # close
-Save the settings and empty the object.
+Save the settings and stop using the file.
 
 `bool settings::close(bool save_data = true);`
 
@@ -10,6 +10,6 @@ Save the settings and empty the object.
 bool: true on success, false if the object isn't active or the file could not be saved.
 
 ## Remarks:
-Don't use the object after this until you have called `setup()` again. The `active` property is still true, but all values are gone from memory, so writing one would replace the file with one that contains nothing else.
+The object isn't active after this. Writing a value fails, and reading one gives the default value, until you call `setup()` again.
 
 If `instant_save` is true, there is no need to call this, as everything is saved already.

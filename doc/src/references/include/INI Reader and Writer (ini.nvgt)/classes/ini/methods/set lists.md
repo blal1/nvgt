@@ -15,4 +15,4 @@ Store an array of values in a single key.
 bool: true if the list was stored, false if the section doesn't exist or a name is invalid.
 
 ## Remarks:
-Commas and colons in the strings of a list are kept. Empty strings are left out. Read the list with the method of the same type, as described in "get_string_list, get_double_list, get_bool_list".
+Commas, colons and semicolons in the strings of a list are kept. Empty strings are left out. Read the list with the method of the same type, as described in "get_string_list, get_double_list, get_bool_list".

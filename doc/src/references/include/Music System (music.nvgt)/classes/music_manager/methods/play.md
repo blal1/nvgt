@@ -26,6 +26,7 @@ These options add an introduction:
 
 These options control how the track starts:
 * f=milliseconds: fade the track in.
+* startpos=seconds: start the track at this position.
 * p=pitch: the pitch in percent. The default is 100.
 * v=volume: the volume, where 0 is the original volume. Values below -50 are treated as -50.
 * instaplay: start at once, without fading out the track that is playing. This sets the next two options to 0.
@@ -34,7 +35,7 @@ These options control how the track starts:
 
 Note that some options are in seconds and others in milliseconds.
 
-The options predelay, repeat_f and repeat_intro are recognized but currently have no effect. The startpos option, meant to start the track at a given number of seconds, currently seeks to 1000 times that position, so do not use it.
+The options predelay, repeat_f and repeat_intro are recognized but currently have no effect.
 
 ## Example:
 ```NVGT

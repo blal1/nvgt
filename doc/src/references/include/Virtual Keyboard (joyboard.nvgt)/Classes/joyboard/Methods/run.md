@@ -8,4 +8,7 @@ Show the keyboard and wait until the player confirms or cancels.
 * `const string&in default_text = ""`: Text that the player can edit.
 
 ## Returns:
-`string`: The typed text, or an empty string if the player cancelled.
+`string`: The typed text, or an empty string if the player cancelled or confirmed without any text.
+
+## Remarks:
+This also returns an empty string at once if the layout has no rows. No other code of your game runs until the method returns.
