@@ -70,9 +70,11 @@ public:
 class coordinate_map {
 	ankerl::unordered_dense::map<hashpoint, map_frame*, hashpoint_hash, hashpoint_equals> frames[total_frame_sizes];
 	int ref_count;
+	int active_searches; // More than 1 if a filter callback searches too.
+	std::vector<map_frame*> discarded_frames; // Those of a reset by a filter callback, which the active searches could still use.
 public:
 	std::unordered_set<map_area*> areas;
-	coordinate_map() : ref_count(1) {}
+	coordinate_map() : ref_count(1), active_searches(0) {}
 	void add_ref();
 	void release();
 	vector3 get_frame_coordinates(int x, int y, int z, int size);

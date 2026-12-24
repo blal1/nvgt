@@ -83,6 +83,39 @@ void test_coordinate_map_filter_uses_map() {
 	assert(areas.length() == 2 and areas[0].data1 == "the first area, which is removed" and !areas[0].framed);
 	@filtered_map = null;
 }
+class map_area_probe {
+	int[]@ destroyed;
+	map_area_probe() {}
+	map_area_probe(int[]@ destroyed) { @this.destroyed = destroyed; }
+	~map_area_probe() { if (@destroyed != null) destroyed[0]++; }
+}
+void test_coordinate_map_equal_priorities() {
+	int[] destroyed(1);
+	{
+		coordinate_map m;
+		for (int i = 0; i < 3; i++) m.add_area(0, 5, 0, 5, 0, 0, 0, any(@map_area_probe(destroyed)), "area " + i, "", "", 1);
+		for (int i = 0; i < 20; i++) assert(m.get_area(1, 1, 0).data1 == "area 0"); // Each of these once released the first area too often and kept another one forever.
+		assert(destroyed[0] == 0 and m.get_areas(1, 1, 0).length() == 3);
+	}
+	garbage_collect();
+	assert(destroyed[0] == 3);
+}
+bool resetting_filter(coordinate_map_area@ area) {
+	filtered_map.reset();
+	filtered_map.add_area(0, 5, 0, 5, 0, 0, 0, null, "new", "", "", 0);
+	return true;
+}
+void test_coordinate_map_reset_in_filter() {
+	coordinate_map m;
+	@filtered_map = m;
+	for (int i = 0; i < 50; i++) m.add_area(0, 5, 0, 5, 0, 0, 0, null, "old", "", "", 0);
+	assert(m.get_areas(1, 1, 0, 0, resetting_filter).length() <= 2); // The frame being searched was once deleted.
+	coordinate_map_area@[]@ areas = m.get_areas(0, 40, 0, 40, 0, 0);
+	assert(areas.length() == 1 and areas[0].data1 == "new");
+	m.get_area(1, 1, 0, -1, 0, resetting_filter);
+	assert(m.get_areas(1, 1, 0).length() == 1);
+	@filtered_map = null;
+}
 void test_coordinate_map_rotation_lookup() {
 	coordinate_map m;
 	coordinate_map_area@ a = m.add_area(32, 50, 32, 40, 0, 0, half_turn, null, "", "", "", 1);

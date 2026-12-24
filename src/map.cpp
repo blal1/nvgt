@@ -308,6 +308,8 @@ map_area* coordinate_map::add_area(float minx, float maxx, float miny, float max
 	return a;
 }
 void coordinate_map::get_areas(float minx, float maxx, float miny, float maxy, float minz, float maxz, float d, std::vector<map_area*>& local_areas, bool priority_check, asIScriptFunction* filter_callback, asINT64 flags, asINT64 excluded_flags) {
+	add_ref(); // A filter callback could release or reset the map.
+	active_searches++;
 	int p = std::numeric_limits<int>::min(); // The lowest priority that still matters.
 	if (minx == maxx && miny == maxy && minz == maxz && d <= 0) {
 		for (int i = total_frame_sizes - 1; i >= 0; i--) {
@@ -330,14 +332,16 @@ void coordinate_map::get_areas(float minx, float maxx, float miny, float maxy, f
 		}
 	}
 	if (priority_check && local_areas.size() > 1) {
-		map_area* final = NULL;
-		for (auto i : local_areas) {
-			if (!final || i->priority > final->priority) final = i;
-		}
-		if (final) std::swap(final, local_areas[local_areas.size() - 1]);
+		auto final = std::max_element(local_areas.begin(), local_areas.end(), [](const map_area* a1, const map_area* a2) { return a1->priority < a2->priority; });
+		std::iter_swap(final, local_areas.end() - 1); // Every area must stay in the list, as each has a reference to release.
 	} else if (local_areas.size() > 1)
 		sort(local_areas.begin(), local_areas.end(), map_area_sort);
 	if (filter_callback) filter_callback->Release();
+	if (--active_searches == 0) {
+		for (map_frame* f : discarded_frames) delete f;
+		discarded_frames.clear();
+	}
+	release();
 }
 CScriptArray* coordinate_map::get_areas_script(float x, float y, float z, float d, asIScriptFunction* filter_callback, asINT64 flags, asINT64 excluded_flags) {
 	std::vector<map_area*> local_areas;
@@ -380,7 +384,8 @@ void coordinate_map::reset() {
 	for (int i = 0; i < total_frame_sizes; i++) {
 		for (auto f : frames[i]) {
 			f.second->reset();
-			delete f.second;
+			if (active_searches > 0) discarded_frames.push_back(f.second);
+			else delete f.second;
 		}
 		frames[i].clear();
 	}
