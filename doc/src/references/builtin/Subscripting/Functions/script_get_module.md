@@ -11,4 +11,6 @@ Get a script module by name, creating it if needed.
 script_module@: the module, or null if mode is 0 and there is no module with the name.
 
 ## Remarks:
+A mode of 2 throws an exception if the existing module is running, such as nvgt_game.
+
 See script_module for an example.

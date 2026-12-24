@@ -193,6 +193,10 @@ std::string get_call_stack_ctx(asIScriptContext* ctx) {
 	snprintf(tmp, 4096, "Call stack size: %d\r\n\r\n", size);
 	std::string stack = tmp;
 	for (asUINT i = 0; i < size; i++) {
+		if (size > 200 && i == 100) { // After endless recursion there can be tens of thousands.
+			stack += Poco::format("(%u functions are left out here)\r\n\r\n", size - 120);
+			i = size - 20;
+		}
 		const char* section = nullptr;
 		int line = 0, col = 0;
 		asIScriptFunction* func = ctx->GetFunction(i);
@@ -642,6 +646,16 @@ public:
 		return to_copy;
 	}
 };
+// The module of the game itself, or one with a function on the current call stack, can't be destroyed without pulling the code away under the feet of whatever is executing it.
+static bool script_module_is_running(asIScriptModule* mod) {
+	if (strcmp(mod->GetName(), "nvgt_game") == 0) return true;
+	asIScriptContext* ctx = asGetActiveContext();
+	for (asUINT i = 0; ctx && i < ctx->GetCallstackSize(); i++) {
+		asIScriptFunction* func = ctx->GetFunction(i);
+		if (func && func->GetModule() == mod) return true;
+	}
+	return false;
+}
 class script_module {
 	std::string mod_name;
 	asIScriptModule* get_mod() { return g_ScriptEngine->GetModule(mod_name.c_str(), asGM_ONLY_IF_EXISTS); }
@@ -730,7 +744,7 @@ public:
 	int bind_imported_function(asUINT index, asIScriptFunction* func) {
 		if (!get_mod())
 			return asNO_MODULE;
-		if (!func)
+		if (!func || index >= get_mod()->GetImportedFunctionCount())
 			return asNO_FUNCTION;
 		return get_mod()->BindImportedFunction(index, func);
 	}
@@ -770,6 +784,7 @@ public:
 	}
 	void discard() {
 		if (!get_mod()) return;
+		if (script_module_is_running(get_mod())) throw Poco::IllegalStateException("can't discard a module that is running");
 		get_mod()->Discard();
 	}
 	asDWORD get_function_count() {
@@ -801,7 +816,7 @@ public:
 		return get_mod()->GetFunctionByDecl(name.c_str());
 	}
 	const std::string get_imported_function_decl(asDWORD index) {
-		if (!get_mod())
+		if (!get_mod() || index >= get_mod()->GetImportedFunctionCount())
 			return "";
 		const char* result = get_mod()->GetImportedFunctionDeclaration(index);
 		if (!result) return "";
@@ -813,7 +828,7 @@ public:
 		return get_mod()->GetImportedFunctionIndexByDecl(decl.c_str());
 	}
 	const std::string get_imported_function_module(asDWORD index) {
-		if (!get_mod())
+		if (!get_mod() || index >= get_mod()->GetImportedFunctionCount())
 			return "";
 		const char* result = get_mod()->GetImportedFunctionSourceModule(index);
 		if (!result) return "";
@@ -883,8 +898,9 @@ public:
 	}
 };
 script_module* script_get_module(const std::string& name, int mode) {
-	bool exists = false;
-	if (mode != asGM_ALWAYS_CREATE) exists = g_ScriptEngine->GetModule(name.c_str(), asGM_ONLY_IF_EXISTS) != NULL;
+	asIScriptModule* existing = g_ScriptEngine->GetModule(name.c_str(), asGM_ONLY_IF_EXISTS);
+	if (mode == asGM_ALWAYS_CREATE && existing && script_module_is_running(existing)) throw Poco::IllegalStateException("can't replace a module that is running");
+	bool exists = mode != asGM_ALWAYS_CREATE && existing;
 	asIScriptModule* mod = g_ScriptEngine->GetModule(name.c_str(), (asEGMFlags)mode);
 	if (!mod) return NULL;
 	return new script_module(mod, exists);
