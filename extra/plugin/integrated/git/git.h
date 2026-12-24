@@ -15,16 +15,19 @@
 #include <scriptarray.h>
 #include <string>
 #include <cstring>
+#include <memory>
 
 git_strarray as_strarray2git_strarray(CScriptArray* as_array);
 
 class nvgt_git_repository_entry;
 class nvgt_git_repository_commit;
 class nvgt_git_repository_commit_iterator;
+typedef std::shared_ptr<git_repository> git_repository_ptr; // Commits and iterators use the repository, so each keeps it alive even if the script closes it first.
 class nvgt_git_repository {
-	git_repository* repo;
+	git_repository_ptr repo;
 	git_index* index;
 	int ref_count;
+	int opened(int result, git_repository* r);
 public:
 	asIScriptFunction* match_callback;
 	std::string match_callback_payload;
@@ -58,11 +61,12 @@ public:
 
 class nvgt_git_repository_commit {
 	int ref_count;
+	git_repository_ptr repo;
 	void get_signatures();
 public:
 	git_commit* commit;
 	std::string committer, committer_email, author, author_email;
-	nvgt_git_repository_commit(git_commit* c) : commit(c), ref_count(1) {}
+	nvgt_git_repository_commit(git_commit* c, const git_repository_ptr& repo) : commit(c), repo(repo), ref_count(1) {}
 	void add_ref() { asAtomicInc(ref_count); }
 	void release() { if (asAtomicDec(ref_count) < 1) { git_commit_free(commit); delete this; } }
 	unsigned int get_time() { return git_commit_time(commit); }
@@ -80,6 +84,7 @@ public:
 };
 class nvgt_git_repository_commit_iterator {
 	int ref_count;
+	git_repository_ptr repo;
 	git_revwalk* walker;
 	git_diff_options dopts;
 	git_pathspec* pspec;
@@ -89,7 +94,7 @@ class nvgt_git_repository_commit_iterator {
 	int start, count, current_entry, inserted_entries;
 public:
 	nvgt_git_repository_commit* commit;
-	nvgt_git_repository_commit_iterator(git_revwalk* w, CScriptArray* path_filter, const std::string& author_filter, const std::string& message_filter, git_time_t min_time_filter, git_time_t max_time_filter, unsigned int start, unsigned int count) : ref_count(1), walker(w), commit(NULL), dopts(GIT_DIFF_OPTIONS_INIT), author_filter(author_filter), message_filter(message_filter), min_time_filter(min_time_filter), max_time_filter(max_time_filter), start(start), count(count), current_entry(-1), inserted_entries(0), pspec(NULL), path_filter(path_filter) { if (path_filter) path_filter->AddRef(); if (path_filter && path_filter->GetSize() > 0) { dopts.pathspec = as_strarray2git_strarray(path_filter); git_pathspec_new(&pspec, &dopts.pathspec); } }
+	nvgt_git_repository_commit_iterator(git_revwalk* w, const git_repository_ptr& repo, CScriptArray* path_filter, const std::string& author_filter, const std::string& message_filter, git_time_t min_time_filter, git_time_t max_time_filter, unsigned int start, unsigned int count) : ref_count(1), repo(repo), walker(w), commit(NULL), dopts(GIT_DIFF_OPTIONS_INIT), author_filter(author_filter), message_filter(message_filter), min_time_filter(min_time_filter), max_time_filter(max_time_filter), start(start), count(count), current_entry(-1), inserted_entries(0), pspec(NULL), path_filter(path_filter) { if (path_filter) path_filter->AddRef(); if (path_filter && path_filter->GetSize() > 0) { dopts.pathspec = as_strarray2git_strarray(path_filter); git_pathspec_new(&pspec, &dopts.pathspec); } }
 	void add_ref() { asAtomicInc(ref_count); }
 	void release() { if (asAtomicDec(ref_count) < 1) { git_revwalk_free(walker); if (dopts.pathspec.count) { free(dopts.pathspec.strings); git_pathspec_free(pspec); } if (path_filter) path_filter->GetArrayObjectType()->GetEngine()->ReleaseScriptObject(path_filter, path_filter->GetArrayObjectType()) /* Its own Release crashes here, as the plugin can't free the engine's memory. */; if (commit) commit->release(); delete this; } }
 	nvgt_git_repository_commit* get_commit() { if (commit) commit->add_ref(); return commit; } // Null until the iterator was advanced.
@@ -97,17 +102,18 @@ public:
 };
 
 class nvgt_git_repository_entry {
-	const git_index_entry* entry;
+	git_index_entry entry; // A copy, because the index frees its own when it's changed or closed.
+	std::string path;
 	int ref_count;
 public:
-	nvgt_git_repository_entry(const git_index_entry* e) : entry(e), ref_count(1) {}
+	nvgt_git_repository_entry(const git_index_entry* e) : entry(*e), path(e->path), ref_count(1) { entry.path = path.c_str(); }
 	void add_ref() { asAtomicInc(ref_count); }
 	void release() { if (asAtomicDec(ref_count) < 1) delete this; }
-	unsigned int get_ctime() { return entry->ctime.seconds; }
-	unsigned int get_mtime() { return entry->mtime.seconds; }
-	unsigned int get_file_size() { return entry->file_size; }
-	const std::string get_oid() { const char* o = git_oid_tostr_s(&entry->id); return std::string(o, strlen(o)); }
-	const std::string get_path() { return std::string((const char*)entry->path, strlen(entry->path)); }
+	unsigned int get_ctime() { return entry.ctime.seconds; }
+	unsigned int get_mtime() { return entry.mtime.seconds; }
+	unsigned int get_file_size() { return entry.file_size; }
+	const std::string get_oid() { const char* o = git_oid_tostr_s(&entry.id); return std::string(o, strlen(o)); }
+	const std::string get_path() { return path; }
 };
 
 void RegisterGit(asIScriptEngine* engine);
