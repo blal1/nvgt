@@ -18,7 +18,7 @@ Put a space between arguments, and give the script after them: `nvgt -c -pwindow
 * -C, --compile-debug: compile the script in debug mode.
 * -pplatform, --platform=platform: the platform to compile for: auto (the one you are using, which is the default), windows, windows_arm64, linux, linux_arm64, mac, android or ios.
 * -q, --quiet: print nothing when compilation succeeds.
-* -Q, --silent: print as little as possible, even for errors. Meant for automation, where the exit code tells whether it worked.
+* -Q, --silent: print nothing about compilation, not even errors. Meant for automation, where the exit code tells whether it worked.
 * -d, --debug: run the script with the debugger, see Debugging Scripts.
 * -wlevel, --warnings=level: what to do with script warnings: 0 ignores them (default), 1 prints them, 2 treats them as errors.
 * -apath, --asset=path: bundle an asset when compiling, like `#pragma asset`. Can be repeated.
@@ -27,7 +27,7 @@ Put a space between arguments, and give the script after them: `nvgt -c -pwindow
 * -Idirectory, --include-directory=directory: add a directory to search for included scripts. Can be repeated.
 * -sname=value, --set=name=value: set any of the configuration options listed below, for example `-sbuild.windows_bundle=1`. Can be repeated.
 * -Spath, --settings=path: load an additional configuration file. Can be repeated.
-* -P[path], --generate-predefined[=path]: write a description of NVGT's functions and classes that code editors can use for completion. The default file name is as.predefined. Because the path is optional, it can't be separated by a space.
+* -P[path], --generate-predefined[=path]: write a description of NVGT's functions and classes that code editors can use for completion. The default file name is as.predefined. Because the path is optional, it can't be separated by a space. If you also give a script, as in `nvgt -P mygame.nvgt`, the plugins that it loads are included, and the script must compile without errors.
 * --callbacks: run the script with the `app_init`, `app_iterate`, `app_event` and `app_quit` functions.
 * --legacy: run the script with its `main` function.
 * -V, --version: print version information and exit.

@@ -102,14 +102,17 @@ int question(const std::string& title, const std::string& text, bool can_cancel,
 	if (can_cancel) buttons.push_back("~Cancel");
 	return message_box(title, text, buttons, flags);
 }
-void message(const std::string& text, const std::string& header) { // Usually used internally by NVGT's c++ code to print an error first to stdout if that's available, then to a message box if that's enabled.
+void message(const std::string& text, const std::string& header) { // Usually used internally by NVGT's c++ code to print an error or warning to stderr, or to show it in a message box if that's enabled.
+	if (Poco::Util::Application::instance().config().hasOption("application.silent")) return;
 	std::string tmp = header;
 	tmp += ": ";
 	tmp += text;
 	if (Poco::Util::Application::instance().config().hasOption("application.gui")) {
 		alert(header, text);
 		return;
-	} else printf("%s\n", tmp.c_str());
+	}
+	fflush(stdout); // So that the message appears after anything that was printed before it.
+	fprintf(stderr, "%s\n", tmp.c_str());
 }
 std::string ClipboardGetText() {
 	InputInit();
