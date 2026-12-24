@@ -1,6 +1,6 @@
 if(NVGT_TARGET STREQUAL "windows")
 	set(compile_options /arch:AVX)
-elseif(NOT NVGT_TARGET STREQUAL "android")
+elseif(NOT NVGT_TARGET STREQUAL "android" AND NOT NVGT_LINUX_ARCH STREQUAL "arm64")
 	set(compile_options -mavx -maes)
 endif()
 if(NVGT_TARGET STREQUAL "windows")
