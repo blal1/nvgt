@@ -67,7 +67,7 @@ The file name is given without its directory, also for included files. If there 
 You can also set breakpoints from the script:
 * `void debug_break()`: pauses the script immediately.
 * `void debug_add_file_breakpoint(const string&in filename, int line)`: sets a breakpoint at a line.
-* `void debug_add_func_breakpoint(const string&in function_name)`: sets a breakpoint at the beginning of a function. If several classes or namespaces have a function with this name, put the class or namespace in front, for example `debug_add_func_breakpoint("player::jump")`. The command b doesn't accept such a name.
+* `void debug_add_func_breakpoint(const string&in function_name)`: sets a breakpoint at the beginning of a function. If several classes or namespaces have a function with this name, put the class or namespace in front, for example `debug_add_func_breakpoint("player::jump")`. The command b accepts such a name as well.
 
 None of them does anything if the script isn't being debugged, so they can remain in the script while you work on it. debug_break is useful for problems that rarely occur, since you can put it inside an `if`, for example `if (health < 0) debug_break();`.
 

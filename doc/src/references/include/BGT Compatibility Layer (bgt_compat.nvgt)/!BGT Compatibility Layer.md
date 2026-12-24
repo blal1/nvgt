@@ -152,7 +152,7 @@ None of these functions can read data that was encrypted by BGT.
 * `string string_encrypt(const string&in the_string, const string&in encryption_key)`: string_aes_encrypt.
 * `string string_decrypt(const string&in the_string, const string&in encryption_key)`: string_aes_decrypt.
 * `bool file_encrypt(const string&in input_file, const string&in output_file, string key)`: writes an encrypted copy of a file with an `asset_encryptor`. Returns false if one of the files can't be opened.
-* `bool file_decrypt(const string&in input_file, const string&in output_file, string key)`: decrypts such a copy with an `asset_decryptor`. Returns false if one of the files can't be opened. If the key is wrong or the file wasn't made by file_encrypt, it throws an exception, and the output file is left behind empty.
+* `bool file_decrypt(const string&in input_file, const string&in output_file, string key)`: decrypts such a copy with an `asset_decryptor`. Returns false if one of the files can't be opened, the key is wrong, or the file wasn't made by file_encrypt.
 * `string generate_computer_id(const string&in application_id, bool hardware_only)`: generate_system_fingerprint. The second argument is ignored. Don't expect the value that BGT returned for the same computer.
 
 The input and output file must be different, and the whole file is loaded into memory.
@@ -167,13 +167,8 @@ void main() {
 		println("The file can't be encrypted.");
 		return;
 	}
-	try {
-		file_decrypt("secret.dat", "readable.txt", "my key");
-		println(file_get_contents("readable.txt"));
-		file_decrypt("secret.dat", "readable.txt", "another key");
-	} catch {
-		println("The file can't be decrypted: " + get_exception_info());
-	}
+	if (file_decrypt("secret.dat", "readable.txt", "my key")) println(file_get_contents("readable.txt"));
+	if (!file_decrypt("secret.dat", "readable.txt", "another key")) println("The file can't be decrypted with this key.");
 }
 ```
 
