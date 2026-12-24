@@ -27,7 +27,7 @@ std::string url_encode(const std::string& url) {
 			r << "+";
 		else {
 			char tmp[4];
-			snprintf(tmp, 4, "%%%02X", url[i]);
+			snprintf(tmp, 4, "%%%02X", (unsigned char)url[i]);
 			r << tmp;
 		}
 	}
@@ -37,7 +37,7 @@ std::string url_decode(const std::string& url) {
 	std::stringstream r;
 	for (int i = 0; i < url.size(); i++) {
 		if (url[i] == '+') r << " ";
-		else if (url[i] == '%' && i < url.size() - 2) {
+		else if (url[i] == '%' && i + 2 < url.size()) {
 			char ch = strtol(url.substr(i + 1, 2).c_str(), NULL, 16);
 			r << ch;
 			i += 2;
