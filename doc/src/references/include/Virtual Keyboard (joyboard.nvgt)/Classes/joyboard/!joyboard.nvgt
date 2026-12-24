@@ -1,0 +1,27 @@
+/**
+	A virtual keyboard that can be used with a controller, and customized.
+	joyboard();
+	## Properties:
+		* string[][] layout: the rows of keys, one of the layout constants or your own. JOYBOARD_QWERTY by default.
+		* bool wrap = true: whether moving past an edge continues on the opposite side.
+		* bool allow_escape = true: whether the player can cancel.
+		* joystick@ stick: the controller to listen to, set by `configure_joystick`.
+		* int stick_threshold = 8000: how far a stick must be from its center to count as a movement, up to 32767.
+		* int max_length = 0: the most bytes that can be typed, or 0 for no limit.
+	## Remarks:
+		Everything is spoken with `screen_reader_speak`. To speak in another way, inherit from this class and override its `void speak(const string&in text)` method.
+*/
+
+// Example:
+#include "joyboard.nvgt"
+
+void main() {
+	show_window("Example");
+	joystick pad;
+	joyboard kb;
+	kb.configure_joystick(pad);
+	// Your own layout, where words such as "enter" stand for special keys.
+	kb.layout = {{"a", "b", "c"}, {JOYBOARD_KEY_SPACE, JOYBOARD_KEY_BACKSPACE, JOYBOARD_KEY_ENTER}};
+	string text = kb.run("Type something");
+	alert("Result", text.empty() ? "You cancelled" : text);
+}

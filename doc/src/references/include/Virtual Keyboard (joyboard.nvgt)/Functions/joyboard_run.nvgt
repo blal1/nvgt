@@ -1,0 +1,22 @@
+/**
+	Show the virtual keyboard and return what the player typed.
+	string joyboard_run(const string&in title = "", const string&in default_text = "", int layout = JOYBOARD_LAYOUT_QWERTY, int max_length = 0);
+	## Arguments:
+		* const string&in title = "": spoken once when the keyboard appears.
+		* const string&in default_text = "": text that the player can edit.
+		* int layout = JOYBOARD_LAYOUT_QWERTY: one of the JOYBOARD_LAYOUT_* constants.
+		* int max_length = 0: the most bytes that can be typed, or 0 for no limit. An accented letter usually takes 2 bytes.
+	## Returns:
+		string: The typed text, or an empty string if the player cancelled.
+	## Remarks:
+		This function only listens to the keyboard, use the `joyboard` class to support a controller.
+*/
+
+// Example:
+#include "joyboard.nvgt"
+
+void main() {
+	show_window("Example");
+	string name = joyboard_run("Enter your name");
+	alert("Hello", name.empty() ? "You cancelled" : "You entered " + name);
+}
