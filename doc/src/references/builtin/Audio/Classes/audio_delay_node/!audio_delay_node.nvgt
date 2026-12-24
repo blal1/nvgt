@@ -7,7 +7,7 @@
 		* audio_engine@ engine = sound_default_engine: the engine to create the node in.
 	## Remarks:
 		This is an audio_node with one input and one output bus, and has all of the methods and properties of audio_node as well as the ones listed here.
-		The delay can't be changed once the node is created, create a new node for a different delay. The echoes carry on after the audio going into the node stops, until they have faded away.
+		The delay can be changed later with the `delay_in_frames` property, which clears any pending echoes. The echoes carry on after the audio going into the node stops, until they have faded away.
 */
 
 // Example:
