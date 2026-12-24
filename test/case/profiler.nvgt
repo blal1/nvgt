@@ -20,3 +20,16 @@ void test_profiler_zero_duration() {
 	string timed_lower = timed.lower();
 	assert(timed_lower.find("nan") < 0 and timed_lower.find("inf") < 0, "timed profiler output must not contain NaN/Inf: " + timed);
 }
+
+// Resetting while the profiler runs must keep the calling function tracked, or the next report starts out empty.
+void test_profiler_reset_while_running() {
+	start_profiling();
+	profiler_noop_helper();
+	reset_profiler();
+	string report = generate_profile();
+	bool running = profiler_is_running;
+	stop_profiling();
+	assert(running);
+	assert(report.find("test_profiler_reset_while_running") >= 0, "the function that reset the profiler is missing from: " + report);
+	assert(report.find("profiler_noop_helper") < 0, "a call from before the reset is still in: " + report);
+}
