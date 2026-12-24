@@ -47,3 +47,40 @@ void test_catch_uses_parameters() {
 	for (int i = 0; i < 100; i++)
 		assert(exceptions_test_params("a", numbers, exceptions_test_value(), "d", numbers) == "a37d3local");
 }
+class exceptions_test_throwing_member { exceptions_test_throwing_member() { throw("from a member"); } }
+class exceptions_test_complete_base {
+	string name = "base";
+	~exceptions_test_complete_base() { exceptions_test_log += name + " "; }
+}
+string exceptions_test_throwing_function() { throw("from an initializer"); return ""; }
+class exceptions_test_incomplete : exceptions_test_complete_base {
+	string text = exceptions_test_throwing_function(); // Runs after the constructor of the base class.
+	~exceptions_test_incomplete() { exceptions_test_log += "incomplete " + text; }
+}
+class exceptions_test_incomplete_member {
+	exceptions_test_throwing_member member;
+	string text = "text";
+	~exceptions_test_incomplete_member() { exceptions_test_log += "incomplete " + text; }
+}
+class exceptions_test_all_members_created {
+	string text = "text";
+	exceptions_test_all_members_created() { throw("from the constructor"); }
+	~exceptions_test_all_members_created() { exceptions_test_log += "complete " + text; }
+}
+string exceptions_test_log;
+const int test_destructor_after_exception_in_constructor_level = 3; // An engine linked with an Angelscript library that was built without skip-destructor-of-incomplete-objects.patch crashes here or prints garbage.
+void test_destructor_after_exception_in_constructor() { // The destructor used members that had never been created.
+	int caught = 0;
+	exceptions_test_log = "";
+	try { exceptions_test_incomplete i; }
+	catch { caught++; }
+	assert(caught == 1 and exceptions_test_log == "base ", "only the base class was ready to be destroyed, got " + exceptions_test_log);
+	exceptions_test_log = "";
+	try { exceptions_test_all_members_created c; }
+	catch { caught++; }
+	assert(caught == 2 and exceptions_test_log == "complete text", exceptions_test_log);
+	exceptions_test_log = "";
+	try { exceptions_test_incomplete_member m; }
+	catch { caught++; }
+	assert(caught == 3 and exceptions_test_log == "", exceptions_test_log);
+}

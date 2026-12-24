@@ -13,6 +13,7 @@ vcpkg_from_github(
         fix-enum-constants.patch
         report-constant-division-overflow.patch
         grow-call-stack-by-half.patch
+        skip-destructor-of-incomplete-objects.patch
 )
 
 vcpkg_cmake_configure(
