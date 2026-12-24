@@ -8,6 +8,8 @@
 		* uint64 flags = 0: a combination of flags, see message_box_flags for more information.
 	## Returns:
 		bool: true if the user pressed the close button, false otherwise.
+	## Remarks:
+		On Linux, this function requires either zenity or kdialog to be installed on the user's system, zenity being used if both are available, and the label appears at the beginning of the text field.
 */
 
 // Example:

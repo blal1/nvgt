@@ -85,9 +85,6 @@ Poco is a massive library with many useful classes that touch on many areas, fro
 ### audio_form rewrite
 While the current audio form will always be here for backwards compatibility, it is unfortunately very old code which keeps gaining appendage after appendage after hack after hack in order to keep working propperly. It is a nightmare to integrate into a game translation system, control objects are private, it's just getting hardre to maintain. We need to provide a new audio form instead of encouraging people to use the existing one. Someone has started working on one, but it is in early stages given my last update on the situation.
 
-### input_box on Linux and Mobile
-The input_box function is currently only implemented on Windows and MacOS, we need to get it working on all platforms.
-
 ### tts_voice parameter scaling
 In bgt, tts_voice parameters went from -10 to 10 for rate and pitch, and -100 to 0 for volume. However in NVGT, this currently differs per platform. We need to set up a couple of conversion functions that make bgt's old values work across the board, though possibly in floatingpoint so as to give NVGT users more precision if they desire it.
 

@@ -7,7 +7,9 @@
 		* const string&in default_text = "": the contents to populate the text box with by default.
 		* uint64 flags = 0: a combination of flags, see message_box_flags for more information.
 	## Returns:
-		string: the text that the user typed.
+		string: the text that the user typed, or an empty string if they canceled the dialog or it could not be shown.
+	## Remarks:
+		On Linux, this function requires either zenity or kdialog to be installed on the user's system, zenity being used if both are available. Most desktop environments include one of them.
 */
 
 // Example:
