@@ -199,7 +199,7 @@ If the pack is in a directory, write the whole path in the pragma line, but only
 
 * In BGT, a pack was embedded with `#include "sounds.dat"`. In NVGT, `#include` is only for scripts.
 * BGT allowed one pack for each game, which was opened with the name `*`. In NVGT, you can embed as many as you want, each with its own line, and open each one by its name.
-* The name `*` alone still works, so that old scripts don't need to be changed. Only use it if you embed a single pack: with several, you can't know which one it opens.
+* The name `*` alone still works, so that old scripts don't need to be changed. With several packs, it opens the one whose `#pragma embed` line comes first.
 * The format of the packs is different. Packs made by BGT must be created again with NVGT.
 
 ### Which one is better?
@@ -284,6 +284,8 @@ void main() {
 ```
 
 They use AES with a 256 bit key in CBC mode. The key and the initialization vector both come from the SHA-256 hash of the text that you give as the key. As a result, the same data encrypted with the same key always gives the same result, and there is no check that the data was not modified. A wrong key usually gives an empty string, but sometimes meaningless data, so verify what you receive, as the example does. The page of string_aes_encrypt gives the details.
+
+For new data, prefer string_encrypt_authenticated and string_decrypt_authenticated. They detect a wrong key and any modification with certainty, make a short password much harder to guess, and give a different result each time. Each call takes about a tenth of a second, so they are meant for a saved game rather than for thousands of small pieces of data.
 
 The Serialization Tutorial shows how to save a whole game in this way.
 

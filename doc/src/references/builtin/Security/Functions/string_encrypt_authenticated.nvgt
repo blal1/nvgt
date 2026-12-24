@@ -1,0 +1,28 @@
+/**
+	Encrypts a string so that any later modification of the encrypted data is detected.
+	string string_encrypt_authenticated(const string&in plaintext, const string&in key);
+	## Arguments:
+		* const string&in plaintext: the text or binary data to encrypt, which can be empty.
+		* const string&in key: the key or password, which is also needed to decrypt the data.
+	## Returns:
+		string: the encrypted data, which is binary and 64 bytes longer than plaintext.
+	## Remarks:
+		This is the recommended function to encrypt data, for example a saved game. Decrypt the result with string_decrypt_authenticated. The data of string_aes_encrypt has another format, and neither function can read that of the other.
+		Compared with string_aes_encrypt:
+		* A wrong key and any modification of the encrypted data are detected.
+		* The same text encrypted twice with the same key gives two different results.
+		* The key is computed from your password with a function that is slow on purpose and needs 19 megabytes of memory during the call. Somebody who tries many passwords is slowed down accordingly. Each call takes about a tenth of a second for the same reason, so encrypt one large string rather than many small ones.
+		An exception is thrown if the key is empty, or if the operating system can't provide random numbers.
+		A modification is detected, but not the replacement of the data by older data that was encrypted with the same key: a player can still restore an old copy of a saved game. And as with any encryption, a key that is written in your game can be extracted from it. See the introduction of the Security section.
+		For those who want to read the format from another program, it consists of the 7 characters NVGTENC, a byte with the version, which is 1, 16 random bytes of salt, 24 random bytes of nonce, 16 bytes of authentication code and the encrypted text. The 32 byte key is computed by Argon2id with 19456 kibibytes, 2 passes and 1 lane. The cipher is XChaCha20-Poly1305, with the first 24 bytes of the data, that is the header and the salt, as additional data.
+*/
+
+// Example:
+void main() {
+	string key = "nvgt_example_key_for_docs";
+	string encrypted = string_encrypt_authenticated("level 5", key);
+	string text;
+	if (string_decrypt_authenticated(encrypted, key, text)) alert("Decrypted", text); // Displays "level 5".
+	encrypted[encrypted.length() - 1] = encrypted[encrypted.length() - 1] == "a" ? "b" : "a"; // Modify the last byte.
+	if (!string_decrypt_authenticated(encrypted, key, text)) alert("After a modification", "This data can't be decrypted.");
+}
