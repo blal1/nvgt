@@ -1,7 +1,7 @@
 # set_mail
 Sets the sender and recipient for an SMTP email request.
 
-`void internet_request.set_mail(const string& from, const string& to);`
+`void internet_request::set_mail(const string& from, const string& to);`
 
 ## Arguments:
 * const string& from: the sender's email address.

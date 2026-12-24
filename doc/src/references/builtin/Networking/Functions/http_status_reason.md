@@ -18,6 +18,8 @@ void main() {
 	// Useful for logging HTTP responses
 	http h;
 	h.get("https://example.com/nonexistent");
-	alert("Response", "" + h.status_code + " " + http_status_reason(http_status(h.status_code)));
+	h.wait(); // The status code is 0 until the response arrives.
+	if (h.status_code == 0) alert("Response", "The server could not be reached.");
+	else alert("Response", "" + h.status_code + " " + http_status_reason(http_status(h.status_code)));
 }
 ```

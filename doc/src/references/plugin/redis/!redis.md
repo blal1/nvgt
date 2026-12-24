@@ -1,7 +1,7 @@
 # redis
-The redis plugin provides a client wrapper for Redis, the popular in-memory data structure store. It allows NVGT scripts to connect to a Redis server and perform operations such as setting/getting values, working with lists, sets, hashes, sorted sets, pub/sub messaging, transactions, Lua scripting, and more.
+The redis plugin connects scripts to a Redis server. Redis is a database that keeps its data in memory. It stores values under names, called keys, and a value can be a string, a list, a hash of names and values, a set, or a set sorted by score. Several programs can share one Redis server, which makes it useful for the server of an online game, for example for sessions, high scores, or messages between several game servers.
 
-This plugin uses the Poco::Redis library internally and exposes a comprehensive set of Redis commands through two main classes: `redis_client` for general Redis operations, and `blocking_redis_subscriber` for subscribing to pub/sub channels.
+The plugin doesn't contain a Redis server. That is a separate program, which must be installed and running. The descriptions in this section cover what the methods do. For the details of a command, see the documentation of Redis itself, where each command has the same name as the method.
 
 To activate it, add the following line to your script:
 
@@ -14,6 +14,11 @@ The plugin adds these to the script engine:
 * The `redis_value` class for handling complex Redis responses
 * The `blocking_redis_subscriber` class for subscribing to pub/sub channels in a background thread
 * The `redis_type` enum for identifying Redis value types
+
+## Security
+Only use this plugin in programs that run on your own computers, such as the server of a game. Never put it into a client that you give to players. The client would have to contain the address and password of the database, which anybody can extract, and could then read and change everything in it. Let the clients talk to your server, and let the server check each request and talk to Redis.
+
+The connection isn't encrypted. If Redis runs on another computer than your program, connect them through a private network or an encrypted tunnel, and never open the port of Redis to the internet.
 
 ## Example:
 ```nvgt

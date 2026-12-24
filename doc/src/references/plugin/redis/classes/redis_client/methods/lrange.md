@@ -12,10 +12,19 @@ Get a range of elements from a list.
 string[]@: an array of elements in the specified range.
 
 ## Example:
-```nvgt
-r.rpush("mylist", "a");
-r.rpush("mylist", "b");
-r.rpush("mylist", "c");
-string[]@ items = r.lrange("mylist", 0, -1);  // Get all elements
-// items contains ["a", "b", "c"]
+```NVGT
+#pragma plugin redis
+void main() {
+	redis_client r;
+	if (!r.connect("localhost", 6379)) {
+		println("Could not connect: " + r.last_error);
+		return;
+	}
+	r.rpush("mylist", "a");
+	r.rpush("mylist", "b");
+	r.rpush("mylist", "c");
+	string[]@ items = r.lrange("mylist", 0, -1);  // Get all elements
+	// items contains ["a", "b", "c"]
+	r.disconnect();
+}
 ```

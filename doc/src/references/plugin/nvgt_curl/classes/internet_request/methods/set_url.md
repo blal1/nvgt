@@ -1,7 +1,7 @@
 # set_url
 Sets the URL for the request.
 
-`void internet_request.set_url(const string& url);`
+`void internet_request::set_url(const string& url);`
 
 ## Arguments:
 * const string& url: the URL to request.

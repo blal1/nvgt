@@ -13,12 +13,21 @@ Find all keys matching a pattern.
 string[]@: an array of matching key names.
 
 ## Remarks:
-Warning: KEYS should be used with care in production environments as it can be slow on large databases. Consider using SCAN instead for large datasets.
+The server looks at every key and does nothing else in the meantime, so this can hold up everybody who uses it if there are many keys. Use scan() in that case.
 
 ## Example:
-```nvgt
-r.set("user:1", "Alice");
-r.set("user:2", "Bob");
-r.set("admin:1", "Charlie");
-string[]@ users = r.keys("user:*");  // Returns ["user:1", "user:2"]
+```NVGT
+#pragma plugin redis
+void main() {
+	redis_client r;
+	if (!r.connect("localhost", 6379)) {
+		println("Could not connect: " + r.last_error);
+		return;
+	}
+	r.set("user:1", "Alice");
+	r.set("user:2", "Bob");
+	r.set("admin:1", "Charlie");
+	string[]@ users = r.keys("user:*");  // user:1 and user:2, in any order.
+	r.disconnect();
+}
 ```

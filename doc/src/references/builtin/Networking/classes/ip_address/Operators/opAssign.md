@@ -1,23 +1,25 @@
 # opAssign
-Assign another IP address to this one.
+Copy another IP address into this one, with the `=` operator.
 
-`ip_address& ip_address::opAssign(const ip_address&in addr);`
+`spec::ip_address& ip_address::opAssign(const spec::ip_address&in addr);`
 
 ## Arguments:
-* const ip_address&in addr: the IP address to copy.
+* const spec::ip_address&in addr: the IP address to copy.
 
 ## Returns:
-ip_address&: a reference to this address after assignment.
+spec::ip_address&: a reference to this address.
 
 ## Remarks:
-This operator allows assignment with the `=` operator, copying the address value and family from another ip_address.
+Both the address and its family are copied. To assign text, construct an address from it first, as in the example, or use spec::parse_ip_address() if the text may be invalid.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
-	ip_address a("192.168.1.1");
-	ip_address b;
+	spec::ip_address a("192.168.1.1");
+	spec::ip_address b;
 	b = a;
-	alert("Assigned address", b);
+	alert("Assigned address", b); // 192.168.1.1
+	b = spec::ip_address("::1");
+	alert("Assigned address", b); // ::1
 }
 ```

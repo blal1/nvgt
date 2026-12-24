@@ -1,32 +1,19 @@
 # send_wont
+Refuse to turn on an option at this end, or say that it is now off.
 
-Sends a WONT negotiation to refuse enabling an option.
+`void TelnetHandler::send_wont(const uint8 option);`
 
-```nvgt
-void TelnetHandler::send_wont(const uint8 option);
-```
+## Arguments:
+* const uint8 option: the number of the option.
 
-## Arguments
+## Remarks:
+This sends IAC WONT and the option. Use it to answer a DO for an option that you don't support, and to confirm a DONT for an option that was on. A DONT can't be refused.
 
-- const uint8 option: The option number to refuse
-
-## Remarks
-
-Sends the sequence IAC WONT <option> to indicate that you refuse to enable or are disabling the specified option.
-
-Use this in response to a DO request when you don't support or don't want to enable an option. You must also use this to acknowledge a DONT request (you cannot refuse to disable an option).
-
-## Example
-
-```nvgt
+## Example:
+```NVGT
 #include "telnet.nvgt"
-
-void handle_do_request(TelnetHandler@ handler, uint8 option) {
-    // We only support SUPPRESS-GO-AHEAD (option 3)
-    if (option == 3) {
-        handler.send_will(option);
-    } else {
-        handler.send_wont(option);
-    }
+void on_do(TelnetHandler@ handler, uint8 option) {
+	if (option == 3) handler.send_will(option); // Going without "go ahead" commands is fine.
+	else handler.send_wont(option);
 }
 ```

@@ -1,28 +1,36 @@
 # mset
 Set multiple keys to multiple values.
 
-```nvgt
-bool redis_client::mset(string[]@ key_value_pairs);
-bool redis_client::mset(dictionary@ key_value_dict);
-```
+1. `bool redis_client::mset(string[]@ key_value_pairs);`
+2. `bool redis_client::mset(dictionary@ key_value_dict);`
 
-## Arguments (array overload):
-* string[]@ key_value_pairs: an array where elements alternate between keys and values (key1, value1, key2, value2, ...).
-
-## Arguments (dictionary overload):
-* dictionary@ key_value_dict: a dictionary mapping keys to values.
+## Arguments:
+* string[]@ key_value_pairs (1): an array where elements alternate between keys and values (key1, value1, key2, value2, ...).
+* dictionary@ key_value_dict (2): a dictionary mapping keys to values, all of which must be strings.
 
 ## Returns:
 bool: true if successful, false otherwise.
 
+## Remarks:
+A value in the dictionary that isn't a string, such as a number, is stored as an empty string. Convert such values to strings first.
+
 ## Example:
-```nvgt
-// Using array
-string[] pairs = {"key1", "value1", "key2", "value2"};
-r.mset(pairs);
-// Using dictionary
-dictionary d;
-d.set("key3", "value3");
-d.set("key4", "value4");
-r.mset(d);
+```NVGT
+#pragma plugin redis
+void main() {
+	redis_client r;
+	if (!r.connect("localhost", 6379)) {
+		println("Could not connect: " + r.last_error);
+		return;
+	}
+	// Using array
+	string[] pairs = {"key1", "value1", "key2", "value2"};
+	r.mset(pairs);
+	// Using dictionary
+	dictionary d;
+	d.set("key3", "value3");
+	d.set("key4", "value4");
+	r.mset(d);
+	r.disconnect();
+}
 ```

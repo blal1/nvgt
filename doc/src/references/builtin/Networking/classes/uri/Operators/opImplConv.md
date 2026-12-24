@@ -1,22 +1,22 @@
 # opImplConv
-Implicitly convert a URI to a string.
+Convert a URI to text. This happens by itself wherever a string is expected.
 
 `string uri::opImplConv() const;`
 
 ## Returns:
-string: the full URI as a string.
+string: the complete URI, such as `https://user@example.com:8080/path?query=value#fragment`.
 
 ## Remarks:
-This operator allows a uri object to be used directly where a string is expected. The resulting string contains all URI components in their proper format, such as "https://user@example.com:8080/path?query=value#fragment".
+A URI can be assigned to a string variable, passed to a function that takes a string, or added to the end of a string. An expression that begins with a URI, such as `u + " was opened"`, doesn't compile, because the URI has no + operator. Write `string(u) + " was opened"` instead.
+
+If the URI contains a password in its user info, the text contains it too, so take care when writing it to a log.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
-	uri u("https://nvgt.dev/docs");
-	string s = u; // Implicit conversion
-	alert("URI string", s);
-	// Also works in concatenation:
-	string message = "Visiting: " + u;
-	alert("Status", message);
+	spec::uri u("https://nvgt.dev/docs");
+	string s = u;
+	alert("URI", s);
+	alert("Status", "Opening " + u);
 }
 ```

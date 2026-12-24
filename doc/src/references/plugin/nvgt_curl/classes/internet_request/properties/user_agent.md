@@ -1,7 +1,7 @@
 # user_agent
 The User-Agent header string sent with the request.
 
-`string internet_request.user_agent;`
+`string internet_request::user_agent;`
 
 ## Remarks:
 This property controls the User-Agent HTTP header, which identifies the client making the request. Some servers may behave differently or block requests based on this value.

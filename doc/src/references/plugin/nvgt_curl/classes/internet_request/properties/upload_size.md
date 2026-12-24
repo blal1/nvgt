@@ -1,4 +1,4 @@
 # upload_size
-The size of your upload (in bytes).
+The size of the data being uploaded in bytes, or 0 if nothing is uploaded or the size isn't known.
 
-`double internet_request::upload_size;`
+`const double internet_request::upload_size;`

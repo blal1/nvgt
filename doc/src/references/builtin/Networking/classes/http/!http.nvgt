@@ -5,6 +5,8 @@
 		This is the easiest way to make a web request in NVGT, and the best choice for almost every HTTP operation, from checking for updates to downloading files and talking to web APIs. Create an http object, start a request with a method such as get() or post(), and then either wait() for it or keep running the game while checking properties such as progress, status_code and response_body.
 		Requests run on a thread of their own, so the game never stops while one is in progress. Redirects are followed automatically, and if the server asks for authentication, the credentials given to the request or found in the URL's user info are sent.
 		The response body is collected as it downloads, and reading response_body returns what has arrived since it was last read, so a large download can be written to a file a piece at a time. Destroying the http object or calling reset() cancels the request.
+		With an https URL the connection is encrypted and the server's certificate is checked, so the request fails with a status_code of 0 if the certificate is invalid, see ssl_verify_certificates. With an http URL anybody on the way can read and change what is sent and received, so never send a password, a token or personal data that way, and don't run or trust a file downloaded with it.
+		Redirects are also followed to another server and from https to http, and any Authorization header or credentials of the request go along. Only send credentials to servers that you trust, and check the url property after the request if it matters where the answer came from.
 		For a one line blocking request, see url_get() and url_post(), which use this class. For complete control over the requests and the connection, see http_client, http_request and http_response.
 */
 

@@ -1,4 +1,7 @@
 # last_error
 The error message from the last failed operation.
 
-`const string last_error;`
+`const string blocking_redis_subscriber::last_error;`
+
+## Remarks:
+This is empty as long as nothing has gone wrong. As the subscriber works in the background, check it from time to time.

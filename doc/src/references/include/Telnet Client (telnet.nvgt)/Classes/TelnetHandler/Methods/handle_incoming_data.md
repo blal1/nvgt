@@ -1,43 +1,16 @@
 # handle_incoming_data
+Parse data that has been received, and call the callbacks for what is in it.
 
-Processes incoming network data through the telnet protocol parser.
+`void TelnetHandler::handle_incoming_data(const uint8[]@ data);`
 
-```nvgt
-void TelnetHandler::handle_incoming_data(const uint8[]@ data);
-```
+## Arguments:
+* const uint8[]@ data: the bytes that were received from the network. If the array is empty nothing happens.
 
-## Arguments
+## Remarks:
+All of the data is parsed first. Then the callbacks are called in this order, whatever the order in the data was:
+* the command callback, once for each command.
+* the negotiation callback, once for each negotiation.
+* the subnegotiation callback, once for each complete subnegotiation.
+* the data callback, once with all of the ordinary data together, if there was any.
 
-- const uint8[]@ data: The raw bytes received from the network
-
-## Remarks
-
-This method parses the incoming data according to the telnet protocol. It identifies commands, negotiations, subnegotiations, and ordinary data, dispatching each to the appropriate callback.
-
-The parser maintains internal state across calls, correctly handling telnet sequences that span multiple data packets.
-
-After parsing, the following callbacks may be invoked:
-- **command_callback**: Once per command received
-- **negotiation_callback**: Once per WILL/WONT/DO/DONT sequence
-- **subnegotiation_callback**: Once per complete SB...SE sequence
-- **data_callback**: Once with all ordinary data accumulated in this call
-
-If the data array is empty, the method returns immediately without invoking any callbacks.
-
-## Example
-
-```nvgt
-#include "telnet.nvgt"
-
-TelnetHandler@ handler;
-
-// In your network receive loop:
-void process_network_data() {
-    uint8[] buffer;
-    // ... receive data into buffer from your network layer ...
-    
-    if (buffer.length() > 0) {
-        handler.handle_incoming_data(buffer);
-    }
-}
-```
+The parser remembers between calls what it was in the middle of, but two cases aren't handled correctly: a negotiation whose option byte hasn't arrived yet, and a subnegotiation that is spread over several calls.

@@ -16,3 +16,5 @@ void main() {
 	alert("TLS Verification", "Certificate verification enabled: " + ssl_verify_certificates);
 }
 ```
+
+The property is global, so it affects every connection made after it is set. Requests made with the nvgt_curl plugin don't use it, and never verify the certificate of a web server.

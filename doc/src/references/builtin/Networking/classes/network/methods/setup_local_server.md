@@ -1,12 +1,15 @@
 # setup_local_server
-Sets up the network object as a local server on localhost.
+Set up the network object as a server that only programs on the same computer can connect to.
 
-`bool network::setup_local_server(uint16 bind_port, uint8 max_channels, uint16 max_peers);`
+`bool network::setup_local_server(uint16 port, uint8 max_channels, uint16 max_peers);`
 
 ## Arguments:
-* uint16 bind_port: the port to bind the server to.
-* uint8 max_channels: the maximum number of channels used on the connection (up to 255).
-* uint16 max_peers: the maximum number of peers allowed by the connection (maximum is 65535).
+* uint16 port: the UDP port to listen on.
+* uint8 max_channels: the number of channels, from 1 to 255. Clients should use the same number.
+* uint16 max_peers: how many clients can be connected at the same time. The maximum is 4095.
 
 ## Returns:
-bool: true if the server was successfully set up, false otherwise.
+bool: true on success, false if the object is already set up or the port could not be opened, for example because another program is using it.
+
+## Remarks:
+The server listens on the loopback address, 127.0.0.1 or ::1 if IPV6enabled is true, so clients should connect to that address. This is useful for testing, and for programs that talk to each other on one computer. To accept connections from other computers use setup_server().

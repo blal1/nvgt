@@ -1,4 +1,7 @@
 # channel
-The channel this event was sent on. See the main networking documentation for more information.
+The channel that the message arrived on, starting at 0.
 
-`uint network_event::channel;`
+`const uint network_event::channel;`
+
+## Remarks:
+This is only meaningful for event_receive. See the network class for what channels are for.

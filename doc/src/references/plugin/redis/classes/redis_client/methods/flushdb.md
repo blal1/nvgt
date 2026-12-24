@@ -7,4 +7,4 @@ Delete all keys in the current database.
 bool: true if successful.
 
 ## Remarks:
-Warning: This is a destructive operation that cannot be undone!
+This can't be undone. It also deletes the data of other programs that use the same database.

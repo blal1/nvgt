@@ -1,4 +1,4 @@
 # type
-The type of the network event (see event types for more information).
+What happened, one of the values of the network_event_type enum.
 
-`int network_event::type;`
+`const network_event_type network_event::type;`

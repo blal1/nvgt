@@ -12,8 +12,17 @@ Get a substring of the string stored at a key.
 string: the substring.
 
 ## Example:
-```nvgt
-r.set("message", "Hello, World!");
-println(r.getrange("message", 0, 4));   // Prints: Hello
-println(r.getrange("message", -6, -1)); // Prints: World!
+```NVGT
+#pragma plugin redis
+void main() {
+	redis_client r;
+	if (!r.connect("localhost", 6379)) {
+		println("Could not connect: " + r.last_error);
+		return;
+	}
+	r.set("message", "Hello, World!");
+	println(r.getrange("message", 0, 4));   // Prints: Hello
+	println(r.getrange("message", -6, -1)); // Prints: World!
+	r.disconnect();
+}
 ```

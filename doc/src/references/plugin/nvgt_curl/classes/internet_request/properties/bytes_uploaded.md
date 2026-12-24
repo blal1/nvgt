@@ -1,4 +1,4 @@
 # bytes_uploaded
-The number of bytes that have been uploaded with this internet_request.
+The number of bytes that have been uploaded so far.
 
-`double internet_request::bytes_uploaded;`
+`const double internet_request::bytes_uploaded;`

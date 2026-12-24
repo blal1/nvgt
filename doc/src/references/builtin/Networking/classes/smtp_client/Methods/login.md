@@ -10,3 +10,8 @@ Log in to the server.
 
 ## Returns:
 bool: true if the server accepted the login, false otherwise, with the reason in last_error.
+
+## Remarks:
+If use_ssl is false the username and password are sent without encryption, and anybody on the way can read them. Always set use_ssl to true before connecting to a server that needs a login.
+
+Don't put the password of an email account into a game that is given to players, as it can be extracted from the game. Let the game contact a server of your own, and send the email from there.

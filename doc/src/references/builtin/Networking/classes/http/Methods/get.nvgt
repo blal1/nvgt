@@ -15,10 +15,11 @@
 void main() {
 	// Fetch the latest version of NVGT.
 	http h;
-	if (!h.get("http://nvgt.dev/downloads/latest_version")) {
+	if (!h.get("https://nvgt.dev/downloads/latest_version")) {
 		alert("oops", "request failed");
 		return;
 	}
 	h.wait(); // You can also use the h.running or h.complete properties in a loop to execute code in the background while the request progresses.
-	alert("nvgt latest version", h.response_body);
+	if (h.status_code != 200) alert("oops", "the server answered with status " + h.status_code);
+	else alert("nvgt latest version", h.response_body);
 }

@@ -9,14 +9,25 @@ Set the value of a hash field.
 * const string&in value: the value to set.
 
 ## Returns:
-bool: true if successful.
+bool: true if the command was sent, false if there is no connection.
 
 ## Remarks:
 If the hash does not exist, a new hash is created. If the field already exists, its value is overwritten.
 
+The result is currently true even if the server refuses the command, for example because the key holds something other than a hash. Check whether `last_error` is empty to be sure.
+
 ## Example:
-```nvgt
-r.hset("user:1", "name", "Alice");
-r.hset("user:1", "email", "alice@example.com");
-r.hset("user:1", "score", "100");
+```NVGT
+#pragma plugin redis
+void main() {
+	redis_client r;
+	if (!r.connect("localhost", 6379)) {
+		println("Could not connect: " + r.last_error);
+		return;
+	}
+	r.hset("user:1", "name", "Alice");
+	r.hset("user:1", "email", "alice@example.com");
+	r.hset("user:1", "score", "100");
+	r.disconnect();
+}
 ```

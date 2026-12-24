@@ -1,9 +1,9 @@
 /**
 	Parse an IP address from a string without throwing an exception if it isn't valid.
-	bool spec::parse_ip_address(const string&in addr_in, ip_address&out addr_out);
+	bool spec::parse_ip_address(const string&in addr_in, spec::ip_address&out addr_out);
 	## Arguments:
 		* const string&in addr_in: the address to parse, such as `192.168.1.10` or `::1`.
-		* ip_address&out addr_out: the parsed address, if successful.
+		* spec::ip_address&out addr_out: the parsed address, if successful.
 	## Returns:
 		bool: true if the string was a valid IP address, false otherwise.
 */

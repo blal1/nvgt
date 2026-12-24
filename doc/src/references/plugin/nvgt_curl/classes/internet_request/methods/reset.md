@@ -1,10 +1,10 @@
 # reset
 Resets the request object to its initial state.
 
-`void internet_request.reset();`
+`void internet_request::reset();`
 
 ## Remarks:
-This method clears all settings and response data, returning the `internet_request` object to its initial state as if it were newly created. This includes clearing the URL, path, authentication, headers, payload, and all response data.
+This method clears all settings and response data, returning the `internet_request` object to its initial state as if it were newly created. This includes the URL, path, authentication, headers, payload, mail addresses, user agent, debug file, redirect settings and all response data.
 
 This method has no effect if a request is currently in progress.
 

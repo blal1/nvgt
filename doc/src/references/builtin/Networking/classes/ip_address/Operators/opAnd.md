@@ -1,23 +1,27 @@
 # opAnd
-Perform a bitwise AND operation between two IP addresses.
+Combine two IP addresses with a bitwise AND, using the `&` operator.
 
-`ip_address ip_address::opAnd(const ip_address&in addr) const;`
+`spec::ip_address ip_address::opAnd(const spec::ip_address&in addr) const;`
 
 ## Arguments:
-* const ip_address&in addr: the IP address to AND with.
+* const spec::ip_address&in addr: the IP address to combine with this one.
 
 ## Returns:
-ip_address: a new IP address containing the bitwise AND result.
+spec::ip_address: a new address in which only the bits set in both addresses are set.
 
 ## Remarks:
-This operator is primarily useful for subnet masking operations. By ANDing an IP address with a subnet mask, you can determine the network address. Both addresses should be of the same family (IPv4 or IPv6) for meaningful results.
+This is used with network masks. An address combined with the mask of its network gives the address of the network itself, so two addresses are on the same network if they give the same result.
+
+Both addresses must be of the same family, either IPv4 or IPv6. Otherwise an exception is thrown.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
-	ip_address host("192.168.1.100");
-	ip_address mask("255.255.255.0");
-	ip_address network = host & mask;
-	alert("Network address", network); // 192.168.1.0
+	spec::ip_address host("192.168.1.100");
+	spec::ip_address other("192.168.1.7");
+	spec::ip_address mask("255.255.255.0");
+	spec::ip_address network_address = host & mask;
+	alert("Network address", network_address); // 192.168.1.0
+	alert("On the same network", (other & mask) == network_address ? "yes" : "no"); // yes
 }
 ```

@@ -1,18 +1,23 @@
 # nvgt_curl
-The nvgt_curl plugin provides HTTP/HTTPS networking capabilities for NVGT using libcurl, one of the most widely used and battle-tested HTTP libraries. It allows you to make web requests, download files, upload data, and even send emails.
+The nvgt_curl plugin makes web requests, transfers files over FTP and sends email using the libcurl library.
 
 To activate it, add the following line to your script:
 
 `#pragma plugin nvgt_curl`
 
+## Security
+Unlike the http class that is built into NVGT, this plugin doesn't check the certificate of the web servers it connects to, and the ssl_verify_certificates property has no effect on it. An https connection is encrypted, but nothing proves that the other end is really the server that was asked for, so somebody in between can read and change everything. The same goes for ftps. Only the mail methods check the certificate.
+
+Because of this, don't use the plugin for passwords, tokens or personal data, nor to download programs or updates. Use the http class for those. The built-in http, ftp_client and smtp_client classes cover most of what this plugin does and need no plugin, so new scripts should prefer them.
+
 ## Features
-* **HTTP/HTTPS requests:** GET, POST, and other HTTP methods
+* **HTTP/HTTPS requests:** GET and POST
 * **File downloads:** Download files directly to disk with progress tracking
 * **FTP support:** Upload and download files via FTP/FTPS
 * **Email:** Send emails via SMTP
-* **Authentication:** Basic authentication for protected resources
+* **Authentication:** Basic authentication for protected resources, and FTP and SMTP logins
 * **Custom headers:** Set any HTTP headers for your requests
-* **Progress tracking:** Monitor download/upload progress in real-time
+* **Progress tracking:** Monitor the progress of a request while it runs
 * **Automatic redirects:** Follow HTTP redirects automatically
 
 ## Classes
@@ -57,7 +62,8 @@ void main() {
 		wait(500);
 	}
 	
-	alert("Done", "Download complete! Status: " + req.status_code);
+	if (req.status_code == 200) alert("Done", "Download complete!");
+	else alert("Error", "The download failed with status " + req.status_code); // The file may contain an error page now.
 }
 ```
 

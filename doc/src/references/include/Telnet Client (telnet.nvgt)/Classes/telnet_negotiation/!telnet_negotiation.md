@@ -1,74 +1,35 @@
 # telnet_negotiation
+A negotiation that was received, as passed to the negotiation callback of a TelnetHandler.
 
-A data class that represents a telnet negotiation request.
+## Properties:
+* uint8 request: what the other end says, one of the four values below.
+* uint8 option: the number of the option that it is about.
 
-```nvgt
-shared final class telnet_negotiation {
-    uint8 request;
-    uint8 option;
-}
-```
+## Remarks:
+The request is one of these values of the telnet_command enum:
+* TELNET_COMMAND_WILL (251): the other end wants to turn on the option at its side.
+* TELNET_COMMAND_WONT (252): the other end refuses the option, or has turned it off.
+* TELNET_COMMAND_DO (253): the other end wants you to turn on the option at your side.
+* TELNET_COMMAND_DONT (254): the other end wants you to turn off the option, or refuses your offer.
 
-## Properties
+Some common options:
+* 1: echo. The server sends back what is typed. Servers also turn this on to tell the client to hide a password.
+* 3: suppress go ahead. No "go ahead" command is sent after each output.
+* 5: status.
+* 24: terminal type.
+* 31: window size.
+* 32: terminal speed.
+* 34: line mode.
 
-| Property | Type | Description |
-|----------|------|-------------|
-| request | uint8 | The negotiation command (WILL, WONT, DO, or DONT) |
-| option | uint8 | The option number being negotiated |
-
-## Remarks
-
-This class is passed to the negotiation callback when the remote peer sends a negotiation request. The `request` field indicates what kind of negotiation it is:
-
-- **WILL** (251): The remote peer wants to enable the specified option
-- **WONT** (252): The remote peer refuses or is disabling the option
-- **DO** (253): The remote peer wants you to enable the specified option
-- **DONT** (254): The remote peer wants you to disable the specified option
-
-Common telnet options include:
-
-| Option | Value | Description |
-|--------|-------|-------------|
-| ECHO | 1 | Echo received characters back |
-| SUPPRESS_GO_AHEAD | 3 | Suppress GA signals |
-| STATUS | 5 | Status inquiry |
-| TERMINAL_TYPE | 24 | Terminal type negotiation |
-| WINDOW_SIZE | 31 | Window size (NAWS) |
-| TERMINAL_SPEED | 32 | Terminal speed |
-| LINEMODE | 34 | Line editing mode |
-
-## Example
-
-```nvgt
+## Example:
+```NVGT
 #include "telnet.nvgt"
-
 TelnetHandler@ handler;
-
-void handle_negotiation(const telnet_negotiation& neg) {
-    string req_name;
-    switch (neg.request) {
-        case TELNET_COMMAND_WILL: req_name = "WILL"; break;
-        case TELNET_COMMAND_WONT: req_name = "WONT"; break;
-        case TELNET_COMMAND_DO: req_name = "DO"; break;
-        case TELNET_COMMAND_DONT: req_name = "DONT"; break;
-    }
-    
-    println("Negotiation: " + req_name + " option " + neg.option);
-    
-    // Example: Accept ECHO option
-    if (neg.option == 1) {  // ECHO
-        if (neg.request == TELNET_COMMAND_WILL) {
-            handler.send_do(1);  // Yes, please echo
-        } else if (neg.request == TELNET_COMMAND_DO) {
-            handler.send_wont(1);  // We won't echo
-        }
-    } else {
-        // Refuse unknown options
-        if (neg.request == TELNET_COMMAND_WILL) {
-            handler.send_dont(neg.option);
-        } else if (neg.request == TELNET_COMMAND_DO) {
-            handler.send_wont(neg.option);
-        }
-    }
+// Accepts that the server echoes, and refuses everything else.
+void on_negotiation(const telnet_negotiation& n) {
+	if (n.request == TELNET_COMMAND_WILL) {
+		if (n.option == 1) handler.send_do(1);
+		else handler.send_dont(n.option);
+	} else if (n.request == TELNET_COMMAND_DO) handler.send_wont(n.option);
 }
 ```

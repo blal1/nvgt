@@ -1,22 +1,25 @@
 # opCmp
-Compare two IP addresses for ordering.
+Compare two IP addresses for order, with the `<`, `>`, `<=` and `>=` operators.
 
-`int ip_address::opCmp(const ip_address&in other);`
+`int ip_address::opCmp(const spec::ip_address&in other);`
 
 ## Arguments:
-* const ip_address&in other: the IP address to compare with.
+* const spec::ip_address&in other: the IP address to compare with.
 
 ## Returns:
-int: -1 if this address is less than other, 1 if greater, 0 if equal.
+int: a negative number if this address comes before the other, a positive number if it comes after it, or 0 if they are equal.
 
 ## Remarks:
-This operator enables comparison operators (<, >, <=, >=) between IP addresses. Addresses are compared byte by byte. IPv4 addresses are considered less than IPv6 addresses.
+Addresses are compared by their numbers, not as text, so 9.0.0.1 comes before 10.0.0.1. Every IPv4 address comes before every IPv6 address.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
-	ip_address a("10.0.0.1");
-	ip_address b("192.168.1.1");
-	if (a < b) alert("Compare", "10.0.0.1 is less than 192.168.1.1");
+	spec::ip_address a("9.0.0.1");
+	spec::ip_address b("10.0.0.1");
+	if (a < b) alert("Compare", "" + a + " comes before " + b);
+	// The same comparison makes it possible to check whether an address is in a range.
+	spec::ip_address first("10.0.0.0"), last("10.0.0.255");
+	alert("In range", b >= first && b <= last ? "yes" : "no"); // yes
 }
 ```

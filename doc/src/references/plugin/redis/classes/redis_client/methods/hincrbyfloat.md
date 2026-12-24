@@ -9,4 +9,4 @@ Increment the float value of a hash field by a specified amount.
 * double increment: the amount to add.
 
 ## Returns:
-double: the new value of the field after incrementing.
+double: the new value of the field after incrementing, or 0 if the command failed.

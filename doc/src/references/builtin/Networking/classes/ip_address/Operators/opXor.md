@@ -1,23 +1,25 @@
 # opXor
-Perform a bitwise XOR operation between two IP addresses.
+Combine two IP addresses with a bitwise exclusive OR, using the `^` operator.
 
-`ip_address ip_address::opXor(const ip_address&in addr) const;`
+`spec::ip_address ip_address::opXor(const spec::ip_address&in addr) const;`
 
 ## Arguments:
-* const ip_address&in addr: the IP address to XOR with.
+* const spec::ip_address&in addr: the IP address to combine with this one.
 
 ## Returns:
-ip_address: a new IP address containing the bitwise XOR result.
+spec::ip_address: a new address in which the bits that differ between both addresses are set.
 
 ## Remarks:
-The bitwise XOR operation can be useful for network calculations or toggling specific bits in an address. Both addresses should be of the same family (IPv4 or IPv6) for meaningful results.
+As equal bits give 0, the result shows where two addresses differ.
+
+Both addresses must be of the same family, either IPv4 or IPv6. Otherwise an exception is thrown.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
-	ip_address a("192.168.1.1");
-	ip_address b("255.255.255.255");
-	ip_address result = a ^ b;
-	alert("XOR result", result); // 63.87.254.254
+	spec::ip_address a("192.168.1.1");
+	spec::ip_address b("192.168.1.3");
+	spec::ip_address difference = a ^ b;
+	alert("Difference", difference); // 0.0.0.2
 }
 ```

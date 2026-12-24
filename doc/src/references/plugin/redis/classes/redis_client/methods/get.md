@@ -10,8 +10,17 @@ Get the value of a key.
 string: the value associated with the key, or an empty string if the key does not exist or an error occurred.
 
 ## Example:
-```nvgt
-r.set("greeting", "Hello, World!");
-println(r.get("greeting"));  // Prints: Hello, World!
-println(r.get("nonexistent"));  // Prints empty string
+```NVGT
+#pragma plugin redis
+void main() {
+	redis_client r;
+	if (!r.connect("localhost", 6379)) {
+		println("Could not connect: " + r.last_error);
+		return;
+	}
+	r.set("greeting", "Hello, World!");
+	println(r.get("greeting"));  // Prints: Hello, World!
+	println(r.get("nonexistent"));  // Prints empty string
+	r.disconnect();
+}
 ```

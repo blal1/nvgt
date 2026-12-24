@@ -1,7 +1,7 @@
 # response_headers
 The HTTP response headers from the server.
 
-`const string internet_request.response_headers;`
+`const string internet_request::response_headers;`
 
 ## Remarks:
 This property contains all HTTP headers returned by the server as a single string. Each header is on its own line. Common headers include Content-Type, Content-Length, Date, Server, etc.

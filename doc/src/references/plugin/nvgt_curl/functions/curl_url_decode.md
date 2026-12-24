@@ -1,13 +1,15 @@
 # curl_url_decode
-Decode an encoded URL using curl.
+Decode text that has been encoded for a URL.
 
 `string curl_url_decode(string url);`
 
 ## Arguments:
-* string url: the URL to decode.
+* string url: the text to decode.
 
 ## Returns:
-string: the decoded URL.
+string: the decoded text.
 
 ## Remarks:
-This functionality exists natively in NVGT too, the curl functions are just provided here for completeness. For more information, see the built-in `url_decode()` function.
+A plus sign becomes a space, and a percent sign followed by two hexadecimal digits becomes the character with that code.
+
+The built-in `url_decode()` function does the same without a plugin, and is the better choice.

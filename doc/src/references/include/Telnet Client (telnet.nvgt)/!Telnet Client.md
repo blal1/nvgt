@@ -1,112 +1,110 @@
 # Telnet Client (telnet.nvgt)
+A parser for the telnet protocol (RFC 854), which is used by text based servers such as MUDs. It separates the commands of the protocol from the text, and builds the commands to send. It doesn't connect to anything by itself.
 
-This include provides a telnet protocol handler (RFC 854) that can be used over any underlying transport (TCP, UDP, QUIC, etc.).
+## Important: this include doesn't compile at present
+The current version of telnet.nvgt contains errors, so any script that includes it fails to compile. The pages of this section describe what it is meant to do. Until it is repaired, use code such as the example below, which handles the parts of telnet that most text games need and doesn't use the include.
 
-**Important:** This include is located in `nvgt_extra/includes/telnet.nvgt`, not in NVGT's standard `release/include/` directory. You must have the `nvgt_extra` repository or copy this file to your project to use it.
+The errors are the word `publicc` in front of the methods from send_nop() to send_ga(), an enum declared inside of a class, `public` and `private` in places where they aren't accepted, a `shared` class that uses types that aren't shared, and `length` used without parentheses. Once those are fixed, these problems remain:
+* The option of a negotiation is read from the wrong variable, and reading it fails if it hasn't arrived yet.
+* A subnegotiation that arrives in several parts loses all but the last of them.
+* After an escaped 255 within a subnegotiation, the next byte is misread if it is 240.
+* The bytes passed to send_subnegotiation_data() aren't escaped.
 
-## Overview
+## Location
+The file is `extra/includes/telnet.nvgt` in the NVGT repository. It isn't one of the standard includes in `release/include`, so copy it to the folder of your project to use it.
 
-The `TelnetHandler` class is a callback-based telnet protocol implementation. It parses incoming data streams according to the telnet protocol, separating commands, negotiations, subnegotiations, and ordinary data into appropriate callback invocations.
+## How telnet works
+Telnet runs over a TCP connection, for which NVGT has the stream_socket class. The network class can't be used, as it only talks to other programs that use ENet.
 
-## Key Features
+Most of what is sent is plain text. The byte 255, called IAC for "interpret as command", announces that something else follows:
+* A command is a single byte, such as 241 for "no operation" or 249 for "go ahead".
+* A negotiation is one of WILL, WONT, DO and DONT, followed by the number of an option. WILL and WONT are about what the sender does itself, DO and DONT are about what it wants the other end to do.
+* A subnegotiation carries more details about an option. It begins with SB and ends with IAC SE.
+* Two bytes of 255 in a row stand for a single 255 in the text.
 
-- Full RFC 854 telnet protocol support
-- Transport-agnostic design (works with any network layer)
-- Callback-based architecture for flexible integration
-- Support for all standard telnet commands and negotiations
-- Subnegotiation handling for extended options
+These rules keep both ends from answering each other forever:
+* Answer WILL with DO if you want the option, or else with DONT.
+* Answer DO with WILL if you support the option, or else with WONT.
+* If an option that is on is turned off with WONT or DONT, confirm it with DONT or WONT. This can't be refused.
+* Don't answer a request for something that is already the case.
 
-## Important Notes
-
-- All callbacks MUST be set before using the handler; an assertion will fail if any are unset
-- Callbacks should execute as quickly as possible; asynchronous execution is not supported
-- Data is handled as `uint8[]` arrays, not strings - convert as needed in your application
-- The handler is a `final` class and cannot be inherited
-
-## Telnet Protocol Basics
-
-The telnet protocol uses special escape sequences starting with IAC (Interpret As Command, byte 255). Key concepts:
-
-- **Commands**: Single-byte instructions like NOP, Break, Erase Line
-- **Negotiations**: WILL/WONT/DO/DONT sequences for enabling/disabling options
-- **Subnegotiations**: Extended data for specific options (SB...SE sequences)
+Telnet isn't encrypted. Anybody on the way can read the text, including a password that is typed in.
 
 ## Example
+```NVGT
+// A small telnet client that refuses every option. It doesn't use the include.
+const uint8 IAC = 255, DONT = 254, DO = 253, WONT = 252, WILL = 251, SB = 250, SE = 240;
 
-```nvgt
-#include "telnet.nvgt"
+class telnet_parser {
+	string reply; // What must be sent back to the server.
+	private int state = 0; // 0 text, 1 after IAC, 2 option expected, 3 subnegotiation, 4 IAC within a subnegotiation.
+	private uint8 request = 0;
 
-// Global handler reference
-TelnetHandler@ handler;
+	// Returns the text in the data. The state is kept, as a sequence can be split between two calls.
+	string parse(const string&in data) {
+		string text;
+		for (uint i = 0; i < data.length(); i++) {
+			uint8 b = character_to_ascii(data[i]);
+			if (state == 0) {
+				if (b == IAC) state = 1;
+				else text += data[i];
+			} else if (state == 1) {
+				state = 0;
+				if (b == IAC) text += data[i];
+				else if (b == SB) state = 3;
+				else if (b >= WILL && b <= DONT) {
+					request = b;
+					state = 2;
+				}
+				// Other commands are ignored.
+			} else if (state == 2) {
+				state = 0;
+				// Everything is off and stays off, so WONT and DONT need no answer.
+				if (request == DO) add_reply(WONT, b);
+				else if (request == WILL) add_reply(DONT, b);
+			} else if (state == 3) {
+				if (b == IAC) state = 4;
+			} else state = b == SE ? 0 : 3;
+		}
+		return text;
+	}
 
-// Callback implementations
-void on_command(const uint8 cmd) {
-    println("Received command: " + cmd);
-}
-
-void on_data(const uint8[]@ data) {
-    // Convert to string for display
-    string text;
-    for (uint i = 0; i < data.length(); i++) {
-        text += chr(data[i]);
-    }
-    println("Data: " + text);
-}
-
-void on_negotiation(const telnet_negotiation& neg) {
-    // Respond to negotiation requests
-    if (neg.request == TELNET_COMMAND_DO) {
-        // Remote wants us to enable an option - refuse for now
-        handler.send_wont(neg.option);
-    } else if (neg.request == TELNET_COMMAND_WILL) {
-        // Remote wants to enable an option - refuse for now
-        handler.send_dont(neg.option);
-    }
-}
-
-void on_subnegotiation(const uint8[]@ data) {
-    println("Subnegotiation data received, length: " + data.length());
-}
-
-void on_send(const uint8[]@ data) {
-    // Send data through your network layer
-    // For example: socket.send(data);
-    println("Sending " + data.length() + " bytes");
+	private void add_reply(uint8 command, uint8 option) {
+		reply += ascii_to_character(IAC) + ascii_to_character(command) + ascii_to_character(option);
+	}
 }
 
 void main() {
-    // Create the handler with all required callbacks
-    @handler = TelnetHandler(
-        on_command,
-        on_negotiation,
-        on_subnegotiation,
-        on_data,
-        on_send
-    );
-    
-    // When you receive data from the network, pass it to the handler:
-    // handler.handle_incoming_data(received_bytes);
-    
-    // To send telnet commands:
-    handler.send_nop();      // Send NOP command
-    handler.send_ayt();      // Send "Are You There"
-    handler.send_will(1);    // Offer to enable option 1 (ECHO)
-    
-    alert("Telnet Handler", "Handler initialized successfully!");
+	string host = input_box("Telnet", "Host name");
+	if (host.empty()) return;
+	string port = input_box("Telnet", "Port", "23");
+	show_window("Telnet");
+	try {
+		stream_socket sock;
+		sock.connect(socket_address(host, parse_int(port)), timespan(10, 0)); // Give up after 10 seconds.
+		telnet_parser parser;
+		bool open = true;
+		while (open && !key_pressed(KEY_ESCAPE)) {
+			wait(5);
+			timespan no_wait(0);
+			while (open && sock.poll(no_wait, SOCKET_SELECT_READ)) {
+				string data = sock.receive_bytes(4096, 0);
+				if (data.empty()) open = false; // The server has closed the connection.
+				string text = parser.parse(data);
+				if (!parser.reply.empty()) {
+					sock.send_bytes(parser.reply);
+					parser.reply = "";
+				}
+				if (!text.empty()) screen_reader_speak(text, false);
+			}
+			if (open && key_pressed(KEY_RETURN)) {
+				string line = input_box("Telnet", "What do you want to send?");
+				sock.send_bytes(line + "\r\n");
+			}
+		}
+		sock.close();
+	} catch {
+		alert("Error", get_exception_info());
+	}
 }
 ```
-
-## Negotiation Protocol
-
-When implementing telnet negotiations, follow these rules per RFC 854:
-
-1. If you receive WILL and support the option, reply DO; otherwise reply DONT
-2. If you receive DO and want to enable the option, reply WILL; otherwise reply WONT
-3. Never refuse to disable an option (always acknowledge WONT/DONT)
-4. Only request changes, don't announce current state
-5. If already in the requested state, don't send an acknowledgment
-
-## See Also
-
-- RFC 854: Telnet Protocol Specification
-- NVGT's network class for TCP/UDP communication

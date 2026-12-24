@@ -14,8 +14,17 @@ int64: the length of the string after the append operation.
 If the key does not exist, it is created and set as an empty string before appending.
 
 ## Example:
-```nvgt
-r.set("message", "Hello");
-r.append("message", " World!");
-println(r.get("message"));  // Prints: Hello World!
+```NVGT
+#pragma plugin redis
+void main() {
+	redis_client r;
+	if (!r.connect("localhost", 6379)) {
+		println("Could not connect: " + r.last_error);
+		return;
+	}
+	r.set("message", "Hello");
+	r.append("message", " World!");
+	println(r.get("message"));  // Prints: Hello World!
+	r.disconnect();
+}
 ```

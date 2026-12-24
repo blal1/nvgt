@@ -1,135 +1,77 @@
 # TelnetHandler
+Parses incoming telnet data and builds outgoing commands. The include that contains this class doesn't compile at present, see the main page of this section.
 
-The main telnet protocol handler class.
+`TelnetHandler(const command_callback@ command_cb, const negotiation_callback@ negotiation_cb, const subnegotiation_callback@ subnegotiation_cb, const data_callback@ data_cb, const send_callback@ send_cb);`
 
-```nvgt
-shared final class TelnetHandler {
-    explicit TelnetHandler(
-        const command_callback@ command_cb,
-        const negotiation_callback@ negotiation_cb,
-        const subnegotiation_callback@ subnegotiation_cb,
-        const data_callback@ data_cb,
-        const send_callback@ send_cb
-    );
-    
-    void handle_incoming_data(const uint8[]@ data);
-    
-    void send_nop();
-    void send_dm();
-    void send_break();
-    void send_ip();
-    void send_ao();
-    void send_ayt();
-    void send_ec();
-    void send_el();
-    void send_ga();
-    void send_will(const uint8 option);
-    void send_wont(const uint8 option);
-    void send_do(const uint8 option);
-    void send_dont(const uint8 option);
-    void send_iac();
-    void send_subnegotiation_data(const uint8[]@ data);
-}
-```
+## Arguments:
+* const command_callback@ command_cb: called for each telnet command that is received.
+* const negotiation_callback@ negotiation_cb: called for each WILL, WONT, DO or DONT that is received.
+* const subnegotiation_callback@ subnegotiation_cb: called for each complete subnegotiation that is received.
+* const data_callback@ data_cb: called with the ordinary text that is received.
+* const send_callback@ send_cb: called with bytes that must be sent to the other end.
 
-## Constructor
+## Remarks:
+Every callback is required. An assertion fails if one of them is null.
 
-The constructor requires all five callbacks to be provided. An assertion failure occurs if any callback is null.
+The class doesn't have a connection of its own. Pass what a stream_socket receives to handle_incoming_data(), and send the bytes given to send_cb over the same socket. Data is passed as arrays of uint8 rather than strings.
 
-### Parameters
+The callbacks run before the method that caused them returns, so they should be quick. The class is final, which means that no other class can inherit from it.
 
-- command_callback@ command_cb: Called when a telnet command is received
-- negotiation_callback@ negotiation_cb: Called when a negotiation request is received
-- subnegotiation_callback@ subnegotiation_cb: Called when subnegotiation data is received
-- data_callback@ data_cb: Called when ordinary data is received
-- send_callback@ send_cb: Called when the handler needs to send data
+These methods take no arguments and send a single command:
+* send_nop: no operation, which can keep a quiet connection alive.
+* send_dm: data mark.
+* send_break: the break key.
+* send_ip: interrupt the running process.
+* send_ao: abort the output.
+* send_ayt: are you there, which asks the server for some visible sign of life.
+* send_ec: erase the last character.
+* send_el: erase the current line.
+* send_ga: go ahead.
+* send_iac: the byte 255 as ordinary data, escaped as two bytes.
 
-## Methods
+There is no method for sending text. Send it over the socket directly, with each byte of 255 doubled.
 
-### Data Processing
-
-| Method | Description |
-|--------|-------------|
-| handle_incoming_data | Process incoming network data through the telnet protocol parser |
-
-### Sending Commands
-
-| Method | Description |
-|--------|-------------|
-| send_nop | Send No Operation command |
-| send_dm | Send Data Mark command |
-| send_break | Send Break command |
-| send_ip | Send Interrupt Process command |
-| send_ao | Send Abort Output command |
-| send_ayt | Send Are You There command |
-| send_ec | Send Erase Character command |
-| send_el | Send Erase Line command |
-| send_ga | Send Go Ahead command |
-| send_iac | Send escaped IAC (literal 255 byte) |
-
-### Negotiations
-
-| Method | Description |
-|--------|-------------|
-| send_will | Offer to enable an option |
-| send_wont | Refuse to enable an option |
-| send_do | Request remote to enable an option |
-| send_dont | Request remote to disable an option |
-| send_subnegotiation_data | Send subnegotiation parameters |
-
-## Remarks
-
-This class is `final` and cannot be inherited. All network I/O is handled through callbacks, making the handler transport-agnostic.
-
-The handler maintains internal state to correctly parse multi-byte telnet sequences that may span multiple calls to `handle_incoming_data`.
-
-## Example
-
-```nvgt
+## Example:
+This shows how the class is meant to be used once the include has been repaired.
+```NVGT
 #include "telnet.nvgt"
-
+stream_socket sock;
 TelnetHandler@ telnet;
-network@ sock;  // Your network connection
-
-void on_command(const uint8 cmd) {
-    if (cmd == TELNET_COMMAND_AYT) {
-        // Respond to "Are You There" with a visible message
-        uint8[] response = {0x59, 0x65, 0x73, 0x0D, 0x0A};  // "Yes\r\n"
-        telnet.send_subnegotiation_data(response);
-    }
+void on_command(const uint8 command) {
+	if (command == TELNET_COMMAND_AYT) sock.send_bytes("Yes\r\n");
 }
-
-void on_data(const uint8[]@ data) {
-    // Process received text data
-    string text;
-    for (uint i = 0; i < data.length(); i++) {
-        text += chr(data[i]);
-    }
-    println("Received: " + text);
+void on_negotiation(const telnet_negotiation& n) {
+	// Refuse every option.
+	if (n.request == TELNET_COMMAND_DO) telnet.send_wont(n.option);
+	else if (n.request == TELNET_COMMAND_WILL) telnet.send_dont(n.option);
 }
-
-void on_negotiation(const telnet_negotiation& neg) {
-    // Simple policy: refuse all options
-    if (neg.request == TELNET_COMMAND_DO) {
-        telnet.send_wont(neg.option);
-    } else if (neg.request == TELNET_COMMAND_WILL) {
-        telnet.send_dont(neg.option);
-    }
-}
-
 void on_subnegotiation(const uint8[]@ data) {
-    // Handle subnegotiation data
+	// Nothing to do, as no option is accepted.
 }
-
+void on_data(const uint8[]@ data) {
+	string text;
+	for (uint i = 0; i < data.length(); i++) text += ascii_to_character(data[i]);
+	screen_reader_speak(text, false);
+}
 void on_send(const uint8[]@ data) {
-    // Send through network
-    // sock.send(data);
+	string bytes;
+	for (uint i = 0; i < data.length(); i++) bytes += ascii_to_character(data[i]);
+	sock.send_bytes(bytes);
 }
-
 void main() {
-    @telnet = TelnetHandler(on_command, on_negotiation, on_subnegotiation, on_data, on_send);
-    
-    // Main loop would receive data from network and pass to handler
-    // telnet.handle_incoming_data(received_data);
+	show_window("Telnet");
+	sock.connect(socket_address("localhost", 23));
+	@telnet = TelnetHandler(on_command, on_negotiation, on_subnegotiation, on_data, on_send);
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		timespan no_wait(0);
+		if (!sock.poll(no_wait, SOCKET_SELECT_READ)) continue;
+		string received = sock.receive_bytes(4096, 0);
+		if (received.empty()) break; // The server has closed the connection.
+		uint8[] bytes;
+		for (uint i = 0; i < received.length(); i++) bytes.insert_last(character_to_ascii(received[i]));
+		telnet.handle_incoming_data(bytes);
+	}
+	sock.close();
 }
 ```

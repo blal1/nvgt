@@ -7,4 +7,4 @@ Asynchronously save the database to disk in the background.
 bool: true if the background save was started successfully.
 
 ## Remarks:
-Use lastsave() to check when the save completed.
+To find out when the save has finished, remember the value of lastsave() before calling this, and wait until it changes.

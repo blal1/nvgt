@@ -1,21 +1,21 @@
 # opImplConv
-Implicitly convert an IP address to a string.
+Convert an IP address to text. This happens by itself wherever a string is expected.
 
 `string ip_address::opImplConv() const;`
 
 ## Returns:
-string: the IP address in its standard string representation.
+string: the address as text, such as `192.168.1.1` or `fe80::1`.
 
 ## Remarks:
-This operator allows an ip_address to be used directly where a string is expected, such as in string concatenation or function parameters. IPv4 addresses are formatted as dotted decimal (e.g., "192.168.1.1"), while IPv6 addresses use colon-separated hexadecimal notation.
+An address can be assigned to a string variable, passed to a function that takes a string, or added to the end of a string. An expression that begins with an address, such as `addr + " is online"`, doesn't compile, because the address has no + operator. Write `string(addr) + " is online"` or `"" + addr + " is online"` instead.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
-	ip_address addr("10.0.0.1");
-	string message = "Connected to: " + addr;
-	alert("Status", message);
-	// Can also pass directly to functions expecting strings:
-	// some_function(addr);
+	spec::ip_address addr("10.0.0.1");
+	string text = addr;
+	string message = "Connected to " + addr;
+	string status = string(addr) + " is online";
+	alert(text, message + "\n" + status);
 }
 ```

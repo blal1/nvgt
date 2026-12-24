@@ -8,7 +8,7 @@ Get members from a sorted set by score range.
 * double min: the minimum score.
 * double max: the maximum score.
 * bool withscores = false: if true, include scores in the result.
-* int64 offset = -1: for pagination, skip this many elements (requires count).
+* int64 offset = -1: for pagination, skip this many elements. This only has an effect if both offset and count are 0 or more.
 * int64 count = -1: for pagination, return at most this many elements.
 
 ## Returns:

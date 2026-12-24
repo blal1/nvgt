@@ -9,7 +9,7 @@ Increment the score of a member in a sorted set.
 * const string&in member: the member to modify.
 
 ## Returns:
-double: the new score of the member.
+double: the new score of the member, or 0 if the command failed.
 
 ## Remarks:
 If the member does not exist, it is added with the increment as its score.

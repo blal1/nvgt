@@ -1,0 +1,82 @@
+/**
+	Connects NVGT programs to each other over the internet or a local network, for example the clients and the server of a multiplayer game.
+	network();
+	## Remarks:
+		This class is built on the ENet library, which sends its data over UDP. It only talks to other programs that use ENet. To talk to a web server use the http class, and for other services that work over TCP use stream_socket.
+
+		### Setting up
+		A network object does nothing until one of its setup methods has been called. A server calls setup_server() with the port to listen on, or setup_local_server() to be reachable from the same computer only. A client calls setup_client(), then connect(). The active property tells whether an object has been set up, and destroy() closes everything so that it can be set up again.
+
+		For players on the internet to reach a server, the UDP port that it listens on must be open in the server's firewall, and forwarded to that computer if it is behind a router. Clients need no such configuration in most cases.
+
+		### Peers
+		Each program at the other end of a connection is called a peer, and is known by a number, its peer ID. IDs start at 1 and go up by one for each new connection. An ID is never given out again until the object is destroyed, so it can safely be used as the key of a list of players. Peer IDs only mean something to the object that gave them: the server may know a client as peer 57 while that client knows the server as peer 1.
+
+		On a client, connect() returns the ID of the server. When sending, the ID 0 stands for every connected peer.
+
+		### Events
+		Everything that happens is reported by request(), which returns a `const network_event@`. The handle is never null: if nothing has happened, its type is event_none. The other types say that a peer has connected, that a message has arrived, or that a peer has disconnected.
+
+		Call request() regularly, normally once per frame, and each time keep calling it until it returns event_none. A program that handles a single event per frame falls further and further behind as soon as more than one message arrives per frame.
+
+		### Reliable and unreliable messages
+		UDP on its own doesn't guarantee that anything arrives. ENet adds a choice for each message:
+		* A reliable message is sent again until the other end confirms it, and messages arrive in the order in which they were sent. This resembles TCP, except that whole messages arrive rather than a stream of bytes: one send() is always one event_receive. The price is that when one is lost, the messages after it on the same channel must wait until it has been sent again. Use it for anything that must not be missed, such as chat, a player joining, or an item being picked up.
+		* An unreliable message is sent once. If it gets lost it is gone. One that arrives after a newer one on the same channel is thrown away, so messages can go missing but are never out of order. Use it for information that is soon replaced by newer information, such as positions sent many times a second.
+
+		A message that is too large for a single packet, somewhat above 1300 bytes, is split up and put back together at the other end. In that case it is always sent reliably, even if it was sent as unreliable. The largest possible message is 32 MiB.
+
+		### Channels
+		A connection is divided into channels, numbered from 0 to one less than the number given to the setup method. Each channel keeps its own order, so a lost chat message on one channel doesn't delay the movement on another. Two or three channels are enough for most games, for example 0 for important game events, 1 for positions and 2 for chat. Use the same number of channels on both ends, as a connection only has as many as the end with the fewest.
+
+		### Lost connections
+		If a peer stops answering, for example because its program crashed or its internet connection failed, it is dropped after 10 to 35 seconds, which is reported as event_disconnect. See receive_timeout_event to tell the two cases apart, and keep_alive_time for what happens when the script itself is busy.
+
+		### Security
+		Messages aren't encrypted, and anybody can write a program that connects to a server and sends it anything. Never send a password through this class, check every message that a server receives, and let the server decide what happens in the game. The networking tutorial shows how.
+
+		### Differences from BGT
+		Most BGT code works after small changes: peer IDs are uint64 rather than double, request() returns a const handle, and connect() only works on an object set up as a client, whereas a BGT server could make outgoing connections as well.
+*/
+
+// Example:
+// A server and a client in one program, connected to each other on this computer.
+void main() {
+	network server, client;
+	if (!server.setup_local_server(12345, 2, 10)) {
+		alert("Error", "The server could not be started. Is port 12345 already in use?");
+		return;
+	}
+	if (!client.setup_client(2, 1)) {
+		alert("Error", "The client could not be set up.");
+		return;
+	}
+	uint64 server_id = client.connect("127.0.0.1", 12345);
+	string log;
+	bool done = false;
+	timer elapsed;
+	while (!done && elapsed.elapsed < 5000) {
+		const network_event@ e = server.request();
+		while (e.type != event_none) {
+			if (e.type == event_connect) log += "Server: peer " + e.peer_id + " has connected.\n";
+			else if (e.type == event_receive) {
+				log += "Server: peer " + e.peer_id + " says " + e.message + ".\n";
+				server.send_reliable(e.peer_id, "welcome", 0);
+			}
+			@e = server.request();
+		}
+		@e = client.request();
+		while (e.type != event_none) {
+			if (e.type == event_connect) client.send_reliable(server_id, "hello", 0);
+			else if (e.type == event_receive) {
+				log += "Client: the server says " + e.message + ".\n";
+				done = true;
+			}
+			@e = client.request();
+		}
+		wait(5);
+	}
+	client.destroy();
+	server.destroy();
+	alert("Network", done ? log : "No answer was received.\n" + log);
+}

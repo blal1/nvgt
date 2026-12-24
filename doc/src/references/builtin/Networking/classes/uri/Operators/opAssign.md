@@ -1,24 +1,32 @@
 # opAssign
-Assign a URI to this object.
+Copy another URI into this one, or parse a string into it, with the `=` operator.
 
-1. `uri& uri::opAssign(const uri&in other);`
-2. `uri& uri::opAssign(const string&in uri);`
+1. `spec::uri& uri::opAssign(const spec::uri&in other);`
+2. `spec::uri& uri::opAssign(const string&in uri);`
 
 ## Arguments:
-* const uri&in other (1): another URI object to copy.
-* const string&in uri (2): a URI string to parse and assign.
+* const spec::uri&in other (1): the URI to copy.
+* const string&in uri (2): the text to parse.
 
 ## Returns:
-uri&: a reference to this URI after assignment.
+spec::uri&: a reference to this URI.
+
+## Remarks:
+If the text isn't a valid URI an exception is thrown, so use try and catch for text that comes from a user.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
-	uri u;
+	spec::uri u;
 	u = "https://nvgt.dev/docs";
-	alert("Assigned URI", u.host);
-	uri other("https://example.com");
+	alert("Host", u.host); // nvgt.dev
+	spec::uri other("https://example.com");
 	u = other;
-	alert("Copied URI", u.host);
+	alert("Host", u.host); // example.com
+	try {
+		u = "http://[::1/no closing bracket";
+	} catch {
+		alert("Invalid address", get_exception_info());
+	}
 }
 ```

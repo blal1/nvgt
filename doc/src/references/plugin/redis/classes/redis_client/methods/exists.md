@@ -10,8 +10,17 @@ Check if a key exists.
 bool: true if the key exists, false otherwise.
 
 ## Example:
-```nvgt
-r.set("mykey", "myvalue");
-println(r.exists("mykey"));      // Prints: true
-println(r.exists("nonexistent")); // Prints: false
+```NVGT
+#pragma plugin redis
+void main() {
+	redis_client r;
+	if (!r.connect("localhost", 6379)) {
+		println("Could not connect: " + r.last_error);
+		return;
+	}
+	r.set("mykey", "myvalue");
+	println(r.exists("mykey"));      // Prints: true
+	println(r.exists("nonexistent")); // Prints: false
+	r.disconnect();
+}
 ```

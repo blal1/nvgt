@@ -1,27 +1,27 @@
 # opEquals
-Compare two URIs for equality.
+Check whether two URIs are the same, with the `==` and `!=` operators.
 
-1. `bool uri::opEquals(const uri&in other);`
+1. `bool uri::opEquals(const spec::uri&in other);`
 2. `bool uri::opEquals(const string&in uri);`
 
 ## Arguments:
-* const uri&in other (1): another URI object to compare.
-* const string&in uri (2): a URI string to compare.
+* const spec::uri&in other (1): the URI to compare with.
+* const string&in uri (2): the text to parse and compare with.
 
 ## Returns:
 bool: true if the URIs are equal, false otherwise.
 
 ## Remarks:
-Two URIs are considered equal if all their components (scheme, host, port, path, query, fragment) are identical. The comparison is case-sensitive for paths and queries, but case-insensitive for scheme and host.
+Two URIs are equal if they have the same scheme, user info, host, port, path, query and fragment. Upper and lower case are the same thing in the scheme and the host, but not in the other parts. A URI that leaves out the port equals one that gives the usual port of its scheme.
+
+In the second form an exception is thrown if the text isn't a valid URI.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
-	uri a("https://nvgt.dev/docs");
-	uri b("https://nvgt.dev/docs");
-	uri c("https://nvgt.dev/other");
+	spec::uri a("https://nvgt.dev/docs");
+	spec::uri b("HTTPS://NVGT.dev:443/docs");
 	alert("Test", a == b ? "Equal" : "Not equal"); // Equal
-	alert("Test", a == c ? "Equal" : "Not equal"); // Not equal
-	alert("Test", a == "https://nvgt.dev/docs" ? "Equal" : "Not equal"); // Equal
+	alert("Test", a == "https://nvgt.dev/Docs" ? "Equal" : "Not equal"); // Not equal, as the case of the path matters.
 }
 ```

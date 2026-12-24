@@ -11,4 +11,4 @@ Publish a message to a channel.
 int64: the number of clients that received the message.
 
 ## Remarks:
-To subscribe to channels, use the blocking_redis_subscriber class.
+The message goes to those who are subscribed at this moment. It isn't stored, so anybody who subscribes later never gets it. To subscribe to channels, use the blocking_redis_subscriber class.

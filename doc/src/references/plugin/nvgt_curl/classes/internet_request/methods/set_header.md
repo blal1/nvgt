@@ -1,7 +1,7 @@
 # set_header
 Sets a custom HTTP header for the request.
 
-`void internet_request.set_header(const string& key, const string& value);`
+`void internet_request::set_header(const string& key, const string& value);`
 
 ## Arguments:
 * const string& key: the header name (e.g., "Content-Type", "Authorization").
@@ -13,7 +13,9 @@ This method adds or replaces an HTTP header that will be sent with the request. 
 * `Authorization`: custom authorization tokens (e.g., `Bearer <token>`)
 * `Accept`: specifies acceptable response formats
 
-This method has no effect if a request is currently in progress (for HTTP requests). Note that headers are not used for FTP requests.
+Set the headers before starting the request. Unlike the other methods, this one doesn't check whether a request is in progress, and changing the headers while one is starting isn't safe. Headers aren't used for FTP and mail.
+
+Headers stay set for later requests until `reset()` is called.
 
 ## Example:
 ```nvgt

@@ -1,686 +1,707 @@
 # Networking and Multiplayer Tutorial
+This tutorial builds a small multiplayer game: players join a server under a name, walk around the same map, hear about each other's arrival and chat. It starts with two programs that only exchange a greeting, then designs a protocol, and then puts a complete server and client together. The last parts deal with passwords, web requests and testing.
 
-## Introduction
+You should know how to write a game loop and a class. No knowledge of networks is needed.
 
-NVGT provides comprehensive networking capabilities for creating multiplayer games and internet-connected applications. The networking system includes:
+## How network games work
 
-* **ENet UDP networking**: Fast, reliable UDP-based multiplayer networking with channels, reliability layers, and connection management.
-* **HTTP/HTTPS requests**: Fetch data from web APIs, download files, and communicate with web services.
-* **WebSockets**: Real-time bidirectional communication with web servers.
-* **FTP client**: File transfer protocol support for uploading and downloading files.
+### Clients and a server
+In most network games, one program called the server holds the real state of the game. Each player runs another program, the client, which connects to the server. Clients don't talk to each other. A client tells the server what its player wants to do, the server decides what happens, and then tells every client about it.
 
-This tutorial focuses primarily on the ENet networking system for multiplayer games, as well as HTTP requests for web integration.
+This has a big advantage: there is only one truth. If two players grab the same item at the same moment, the server decides who gets it.
 
-## ENet Multiplayer Networking
+### Addresses and ports
+A client finds a server by its address, such as `example.com` or `203.0.113.5`, and a port, a number from 1 to 65535 that tells apart the programs on one computer. The address `127.0.0.1` always means the computer that the program is running on, so both programs of this tutorial can be tested on one machine.
 
-ENet is a reliable UDP networking library that provides the best of both worlds: the speed of UDP with optional reliability guarantees similar to TCP. It's designed specifically for real-time games.
+If your server runs at home, players on the internet can usually only reach it once you forward its port in your router, and allow it in the firewall. The port must be opened for UDP, not for TCP.
 
-### Key Concepts
+### Two kinds of delivery
+Data travels over the internet in packets, and any packet can get lost, or be overtaken by a later one. There are two traditional ways of dealing with this:
+* TCP, which most web pages use, repeats lost data and delivers everything in order. Nothing is missing, but when a packet is lost everything behind it has to wait.
+* UDP delivers whatever arrives. Nothing ever waits, but some of it may be missing.
 
-* **Host**: An ENet host can be either a server (accepting connections) or a client (connecting to servers).
-* **Peer**: A connected remote endpoint. The server sees each client as a peer; each client sees the server as a peer.
-* **Channel**: Separate streams within a connection. Messages on different channels don't block each other.
-* **Reliable vs Unreliable**: Messages can be sent reliably (guaranteed delivery, in-order) or unreliably (faster, may be lost).
+A game needs both. A chat message must arrive. But if the position of a player gets lost, repeating it is pointless, because a newer position is already on its way.
 
-### Creating a Server
+NVGT's `network` class uses a library called ENet, which works over UDP and lets you choose for each message:
+* A reliable message is repeated until it arrives, and reliable messages on one channel stay in order.
+* An unreliable message is sent once. It may get lost, but an old one is never delivered after a newer one on the same channel.
 
-```nvgt
+In both cases you receive whole messages: what one end passes to a single call of send(), the other end receives in a single event.
+
+### Channels
+Each connection has several channels, numbered from 0. Messages only wait for lost messages on their own channel. If chat is on one channel and important game events are on another, a lost chat line doesn't hold up the game.
+
+There is a consequence that is easy to forget: there is no order between channels. If the server sends "Sam has joined" on channel 0 and Sam's position on channel 1, the position may arrive first. The client must be able to deal with a position of somebody it hasn't heard of.
+
+### Peers and events
+Whoever is at the other end of a connection is called a peer, and has a number, the peer ID. Everything that happens is delivered as an event by the request() method:
+* event_connect: a connection has been made.
+* event_receive: a message has arrived.
+* event_disconnect: a connection has ended.
+* event_disconnect_timeout: the peer has stopped answering. This is only used if you set receive_timeout_event to true. Otherwise you get event_disconnect here too.
+* event_none: nothing has happened.
+
+## A first server
+This server greets everybody who connects, and sends every message back to its sender.
+
+```NVGT
+#pragma console
 void main() {
-	show_window("Server");
-	
+	show_window("Echo server");
 	network server;
-	
-	// Set up the server on port 7777 with 2 channels and max 32 peers
-	if (!server.setup_server(7777, 2, 32)) {
-		alert("Error", "Failed to start server");
+	if (!server.setup_server(12345, 2, 32)) { // Port 12345, 2 channels, up to 32 clients.
+		alert("Error", "The server could not be started. Is another copy of it running?");
 		return;
 	}
-	
-	println("Server started on port 7777");
-	
-	while (true) {
+	println("The server is running. Press escape in its window to stop it.");
+	while (!key_pressed(KEY_ESCAPE)) {
 		wait(5);
-		
-		// Check for network events (timeout 0 = non-blocking)
-		const network_event@ event = server.request(0);
-		
-		if (event.type == event_connect) {
-			println("Client connected! Peer ID: " + event.peer_id);
-			server.send(event.peer_id, "Welcome to the server!", 0, true);
+		const network_event@ e = server.request();
+		while (e.type != event_none) {
+			if (e.type == event_connect) {
+				println("Peer " + e.peer_id + " has connected from " + server.get_peer_address(e.peer_id));
+				server.send_reliable(e.peer_id, "Welcome!", 0);
+			} else if (e.type == event_receive) {
+				println("Peer " + e.peer_id + " says: " + e.message);
+				server.send_reliable(e.peer_id, "You said: " + e.message, 0);
+			} else if (e.type == event_disconnect) println("Peer " + e.peer_id + " has left");
+			@e = server.request();
 		}
-		else if (event.type == event_disconnect) {
-			println("Client disconnected: " + event.peer_id);
-		}
-		else if (event.type == event_receive) {
-			println("Received from " + event.peer_id + ": " + event.message);
-			
-			// Echo the message back
-			server.send(event.peer_id, "You said: " + event.message, 0, true);
-		}
-		
-		if (key_pressed(KEY_ESCAPE)) break;
 	}
-	
 	server.destroy();
 }
 ```
 
-### Creating a Client
+Two things here matter in every network program.
 
-```nvgt
+First, the event is declared as `const network_event@`. Without the const the script doesn't compile, because request() returns a handle that you may read but not change.
+
+Second, the inner loop keeps calling request() until it returns event_none. If you handled only one event per turn of the game loop, a busy server would receive messages faster than it handles them, and the delay would grow without end.
+
+## A first client
+```NVGT
 void main() {
-	show_window("Client");
-	
+	show_window("Echo client");
 	network client;
-	
-	// Set up as a client with 2 channels, can connect to 1 server
-	if (!client.setup_client(2, 1)) {
-		alert("Error", "Failed to initialize client");
-		return;
-	}
-	
-	// Connect to the server
-	uint64 server_id = client.connect("localhost", 7777);
+	client.setup_client(2, 1); // 2 channels like the server, and a single connection.
+	uint64 server_id = client.connect("127.0.0.1", 12345);
 	if (server_id == 0) {
-		alert("Error", "Failed to connect");
+		alert("Error", "Could not start connecting.");
 		return;
 	}
-	
-	println("Connecting to server...");
-	
 	bool connected = false;
+	timer waiting;
 	while (true) {
 		wait(5);
-		
-		const network_event@ event = client.request(0);
-		
-		if (event.type == event_connect) {
-			println("Connected to server!");
-			connected = true;
+		const network_event@ e = client.request();
+		while (e.type != event_none) {
+			if (e.type == event_connect) connected = true;
+			else if (e.type == event_receive) screen_reader_speak(e.message, false);
+			else if (e.type == event_disconnect) {
+				alert("Echo client", connected ? "The connection was closed." : "The server doesn't answer.");
+				return;
+			}
+			@e = client.request();
 		}
-		else if (event.type == event_disconnect) {
-			println("Disconnected from server");
-			connected = false;
+		if (!connected && waiting.elapsed > 8000) {
+			alert("Echo client", "The server doesn't answer.");
+			return;
 		}
-		else if (event.type == event_receive) {
-			println("Server says: " + event.message);
-		}
-		
-		// Send a message when pressing space
-		if (connected and key_pressed(KEY_SPACE)) {
-			client.send(server_id, "Hello from client!", 0, true);
-		}
-		
+		if (connected && key_pressed(KEY_SPACE)) client.send_reliable(server_id, "Hello from the client", 0);
 		if (key_pressed(KEY_ESCAPE)) break;
 	}
-	
 	client.destroy();
 }
 ```
 
-## Network Event Types
+Start the server, then the client, and press space.
 
-The `network_event` class contains information about network activity:
+Note that connect() returns at once. The peer ID that it returns only says that the attempt has begun. The connection is ready when event_connect arrives, and anything sent before that fails. Left alone, ENet may try for about 30 seconds, so the client sets its own limit of 8 seconds.
 
-| Property | Type | Description |
-|----------|------|-------------|
-| `type` | int | The event type (see below) |
-| `peer_id` | uint64 | The peer associated with this event |
-| `channel` | uint | The channel the message was received on |
-| `message` | string | The message data (for receive events) |
+## Designing a protocol
+A network message is just a string. The protocol is the agreement about what those strings mean, and it is worth writing down before writing any code.
 
-### Event Types
+The messages of our game consist of fields separated by tab characters, and the first field says what kind of message it is. A tab is a good separator because nobody needs one in a name or a chat message.
 
-* `event_none`: No event occurred
-* `event_connect`: A new peer connected
-* `event_disconnect`: A peer disconnected normally
-* `event_disconnect_timeout`: A peer disconnected due to timeout
-* `event_receive`: Data was received from a peer
+From the client to the server:
+* `HELLO`, version, name: asks to join the game. This must be the first message.
+* `DIR`, x, y: the direction in which the player wants to walk. Each is -1, 0 or 1, and 0, 0 means standing still.
+* `CHAT`, text: says something to everybody.
 
-## Channels and Reliability
+From the server to a client:
+* `REFUSED`, reason: the player may not join, or is being thrown out. The connection closes after this.
+* `WELCOME`, id, width, height: the player has joined. Gives their own ID and the size of the map.
+* `PLAYER`, id, name: somebody who was already in the game when this client joined.
+* `JOIN`, id, name: somebody has just joined.
+* `LEAVE`, id: somebody has left.
+* `POS`, then id, x, y for each player: where everybody is.
+* `CHAT`, name, text: somebody has said something.
 
-### Using Channels
+The channels:
+* Channel 0 carries everything that must arrive, always reliably.
+* Channel 1 carries the positions, unreliably, 10 times a second.
+* Channel 2 carries the chat, reliably.
 
-Channels allow you to separate different types of messages. Messages on different channels don't block each other, which is useful for separating time-critical data from less urgent data:
+Some decisions in this protocol deserve an explanation.
 
-```nvgt
-// Channel 0: Game state updates (high priority)
-// Channel 1: Chat messages (lower priority)
+The version comes first. One day you will change the protocol, and somebody will still have the old client. With a version number the server can tell them to update, rather than letting the game behave strangely.
 
-// Send critical game data on channel 0
-server.send(peer_id, game_state_data, 0, true);
+The client sends a direction, not a position. This is the most important decision of all. If the client could say "I am at 10, 5", then a modified client could say so as well, and a cheater would be anywhere at any time. Here the client only says what the player wants, and the server does the walking at the speed that it allows.
 
-// Send chat on channel 1
-server.send(peer_id, "Player says: Hello!", 1, true);
-```
+A position message contains everybody's complete position, rather than "one step to the right". Such a message makes sense on its own, so it doesn't matter if the previous one was lost.
 
-### Reliable vs Unreliable
+## Never trust the client
+Anybody can write a program that connects to your server and sends it whatever they like. It doesn't help that your own client would never send a name with 5000 characters. So the server checks everything that arrives:
+* The length of the message, before doing anything with it.
+* The number of messages per second, so that nobody can keep the server busy or flood the chat.
+* Whether the message is allowed at this moment. Somebody who hasn't joined can't chat.
+* The number of fields, because reading a field that doesn't exist throws an exception, which ends the server for everybody.
+* Each value. Is the direction really -1, 0 or 1? Does the name contain only characters that are allowed?
 
-```nvgt
-// Reliable: Guaranteed delivery, in-order
-// Good for: Chat, inventory changes, game events
-server.send(peer_id, important_message, 0, true);  // reliable = true
+The same goes for calculations. Damage, prices, scores and what is in a chest belong on the server. The client can be told about them, but is never asked.
 
-// Unreliable: Faster, may be lost or reordered
-// Good for: Position updates, frequently changing data
-server.send(peer_id, position_update, 0, false);  // reliable = false
+## The server
+This is the complete server. The explanations follow after it.
 
-// Convenience methods
-server.send_reliable(peer_id, message, channel);
-server.send_unreliable(peer_id, message, channel);
-```
+```NVGT
+#pragma console
+const uint16 PORT = 12345;
+const string PROTOCOL_VERSION = "1";
+const uint8 CHANNEL_GAME = 0;
+const uint8 CHANNEL_POSITIONS = 1;
+const uint8 CHANNEL_CHAT = 2;
+const uint8 CHANNEL_COUNT = 3;
+const uint MAX_PLAYERS = 50;
+const int MAP_WIDTH = 30;
+const int MAP_HEIGHT = 30;
+const int STEP_TIME = 200; // Milliseconds per step, so 5 steps per second.
+const int POSITION_INTERVAL = 100;
+const int HELLO_TIME = 5000; // How long a new connection has to introduce itself.
+const uint MAX_MESSAGE_LENGTH = 500;
+const uint MAX_CHAT_LENGTH = 200;
+const uint MAX_MESSAGES_PER_SECOND = 30;
 
-### Broadcasting
-
-Send a message to all connected peers:
-
-```nvgt
-// Send to everyone (peer_id 0 means broadcast)
-server.send(0, "Server announcement!", 0, true);
-```
-
-## Connection Management
-
-### Peer Information
-
-```nvgt
-// Get a list of all connected peers
-uint64[]@ peers = server.get_peer_list();
-println("Connected peers: " + peers.length());
-
-// Get peer details
-string address = server.get_peer_address(peer_id);
-uint rtt = server.get_peer_average_round_trip_time(peer_id);
-println("Peer " + peer_id + " at " + address + " (RTT: " + rtt + "ms)");
-```
-
-### Disconnecting Peers
-
-```nvgt
-// Graceful disconnect (waits for pending data)
-server.disconnect_peer_softly(peer_id);
-
-// Normal disconnect
-server.disconnect_peer(peer_id);
-
-// Immediate disconnect (may lose pending data)
-server.disconnect_peer_forcefully(peer_id);
-```
-
-### Network Properties
-
-```nvgt
-network net;
-
-// Enable IPv6 support (must be set before setup_server/setup_client)
-net.IPV6enabled = true;
-
-// Get connection count
-uint64 count = net.connected_peers;
-
-// Check if network is active
-bool active = net.active;
-
-// Traffic statistics
-uint bytes_sent = net.bytes_sent;
-uint bytes_received = net.bytes_received;
-uint packets_sent = net.packets_sent;
-uint packets_received = net.packets_received;
-
-// Control packet sending behavior
-net.send_immediately = true;  // Send packets immediately (default)
-net.send_immediately = false; // Batch packets until flush() is called
-
-// Enable packet compression
-net.packet_compression = true;
-
-// Set bandwidth limits (bytes per second)
-net.set_bandwidth_limits(100000, 100000);  // 100 KB/s in each direction
-
-// Control timeout event reporting
-net.receive_timeout_event = true;  // Report event_disconnect_timeout separately
-```
-
-## Complete Multiplayer Example
-
-Here's a complete example of a simple multiplayer game where players can move around and see each other:
-
-### Server
-
-```nvgt
-#include "speech.nvgt"
-
-class player_state {
-	uint64 peer_id;
-	float x, y;
+class player {
+	uint64 id;
 	string name;
+	bool joined = false; // False until a valid HELLO has arrived.
+	int x = 0, y = 0;
+	int dx = 0, dy = 0; // The direction the player wants to walk in.
+	timer connected_time, step_timer, rate_timer;
+	uint message_count = 0;
+	player(uint64 id) {
+		this.id = id;
+	}
 }
 
-dictionary players;
 network server;
+player@[] players; // Everybody who is connected, whether or not they have joined.
 
 void main() {
-	show_window("Game Server");
-	
-	if (!server.setup_server(7777, 2, 32)) {
-		alert("Error", "Failed to start server");
+	show_window("Game server");
+	server.receive_timeout_event = true;
+	if (!server.setup_server(PORT, CHANNEL_COUNT, MAX_PLAYERS + 10)) {
+		alert("Error", "Port " + PORT + " could not be opened. Is another copy of the server running?");
 		return;
 	}
-	
-	speak("Server started on port 7777");
-	
-	while (true) {
+	server.duplicate_peers = 5; // One address can't take all the places.
+	println("The server is running. Press escape in its window to stop it.");
+	timer position_timer;
+	while (!key_pressed(KEY_ESCAPE)) {
 		wait(5);
-		
-		const network_event@ event = server.request(0);
-		
-		if (event.type == event_connect) {
-			handle_connect(event.peer_id);
+		handle_events();
+		remove_silent_peers();
+		move_players();
+		if (position_timer.elapsed >= POSITION_INTERVAL) {
+			position_timer.restart();
+			send_positions();
 		}
-		else if (event.type == event_disconnect or event.type == event_disconnect_timeout) {
-			handle_disconnect(event.peer_id);
-		}
-		else if (event.type == event_receive) {
-			handle_message(event.peer_id, event.message, event.channel);
-		}
-		
-		if (key_pressed(KEY_ESCAPE)) break;
 	}
-	
+	shut_down();
+}
+
+// Events.
+
+void handle_events() {
+	const network_event@ e = server.request();
+	while (e.type != event_none) {
+		if (e.type == event_connect) on_connect(e.peer_id);
+		else if (e.type == event_receive) on_message(e.peer_id, e.message);
+		else if (e.type == event_disconnect) remove_player(e.peer_id, "has left");
+		else if (e.type == event_disconnect_timeout) remove_player(e.peer_id, "has lost the connection");
+		@e = server.request();
+	}
+}
+
+void on_connect(uint64 id) {
+	println("Peer " + id + " has connected from " + server.get_peer_address(id));
+	if (players.length() >= MAX_PLAYERS) {
+		refuse(id, "The server is full.");
+		return;
+	}
+	players.insert_last(player(id));
+}
+
+void on_message(uint64 id, const string&in message) {
+	player@ p = find_player(id);
+	if (p is null) return; // Somebody who has already been thrown out.
+	if (message.length() > MAX_MESSAGE_LENGTH) {
+		refuse(id, "Your message was too long.");
+		return;
+	}
+	if (p.rate_timer.elapsed >= 1000) {
+		p.rate_timer.restart();
+		p.message_count = 0;
+	}
+	p.message_count++;
+	if (p.message_count > MAX_MESSAGES_PER_SECOND) {
+		refuse(id, "You sent too many messages.");
+		return;
+	}
+	string[]@ fields = message.split("\t", true, true); // The last argument keeps empty fields in the middle.
+	if (fields.length() == 0) return;
+	if (!p.joined) {
+		if (fields[0] == "HELLO") on_hello(p, fields);
+		else refuse(id, "Unexpected message.");
+		return;
+	}
+	if (fields[0] == "DIR") on_direction(p, fields);
+	else if (fields[0] == "CHAT") on_chat(p, fields);
+	// Anything else is ignored.
+}
+
+void on_hello(player@ p, string[]@ fields) {
+	if (fields.length() < 2 || fields[1] != PROTOCOL_VERSION) {
+		refuse(p.id, "This server needs another version of the game. Please update.");
+		return;
+	}
+	if (fields.length() != 3 || !is_valid_name(fields[2])) {
+		refuse(p.id, "A name must have 2 to 20 characters, and only contain unaccented letters, digits and single spaces.");
+		return;
+	}
+	if (name_in_use(fields[2])) {
+		refuse(p.id, "Somebody with that name is already playing.");
+		return;
+	}
+	p.name = fields[2];
+	p.x = random(0, MAP_WIDTH - 1);
+	p.y = random(0, MAP_HEIGHT - 1);
+	server.send_reliable(p.id, "WELCOME\t" + p.id + "\t" + MAP_WIDTH + "\t" + MAP_HEIGHT, CHANNEL_GAME);
+	// The newcomer hears about everybody else first, then everybody hears about the newcomer.
+	for (uint i = 0; i < players.length(); i++) {
+		if (players[i].joined) server.send_reliable(p.id, "PLAYER\t" + players[i].id + "\t" + players[i].name, CHANNEL_GAME);
+	}
+	p.joined = true;
+	send_to_joined("JOIN\t" + p.id + "\t" + p.name, CHANNEL_GAME, true);
+	println(p.name + " has joined as peer " + p.id);
+}
+
+void on_direction(player@ p, string[]@ fields) {
+	if (fields.length() != 3 || !is_direction(fields[1]) || !is_direction(fields[2])) return;
+	p.dx = parse_int(fields[1]);
+	p.dy = parse_int(fields[2]);
+}
+
+void on_chat(player@ p, string[]@ fields) {
+	if (fields.length() != 2) return;
+	string text = clean_text(fields[1]);
+	if (text.empty() || text.length() > MAX_CHAT_LENGTH) return;
+	println(p.name + ": " + text);
+	send_to_joined("CHAT\t" + p.name + "\t" + text, CHANNEL_CHAT, true);
+}
+
+// The game.
+
+void move_players() {
+	for (uint i = 0; i < players.length(); i++) {
+		player@ p = players[i];
+		if (!p.joined || (p.dx == 0 && p.dy == 0) || p.step_timer.elapsed < STEP_TIME) continue;
+		p.step_timer.restart();
+		int x = p.x + p.dx, y = p.y + p.dy;
+		if (x >= 0 && x < MAP_WIDTH) p.x = x;
+		if (y >= 0 && y < MAP_HEIGHT) p.y = y;
+	}
+}
+
+void send_positions() {
+	string message = "POS";
+	for (uint i = 0; i < players.length(); i++) {
+		if (players[i].joined) message += "\t" + players[i].id + "\t" + players[i].x + "\t" + players[i].y;
+	}
+	send_to_joined(message, CHANNEL_POSITIONS, false);
+}
+
+// Managing players.
+
+player@ find_player(uint64 id) {
+	for (uint i = 0; i < players.length(); i++) {
+		if (players[i].id == id) return players[i];
+	}
+	return null;
+}
+
+void send_to_joined(const string&in message, uint8 channel, bool reliable) {
+	for (uint i = 0; i < players.length(); i++) {
+		if (players[i].joined) server.send(players[i].id, message, channel, reliable);
+	}
+}
+
+void remove_player(uint64 id, const string&in reason) {
+	for (uint i = 0; i < players.length(); i++) {
+		if (players[i].id != id) continue;
+		player@ p = players[i];
+		players.remove_at(i);
+		if (p.joined) {
+			println(p.name + " " + reason);
+			send_to_joined("LEAVE\t" + p.id, CHANNEL_GAME, true);
+		}
+		return;
+	}
+}
+
+// Tells a peer why it can't stay, and disconnects it once that message has been sent.
+void refuse(uint64 id, const string&in reason) {
+	println("Peer " + id + " was refused: " + reason);
+	server.send_reliable(id, "REFUSED\t" + reason, CHANNEL_GAME);
+	server.disconnect_peer_softly(id);
+	remove_player(id, "was thrown out");
+}
+
+void remove_silent_peers() {
+	// Backwards, because refuse() removes the player from the list.
+	for (int i = int(players.length()) - 1; i >= 0; i--) {
+		if (!players[i].joined && players[i].connected_time.elapsed > HELLO_TIME) refuse(players[i].id, "You didn't introduce yourself.");
+	}
+}
+
+void shut_down() {
+	println("Shutting down");
+	while (players.length() > 0) refuse(players[0].id, "The server is shutting down.");
+	timer waiting;
+	while (server.connected_peers > 0 && waiting.elapsed < 2000) server.request(10);
 	server.destroy();
 }
 
-void handle_connect(uint64 peer_id) {
-	player_state@ p = player_state();
-	p.peer_id = peer_id;
-	p.x = 0;
-	p.y = 0;
-	p.name = "Player" + peer_id;
-	players.set("" + peer_id, @p);
-	
-	// Send the new player their ID and existing players
-	server.send(peer_id, "WELCOME|" + peer_id, 0, true);
-	
-	// Send existing players to the new player
-	string[]@ keys = players.get_keys();
-	for (uint i = 0; i < keys.length(); i++) {
-		player_state@ existing;
-		if (keys[i] != "" + peer_id and players.get(keys[i], @existing)) {
-			server.send(peer_id, "PLAYER|" + existing.peer_id + "|" + existing.name + "|" + existing.x + "|" + existing.y, 0, true);
-		}
-	}
-	
-	// Broadcast the new player to everyone else
-	broadcast_except("PLAYER|" + peer_id + "|" + p.name + "|" + p.x + "|" + p.y, peer_id);
-	
-	println("Player connected: " + peer_id);
+// Checking what clients send.
+
+bool is_direction(const string&in value) {
+	return value == "-1" || value == "0" || value == "1";
 }
 
-void handle_disconnect(uint64 peer_id) {
-	players.delete("" + peer_id);
-	broadcast_except("LEAVE|" + peer_id, peer_id);
-	println("Player disconnected: " + peer_id);
+bool is_valid_name(const string&in name) {
+	const string allowed = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ";
+	if (name.length() < 2 || name.length() > 20) return false;
+	if (name[0] == " " || name[name.length() - 1] == " " || name.find_first("  ") >= 0) return false;
+	for (uint i = 0; i < name.length(); i++) {
+		if (allowed.find_first(name[i]) < 0) return false;
+	}
+	return true;
 }
 
-void handle_message(uint64 peer_id, const string&in message, uint channel) {
-	string[]@ parts = message.split("|");
-	if (parts.length() == 0) return;
-	
-	if (parts[0] == "MOVE" and parts.length() >= 3) {
-		player_state@ p;
-		if (players.get("" + peer_id, @p)) {
-			p.x = parse_float(parts[1]);
-			p.y = parse_float(parts[2]);
-			// Broadcast position to all other players (unreliable for speed)
-			server.send(0, "POS|" + peer_id + "|" + p.x + "|" + p.y, 0, false);
-		}
+bool name_in_use(const string&in name) {
+	for (uint i = 0; i < players.length(); i++) {
+		if (players[i].joined && players[i].name.lower() == name.lower()) return true;
 	}
-	else if (parts[0] == "CHAT" and parts.length() >= 2) {
-		player_state@ p;
-		if (players.get("" + peer_id, @p)) {
-			server.send(0, "CHAT|" + p.name + "|" + parts[1], 1, true);
-		}
-	}
-	else if (parts[0] == "NAME" and parts.length() >= 2) {
-		player_state@ p;
-		if (players.get("" + peer_id, @p)) {
-			p.name = parts[1];
-			server.send(0, "NAME|" + peer_id + "|" + p.name, 0, true);
-		}
-	}
+	return false;
 }
 
-void broadcast_except(const string&in message, uint64 exclude_peer) {
-	uint64[]@ peers = server.get_peer_list();
-	for (uint i = 0; i < peers.length(); i++) {
-		if (peers[i] != exclude_peer) {
-			server.send(peers[i], message, 0, true);
-		}
+// Removes line breaks and other control characters, all of which come before the space.
+string clean_text(const string&in text) {
+	string result;
+	for (uint i = 0; i < text.length(); i++) {
+		if (text[i] >= " ") result += text[i];
 	}
+	return result.trim_whitespace();
 }
 ```
 
-### Client
+### What to notice
+Connecting isn't the same as joining. A peer is put on the list when it connects, but takes part only once a valid HELLO has arrived. A peer that stays silent for 5 seconds is disconnected, as otherwise somebody could occupy every place without playing. For the same reason positions and chat go to the players that have joined, not to peer ID 0, which would include everybody who is merely connected.
 
-```nvgt
-#include "speech.nvgt"
+setup_server() is given 10 more places than there are players. When the game is full, the next client still gets a connection, and is told that the server is full. Without the extra places it would get no answer at all.
 
-class remote_player {
-	uint64 peer_id;
-	float x, y;
+refuse() sends the reason and then calls disconnect_peer_softly(), which waits until the message has been sent. disconnect_peer() could throw it away. After refuse() a few messages of that peer may still arrive, which is why on_message() does nothing if it can't find the player.
+
+The server measures the time between steps itself. A client that changes direction many times a second doesn't walk any faster, because the server takes a step only when step_timer says that enough time has passed.
+
+Each peer may send 30 messages per second. A normal client only sends something when the player presses or releases a key, so this is plenty.
+
+If you want to run a server on a machine without a screen, such as a rented Linux server, leave out show_window() and use another way to stop the program, for example by checking now and then whether a certain file exists.
+
+## The client
+```NVGT
+const uint16 PORT = 12345;
+const string PROTOCOL_VERSION = "1";
+const uint8 CHANNEL_GAME = 0;
+const uint8 CHANNEL_POSITIONS = 1;
+const uint8 CHANNEL_CHAT = 2;
+const uint8 CHANNEL_COUNT = 3;
+
+class player {
+	string id; // The client never calculates with IDs, so they can stay text.
 	string name;
+	int x = -1, y = -1; // -1 until the first position arrives.
+	player(const string&in id, const string&in name) {
+		this.id = id;
+		this.name = name;
+	}
 }
 
-dictionary remote_players;
-network client;
+network net;
 uint64 server_id;
-uint64 my_id;
-float my_x = 0, my_y = 0;
-string my_name = "Player";
+player@[] players;
+string my_id;
 bool connected = false;
+bool joined = false;
+string closing_reason = "The connection to the server was lost.";
+int sent_dx = 0, sent_dy = 0; // The direction that the server knows about.
 
 void main() {
-	show_window("Game Client");
-	
-	my_name = input_box("Enter your name", "Name:", "Player");
-	if (my_name.empty()) my_name = "Player";
-	
-	if (!client.setup_client(2, 1)) {
-		alert("Error", "Failed to initialize client");
+	string host = input_box("Join a game", "Address of the server", "127.0.0.1");
+	if (host.empty()) return;
+	string name = input_box("Join a game", "Your name");
+	if (name.empty()) return;
+	show_window("Multiplayer example");
+	if (!connect(host)) {
+		net.destroy();
+		alert("Error", "The server doesn't answer.");
 		return;
 	}
-	
-	server_id = client.connect("localhost", 7777);
-	if (server_id == 0) {
-		alert("Error", "Failed to connect");
-		return;
-	}
-	
-	speak("Connecting to server...");
-	
-	timer move_timer;
-	while (true) {
+	net.send_reliable(server_id, "HELLO\t" + PROTOCOL_VERSION + "\t" + name, CHANNEL_GAME);
+	while (connected) {
 		wait(5);
-		
-		const network_event@ event = client.request(0);
-		
-		if (event.type == event_connect) {
+		handle_events();
+		if (joined) handle_keys();
+		if (key_pressed(KEY_ESCAPE)) {
+			leave();
+			return;
+		}
+	}
+	net.destroy();
+	alert("Disconnected", closing_reason);
+}
+
+bool connect(const string&in host) {
+	if (!net.setup_client(CHANNEL_COUNT, 1)) return false;
+	server_id = net.connect(host, PORT);
+	if (server_id == 0) return false;
+	screen_reader_speak("Connecting");
+	timer waiting;
+	while (waiting.elapsed < 8000) {
+		wait(5);
+		const network_event@ e = net.request();
+		if (e.type == event_connect) {
 			connected = true;
-			speak("Connected!");
+			return true;
 		}
-		else if (event.type == event_disconnect) {
-			connected = false;
-			speak("Disconnected from server");
-		}
-		else if (event.type == event_receive) {
-			handle_server_message(event.message, event.channel);
-		}
-		
-		if (connected) {
-			handle_input();
-			
-			// Send position updates periodically (not every frame)
-			if (move_timer.elapsed >= 50) {
-				client.send(server_id, "MOVE|" + my_x + "|" + my_y, 0, false);
-				move_timer.restart();
-			}
-		}
-		
-		if (key_pressed(KEY_ESCAPE)) break;
+		if (e.type == event_disconnect) return false;
 	}
-	
-	client.destroy();
+	return false;
 }
 
-void handle_input() {
-	float speed = 0.5;
-	if (key_down(KEY_UP) or key_down(KEY_W)) my_y += speed;
-	if (key_down(KEY_DOWN) or key_down(KEY_S)) my_y -= speed;
-	if (key_down(KEY_LEFT) or key_down(KEY_A)) my_x -= speed;
-	if (key_down(KEY_RIGHT) or key_down(KEY_D)) my_x += speed;
-	
-	// Report position
+// Says goodbye properly, so that the others hear at once that this player has left.
+void leave() {
+	net.disconnect_peer_softly(server_id);
+	timer waiting;
+	while (waiting.elapsed < 1000) {
+		if (net.request(10).type == event_disconnect) break;
+	}
+	net.destroy();
+}
+
+void handle_events() {
+	const network_event@ e = net.request();
+	while (e.type != event_none) {
+		if (e.type == event_receive) on_message(e.message);
+		else if (e.type == event_disconnect) connected = false;
+		@e = net.request();
+	}
+}
+
+void on_message(const string&in message) {
+	string[]@ fields = message.split("\t", true, true);
+	uint count = fields.length();
+	if (count == 0) return;
+	string type = fields[0];
+	if (type == "REFUSED" && count == 2) closing_reason = fields[1];
+	else if (type == "WELCOME" && count == 4) {
+		my_id = fields[1];
+		joined = true;
+		screen_reader_speak("Welcome. The map is " + fields[2] + " by " + fields[3] + " steps.", false);
+	} else if (type == "PLAYER" && count == 3) players.insert_last(player(fields[1], fields[2]));
+	else if (type == "JOIN" && count == 3) {
+		players.insert_last(player(fields[1], fields[2]));
+		if (fields[1] != my_id) screen_reader_speak(fields[2] + " has joined", false);
+	} else if (type == "LEAVE" && count == 2) {
+		for (uint i = 0; i < players.length(); i++) {
+			if (players[i].id != fields[1]) continue;
+			screen_reader_speak(players[i].name + " has left", false);
+			players.remove_at(i);
+			break;
+		}
+	} else if (type == "CHAT" && count == 3) screen_reader_speak(fields[1] + " says: " + fields[2], false);
+	else if (type == "POS") {
+		for (uint i = 1; i + 2 < count; i += 3) set_position(fields[i], parse_int(fields[i + 1]), parse_int(fields[i + 2]));
+	}
+}
+
+player@ find_player(const string&in id) {
+	for (uint i = 0; i < players.length(); i++) {
+		if (players[i].id == id) return players[i];
+	}
+	return null;
+}
+
+void set_position(const string&in id, int x, int y) {
+	player@ p = find_player(id);
+	if (p is null) return; // This position arrived before the news that somebody has joined, or after they left.
+	if (p.x == x && p.y == y) return;
+	p.x = x;
+	p.y = y;
+	// A real game would play a footstep here, at the position of this player.
+	if (id == my_id) screen_reader_speak(x + ", " + y);
+}
+
+void handle_keys() {
+	int dx = 0, dy = 0;
+	if (key_down(KEY_LEFT)) dx--;
+	if (key_down(KEY_RIGHT)) dx++;
+	if (key_down(KEY_DOWN)) dy--;
+	if (key_down(KEY_UP)) dy++;
+	send_direction(dx, dy);
+	if (key_pressed(KEY_C)) {
+		player@ me = find_player(my_id);
+		if (me !is null) screen_reader_speak(me.x + ", " + me.y);
+	}
 	if (key_pressed(KEY_P)) {
-		speak("Position: " + round(my_x, 1) + ", " + round(my_y, 1));
+		string text = "Players: " + players.length();
+		for (uint i = 0; i < players.length(); i++) text += ". " + players[i].name + " at " + players[i].x + ", " + players[i].y;
+		screen_reader_speak(text);
 	}
-	
-	// List nearby players
-	if (key_pressed(KEY_L)) {
-		string[]@ keys = remote_players.get_keys();
-		if (keys.length() == 0) {
-			speak("No other players nearby");
-		} else {
-			for (uint i = 0; i < keys.length(); i++) {
-				remote_player@ p;
-				if (remote_players.get(keys[i], @p)) {
-					float dist = sqrt(pow(p.x - my_x, 2) + pow(p.y - my_y, 2));
-					speak(p.name + " at distance " + round(dist, 1));
-				}
-			}
-		}
-	}
-	
-	// Chat
 	if (key_pressed(KEY_RETURN)) {
-		string message = input_box("Chat", "Message:", "");
-		if (!message.empty()) {
-			client.send(server_id, "CHAT|" + message, 1, true);
-		}
+		send_direction(0, 0); // Stand still while typing.
+		string text = input_box("Chat", "What do you want to say?");
+		if (!text.empty()) net.send_reliable(server_id, "CHAT\t" + text.replace("\t", " "), CHANNEL_CHAT);
 	}
 }
 
-void handle_server_message(const string&in message, uint channel) {
-	string[]@ parts = message.split("|");
-	if (parts.length() == 0) return;
-	
-	if (parts[0] == "WELCOME" and parts.length() >= 2) {
-		my_id = parse_int(parts[1]);
-		// Set our name
-		client.send(server_id, "NAME|" + my_name, 0, true);
-	}
-	else if (parts[0] == "PLAYER" and parts.length() >= 5) {
-		uint64 pid = parse_int(parts[1]);
-		if (pid != my_id) {
-			remote_player@ p = remote_player();
-			p.peer_id = pid;
-			p.name = parts[2];
-			p.x = parse_float(parts[3]);
-			p.y = parse_float(parts[4]);
-			remote_players.set("" + pid, @p);
-			speak(p.name + " joined");
-		}
-	}
-	else if (parts[0] == "LEAVE" and parts.length() >= 2) {
-		uint64 pid = parse_int(parts[1]);
-		remote_player@ p;
-		if (remote_players.get("" + pid, @p)) {
-			speak(p.name + " left");
-			remote_players.delete("" + pid);
-		}
-	}
-	else if (parts[0] == "POS" and parts.length() >= 4) {
-		uint64 pid = parse_int(parts[1]);
-		if (pid != my_id) {
-			remote_player@ p;
-			if (remote_players.get("" + pid, @p)) {
-				p.x = parse_float(parts[2]);
-				p.y = parse_float(parts[3]);
-			}
-		}
-	}
-	else if (parts[0] == "CHAT" and parts.length() >= 3) {
-		speak(parts[1] + " says: " + parts[2]);
-	}
-	else if (parts[0] == "NAME" and parts.length() >= 3) {
-		uint64 pid = parse_int(parts[1]);
-		remote_player@ p;
-		if (remote_players.get("" + pid, @p)) {
-			p.name = parts[2];
-		}
-	}
+// Only sends something if the direction has changed.
+void send_direction(int dx, int dy) {
+	if (dx == sent_dx && dy == sent_dy) return;
+	sent_dx = dx;
+	sent_dy = dy;
+	net.send_reliable(server_id, "DIR\t" + dx + "\t" + dy, CHANNEL_GAME);
 }
 ```
 
-## HTTP Requests
+Walk with the arrow keys, press C for your coordinates, P for a list of players, enter to chat, and escape to leave. Start the server and two clients to see players meet.
 
-NVGT provides simple functions for making HTTP requests as well as full HTTP client classes for more control.
+### What to notice
+The direction is sent reliably, and only when it changes. If the message that a key was released got lost, the player would walk on forever.
 
-### Simple HTTP Functions
+The client doesn't move its own player. It waits until the server reports the new position. This keeps the code simple and makes sure that every client agrees, but a step is only heard after a round trip to the server. On a slow connection the player notices that delay. See further on for how to hide it.
 
-```nvgt
+input_box() stops the script until the player has finished typing, so request() isn't called for a while. The connection survives that: after keep_alive_time milliseconds, one second by default, NVGT answers the server in the background and stores what arrives until the next call to request(). Everything that others said in the meantime is then spoken when the box closes. A real game would let the player type within its own game loop.
+
+The number of fields is checked here too. A client can trust its server far more than the other way round, but a mistake in the server shouldn't crash every client.
+
+## Lost connections
+A player can leave in two ways. If the client disconnects, the server gets event_disconnect at once. If the client crashes, or its internet connection breaks down, nobody tells the server. ENet notices because its messages are no longer confirmed, and gives up after 10 to 35 seconds. Our server uses receive_timeout_event to tell the two cases apart in its log.
+
+You don't need to send messages of your own to keep a quiet connection open. ENet does that by itself.
+
+To show a player how good their connection is, use get_peer_average_round_trip_time(). It gives the average time in milliseconds that a message needs to get there and be confirmed.
+
+## Improving the game
+Once this works, here are the usual next steps:
+* Hiding the delay: the client moves its own player at once, and corrects the position when the server reports another. This is called client side prediction. The server's position remains the one that counts.
+* Smooth movement of others: positions arrive 10 times a second and not quite regularly. Play the footsteps of other players from a position that moves gradually towards the last one reported.
+* Sending less: with many players, send each of them only the positions of those near enough to be heard, and only when somebody has moved. If you do the latter, repeat all positions about once a second, as the last unreliable message before somebody stops may be the one that gets lost.
+* Keeping messages small: an unreliable message of more than about 1300 bytes no longer fits in one packet and is sent reliably. With this protocol that happens at somewhat more than 100 players.
+* Combining small messages: if the server sends many messages per turn of its loop, set send_immediately to false, so that they can share packets.
+* Saving: write the data of a player to disk when they leave, and every few minutes, so that a crash of the server costs little.
+
+If traffic is a concern, measure it before changing anything. The bytes_sent and bytes_received properties show how much there really is.
+
+## Accounts and passwords
+Our game lets anybody use any name that is free. As soon as players have accounts there is a password, and that needs care.
+
+Messages of the network class aren't encrypted. Anybody who can listen in between, for example on the same public wireless network, can read them. So never send a password with send(). Hashing the password in the client first doesn't help, because then whoever listens can simply send the same hash.
+
+Use HTTPS for the login instead, which encrypts the connection and proves that the server is the right one:
+* The client sends the name and password to your web server with HTTPS.
+* The web server checks them and returns a token, a long random text that is valid once and only for a minute or so.
+* The client connects to the game server and sends the token in its HELLO message, instead of a name.
+* The game server asks the web server to whom the token belongs, and from then on knows which account the peer has.
+
+Somebody who listens in can still see the token, but it is worthless once it has been used, and it doesn't reveal the password. What is said in the game itself stays readable, so ask players not to share secrets in the chat.
+
+Here is the client's part. The address is an example, and the web service behind it is up to you.
+
+```NVGT
+// Returns a token for the game server, or an empty string with the reason in error.
+string log_in(const string&in name, const string&in password, string&out error) {
+	http h;
+	h.max_retries = 1; // Don't repeat the login automatically, and don't follow redirects.
+	h.post("https://example.com/game/login", "name=" + url_encode(name, "&=+#") + "&password=" + url_encode(password, "&=+#"));
+	while (!h.complete) wait(5);
+	string answer = h.response_body;
+	if (h.status_code == 200) return answer.trim_whitespace();
+	if (h.status_code == 0) error = "The login server can't be reached.";
+	else if (h.status_code == 401) error = "The name or password is wrong.";
+	else error = "The login server answered with status " + h.status_code + ".";
+	return "";
+}
 void main() {
-	// Simple GET request
-	string response = url_get("https://api.example.com/data");
-	if (!response.empty()) {
-		println("Response: " + response);
-	}
-	
-	// Simple POST request
-	string post_data = "name=test&value=123";
-	string result = url_post("https://api.example.com/submit", post_data);
-	println("Result: " + result);
+	string name = input_box("Log in", "Name");
+	string password = input_box("Log in", "Password");
+	if (name.empty() || password.empty()) return;
+	show_window("Logging in");
+	string error;
+	string token = log_in(name, password, error);
+	if (token.empty()) alert("Error", error);
+	else alert("Logged in", "The game would now connect and send the token.");
 }
 ```
 
-### Asynchronous HTTP Requests
+input_box() shows the password on the screen while it is typed. In a real game use a password field of an audio form instead.
 
-For non-blocking HTTP requests, use the `async` class:
+NVGT checks the certificate of the server for you on Windows, Linux and macOS. On Android and iOS that check is off by default, see ssl_verify_certificates, so a login there isn't protected against somebody who pretends to be your server. Never turn ssl_verify_certificates off in a game that you release, because then anybody in between can do so everywhere and collect the passwords.
 
-```nvgt
+On the server, never store the passwords themselves. Store a salted hash made by a function that is designed for passwords, such as Argon2 or bcrypt, which the common web frameworks offer. NVGT's string_hash functions are meant for other purposes and are far too fast: somebody who steals the file could try enormous numbers of passwords. Also limit the number of attempts per account and per address.
+
+And don't put any secret into the client, such as the password of a database. Whatever is in your game can be extracted from it.
+
+## Web requests
+Many games never need a server of their own, but only a web request now and then, for example to check for a new version. For that use the http class, which works in the background:
+
+```NVGT
 void main() {
-	show_window("Async HTTP");
-	
-	// Start an async HTTP request
-	async<string> request(url_get, "https://api.example.com/data");
-	
-	// Do other things while waiting
-	while (!request.complete) {
-		wait(5);
-		println("Waiting for response...");
-		if (key_pressed(KEY_ESCAPE)) return;
+	show_window("Version check");
+	http h;
+	h.get("https://nvgt.dev/downloads/latest_version");
+	while (!h.complete) {
+		wait(5); // The game could go on here.
+		if (key_pressed(KEY_ESCAPE)) return; // Destroying the object cancels the request.
 	}
-	
-	if (request.failed) {
-		println("Request failed: " + request.exception);
-	} else {
-		println("Response: " + request.value);
-	}
+	if (h.status_code == 200) alert("Latest version of NVGT", h.response_body);
+	else if (h.status_code == 0) alert("Error", "The server could not be reached.");
+	else alert("Error", "The server answered with " + h.status_code + " " + http_status_reason(http_status(h.status_code)));
 }
 ```
 
-### HTTP Client Classes
+If the script may wait for the answer, url_get() does the same in one line. Always check the status. An error page is a response body too, and shouldn't be mistaken for the version number or saved as the file you asked for.
 
-For full control over HTTP requests, use `http_client` and `https_client`:
+For a permanent connection to a web service use web_socket, and for other protocols that work over TCP use stream_socket. The network class can't talk to either, because it only understands ENet.
 
-```nvgt
-void main() {
-	// Create HTTPS client (port 443 by default)
-	https_client@ client = https_client("api.github.com");
-	
-	// Create a request
-	http_request@ request = http_request("GET", "/users/octocat");
-	request.set_host("api.github.com");
-	request["User-Agent"] = "NVGT-App";  // Set headers
-	
-	// Send the request
-	datastream@ body_stream = client.send_request(request);
-	
-	// Receive the response
-	http_response@ response = http_response();
-	datastream@ response_stream = client.receive_response(response);
-	
-	// Read the response body
-	string body = response_stream.read();
-	
-	println("Status: " + response.status);
-	println("Body: " + body);
-}
-```
+## Testing
+* Start the server and several clients on one computer first, with the address 127.0.0.1.
+* Then test over the internet, with somebody else or with a rented server. A longer delay shows problems that never appear on your own computer.
+* Simulate a bad connection. Programs such as clumsy for Windows, or netem on Linux, can delay and drop packets on purpose.
+* End a client with the task manager, and check that the server removes the player after a while.
+* Write a client that misbehaves. Have it send empty messages, messages without fields, very long ones, thousands of them, and random bytes. The server must survive all of that.
 
-## WebSockets
+If a client can't connect, check these things in order: is the server running, is the address right, do both use the same port, does the firewall of the server allow that port for UDP, and is it forwarded in the router? If both ends connect but don't understand each other, check that they use the same number of channels, the same packet_compression setting and the same version of your protocol.
 
-For real-time bidirectional communication with web servers:
-
-```nvgt
-void main() {
-	show_window("WebSocket Demo");
-	
-	// Upgrade an HTTPS client session into a WebSocket connection
-	https_client@ client = https_client("echo.websocket.org");
-	http_request@ req = http_request(HTTP_GET, "/");
-	http_response@ resp = http_response();
-	web_socket@ ws = web_socket(client, req, resp);
-	
-	if (@ws == null) {
-		alert("Error", "Failed to connect to WebSocket server");
-		return;
-	}
-	
-	println("Connected to WebSocket server");
-	
-	// Send a text frame
-	ws.send_frame("Hello, WebSocket!", WS_FRAME_TEXT);
-	
-	while (true) {
-		wait(5);
-		
-		// Check for incoming frames when data is available
-		if (ws.available > 0) {
-			int flags = 0;
-			string message = ws.receive_frame(flags);
-			if (!message.empty()) {
-				println("Received: " + message);
-			}
-		}
-		
-		// Send on space press
-		if (key_pressed(KEY_SPACE)) {
-			ws.send_frame("Test message " + ticks(), WS_FRAME_TEXT);
-		}
-		
-		if (key_pressed(KEY_ESCAPE)) break;
-	}
-	
-	ws.shutdown(WS_NORMAL_CLOSE);
-}
-```
-
-## Best Practices
-
-### Network Protocol Design
-
-1. **Use a message format**: Define a consistent format for all messages (e.g., "TYPE|data1|data2").
-
-2. **Version your protocol**: Include a version number in your handshake so clients and servers can detect compatibility.
-
-3. **Validate all input**: Never trust data from the network. Validate everything before using it.
-
-4. **Handle disconnections gracefully**: Players will lose connection. Design your game to handle this smoothly.
-
-### Performance
-
-1. **Minimize bandwidth**: Send only what's necessary. Use unreliable messages for frequently updated data like positions.
-
-2. **Batch updates**: Don't send a network message for every tiny change. Accumulate changes and send them periodically.
-
-3. **Use channels wisely**: Separate critical data from optional data using different channels.
-
-4. **Compress when appropriate**: Enable packet compression for large messages, but it may not help for small ones.
-
-### Security
-
-1. **Validate on the server**: The server is authoritative. Never trust the client to enforce rules.
-
-2. **Sanitize text input**: User-provided text (names, chat) should be sanitized before displaying or broadcasting.
-
-3. **Rate limit**: Prevent clients from flooding the server with messages.
-
-4. **Consider encryption**: For sensitive data, consider encrypting your message payloads.
-
-## Conclusion
-
-NVGT's networking capabilities make it straightforward to create multiplayer games and internet-connected applications. The ENet library provides reliable, fast UDP networking perfect for real-time games, while HTTP and WebSocket support enable integration with web services and APIs.
-
-Start with simple client-server communication and gradually add complexity as your project requires. Test thoroughly with multiple clients and poor network conditions to ensure your game handles real-world scenarios gracefully.
-
-For more details on specific classes and methods, consult the reference documentation for `network`, `network_event`, `http_client`, and `web_socket`.
+## Where to go from here
+The reference of the network class describes every method and property used here. For audio, see the tutorial on audio and 3D spatialization, which explains how to place the sound of another player. For saving players, see the tutorial on serialization.

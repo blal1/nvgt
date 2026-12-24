@@ -1,17 +1,19 @@
 # post
 Sends an HTTP POST request with a payload.
 
-`bool internet_request.post(const string& url, const string& payload, const string& path = "");`
+`bool internet_request::post(const string& url, const string& payload, const string& path = "");`
 
 ## Arguments:
 * const string& url: the URL to POST to.
 * const string& payload: the data to send in the request body.
 * const string& path = "": optional file path to save the response to instead of storing in memory.
 
-## Return Value:
+## Returns:
 True if the request was successfully started, false otherwise.
 
 ## Remarks:
+An empty payload isn't sent as a POST, the request then becomes a GET. If the request is redirected, libcurl usually follows with a GET.
+
 This is a convenience method that sets the URL, payload, and optionally the output path, then starts the request. For JSON APIs, remember to set the `Content-Type` header to `application/json` before calling this method.
 
 ## Example:

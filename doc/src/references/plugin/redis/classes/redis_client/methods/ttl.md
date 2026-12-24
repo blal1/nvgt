@@ -10,8 +10,17 @@ Get the remaining time to live of a key with a timeout.
 int64: the TTL in seconds, -1 if the key exists but has no associated expire, -2 if the key does not exist.
 
 ## Example:
-```nvgt
-r.set("temp", "value");
-r.expire("temp", 60);
-println(r.ttl("temp"));  // Prints a value <= 60
+```NVGT
+#pragma plugin redis
+void main() {
+	redis_client r;
+	if (!r.connect("localhost", 6379)) {
+		println("Could not connect: " + r.last_error);
+		return;
+	}
+	r.set("temp", "value");
+	r.expire("temp", 60);
+	println(r.ttl("temp"));  // Prints a value <= 60
+	r.disconnect();
+}
 ```

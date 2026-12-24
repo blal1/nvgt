@@ -1,4 +1,4 @@
 # bytes_downloaded
-The number of bytes currently downloaded with this internet_request.
+The number of bytes that have been downloaded so far.
 
-`double internet_request::bytes_downloaded;`
+`const double internet_request::bytes_downloaded;`

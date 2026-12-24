@@ -1,23 +1,26 @@
 # opOr
-Perform a bitwise OR operation between two IP addresses.
+Combine two IP addresses with a bitwise OR, using the `|` operator.
 
-`ip_address ip_address::opOr(const ip_address&in addr) const;`
+`spec::ip_address ip_address::opOr(const spec::ip_address&in addr) const;`
 
 ## Arguments:
-* const ip_address&in addr: the IP address to OR with.
+* const spec::ip_address&in addr: the IP address to combine with this one.
 
 ## Returns:
-ip_address: a new IP address containing the bitwise OR result.
+spec::ip_address: a new address in which the bits set in either address are set.
 
 ## Remarks:
-This operator can be used in conjunction with subnet masks for calculating broadcast addresses or combining address components. Both addresses should be of the same family (IPv4 or IPv6) for meaningful results.
+This puts the network part and the host part of an address together. Combining an address with the inverted mask of its network gives the broadcast address of that network.
+
+Both addresses must be of the same family, either IPv4 or IPv6. Otherwise an exception is thrown.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
-	ip_address network("192.168.1.0");
-	ip_address host_bits("0.0.0.50");
-	ip_address full_address = network | host_bits;
-	alert("Full address", full_address); // 192.168.1.50
+	spec::ip_address network_address("192.168.1.0");
+	spec::ip_address host_part("0.0.0.50");
+	spec::ip_address mask("255.255.255.0");
+	alert("Full address", network_address | host_part); // 192.168.1.50
+	alert("Broadcast address", network_address | ~mask); // 192.168.1.255
 }
 ```

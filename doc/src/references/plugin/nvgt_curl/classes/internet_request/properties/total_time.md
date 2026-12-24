@@ -1,7 +1,7 @@
 # total_time
 The total time the request took to complete, in seconds.
 
-`const double internet_request.total_time;`
+`const double internet_request::total_time;`
 
 ## Remarks:
 This property contains the total time from the start of the request until it completed, including connection time, data transfer, and any redirects. The value is in seconds and is populated after the request completes.

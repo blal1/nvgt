@@ -1,106 +1,18 @@
 # Telnet Callback Funcdefs
+The types of the functions that the constructor of TelnetHandler takes. See TelnetHandler for an example that uses all of them.
 
-Function definitions for TelnetHandler callbacks.
+1. `funcdef void command_callback(const uint8);`
+2. `funcdef void negotiation_callback(const telnet_negotiation&);`
+3. `funcdef void subnegotiation_callback(const uint8[]@);`
+4. `funcdef void data_callback(const uint8[]@);`
+5. `funcdef void send_callback(const uint8[]@);`
 
-## command_callback
+## Arguments:
+* const uint8 (1): the command, a value of the telnet_command enum.
+* const telnet_negotiation& (2): what the other end wants, and which option it is about.
+* const uint8[]@ (3): the contents of the subnegotiation, beginning with the number of the option.
+* const uint8[]@ (4): the bytes of the text that was received.
+* const uint8[]@ (5): the bytes to send over the connection.
 
-```nvgt
-funcdef void command_callback(const uint8);
-```
-
-Called when a telnet command (NOP, Break, AYT, etc.) is received.
-
-### Parameters
-- const uint8: The command byte (see telnet_command enum)
-
----
-
-## data_callback
-
-```nvgt
-funcdef void data_callback(const uint8[]@);
-```
-
-Called when ordinary (non-command) data is received.
-
-### Parameters
-- const uint8[]@: Array of received data bytes
-
----
-
-## negotiation_callback
-
-```nvgt
-funcdef void negotiation_callback(const telnet_negotiation&);
-```
-
-Called when a negotiation request (WILL/WONT/DO/DONT) is received.
-
-### Parameters
-- const telnet_negotiation&: Reference to the negotiation details
-
----
-
-## subnegotiation_callback
-
-```nvgt
-funcdef void subnegotiation_callback(const uint8[]@);
-```
-
-Called when subnegotiation data (between SB and SE) is received.
-
-### Parameters
-- const uint8[]@: The subnegotiation data (including option byte)
-
----
-
-## send_callback
-
-```nvgt
-funcdef void send_callback(const uint8[]@);
-```
-
-Called when the handler needs to send data to the remote peer.
-
-### Parameters
-- const uint8[]@: Array of bytes to send through the network
-
-## Example
-
-```nvgt
-#include "telnet.nvgt"
-
-// Implement all required callbacks
-void my_command_handler(const uint8 cmd) {
-    println("Command: " + cmd);
-}
-
-void my_data_handler(const uint8[]@ data) {
-    println("Received " + data.length() + " bytes of data");
-}
-
-void my_negotiation_handler(const telnet_negotiation& neg) {
-    println("Negotiation: request=" + neg.request + " option=" + neg.option);
-}
-
-void my_subneg_handler(const uint8[]@ data) {
-    println("Subnegotiation: " + data.length() + " bytes");
-}
-
-void my_send_handler(const uint8[]@ data) {
-    // Send data through your network layer
-    println("Sending: " + data.length() + " bytes");
-}
-
-void main() {
-    TelnetHandler handler(
-        my_command_handler,
-        my_negotiation_handler,
-        my_subneg_handler,
-        my_data_handler,
-        my_send_handler
-    );
-    
-    alert("Ready", "Telnet handler configured");
-}
-```
+## Remarks:
+A negotiation callback must answer WILL and DO as described on the main page of this section. The send callback must send all of the bytes, in the order in which it is called.

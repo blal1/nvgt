@@ -7,4 +7,4 @@ Delete all keys in all databases.
 bool: true if successful.
 
 ## Remarks:
-Warning: This is an extremely destructive operation that cannot be undone!
+This deletes the data of every program that uses the server, and can't be undone.

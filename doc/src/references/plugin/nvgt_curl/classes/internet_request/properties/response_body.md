@@ -1,7 +1,7 @@
 # response_body
 The response body content from the server.
 
-`const string internet_request.response_body;`
+`const string internet_request::response_body;`
 
 ## Remarks:
 This property contains the body of the HTTP response (the actual content returned by the server). For text responses like HTML or JSON, you can use this directly. For binary data, the string will contain the raw bytes.

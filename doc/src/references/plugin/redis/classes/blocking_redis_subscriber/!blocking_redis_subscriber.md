@@ -12,25 +12,36 @@ Typical usage:
 3. Periodically call has_messages() and get_messages() to retrieve received messages.
 4. Call stop() when done.
 
+Messages are kept until get_messages() collects them, so call it regularly for each channel. Otherwise they take up more and more memory.
+
+Use a new object for each subscription. Subscribing again with the same object after its connection failed may end at once.
+
 ## Example:
-```nvgt
+```NVGT
 #pragma plugin redis
-blocking_redis_subscriber@ sub = blocking_redis_subscriber();
-sub.host = "localhost";
-sub.port = 6379;
-string[] channels = {"notifications", "alerts"};
-if (!sub.subscribe(channels)) {
-	println("Failed to subscribe: " + sub.last_error);
-	return;
-}
-// In your main loop
-while (running) {
-	if (sub.has_messages("notifications")) {
-		string[]@ msgs = sub.get_messages("notifications");
-		for (uint i = 0; i < msgs.length(); i++)
-			println("Notification: " + msgs[i]);
+void main() {
+	show_window("Subscriber");
+	blocking_redis_subscriber sub;
+	sub.host = "localhost";
+	sub.port = 6379;
+	string[] channels = {"notifications", "alerts"};
+	if (!sub.subscribe(channels)) {
+		alert("Error", "Failed to subscribe: " + sub.last_error);
+		return;
 	}
-	wait(10);
+	// To send something, call publish("notifications", "Hello") with a redis_client in another script.
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(10);
+		for (uint c = 0; c < channels.length(); c++) {
+			if (!sub.has_messages(channels[c])) continue;
+			string[]@ messages = sub.get_messages(channels[c]);
+			for (uint i = 0; i < messages.length(); i++) screen_reader_speak(channels[c] + ": " + messages[i], false);
+		}
+		if (!sub.last_error.empty()) {
+			alert("Error", sub.last_error);
+			break;
+		}
+	}
+	sub.stop();
 }
-sub.stop();
 ```
