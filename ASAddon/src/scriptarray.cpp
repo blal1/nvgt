@@ -446,6 +446,9 @@ CScriptArray &CScriptArray::operator=(const CScriptArray &other)
 	if( &other != this &&
 		other.GetArrayObjectType() == GetArrayObjectType() )
 	{
+		// The other array could be held only by an element that is about to be removed
+		other.AddRef();
+
 		// Make sure the arrays are of the same size
 		Resize(other.buffer->numElements);
 
@@ -457,6 +460,7 @@ CScriptArray &CScriptArray::operator=(const CScriptArray &other)
 			SArrayLock lock(this, locks), otherLock(&other, other.locks);
 			CopyBuffer(buffer, other.buffer);
 		}
+		other.Release();
 	}
 
 	return *this;

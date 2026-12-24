@@ -375,7 +375,14 @@ bool CScriptAny::Retrieve(void *ref, int refTypeId) const
 			return true;
 		}
 
-		// We know all numbers are stored as either int64 or double, since we register overloaded functions for those
+		// Enums are stored as int64 like all integers, or as themselves by the application
+		if( value.typeId == asTYPEID_INT64 && refTypeId > asTYPEID_DOUBLE )
+		{
+			memcpy(ref, &value.valueInt, engine->GetSizeOfPrimitiveType(refTypeId));
+			return true;
+		}
+
+		// We know all other numbers are stored as either int64 or double, since we register overloaded functions for those
 		if( value.typeId == asTYPEID_INT64 && refTypeId == asTYPEID_DOUBLE )
 		{
 			*(double*)ref = double(value.valueInt);
