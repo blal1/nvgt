@@ -103,13 +103,13 @@ void InputDestroy() {
 }
 bool InputEvent(SDL_Event* evt) {
 	if (evt->type == SDL_EVENT_KEY_DOWN) {
-		g_KeysReleased[evt->key.scancode] = 0;
-		if (!evt->key.repeat) g_KeyboardStateChange = true;
 		if (!evt->key.repeat) {
+			g_KeyboardStateChange = true;
+			g_KeysReleased[evt->key.scancode] = 0;
 			g_KeysPressed[evt->key.scancode] = 1;
 			on_key_press(evt->key.scancode);
 		} else {
-			g_KeysRepeating[evt->key.scancode] = 1;
+			if (!g_KeysReleased[evt->key.scancode]) g_KeysRepeating[evt->key.scancode] = 1; // Otherwise the key was forced up while held, and only a new press may bring it back.
 			on_key_repeat(evt->key.scancode);
 		}
 	} else if (evt->type == SDL_EVENT_KEY_UP) {
@@ -238,9 +238,10 @@ bool insure_key_up(int key) {
 		return false;
 	if (g_KeysDown[key] == 1)
 		g_KeysReleased[key] = 1;
-	else
+	else if (!g_KeysForced[key])
 		return false;
 	g_KeysForced[key] = false;
+	g_KeysRepeating[key] = 0;
 	return true;
 }
 inline bool post_key_event(int key, SDL_EventType evt_type) {
@@ -316,7 +317,7 @@ CScriptArray* keys_down() {
 	if (!g_KeysDown)
 		return array;
 	for (int i = 0; i < g_KeysDownArrayLen; i++) {
-		if (g_KeysDown[i] == 1 || g_KeysForced[i])
+		if (key_down(i))
 			array->InsertLast(&i);
 	}
 	return array;

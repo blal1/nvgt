@@ -1,0 +1,36 @@
+// Checks by hand that a key which insure_key_up forced up stays up while the keyboard keeps repeating it, with legacy_input_mode on and off. Follow the spoken instructions.
+#include "speech.nvgt"
+int repeats = 0;
+void on_repeat(int key) {
+	if (key == KEY_SPACE) repeats++;
+}
+void test() {
+	string mode = legacy_input_mode ? "Legacy input on. " : "Legacy input off. ";
+	speak(mode + "Hold space until you are told to release it.");
+	while (!key_down(KEY_SPACE)) wait(5);
+	insure_key_up(KEY_SPACE);
+	repeats = 0;
+	string problem;
+	while (repeats < 10 and problem == "") {
+		wait(5);
+		if (key_down(KEY_SPACE)) problem = "key_down returned true";
+		else if (keys_down().find(KEY_SPACE) > -1) problem = "keys_down contained space";
+		else if (key_released(KEY_SPACE)) problem = "space was released too early, or key_released returned true while it was held";
+	}
+	if (problem == "") {
+		speak("Release space.");
+		while (!key_released(KEY_SPACE)) wait(5);
+		speak("Press space again.");
+		while (!key_down(KEY_SPACE)) wait(5);
+		while (!key_released(KEY_SPACE)) wait(5);
+	}
+	alert("insure_key_up", mode + (problem == "" ? "Passed." : "Failed, " + problem + "."));
+}
+void main() {
+	show_window("insure_key_up test");
+	on_key_repeat += on_repeat;
+	wait(500);
+	test();
+	legacy_input_mode = false;
+	test();
+}
