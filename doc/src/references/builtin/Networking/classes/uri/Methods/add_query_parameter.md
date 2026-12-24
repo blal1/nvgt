@@ -9,3 +9,13 @@ Add a parameter to the query of the URI, percent encoding its name and value.
 
 ## Remarks:
 Unlike setting the query property, this also encodes any & and = characters in the name and value, so they can contain anything.
+
+## Example:
+```NVGT
+void main() {
+	spec::uri address("https://example.com/search");
+	address.add_query_parameter("name", "Sam & Alex"); // Special characters are encoded for you.
+	address.add_query_parameter("page", "2");
+	alert("Address", address);
+}
+```

@@ -8,3 +8,15 @@ Set the UUID by parsing a string, without throwing an exception if it isn't vali
 
 ## Returns:
 bool: true if the string was a valid UUID, false otherwise, in which case the UUID is unchanged.
+
+## Example:
+```NVGT
+void main() {
+	string[] texts = {"6ba7b810-9dad-11d1-80b4-00c04fd430c8", "not a uuid"};
+	for (uint i = 0; i < texts.length(); i++) {
+		uuid id;
+		if (id.try_parse(texts[i])) alert(texts[i], "Version " + id.version); // Version 1
+		else alert(texts[i], "This isn't a UUID."); // parse would throw an exception here.
+	}
+}
+```

@@ -9,3 +9,11 @@ Get an absolute version of the path, leaving this one unchanged.
 
 ## Returns:
 spec::path: the absolute path, or a copy of this path if it is already absolute.
+
+## Example:
+```NVGT
+void main() {
+	spec::path relative("sounds/step.ogg", spec::PATH_STYLE_UNIX);
+	alert("Path", relative.absolute().to_string()); // Begins with the current directory.
+}
+```

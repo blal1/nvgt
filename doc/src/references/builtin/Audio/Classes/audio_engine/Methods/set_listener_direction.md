@@ -5,7 +5,7 @@ Turn a listener to face a direction.
 2. `void audio_engine::set_listener_direction(int index, const vector&in direction);`
 
 ## Arguments:
-* int index: the number of the listener, starting at 0. Engines have one listener by default.
+* int index: the number of the listener, starting at 0. An engine has only one listener, so this is always 0.
 * float x: the x component of the direction (1).
 * float y: the y component of the direction (1).
 * float z: the z component of the direction (1).
