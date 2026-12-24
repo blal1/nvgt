@@ -13,3 +13,14 @@ string: the body of the response, or an empty string if the request failed.
 
 ## Remarks:
 This blocks the script until the request finishes. To keep the game running during a request, use the http class, which this function uses. The request is sent with a Content-Type of application/x-www-form-urlencoded, url_encode() can encode the values in it.
+
+## Example:
+```NVGT
+void main() {
+	string name = input_box("Name", "Enter your name");
+	http_response response;
+	string answer = url_post("https://example.com/scores", "name=" + url_encode(name, "&=+#") + "&score=1500", response);
+	if (response.status == 200) alert("The server answered", answer);
+	else alert("Error", "The score could not be sent, status " + response.status);
+}
+```

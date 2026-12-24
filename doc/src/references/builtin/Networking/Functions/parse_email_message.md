@@ -11,3 +11,13 @@ mail_message@: a new mail_message with the sender, recipients, subject, content 
 
 ## Remarks:
 Only single part messages are fully supported at this time, attachments and alternative content aren't extracted.
+
+The `content` property of the returned message is currently empty, because the text is stored as a part of the message. If you need the text, take what follows the first empty line of the data.
+
+## Example:
+```NVGT
+void main() {
+	mail_message@ message = parse_email_message("From: sam@example.com\r\nTo: kim@example.com\r\nSubject: Scores\r\n\r\nI reached level 5!");
+	alert(message.sender, message.subject); // sam@example.com, Scores
+}
+```

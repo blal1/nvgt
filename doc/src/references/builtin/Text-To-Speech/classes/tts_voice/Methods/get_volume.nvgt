@@ -1,6 +1,6 @@
 /**
 	Get the volume of the voice. This is the same as reading the `volume` property.
-	float tts_voice::get_volume();
+	float tts_voice::get_volume() const;
 	## Returns:
 		float: the volume, from -100 (silent) to 0 (full volume).
 	## Remarks:

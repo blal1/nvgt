@@ -1,6 +1,6 @@
 /**
 	Check if the text to speech voice is currently speaking.
-	bool tts_voice::get_speaking();
+	bool tts_voice::get_speaking() const;
 	## Returns:
 		bool: true if the voice is speaking, false otherwise. This is the same as the `speaking` property.
 */

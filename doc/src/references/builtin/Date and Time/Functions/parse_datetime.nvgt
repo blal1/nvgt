@@ -1,11 +1,11 @@
 /**
 	Parse a string into a datetime object given a format specifier.
-	1. datetime@ parse_datetime(const string&in fmt, const string&in datetime_to_parse, int& timezone_difference);
-	2. datetime@ parse_datetime(const string&in datetime_to_parse, int& timezone_difference);
+	1. datetime@ parse_datetime(const string&in fmt, const string&in str, int& tzd);
+	2. datetime@ parse_datetime(const string&in str, int& tzd);
 	## Arguments:
 		* const string&in fmt (1): The format specifier string.
-		* const string&in datetime_to_parse: The string containing a date/time to parse according to the given format specifier, or automatically if one is not provided.
-		* int& timezone_difference: A reference to an integer which will store the timezone offset parsed from the provided string in seconds, or 0 if there is none.
+		* const string&in str: The string containing a date/time to parse according to the given format specifier, or automatically if one is not provided.
+		* int& tzd: A reference to an integer which will store the timezone offset parsed from the provided string in seconds, or 0 if there is none.
 	## Returns:
 		datetime@: A datetime object containing the parsed information, in the timezone of the string.
 	## Remarks:

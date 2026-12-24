@@ -57,3 +57,60 @@ void test_git_repository() {
 	assert(r.commit_diff(last, last) == "");
 	directory_delete(dir);
 }
+// Commits, iterators and entries must stay usable after their repository was closed or changed.
+int git_test_close(git_repository@ repo, const string&in path, const string&in data) {
+	repo.close();
+	return 0;
+}
+void test_git_objects_after_close() {
+	string dir = "tmp/git2nvgt_test" + random(1, 1000000000);
+	directory_create(dir);
+	git_repository@ r = git_repository();
+	assert(r.create(dir) == 0);
+	git_test_write(dir + "/a.txt", "one\n");
+	assert(r.add("a.txt") == 0);
+	assert(@r.commit("Me", "me@localhost", "first") != null);
+	git_repository_entry@ entry = r.get_entry(0);
+	string oid = entry.oid;
+	assert(entry.path == "a.txt" and entry.file_size == 4);
+	git_test_write(dir + "/a.txt", "another\n");
+	assert(r.add("a.txt") == 0); // Replaces the entry in the index.
+	assert(r.get_entry(0).oid != oid);
+	git_test_write(dir + "/b.txt", "two\n");
+	assert(r.add("b.txt") == 0);
+	git_repository_commit@ last = r.commit("Me", "me@localhost", "second");
+	string id = last.id;
+	git_repository_commit_iterator@ it = r.commit_iterate({"a.txt"});
+	git_repository_commit_iterator@ unused = r.commit_iterate();
+	assert(it++);
+	assert(r.remove("a.txt") == 0);
+	assert(r.close());
+	assert(!r.active and !r.close());
+	assert(@r.get_entry(0) == null);
+	@r = null;
+	for (int i = 0; i < 20; i++) { // Reuses the freed memory.
+		git_repository other;
+		assert(other.open(dir) == 0);
+	}
+	assert(entry.path == "a.txt" and entry.oid == oid and entry.file_size == 4);
+	assert(last.id == id and last.summary == "second" and last.author == "Me" and last.parent_count == 1);
+	assert(last.get_parent(0).message == "first\n" and @last.get_parent(1) == null);
+	assert(it.commit.id == id);
+	assert(it++);
+	assert(it.commit.summary == "first");
+	assert(!(it++));
+	@last = it.commit;
+	@it = null;
+	assert(last.summary == "first" and last.parent_count == 0);
+	assert(unused++);
+	git_repository again;
+	assert(again.open(dir) == 0);
+	assert(again.commit_diff(last, unused.commit).find("+another") > -1); // Commits of a closed repository.
+	string[] all = {"*"};
+	git_test_write(dir + "/c.txt", "three\n");
+	again.add_all(all, 0, git_test_close, ""); // Closes the repository while it's in use.
+	assert(!again.active);
+	@unused = null;
+	@last = null;
+	directory_delete(dir);
+}

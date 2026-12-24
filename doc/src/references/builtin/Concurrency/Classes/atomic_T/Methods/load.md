@@ -2,11 +2,11 @@
 Atomically loads and returns the current value of the atomic variable. Memory is affected according to the value of `order`.  If order is either `MEMORY_ORDER_RELEASE` or `MEMORY_ORDER_ACQ_REL`, the behavior is undefined.
 
 ```nvgt
-T load(memory_order order = MEMORY_ORDER_SEQ_CST);
+T load(memory_order order = MEMORY_ORDER_SEQ_CST) const;
 ```
 
 ## Parameters:
-* `memory_order order`: which memory order to enforce when performing this operation.
+* `memory_order order = MEMORY_ORDER_SEQ_CST`: which memory order to enforce when performing this operation.
 
 ## Returns:
 T: The value of this atomic object.

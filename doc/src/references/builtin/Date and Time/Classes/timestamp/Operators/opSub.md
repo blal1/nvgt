@@ -2,9 +2,9 @@
 Subtract a time value from a timestamp or find the difference between timestamps.
 
 ```
-timestamp timestamp::opSub(int64 microseconds);
-timestamp timestamp::opSub(const timespan&in value);
-int64 timestamp::opSub(const timestamp&in other);
+timestamp timestamp::opSub(int64 microseconds) const;
+timestamp timestamp::opSub(const timespan&in value) const;
+int64 timestamp::opSub(const timestamp&in other) const;
 ```
 
 ## Arguments:

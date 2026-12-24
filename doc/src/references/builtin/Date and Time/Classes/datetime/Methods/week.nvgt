@@ -1,6 +1,6 @@
 /**
 	Returns the currently set week number within the year of the datetime object.
-	int week(int first_day_of_week = 1);
+	int week(int first_day_of_week = 1) const;
 	## Arguments:
 		* int first_day_of_week = 1: Determines whether 0 (sunday) or 1 (monday) begins the week.
 	## Returns:

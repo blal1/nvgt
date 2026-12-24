@@ -3,8 +3,8 @@
 	uint64 parseUInt(const string&in str, uint base = 10, uint&out byteCount = 0);
 	## Arguments:
 		* const string&in str: the text to parse.
-		* uint base: numeric base; only 10 and 16 are supported.
-		* uint&out byteCount: receives the number of leading bytes consumed.
+		* uint base = 10: numeric base; only 10 and 16 are supported.
+		* uint&out byteCount = 0: receives the number of leading bytes consumed.
 	## Returns:
 		uint64: the parsed value, or 0 when no digits are consumed or the base is unsupported.
 	## Remarks:

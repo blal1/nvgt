@@ -1,8 +1,8 @@
 /**
 	Returns the absolute value of a value.
-	double abs(double x);
+	double abs(double v);
 	## Arguments:
-		* double x: The value whose absolute value is to be calculated.
+		* double v: The value whose absolute value is to be calculated.
 	## Returns:
 		double: the absolute value of the given value, which is never negative.
 	## Remarks:

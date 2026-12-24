@@ -579,9 +579,17 @@ void RegisterDNS(asIScriptEngine* engine) {
 	engine->RegisterGlobalFunction("dns_host_entry system_dns_host_entry()", asFUNCTION(DNS::thisHost), asCALL_CDECL);
 }
 
+// Server certificate verification for all Poco NetSSL client connections. Enabled by default on desktop platforms; disabled by default on Android/iOS where OpenSSL has no standard system CA path.
+#if defined(__ANDROID__) || (defined(__APPLE__) && defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
+static std::atomic<bool> g_ssl_verify_certificates(false);
+#else
+static std::atomic<bool> g_ssl_verify_certificates(true);
+#endif
+
 // NVGT's mid-level HTTP. This wraps the various Poco HTTP classes into a convenient asynchronous interface.
 class http : public RefCountedObject, Runnable, public SynchronizedObject {
-	HTTPClientSession* _session;
+	HTTPClientSession* _session; // Kept between requests if keepalive is enabled.
+	bool _session_verified; // Whether certificates were being checked when _session was created.
 	HTTPRequest _request;
 	HTTPResponse _response;
 	HTTPCredentials _creds;
@@ -598,13 +606,81 @@ class http : public RefCountedObject, Runnable, public SynchronizedObject {
 		_creds.clear();
 		for (const char* header : {"Authorization", "Proxy-Authorization", "Cookie"}) _request.erase(header);
 	}
+	static bool is_redirect(int status) { return status == HTTPResponse::HTTP_MOVED_PERMANENTLY || status == HTTPResponse::HTTP_FOUND || status == HTTPResponse::HTTP_SEE_OTHER || status == HTTPResponse::HTTP_TEMPORARY_REDIRECT || status == HTTPResponse::HTTP_PERMANENT_REDIRECT; }
+	// If the response is a redirect, points the request at its target as RFC 9110 and browsers do. Returns false if the response should be given to the script instead.
+	bool redirect() {
+		const int status = _response.getStatus();
+		if (!is_redirect(status) || !_response.has("Location")) return false;
+		URI target = _url;
+		if (target.getPath().empty()) target.setPath("/"); // Otherwise a relative path resolves to one without a slash.
+		try {
+			string location = _response.get("Location");
+			if (location.starts_with("//")) location = _url.getScheme() + ":" + location; // Poco takes the host of such a reference for a path.
+			target.resolve(location);
+		} catch (SyntaxException&) { return false; }
+		if (target.getScheme() != "http" && target.getScheme() != "https" || target.getHost().empty()) return false;
+		const string method = _request.getMethod();
+		const bool drop_body = status == HTTPResponse::HTTP_SEE_OTHER || status != HTTPResponse::HTTP_TEMPORARY_REDIRECT && status != HTTPResponse::HTTP_PERMANENT_REDIRECT && method == HTTPRequest::HTTP_POST;
+		if (!drop_body && !_request_body.empty() && _url.getScheme() == "https" && target.getScheme() == "http") return false; // What was sent encrypted must not be repeated in the clear.
+		if (drop_body) {
+			if (method != HTTPRequest::HTTP_HEAD) _request.setMethod(HTTPRequest::HTTP_GET);
+			_request_body.clear();
+			for (const char* header : {"Content-Length", "Content-Type", "Content-Encoding", "Content-Language", "Content-Location", "Transfer-Encoding", "Expect"}) _request.erase(header);
+		}
+		if (!same_origin(target, _url)) forget_credentials();
+		_url = target;
+		return true;
+	}
+	void close_session() {
+		delete _session;
+		_session = nullptr;
+	}
+	// Whether the open connection can carry a request to _url.
+	bool can_reuse_session() {
+		if (!_session || !_keepalive || !_session->connected()) return false;
+		if (_session->secure() != (_url.getScheme() == "https") || _session->getPort() != _url.getPort() || icompare(_session->getHost(), _url.getHost()) != 0) return false;
+		if (_session->secure() && g_ssl_verify_certificates && !_session_verified) return false;
+		try {
+			Buffer<char> leftover(0);
+			_session->drainBuffer(leftover);
+			// Nothing should arrive on an idle connection, so if it's readable the server has closed it or sent something that doesn't belong to the next response.
+			return leftover.empty() && !_session->socket().poll(Timespan(0), Socket::SELECT_READ | Socket::SELECT_ERROR);
+		} catch (Exception&) { return false; }
+	}
+	// Whether the server left the connection open after a response that was read from the given stream to its end.
+	bool response_finished(const std::istream& istr) const {
+		return istr.eof() && !istr.bad() && !_session->networkException() && _response.getKeepAlive() && _response.getStatus() >= 200 && _request.getMethod() != HTTPRequest::HTTP_CONNECT;
+	}
+	// Whether the server can receive the request twice without harm.
+	bool is_repeatable() const {
+		if (!_request_body.empty()) return false;
+		for (const string& method : {HTTPRequest::HTTP_GET, HTTPRequest::HTTP_HEAD, HTTPRequest::HTTP_PUT, HTTPRequest::HTTP_DELETE, HTTPRequest::HTTP_OPTIONS, HTTPRequest::HTTP_TRACE}) {
+			if (_request.getMethod() == method) return true;
+		}
+		return false;
+	}
+	// Cancels the request and clears it and its response.
+	void clear() {
+		if (worker.isRunning()) {
+			notify();
+			worker.join();
+		}
+		_request_body = _response_body = "";
+		_creds.clear();
+		_request = HTTPRequest(HTTPMessage::HTTP_1_1);
+		_request.setContentLength(0);
+		_request.set("User-Agent", _user_agent);
+		_response.clear();
+		_bytes_downloaded = 0;
+		tryWait(0); // Try making sure the event is not signaled.
+	}
 public:
-	http() : _session(nullptr), _uuid(UUIDGenerator::defaultGenerator().createOne()), _bytes_downloaded(0), _max_retries(10), _retry_delay(0), _keepalive(false), _connect_timeout(30000), _send_timeout(60000), _receive_timeout(60000),  _keepalive_timeout(10000) { set_user_agent(); }
+	http() : _session(nullptr), _session_verified(false), _uuid(UUIDGenerator::defaultGenerator().createOne()), _bytes_downloaded(0), _max_retries(10), _retry_delay(0), _keepalive(false), _connect_timeout(30000), _send_timeout(60000), _receive_timeout(60000),  _keepalive_timeout(10000) { set_user_agent(); }
 	bool request(const string& method, const URI& url, const NameValueCollection* headers, const string& body, const HTTPCredentials* creds = nullptr) {
 		if (worker.isRunning()) return false;
 		if (url.getScheme() != "http" && url.getScheme() != "https") return false;
 		ScopedLock lock(*this);
-		reset();
+		clear();
 		_request.setMethod(method);
 		_request.setContentLength(body.length());
 		_url = url;
@@ -623,17 +699,8 @@ public:
 	}
 	~http() { reset(); }
 	void reset(bool configuration = false) {
-		if (worker.isRunning()) {
-			notify();
-			worker.join();
-		}
-		_request_body = _response_body = "";
-		_creds.clear();
-		_request = HTTPRequest(HTTPMessage::HTTP_1_1);
-		_request.setContentLength(0);
-		_request.set("User-Agent", _user_agent);
-		_response.clear();
-		_bytes_downloaded = 0;
+		clear();
+		close_session();
 		if (configuration) { // Every request resets the previous one, so the settings a script chose must only be reset when asked.
 			_max_retries = 10;
 			_retry_delay = 0;
@@ -642,7 +709,6 @@ public:
 			_send_timeout = _receive_timeout = 60000;
 			_keepalive_timeout = 10000;
 		}
-		tryWait(0); // Try making sure the event is not signaled.
 	}
 	bool get(const URI& url, const NameValueCollection* headers, const HTTPCredentials* creds = nullptr) { return request(HTTPRequest::HTTP_GET, url, headers, "", creds); }
 	bool head(const URI& url, const NameValueCollection* headers, const HTTPCredentials* creds = nullptr) { return request(HTTPRequest::HTTP_HEAD, url, headers, "", creds); }
@@ -654,11 +720,12 @@ public:
 	bool connect(const URI& url, const string& body, const NameValueCollection* headers = nullptr, const HTTPCredentials* creds = nullptr) { return request(HTTPRequest::HTTP_CONNECT, url, headers, body, creds); }
 	bool patch(const URI& url, const string& body, const NameValueCollection* headers = nullptr, const HTTPCredentials* creds = nullptr) { return request(HTTPRequest::HTTP_PATCH, url, headers, body, creds); }
 	void run() {
-		bool authorize = false;
+		bool authorize = false, keep_session = false;
 		int tries = _max_retries;
 		string download_buffer(1024 * 32, '\0'); // Should the user be able to configure this, larger buffer = faster download?
 		while (tries && !tryWait(_retry_delay)) {
 			tries--;
+			bool reused = false;
 			try {
 				string path = _url.getPathAndQuery();
 				if (path.empty()) path = "/";
@@ -666,36 +733,45 @@ public:
 				HTTPResponse tmp_response = _response;
 				{
 					ScopedLock lock(*this);
-					req.setHost(_url.getHost());
+					const bool secure = _url.getScheme() == "https";
+					string host = _url.getHost();
+					if (host.find(':') != string::npos) host = "[" + host + "]"; // IPv6
+					if (_url.getPort() != (secure ? HTTPSClientSession::HTTPS_PORT : HTTPSession::HTTP_PORT)) host += format(":%hu", _url.getPort());
+					req.setHost(host);
 					req.setURI(path);
-					if (req.getContentType() == HTTPMessage::UNKNOWN_CONTENT_TYPE) req.setContentType("application/x-www-form-urlencoded");
-					if (!_session) _session = _url.getScheme() == "http"? new HTTPClientSession(_url.getHost(), _url.getPort()) : new HTTPSClientSession(_url.getHost(), _url.getPort());
+					if (req.hasContentLength() && req.getContentType() == HTTPMessage::UNKNOWN_CONTENT_TYPE) req.setContentType("application/x-www-form-urlencoded"); // There is no length once a redirect dropped the body.
+					reused = can_reuse_session();
+					if (!reused) {
+						close_session();
+						_session_verified = g_ssl_verify_certificates;
+						_session = secure ? new HTTPSClientSession(_url.getHost(), _url.getPort()) : new HTTPClientSession(_url.getHost(), _url.getPort());
+					}
 					if (authorize) _creds.authenticate(req, tmp_response);
 					_session->setKeepAlive(_keepalive);
 					_session->setTimeout(_connect_timeout * 1000, _send_timeout * 1000, _receive_timeout * 1000);
 					_session->setKeepAliveTimeout(_keepalive_timeout * 1000);
+					if (reused) { // The session only applies its timeouts when it connects.
+						_session->socket().setSendTimeout(_session->getSendTimeout());
+						_session->socket().setReceiveTimeout(_session->getReceiveTimeout());
+					}
 				}
 				std::ostream& ostr = _session->sendRequest(req);
 				if (tryWait(0)) break;
 				ostr << _request_body;
 				std::istream& istr = _session->receiveResponse(tmp_response);
+				reused = false; // It works, so later errors have another cause.
 				{
 					ScopedLock lock(*this);
 					_response = tmp_response;
-					bool moved = (_response.getStatus() == HTTPResponse::HTTP_MOVED_PERMANENTLY || _response.getStatus() == HTTPResponse::HTTP_FOUND || _response.getStatus() == HTTPResponse::HTTP_SEE_OTHER || _response.getStatus() == HTTPResponse::HTTP_TEMPORARY_REDIRECT || _response.getStatus() == HTTPResponse::HTTP_PERMANENT_REDIRECT);
-					if (moved) {
-						URI target = _url;
-						target.resolve(_response.get("Location"));
-						if (!same_origin(target, _url)) forget_credentials();
-						_url = target;
+					if (redirect()) {
 						authorize = false;
-						delete _session;
-						_session = nullptr;
+						close_session();
 						continue;
 					} else if (_response.getStatus() == HTTPResponse::HTTP_UNAUTHORIZED && !authorize && !_creds.empty()) {
 						authorize = true;
 						NullOutputStream null;
 						StreamCopier::copyStream(istr, null);
+						if (!response_finished(istr)) close_session();
 						continue;
 					}
 				};
@@ -703,25 +779,21 @@ public:
 					istr.read(download_buffer.data(), download_buffer.size());
 					streamsize count = istr.gcount();
 					ScopedLock lock(*this);
-					_response_body.append(download_buffer.begin(), download_buffer.begin() + count); // Todo: avoid extra copy, and in get_response_body, return a blank string if mutex is locked.
+					_response_body.append(download_buffer.data(), count);
 					_bytes_downloaded += count;
 				}
+				keep_session = _keepalive && response_finished(istr);
 				break;
 			} catch(Exception& e) { // A network error uses up one of the tries and the request is sent again after the retry delay, throwing away whatever part of the body arrived so it isn't duplicated.
-				if (_session) delete _session;
-				_session = nullptr;
+				close_session();
+				if (reused && is_repeatable()) tries++; // The server closed the idle connection just as the request was sent, which isn't a failure of the request.
 				ScopedLock lock(*this);
 				_response_body.clear();
 				_bytes_downloaded = 0;
-				if (dynamic_cast<SSLContextException*>(&e) || (dynamic_cast<SSLException*>(&e) && toLower(e.displayText()).find("certificate") != string::npos)) break; // A rejected certificate or broken TLS setup would only fail the same way again. Poco reports a certificate rejected during the handshake as SSLConnectionUnexpectedlyClosedException, the same as a dropped connection that is worth retrying, so only the message, such as "certificate verify failed", tells them apart.
+				if (dynamic_cast<SSLContextException*>(&e) || dynamic_cast<CertificateException*>(&e) || (dynamic_cast<SSLException*>(&e) && toLower(e.displayText()).find("certificate") != string::npos)) break; // A rejected certificate or broken TLS setup would only fail the same way again. Poco reports a certificate rejected during the handshake as SSLConnectionUnexpectedlyClosedException, the same as a dropped connection that is worth retrying, so only the message, such as "certificate verify failed", tells them apart.
 			}
 		}
-		if (_session) {
-			_session->reset();
-			delete _session;
-		}
-		_session = nullptr;
-		return;
+		if (!keep_session) close_session();
 	}
 	HTTPResponse* get_response_headers() {
 		ScopedLock lock(*this);
@@ -733,8 +805,8 @@ public:
 	}
 	string get_response_body() {
 		ScopedLock lock(*this);
-		string r = _response_body;
-		_response_body.clear();
+		string r;
+		r.swap(_response_body);
 		return r;
 	}
 	int get_status_code() {
@@ -847,12 +919,6 @@ string url_request(const string& method, const string& url, const string& data, 
 string url_get(const string& url, HTTPResponse* resp) { return url_request(HTTPRequest::HTTP_GET, url, "", resp); }
 string url_post(const string& url, const string& data, HTTPResponse* resp) { return url_request(HTTPRequest::HTTP_POST, url, data, resp); }
 
-// Server certificate verification for all Poco NetSSL client connections. Enabled by default on desktop platforms; disabled by default on Android/iOS where OpenSSL has no standard system CA path.
-#if defined(__ANDROID__) || (defined(__APPLE__) && defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
-static std::atomic<bool> g_ssl_verify_certificates(false);
-#else
-static std::atomic<bool> g_ssl_verify_certificates(true);
-#endif
 class nvgt_certificate_handler : public InvalidCertificateHandler {
 public:
 	nvgt_certificate_handler() : InvalidCertificateHandler(false) {}

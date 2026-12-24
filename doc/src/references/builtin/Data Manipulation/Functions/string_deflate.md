@@ -5,7 +5,7 @@ Compress a string using the zlib deflate algorithm.
 
 ## Arguments:
 * const string&in data: the data to compress.
-* int compression_level: the compression level from 0 (no compression) to 9 (maximum compression). Default is 9.
+* int compression_level = 9: the compression level from 0 (no compression) to 9 (maximum compression). Default is 9.
 
 ## Returns:
 string: the compressed data, or an empty string on error.
