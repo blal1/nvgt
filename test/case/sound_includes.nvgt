@@ -339,3 +339,91 @@ void test_music_missing_intro() { // The main file was once taken for the intro 
 	s.run(50);
 	assert(s.music.playing and s.music.playing_filename == d.filename and s.music.main_track.track.looping, "the main file plays without its intro");
 }
+void test_sound_pool_paused_slots() { // The next sound once took the slot of a paused one.
+	silent_default_engine d;
+	sound_pool pool(3);
+	int a = pool.play_stationary(d.filename, false);
+	int b = pool.play_2d(d.filename, 0, 0, 5, 0, false);
+	assert(pool.pause_sound(a) and pool.pause_sound(b), "pausing");
+	int c = pool.play_stationary(d.filename, true);
+	assert(c != a and c != b, "a paused sound keeps its slot");
+	for (uint i = 0; i < 5; i++) assert(pool.play_stationary(d.filename, false) == -1, "no slot is free");
+	assert(pool.destroy_sound(c) and int(pool.highest_slot) == b, "paused sounds count as used, highest slot " + pool.highest_slot);
+	pool.update_listener_2d(3, 0);
+	assert(abs(pool.items[b].handle.get_position_3d().x - 2) < 0.01, "paused sounds are still positioned, got " + pool.items[b].handle.get_position_3d().x);
+	assert(pool.resume_sound(a) and pool.sound_is_playing(a), "resuming");
+	assert(pool.destroy_sound(a) and pool.play_stationary(d.filename, false) == a, "a destroyed sound frees its slot");
+	pool.destroy_all();
+	// Persistent sounds that have finished once couldn't be found by their owner any more.
+	pool.play_stationary(d.filename, true);
+	int finished = pool.play_stationary(d.filename, false, true), last = pool.play_stationary(d.filename, true);
+	pool.set_sound_owner(finished, "me");
+	d.advance(4100);
+	assert(!pool.sound_is_playing(finished), "the persistent sound has finished");
+	pool.destroy_sound(last);
+	assert(pool.get_sound_by_owner("me") == finished, "a persistent sound still has an owner after it has finished");
+}
+void test_sound_pool_start_paused_out_of_range() { // Such sounds once started by themselves when the listener came into range.
+	silent_default_engine d;
+	sound_pool pool;
+	pool.max_distance = 10;
+	int slot = pool.play_extended(2, d.filename, null, 0, 0, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, true, 0, 0, 0, 100, false, null, null, false);
+	pool.update_listener_2d(15, 0);
+	assert(pool.items[slot].handle.active and !pool.sound_is_playing(slot), "the sound is loaded but stays paused");
+	assert(pool.resume_sound(slot) and pool.sound_is_playing(slot), "it can be resumed");
+}
+void test_sound_pool_listener_fractions() { // The listener's position was once rounded down when a sound was moved.
+	silent_default_engine d;
+	sound_pool pool;
+	int slot = pool.play_1d(d.filename, 0.5, 3, true);
+	pool.update_sound_1d(slot, 4);
+	assert(abs(pool.items[slot].handle.get_position_3d().x - 3.5) < 0.01, "got " + pool.items[slot].handle.get_position_3d().x);
+}
+float sound_includes_peak(audio_engine@ e) {
+	e.read(4096); // Volume changes are smoothed.
+	float[]@ samples = e.read(4096);
+	float peak = 0;
+	for (uint i = 0; i < samples.length(); i++) {
+		if (abs(samples[i]) > peak) peak = abs(samples[i]);
+	}
+	return peak;
+}
+void test_sound_pool_amp() { // The amplitude was once taken for a number of decibels.
+	silent_default_engine d;
+	audio_engine linear(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+	for (uint engine = 0; engine < 2; engine++) {
+		audio_engine@ e = engine == 0 ? d.engine : linear;
+		@sound_default_engine = e;
+		float quieter = engine == 0 ? -20 : 0.1;
+		sound_pool pool;
+		pool.max_distance = 10;
+		assert(pool.set_sounds_amp("", 0, 0.5), "slots without a sound are skipped");
+		int slot = pool.play_extended_2d(d.filename, 0, 0, 0, 0, 0, 0, 0, 0, 0, true, 0, 0, engine == 0 ? 0 : 1, engine == 0 ? 100 : 1);
+		pool.items[slot].behind_pitch_decrease = 0;
+		sound_includes_wait(pool.items[slot].handle);
+		pool.set_sound_owner(slot, "me", 1);
+		float full = sound_includes_peak(e);
+		assert(full > 0.1, "the sound is heard, got " + full);
+		pool.set_sounds_amp("me", 0, 0);
+		assert(abs(sound_includes_peak(e) / full - 1) < 0.02, "another priority isn't changed");
+		pool.set_sounds_amp("me", 1, 0.5);
+		float half = sound_includes_peak(e);
+		assert(abs(half / full - 0.5) < 0.02, "half the amplitude, got " + half + " of " + full);
+		pool.update_sound_start_values(slot, 0, quieter, engine == 0 ? 100 : 1);
+		float both = sound_includes_peak(e);
+		assert(abs(both / full - 0.05) < 0.005, "together with the start volume, got " + both + " of " + full);
+		pool.update_listener_2d(50, 0);
+		assert(!pool.items[slot].handle.active, "the sound is out of range");
+		pool.update_listener_2d(0, 0);
+		sound_includes_wait(pool.items[slot].handle);
+		both = sound_includes_peak(e);
+		assert(abs(both / full - 0.05) < 0.005, "kept when the sound comes back into range, got " + both + " of " + full);
+		pool.set_sounds_amp("me", 1, 0);
+		assert(sound_includes_peak(e) < 0.001, "silence");
+		pool.set_sounds_amp("me", 1, 1);
+		pool.update_sound_start_values(slot, 0, engine == 0 ? 0 : 1, engine == 0 ? 100 : 1);
+		assert(abs(sound_includes_peak(e) / full - 1) < 0.02, "unchanged at 1");
+		pool.destroy_all();
+	}
+	@sound_default_engine = d.engine;
+}
