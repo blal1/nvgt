@@ -12,7 +12,7 @@ The configuration dialog includes:
 * A checkbox to use the screen reader when available (only shown when `main_config` is true)
 * A list of available voices
 * A slider for speech rate (-10 to 10)
-* A slider for volume (0 to 100)
+* A slider for volume (0 to 100, where 100 is the full volume of the voice, 0 in its `volume` property)
 * Save and Cancel buttons
 
 If the user cancels the dialog, any changes made during the configuration are reverted to their original values.

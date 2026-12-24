@@ -23,7 +23,7 @@ The third field (always "0") is reserved for future use.
 void main() {
 	show_window("TTS Config Dump");
 	tts.set_rate(5);
-	tts.set_volume(80);
+	tts.set_volume(-20);
 	string config = tts_dump_config(tts, true);
 	speak("Configuration: " + config);
 	wait(3000);
