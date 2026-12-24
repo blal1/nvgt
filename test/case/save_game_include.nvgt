@@ -1,0 +1,82 @@
+// Tests the save_game include. AI-generated.
+#include "save_game.nvgt"
+
+const string save_game_folder = DIRECTORY_TEMP + "nvgt_test_save_game/";
+bool sg_add_mana(dictionary@ data) { data.set("mana", 7); return true; }
+bool sg_double_health(dictionary@ data) {
+	int health = 0;
+	data.get("health", health);
+	data.set("health", health * 2);
+	return true;
+}
+bool sg_refuse(dictionary@ data) { return false; }
+int sg_health(dictionary@ data) {
+	int health = -1;
+	if (@data != null) data.get("health", health);
+	return health;
+}
+void sg_reset() { if (directory_exists(save_game_folder)) directory_delete(save_game_folder, true); }
+
+void test_save_game_basics() {
+	sg_reset();
+	save_game s(save_game_folder);
+	assert(@s.load("one") == null and s.error == SAVE_GAME_NOT_FOUND and !s.exists("one") and s.list().length() == 0);
+	assert(s.save("one", {{"health", 5}, {"name", "a\0b"}}, {{"level", "Forest"}}) and s.error == SAVE_GAME_OK);
+	dictionary@ d = s.load("one");
+	string name, level;
+	assert(sg_health(d) == 5 and d.get("name", name) and name.length() == 3 and !s.used_backup);
+	save_game_slot@ slot = s.get_slot("one");
+	assert(@slot != null and slot.version == 1 and slot.info.get("level", level) and level == "Forest" and slot.time.year >= 2026);
+	assert(s.save("two", {{"health", 1}}) and join(s.list(), ",") == "one,two");
+	assert(s.save("one", {{"health", 6}}) and join(s.list(), ",") == "one,two"); // Backups aren't listed twice.
+	assert(s.remove("one") and !s.exists("one") and !s.remove("one") and s.error == SAVE_GAME_NOT_FOUND);
+	string[] bad = {"", "../x", "a/b", "a\\b", "a.b", " a", "a ", "CON", "com1", "c:x", "é"};
+	for (uint i = 0; i < bad.length(); i++) assert(!s.save(bad[i], {}) and s.error == SAVE_GAME_BAD_SLOT, bad[i]);
+	assert(!s.save("null", null));
+	sg_reset();
+}
+void test_save_game_damage() {
+	sg_reset();
+	save_game s(save_game_folder);
+	string path = save_game_folder + "x.sav";
+	assert(s.save("x", {{"health", 1}}) and s.save("x", {{"health", 2}}));
+	string good = file_get_contents(path);
+	string[] damaged = {"", "junk", good.substr(0, good.length() - 1), good + "x", good.substr(0, good.length() - 1) + "\x01"};
+	for (uint i = 0; i < damaged.length(); i++) {
+		assert(file_put_contents(path, damaged[i]));
+		assert(sg_health(s.load("x")) == 1 and s.used_backup and s.error == SAVE_GAME_OK, "damage " + i);
+	}
+	assert(s.save("x", {{"health", 3}}) and sg_health(s.load("x")) == 3 and !s.used_backup);
+	file_delete(path); // As if the program was stopped between the two moves. The damaged file has not replaced the backup.
+	assert(s.exists("x") and s.list().length() == 1 and sg_health(s.load("x")) == 1 and s.used_backup);
+	file_put_contents(path + ".bak", "junk");
+	assert(@s.load("x") == null and s.error == SAVE_GAME_DAMAGED and !s.used_backup);
+	sg_reset();
+}
+void test_save_game_versions() {
+	sg_reset();
+	assert(save_game(save_game_folder, 1).save("x", {{"health", 5}}));
+	save_game s(save_game_folder, 4);
+	s.set_migration(1, sg_add_mana);
+	s.set_migration(3, sg_double_health); // Nothing changed between 2 and 3.
+	dictionary@ d = s.load("x");
+	assert(sg_health(d) == 10 and d.exists("mana") and s.get_slot("x").version == 1);
+	assert(s.save("x", d) and sg_health(s.load("x")) == 10);
+	save_game old(save_game_folder, 1);
+	assert(@old.load("x") == null and old.error == SAVE_GAME_TOO_NEW and !old.used_backup);
+	save_game next(save_game_folder, 5);
+	next.set_migration(4, sg_refuse);
+	assert(@next.load("x") == null and next.error == SAVE_GAME_MIGRATION_FAILED);
+	sg_reset();
+}
+void test_save_game_encryption() {
+	sg_reset();
+	save_game s(save_game_folder, 1, "secret");
+	assert(s.save("x", {{"health", 5}, {"word", "findme"}}));
+	assert(file_get_contents(save_game_folder + "x.sav").find("findme") < 0);
+	assert(sg_health(s.load("x")) == 5);
+	save_game other(save_game_folder, 1, "wrong");
+	assert(@other.load("x") == null and other.error == SAVE_GAME_WRONG_KEY and !other.used_backup);
+	assert(other.save("x", {{"health", 1}}) and file_move(save_game_folder + "x.sav.bak", save_game_folder + "y.sav") and sg_health(s.load("y")) == 5); // An intact file is kept as the backup even if it can't be read.
+	sg_reset();
+}

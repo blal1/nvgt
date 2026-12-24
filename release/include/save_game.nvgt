@@ -1,0 +1,199 @@
+/* save_game.nvgt - save slots with a format version, migration, safe writing and detection of damaged files.
+ *
+ * NVGT - NonVisual Gaming Toolkit
+ * Copyright (c) 2022-2026 Sam Tupy
+ * https://nvgt.dev
+ * This software is provided "as-is", without any express or implied warranty. In no event will the authors be held liable for any damages arising from the use of this software.
+ * Permission is granted to anyone to use this software for any purpose, including commercial applications, and to alter it and redistribute it freely, subject to the following restrictions:
+ * 1. The origin of this software must not be misrepresented; you must not claim that you wrote the original software. If you use this software in a product, an acknowledgment in the product documentation would be appreciated but is not required.
+ * 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+ * 3. This notice may not be removed or altered from any source distribution.
+*/
+
+// Easing functions turn the part of the time that has passed, from 0 to 1, into the part of the change that has been made.
+
+// Changes data saved by one version of the game to what the next version expects. Returns false if that isn't possible.
+funcdef bool save_game_migration(dictionary@ data);
+enum save_game_error { SAVE_GAME_OK, SAVE_GAME_BAD_SLOT, SAVE_GAME_NOT_FOUND, SAVE_GAME_DAMAGED, SAVE_GAME_WRONG_KEY, SAVE_GAME_TOO_NEW, SAVE_GAME_MIGRATION_FAILED, SAVE_GAME_WRITE_FAILED }
+
+class save_game_slot {
+	string name;
+	uint version = 0;
+	datetime time; // UTC
+	dictionary@ info;
+}
+
+class save_game {
+	string folder; // Ends with a slash.
+	string extension = ".sav";
+	string key; // Saves are encrypted if this isn't empty.
+	private uint current_version;
+	private dictionary migrations;
+	private save_game_error last_error = SAVE_GAME_OK;
+	private bool backup_used = false;
+
+	save_game(const string&in folder, uint version = 1, const string&in key = "") {
+		this.folder = folder;
+		if (!folder.is_empty() and !folder.ends_with("/") and !folder.ends_with("\\")) this.folder += "/";
+		current_version = version;
+		this.key = key;
+	}
+
+	uint version { get const { return current_version; } }
+	save_game_error error { get const { return last_error; } }
+	// True if the last call to load had to use the save before the latest one.
+	bool used_backup { get const { return backup_used; } }
+
+	// The migration changes data of version from to version from + 1.
+	void set_migration(uint from, save_game_migration@ migration) { migrations.set("" + from, @migration); }
+
+	bool save(const string&in slot, dictionary@ data, dictionary@ info = null) {
+		string path;
+		if (!get_path(slot, path)) return false;
+		if (@data == null) return fail(SAVE_GAME_WRITE_FAILED);
+		if (!folder.is_empty() and !directory_exists(folder) and !directory_create(folder)) return fail(SAVE_GAME_WRITE_FAILED);
+		dictionary content;
+		content.set("version", current_version);
+		content.set("time", int64(timestamp()));
+		content.set("data", data.serialize());
+		content.set("info", @info == null ? "" : info.serialize());
+		string payload = content.serialize();
+		if (!key.is_empty()) payload = string_encrypt_authenticated(payload, key);
+		string contents = save_game_header + string_hash_sha256(payload) + payload;
+		// The new file is complete on the disk before the previous one is touched, and there is a valid file at every moment.
+		string temporary = path + ".tmp", backup = path + ".bak";
+		if (!file_put_contents(temporary, contents) or file_get_contents(temporary) != contents) {
+			file_delete(temporary);
+			return fail(SAVE_GAME_WRITE_FAILED);
+		}
+		if (file_exists(path)) {
+			dictionary@ old;
+			if (read_file(path, old) != SAVE_GAME_DAMAGED) {
+				if (file_exists(backup) and !file_delete(backup) or !file_move(path, backup)) {
+					file_delete(temporary);
+					return fail(SAVE_GAME_WRITE_FAILED);
+				}
+			} else if (!file_delete(path)) { // A damaged file must not replace a good backup.
+				file_delete(temporary);
+				return fail(SAVE_GAME_WRITE_FAILED);
+			}
+		}
+		if (!file_move(temporary, path)) return fail(SAVE_GAME_WRITE_FAILED);
+		last_error = SAVE_GAME_OK;
+		return true;
+	}
+	// Returns null on failure, see error.
+	dictionary@ load(const string&in slot) {
+		dictionary@ content = read_slot(slot);
+		if (@content == null) return null;
+		string text;
+		uint from = 0;
+		content.get("data", text);
+		content.get("version", from);
+		dictionary@ data = deserialize(text);
+		for (uint v = from; v < current_version; v++) {
+			save_game_migration@ migration;
+			if (!migrations.get("" + v, @migration) or @migration == null) continue; // Nothing changed in that version.
+			if (!migration(data)) {
+				last_error = SAVE_GAME_MIGRATION_FAILED;
+				return null;
+			}
+		}
+		return data;
+	}
+	// What a menu of saves needs, without migrating the data. Returns null on failure.
+	save_game_slot@ get_slot(const string&in slot) {
+		dictionary@ content = read_slot(slot);
+		if (@content == null) return null;
+		save_game_slot result;
+		string text;
+		int64 time = 0;
+		content.get("info", text);
+		content.get("version", result.version);
+		content.get("time", time);
+		result.name = slot;
+		result.time = datetime(timestamp(time));
+		@result.info = text.is_empty() ? dictionary() : deserialize(text);
+		return result;
+	}
+	bool exists(const string&in slot) {
+		string path;
+		return get_path(slot, path) and (file_exists(path) or file_exists(path + ".bak"));
+	}
+	bool remove(const string&in slot) {
+		string path;
+		if (!get_path(slot, path)) return false;
+		if (!file_exists(path) and !file_exists(path + ".bak")) return fail(SAVE_GAME_NOT_FOUND);
+		// The backup goes first, as it would otherwise bring the slot back if the second deletion fails.
+		if (file_exists(path + ".bak") and !file_delete(path + ".bak") or file_exists(path) and !file_delete(path)) return fail(SAVE_GAME_WRITE_FAILED);
+		last_error = SAVE_GAME_OK;
+		return true;
+	}
+	string[]@ list() {
+		string[] result;
+		string[] endings = {extension, extension + ".bak"};
+		for (uint e = 0; e < endings.length(); e++) {
+			string[]@ files = find_files(folder + "*" + endings[e]);
+			for (uint i = 0; i < files.length(); i++) {
+				if (!files[i].ends_with(endings[e])) continue;
+				string name = files[i].substr(0, files[i].length() - endings[e].length());
+				if (is_valid_slot(name) and result.find(name) < 0) result.insert_last(name);
+			}
+		}
+		result.sort_ascending();
+		return result;
+	}
+	// Names can come from the player, so nothing that could lead out of the folder or that a system refuses is allowed.
+	bool is_valid_slot(const string&in slot) const {
+		if (slot.is_empty() or slot.length() > 100 or slot[0] == " " or slot[slot.length() - 1] == " ") return false;
+		for (uint i = 0; i < slot.length(); i++) {
+			if ("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 _-".find(slot[i]) < 0) return false;
+		}
+		string name = slot.lower();
+		if (name == "con" or name == "prn" or name == "aux" or name == "nul") return false;
+		return !(name.length() == 4 and (name.starts_with("com") or name.starts_with("lpt")) and name.substr(3).is_digits());
+	}
+
+	private bool fail(save_game_error error) {
+		last_error = error;
+		return false;
+	}
+	private bool get_path(const string&in slot, string&out path) {
+		if (!is_valid_slot(slot)) return fail(SAVE_GAME_BAD_SLOT);
+		path = folder + slot + extension;
+		return true;
+	}
+	private dictionary@ read_slot(const string&in slot) {
+		backup_used = false;
+		string path;
+		if (!get_path(slot, path)) return null;
+		dictionary@ content;
+		last_error = read_file(path, content);
+		if (last_error == SAVE_GAME_NOT_FOUND or last_error == SAVE_GAME_DAMAGED) {
+			save_game_error result = read_file(path + ".bak", content);
+			if (result != SAVE_GAME_NOT_FOUND) last_error = result;
+			backup_used = result == SAVE_GAME_OK;
+		}
+		return content;
+	}
+	private save_game_error read_file(const string&in path, dictionary@&out content) {
+		@content = null;
+		if (!file_exists(path)) return SAVE_GAME_NOT_FOUND;
+		string contents = file_get_contents(path);
+		uint start = save_game_header.length() + 64;
+		if (contents.length() <= start or !contents.starts_with(save_game_header)) return SAVE_GAME_DAMAGED;
+		string payload = contents.substr(start);
+		if (string_hash_sha256(payload) != contents.substr(save_game_header.length(), 64)) return SAVE_GAME_DAMAGED;
+		if (!key.is_empty()) {
+			string encrypted = payload;
+			if (!string_decrypt_authenticated(encrypted, key, payload)) return SAVE_GAME_WRONG_KEY; // The checksum was right, so the file is intact.
+		}
+		dictionary@ result = deserialize(payload);
+		uint version = 0;
+		if (@result == null or !result.exists("data") or !result.get("version", version)) return SAVE_GAME_DAMAGED;
+		if (version > current_version) return SAVE_GAME_TOO_NEW;
+		@content = result;
+		return SAVE_GAME_OK;
+	}
+}
+const string save_game_header = "NVGTSAVE1\n";
