@@ -5,7 +5,7 @@ Set the enabled/visible state of a control.
 
 ## Arguments:
 * int control_index: the index of the control.
-* bool enabled: is the control enabled (e.g. if it's a button, being disabled would make the button unpressable).
+* bool enabled: is the control enabled? Buttons and links can't be pressed while they are disabled. Other types of controls are announced as disabled, but still react to the keyboard.
 * bool visible: can the user access the control with the navigation commands?
 
 ## Returns:

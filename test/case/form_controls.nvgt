@@ -110,3 +110,105 @@ void test_form_progress_and_deletion() {
 	assert(f.get_list_count(l) == 0);
 	assert(f.get_list_position(l) == -1);
 }
+
+void test_form_enter_and_disabled_controls() {
+	form_test_mute mute;
+	audio_form f;
+	f.create_window();
+	int link = f.create_link("link", ""); // An empty address is refused rather than opened, which shows that the link was pressed.
+	int button = f.create_button("button", true);
+	f.focus(link);
+	speechbuff = "";
+	form_test_press(KEY_RETURN, f);
+	assert(speechbuff == "Error, link url is empty!");
+	assert(!f.is_pressed(button));
+	f.set_button_attributes(button, false, false);
+	speechbuff = "";
+	form_test_press(KEY_RETURN, f);
+	assert(speechbuff == "Error, link url is empty!");
+	f.set_state(link, false, true);
+	speechbuff = "";
+	form_test_press(KEY_RETURN, f);
+	form_test_press(KEY_SPACE, f);
+	assert(speechbuff == "");
+	f.set_button_attributes(button, true, true);
+	int[] keys = {KEY_RETURN, KEY_SPACE, KEY_ESCAPE};
+	for (uint i = 0; i < keys.length(); i++) {
+		f.set_state(button, true, true);
+		f.focus(button);
+		form_test_press(keys[i], f);
+		assert(f.is_pressed(button));
+		f.set_state(button, false, true);
+		form_test_press(keys[i], f);
+		assert(!f.is_pressed(button));
+	}
+}
+
+void test_form_list_and_slider_properties() {
+	form_test_mute mute;
+	audio_form f;
+	f.create_window();
+	int l = f.create_list("first");
+	int other = f.create_list("second");
+	f.add_list_item(l, "item");
+	f.add_list_item(other, "item");
+	assert(f.set_list_properties(l, true));
+	f.is_list_item_checked(l, 0);
+	assert(f.get_last_error() == form_error_none);
+	f.is_list_item_checked(other, 0);
+	assert(f.get_last_error() == form_error_invalid_control);
+	int s = f.create_slider("slider");
+	assert(f.set_slider(s, -20, -50, 50));
+	assert(f.get_slider(s) == -20 and f.get_slider_minimum_value(s) == -50 and f.get_slider_maximum_value(s) == 50);
+	assert(f.set_slider(s, 70, max: 80));
+	assert(f.get_slider_minimum_value(s) == -50 and f.get_slider_maximum_value(s) == 80);
+	assert(f.set_slider(s, 0));
+	assert(f.get_slider_minimum_value(s) == -50 and f.get_slider_maximum_value(s) == 80);
+	assert(!f.set_slider(s, 0, 10, 5));
+	assert(!f.set_slider(s, 81));
+	f.set_slider_text_value(s, 5, "five");
+	assert(f.get_slider_text_value(s, 5) == "five");
+	assert(f.get_slider_text_value(s, 6) == "");
+}
+
+void test_form_text_cursor() {
+	form_test_mute mute;
+	audio_form f;
+	f.create_window();
+	int i = f.create_input_box("text", "ab\ncd", multiline: true);
+	assert(f.set_line(i, 2, 50));
+	assert(f.get_text_cursor(i) == 5);
+	assert(f.set_line(i, 2, 2));
+	assert(f.get_text_cursor(i) == 4);
+	assert(f.set_line(i, 1, 50));
+	assert(f.get_text_cursor(i) == 2);
+	assert(!f.set_line(i, 3));
+	f.set_text(i, "\ncd"); // The first line is blank.
+	assert(f.set_line(i, 2));
+	assert(f.get_text_cursor(i) == 1);
+	assert(f.set_line(i, 1));
+	assert(f.get_text_cursor(i) == 0);
+	// Typing in overwrite mode moves past what was replaced.
+	control c;
+	c.type = ct_input;
+	c.text = "a\u00e9cd";
+	c.edit("x");
+	c.edit("y");
+	assert(c.text == "xycd");
+	c.edit("\u00e9z");
+	assert(c.text == "xy\u00e9z");
+	assert(c.cursor == int(c.text.length()));
+	c.edit("k"); // Overwrite mode never makes the text longer.
+	assert(c.text == "xy\u00e9z");
+	// Moving to a word that nothing follows must still speak it.
+	c.text = "hello";
+	c.cursor = 5;
+	c.move_word_left();
+	assert(speechbuff == "hello");
+	c.text = "say hello";
+	c.cursor = 9;
+	c.move_word_left();
+	assert(speechbuff == "hello");
+	c.move_word_left();
+	assert(speechbuff == "say ");
+}

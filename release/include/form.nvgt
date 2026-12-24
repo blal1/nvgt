@@ -108,7 +108,7 @@ enum control_event_type {
 string audioform_word_separators = "_ .,!\\\"/[{()}]=\n";
 //prespeech callback, if set the given function will be called right before the form speaks.
 funcdef void prespeech_callback(audio_form@ f);
-// Background callback, this method is fired at the top of the monitor function and can return false to abort the forms monitor logic during that iteration. It can be useful when creating UI extension libraries that need to insert logic into any form in an application without modifying every loop that invoques form.monitor in the target application.
+// Background callback, this method is fired at the top of the monitor function and can return true to abort the forms monitor logic during that iteration. It can be useful when creating UI extension libraries that need to insert logic into any form in an application without modifying every loop that invoques form.monitor in the target application.
 funcdef bool form_background_callback(audio_form@ f);
 //control event callback
 funcdef int on_control_event_callback(audio_form@ f, int c, control_event_type event, dictionary@ args);
@@ -725,29 +725,29 @@ class audio_form {
 		}
 		if ((cancels > -1) && (key_repeating(KEY_ESCAPE) || key_released(KEY_AC_BACK))) {
 			stop_speech();
-			c_form[cancels].pressed = true;
+			c_form[cancels].press();
 			if (subform)
 				return 2;
 		}
-		if ((focused < 0 || c_form[focused].type != ct_keyboard_area) && (focused < 0 || ((!c_form[focused].multiline_enter || !c_form[focused].multiline) && c_form[focused].type == ct_input || c_form[focused].type == ct_button || c_form[focused].type == ct_list) && key_up(KEY_LCTRL) && key_up(KEY_RCTRL) && key_up(KEY_LSHIFT) && key_up(KEY_RSHIFT)) && (key_pressed(KEY_RETURN) || key_pressed(KEY_NUMPAD_ENTER) || (autotab == 3))) {
+		if ((focused < 0 || c_form[focused].type != ct_keyboard_area) && (focused < 0 || ((!c_form[focused].multiline_enter || !c_form[focused].multiline) && c_form[focused].type == ct_input || c_form[focused].type == ct_button || c_form[focused].type == ct_link || c_form[focused].type == ct_list) && key_up(KEY_LCTRL) && key_up(KEY_RCTRL) && key_up(KEY_LSHIFT) && key_up(KEY_RSHIFT)) && (key_pressed(KEY_RETURN) || key_pressed(KEY_NUMPAD_ENTER) || (autotab == 3))) {
 			stop_speech();
 			if ((defaults == -1) && (focused > -1)) {
 				if (c_form[focused].type == ct_button || c_form[focused].type == ct_link)
-					c_form[focused].pressed = true;
+					c_form[focused].press();
 				else if (subform)
 					return 3;
 			}
 			if (defaults > -1) {
 				if (focused == -1)
-					c_form[defaults].pressed = true;
+					c_form[defaults].press();
 				if (focused > -1) {
-					if ((c_form[focused].type != ct_button) && ((c_form[focused].type != ct_input) || (!c_form[focused].multiline || !c_form[focused].multiline_enter))) {
-						c_form[defaults].pressed = true;
+					if ((c_form[focused].type != ct_button) && (c_form[focused].type != ct_link) && ((c_form[focused].type != ct_input) || (!c_form[focused].multiline || !c_form[focused].multiline_enter))) {
+						c_form[defaults].press();
 						if (subform)
 							return 2;
 					}
-					if (c_form[focused].type == ct_button)
-						c_form[focused].pressed = true;
+					if (c_form[focused].type == ct_button || c_form[focused].type == ct_link)
+						c_form[focused].press();
 				}
 			}
 		}
@@ -1073,8 +1073,8 @@ class audio_form {
 			form_error = form_error_invalid_control;
 			return false;
 		}
-		c_form[control_counter].list_multiselect = multiselect;
-		c_form[control_counter].list_repeat_boundary_items = repeat_boundary_items;
+		c_form[control_index].list_multiselect = multiselect;
+		c_form[control_index].list_repeat_boundary_items = repeat_boundary_items;
 		return true;
 	}
 	bool delete_list_item(int control_index, int list_index, bool reset_cursor = true, bool speak_deletion_status = true) {
@@ -2057,14 +2057,15 @@ class audio_form {
 			form_error = form_error_invalid_control;
 			return false;
 		}
-		if ((min > -1 || max > -1) && max < min) {
+		// A limit of exactly -1 means that it was omitted, in which case the current one is kept.
+		if (min == -1) min = c_form[control_index].slider_minimum_value;
+		if (max == -1) max = c_form[control_index].slider_maximum_value;
+		if (max < min) {
 			form_error = form_error_invalid_value;
 			return false;
 		}
-		if (min > -1 && max > -1) {
-			c_form[control_index].slider_minimum_value = min;
-			c_form[control_index].slider_maximum_value = max;
-		}
+		c_form[control_index].slider_minimum_value = min;
+		c_form[control_index].slider_maximum_value = max;
 		if ((value < c_form[control_index].slider_minimum_value) || (value > c_form[control_index].slider_maximum_value)) {
 			form_error = form_error_invalid_value;
 			return false;
@@ -2139,7 +2140,7 @@ class audio_form {
 			return -1;
 		}
 		string text = "";
-		if (c_form[control_index].slider_text_values.get(value, text)) return "";
+		if (!c_form[control_index].slider_text_values.get(value, text)) return "";
 		return text;
 	}
 	bool set_slider_step_size(int control_index, double new_size) {
@@ -2710,6 +2711,9 @@ class control {
 		this.enable_go_to_index = true;
 		this.enable_search = true;
 	}
+	void press() {
+		if (enabled) pressed = true;
+	}
 	void focus(bool interrupt_previous_speech, bool separate_attributes, bool silent = false) {
 		if (silent == true) {
 			focused = true;
@@ -2913,7 +2917,7 @@ class control {
 			}
 		}
 		if (type == ct_button) {
-			if (key_repeating(KEY_SPACE)) {
+			if (enabled && key_repeating(KEY_SPACE)) {
 				int stop = @event_callback != null ? event_callback(f, tab_index, event_button, {}) : 0;
 				if (stop == 0) {
 					stop_speech();
@@ -3103,7 +3107,7 @@ class control {
 			}
 		}
 		if (type == ct_link) {
-			if (!key_pressed(KEY_SPACE) && !pressed)
+			if (!enabled || !key_pressed(KEY_SPACE) && !pressed)
 				return;
 			pressed = false;
 			if (link_url.empty()) {
@@ -3150,16 +3154,17 @@ class control {
 	}
 	bool set_line(int line, int col = 1, bool silent = false) {
 		if (type != ct_input) return false;
+		if (line < 1) line = 1;
 		if (col < 1) col = 1;
-		int max_col = col;
 		int pos = line > 1? bgt_string_contains(text, "\n", line -1) : 0;
 		if (pos < 0) {
 			if (!silent) speak("line number out of range");
 			return false;
 		}
 		int pos2 = bgt_string_contains(text, "\n", line);
-		if (pos2 > -1) max_col = pos2 - pos;
-		if (pos==0) col--;
+		if (pos2 < 0) pos2 = text.length(); // The last line ends with the text.
+		int max_col = pos2 - pos;
+		if (line == 1) col--;
 		if (col > max_col) col = max_col;
 		pos += col;
 		cursor = pos;
@@ -3372,15 +3377,28 @@ class control {
 			return;
 		if (cursor >= text.length())
 			return;
-		if (read_only == false)
-			text[cursor] = character;
+		if (read_only == false) {
+			// Replace as many characters as were typed, each of which can take several bytes, then move past them as add does.
+			uint typed = 0;
+			int end = cursor;
+			while (typed < character.length() && end < text.length()) {
+				typed += utf8size(character.substr(typed, 1));
+				end = utf8next(text, end);
+			}
+			text = text.substr(0, cursor) + character.substr(0, typed) + text.substr(end);
+			cursor += typed;
+		}
 		if (echo_flag == textflag_characters || echo_flag == textflag_characters_words)
 			speak(input_box_speak(find_appropriate_character(character)), true);
 		if (audioform_word_separators .find(character) > -1 && (echo_flag == textflag_words || echo_flag == textflag_characters_words)) {
 			int temp_position = cursor - 1;
 			while (temp_position > 0 && (temp_position >= text.length() || audioform_word_separators .find(text[temp_position - 1]) < 0))
 				temp_position--;
-			speak(read_word_from_position(temp_position), echo_flag != textflag_characters_words);
+			string word = read_word_from_position(temp_position);
+			if (password_mask != "") {
+				for (uint i = 0; i < word.length(); i++) word[i] = password_mask;
+			}
+			speak(word, echo_flag != textflag_characters_words);
 		}
 	}
 	bool add_silent(string content, int position) {
@@ -3945,6 +3963,7 @@ class control {
 				break;
 			}
 		}
+		if (word_end < 1) word_end = text.length(); // Nothing but this word is left.
 		return text.substr(position, word_end - position);
 	}
 	void highlight_to_field_start() {
