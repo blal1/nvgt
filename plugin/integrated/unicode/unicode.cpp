@@ -157,7 +157,9 @@ return una::codepoint::is_control(actual_chars[0]);
 std::string get_script(const std::string& chr) {
 const auto actual_chars = una::utf8to32u(chr);
 const char32_t script = una::codepoint::get_script(actual_chars[0]);
-return una::utf32to8(std::u32string(&script));
+std::string tag; // The 4 letters of an ISO 15924 code are packed into the value.
+for (int shift = 24; shift >= 0; shift -= 8) tag += static_cast<char>((script >> shift) & 0xff);
+return tag;
 }
 
 bool has_script(const std::string& chr, const std::string& script) {
