@@ -10,3 +10,11 @@ Find out whether an authentication header, or the Authorization header of a requ
 
 ## Returns:
 bool: true if the credentials use the NTLM scheme.
+
+## Example:
+```NVGT
+void main() {
+	alert("NTLM", http_credentials_is_ntlm("NTLM")); // true
+	alert("Basic", http_credentials_is_ntlm("Basic realm=\"Members\"")); // false
+}
+```

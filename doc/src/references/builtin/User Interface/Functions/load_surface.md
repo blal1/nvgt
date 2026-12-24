@@ -13,3 +13,17 @@ graphic@: the image, or null if the file is missing or isn't a supported image.
 
 ## Remarks:
 The type of the image is detected from its contents rather than its name, and includes BMP and PNG. With a pack, null is also returned if the pack is null or hasn't been opened.
+
+## Example:
+```NVGT
+void main() {
+	string filename = open_file_dialog("Images:png;bmp");
+	if (filename.empty()) return;
+	graphic@ image = load_surface(filename);
+	if (image is null) {
+		alert("Error", "This isn't an image that can be loaded.");
+		return;
+	}
+	alert("Image", image.width + " by " + image.height + " pixels");
+}
+```

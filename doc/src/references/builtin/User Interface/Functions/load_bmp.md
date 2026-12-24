@@ -13,3 +13,15 @@ graphic@: the image, or null if the file is missing or isn't a valid BMP image.
 
 ## Remarks:
 With a pack, null is also returned if the pack is null or hasn't been opened. See `load_surface()` to load an image of any supported type.
+
+## Example:
+```NVGT
+void main() {
+	graphic@ image = create_surface(16, 16, PIXELFORMAT_ARGB8888);
+	image.save_bmp("example.bmp");
+	graphic@ loaded = load_bmp("example.bmp");
+	if (loaded is null) alert("Error", "The image could not be loaded.");
+	else alert("Image", loaded.width + " by " + loaded.height + " pixels"); // 16 by 16 pixels
+	file_delete("example.bmp");
+}
+```

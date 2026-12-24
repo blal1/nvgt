@@ -1,16 +1,25 @@
 /**
 	A class that can hold an extra reference to a handle of any type.
 	1. ref();
-	2. ref(const ?&in handle);
-	## Arguments (2):
-		* const ?&in handle: The handle that this ref object should store at construction.
+	2. ref(const ref&in other);
+	3. ref(const ?&in value);
+	## Arguments (2 and 3):
+		* const ref&in other (2): another ref object, whose handle is copied.
+		* const ?&in value (3): the handle that this ref object should store at construction.
 	## Remarks:
 		In Angelscript, a handle is the simplest method of pointing multiple variables at a single object, or passing an object to a function without copying it in memory. If you know any c++, it is sort of like a c++ shared pointer. Only objects can have handles, and some of the small built-in types, such as string and vector, do not support them. Describing handles much further is beyond the scope of this reference chapter, but you can [learn more about handles from the Angelscript documentation](https://www.angelcode.com/angelscript/sdk/docs/manual/doc_script_handle.html) including why a few complex objects in NVGT don't support them.
 		Usually handles must be typed to the object they are pointing at, for example I could create a variable called `dictionary@ d;` to create an empty handle to a dictionary object.
 		The type restriction on handles is almost always perfectly ok, however in a few super rare cases it can become bothersome or could make a coding task more tedious. The ref object is a workaround for that. Where ever typed handles can be used to point to an object, a ref object could point to it as well.
 		Unlike normal typed handles, one must cast a ref object back to the type it is storing in order to actually call methods or access properties of the stored type.
-		The = (assignment) operator is supported which causes the ref object to point to the value supplied, and the == (equality) operator is supported to compare whether a ref object and either another ref object or typed handle are pointing to the same actual object. To find out whether a ref object points to anything, compare it with null: `r == null`. Assign null with an @, as in `@r = null;`, to let go of the object.
-		Casting to the wrong type gives a null handle.
+		Write an @ to make a ref object point to something else, as in `@r = object;`, and assign null in the same way to let go of the object. Without the @, the assignment doesn't compile. In a declaration, write `ref r(object);` or `ref@ r = object;`.
+		The == (equality) operator compares whether a ref object and either another ref object or typed handle are pointing to the same actual object. To find out whether a ref object points to anything, compare it with null: `r == null`.
+		To get a typed handle back, use a cast, as in `dictionary@ d = cast<dictionary>(r);`. Casting to the wrong type gives a null handle.
+		These are the methods behind the operators:
+		* `ref& ref::opHndlAssign(const ref&in other);`
+		* `ref& ref::opHndlAssign(const ?&in value);`
+		* `bool ref::opEquals(const ref&in other) const;`
+		* `bool ref::opEquals(const ?&in value) const;`
+		* `void ref::opCast(?&out value);`
 */
 
 // Example:

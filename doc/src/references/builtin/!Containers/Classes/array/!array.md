@@ -2,11 +2,11 @@
 This container stores a resizable list of elements that must all be the same type. In this documentation, "T" refers to the dynamic type that a given array was instanciated with.
 1. `T[]();`
 2. `array<T>();`
-3. `T[](uint count);`
-4. `T[](uint count, const T&in value);`
+3. `T[](uint length);`
+4. `T[](uint length, const T&in value);`
 
 ## Arguments (3 and 4):
-* uint count: the initial number of items in the array.
+* uint length: the initial number of items in the array.
 * const T&in value (4): the value that every item receives. Without it, items are set to their default value: 0 for numbers, false for booleans, null for handles, and a newly constructed object for other types.
 
 ## Remarks:
@@ -29,6 +29,8 @@ You can also create an array using braces, like this:
 Where the compiler can't know the type, for example when storing an array in a dictionary, write the type before the braces: `data["steps"] = int[] = {1, 2, 3};`
 
 Assigning an array to another one copies all items, while a handle, `T[]@`, refers to the same array. Pass arrays to functions by handle unless you want a copy.
+
+While the array compares its own items or copies them, for example during sort, find or an assignment, code of your classes may run, such as opCmp, opEquals or opAssign. This code can read the array but not add or remove items. An attempt throws the exception "The array can't be changed while its elements are being compared or copied".
 
 An array can also hold arrays, as in `int[][] board(8, int[](8));`. If you need a rectangular field, the grid class may be more convenient.
 

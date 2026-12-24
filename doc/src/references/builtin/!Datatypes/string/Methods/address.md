@@ -1,7 +1,7 @@
 # address
 Get the memory address of the string's internal buffer.
 
-`uint64 string::address;`
+`const uint64 string::address;`
 
 ## Returns:
 uint64: the memory address of the string's data, or 0 if the string is empty. It can't be changed.

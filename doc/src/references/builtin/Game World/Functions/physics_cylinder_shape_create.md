@@ -14,3 +14,16 @@ physics_cylinder_shape@: the new shape, or null if it could not be created, such
 
 ## Remarks:
 Like a capsule, a cylinder stands along the y axis of the shape, so rotate its body to stand it up in a z up world. Cylinders suit barrels, pillars and wheels.
+
+## Example:
+```NVGT
+void main() {
+	physics_world world;
+	world.create_and_add_body(physics_box_shape_create(vector(10, 10, 0.5)), vector(0, 0, -0.5), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
+	// A barrel, 1 meter tall and 60 centimeters wide, dropped upright from 2 meters.
+	physics_cylinder_shape@ barrel_shape = physics_cylinder_shape_create(0.5, 0.3, 0.05, physics_material_get("wood"));
+	physics_body_id barrel = world.create_and_add_body(barrel_shape, vector(0, 0, 2.5), quaternion_from_axis_angle(vector(1, 0, 0), 1.5707964), PHYSICS_BODY_DYNAMIC);
+	for (int i = 0; i < 180; i++) world.update(1.0 / 60);
+	alert("Barrel", "Its center is at a height of " + round(world.get_position(barrel).z, 1)); // 0.5
+}
+```

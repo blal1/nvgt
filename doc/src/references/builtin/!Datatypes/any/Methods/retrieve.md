@@ -1,12 +1,12 @@
 # retrieve
 Fetch the value from an any object and store it in a variable.
 
-1. `bool any::retrieve(?&out result) const;`
-2. `bool any::retrieve(int64&out result) const;`
-3. `bool any::retrieve(double&out result) const;`
+1. `bool any::retrieve(?&out value) const;`
+2. `bool any::retrieve(int64&out value) const;`
+3. `bool any::retrieve(double&out value) const;`
 
 ## Arguments:
-* result: the variable that the value should be copied into. To retrieve a handle, put an @ before it.
+* value: the variable that the value should be copied into. To retrieve a handle, put an @ before it.
 
 ## Returns:
 bool: true if successful, false if the variable supplied is of the wrong type or nothing has been stored.

@@ -57,7 +57,7 @@ NVGT can't know which files your scripts load, so you must list them with `#prag
 
 Relative paths start at the directory of the main script, and the files keep their relative paths in the bundle. To use another path there, write it after a semicolon: `#pragma asset "build/sounds.dat;sounds.dat"`. A path that is absolute or that starts with .. can't be kept, so such a file or directory is stored under its own name: `#pragma asset "../shared/music"` becomes music. Compilation fails if an asset doesn't exist, or if the path after the semicolon is outside of the bundle.
 
-**Always put the path in quotes.** Without them, a path that contains a period, slash or hyphen isn't read correctly, and compilation fails with a message such as "File not found: sounds . dat".
+**Put the path in quotes.** They are only necessary if the path contains several spaces in a row or something that looks like a comment, but earlier versions of NVGT also needed them for periods, slashes and hyphens.
 
 Load the files in your script with the same relative path, such as "sounds.dat". On desktop systems this works in the compiled game as well, because it changes to the directory with its assets when it starts.
 
@@ -104,7 +104,7 @@ NVGT doesn't write version information into Windows executables or macOS applica
 
 ## What the bundle contains
 * Windows and Linux: the executable, the assets and documents beside it, and a directory called lib with libraries, if there are any.
-* macOS: an application. Inside its Contents directory, the assets are in Resources and the libraries in Frameworks. In a disk image, the documents are beside the application. The disk image is a .dmg file if you compile on a Mac. On other systems NVGT makes an .iso file.
+* macOS: an application. Inside its Contents directory, the assets are in Resources and the libraries in Frameworks. In a disk image, the documents are beside the application. If you only produce the .app, they are in Resources as well. The disk image is a .dmg file if you compile on a Mac. On other systems NVGT makes an .iso file.
 * Android and iOS: the assets and documents are inside of the package.
 
 ### Signing

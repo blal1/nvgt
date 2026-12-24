@@ -99,7 +99,7 @@ Options can be written in a short form with one dash or a long form with two. Th
 ### Other options
 
 * `-q`, `--quiet`: do not show anything when a compilation succeeds.
-* `-Q`, `--silent`: do not show anything about compilation, not even errors. The exit code tells whether it worked.
+* `-Q`, `--silent`: do not show anything about compilation, not even errors, nor the message about an exception that was not caught. The exit code tells whether it worked.
 * `-P`, `-Ppath`, `--generate-predefined`, `--generate-predefined=path`: write an as.predefined file, which editors such as VS Code can use for code completion. With a script, as in `nvgt -P mygame.nvgt`, it includes the plugins that the script loads.
 * `-V`, `--version`: print version information and exit.
 * `-h`, `--help`: list the options and exit.
@@ -165,7 +165,7 @@ Any configuration property can be given with `-s`, for example `-s build.windows
 * The nearest file named .nvgtrc, in INI format, in the directory of the script or a directory above it. This is handy when a project has several scripts.
 * Files given with `-S`.
 
-The properties, and which file wins if several set the same one, are described in Toolkit Configuration.
+`#pragma config` lines in the script are applied last and win over all of these. The properties, and which file wins if several set the same one, are described in Toolkit Configuration.
 
 ### UI Launcher
 

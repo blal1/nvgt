@@ -18,7 +18,7 @@ Put a space between arguments, and give the script after them: `nvgt -c -pwindow
 * -C, --compile-debug: compile the script in debug mode.
 * -pplatform, --platform=platform: the platform to compile for: auto (the one you are using, which is the default), windows, windows_arm64, linux, linux_arm64, mac, android or ios.
 * -q, --quiet: print nothing when compilation succeeds.
-* -Q, --silent: print nothing about compilation, not even errors. Meant for automation, where the exit code tells whether it worked.
+* -Q, --silent: print nothing about compilation, not even errors, nor the message about an exception that wasn't caught. Meant for automation, where the exit code tells whether it worked.
 * -d, --debug: run the script with the debugger, see Debugging Scripts.
 * -wlevel, --warnings=level: what to do with script warnings: 0 ignores them (default), 1 prints them, 2 treats them as errors.
 * -apath, --asset=path: bundle an asset when compiling, like `#pragma asset`. Can be repeated.
@@ -37,12 +37,14 @@ Put a space between arguments, and give the script after them: `nvgt -c -pwindow
 Options that you always want can be put in a configuration file, either for one project or for everything you do with NVGT.
 
 ### Loaded configuration files
-When several files set the same option, the first in this list wins. Options given on the command line win over all of them.
+When several files set the same option, the first in this list wins. Options given on the command line, such as with -s, win over all of them. `#pragma config` in the script wins over everything else, including the command line.
 
 1. Files named after the script, in the same directory: mygame.properties, mygame.ini or mygame.json for mygame.nvgt.
 2. A file called .nvgtrc, in ini format, in the directory of the script or the nearest parent directory that has one. This is the usual place for the options of a project.
 3. Files named after the running NVGT program, in its directory or a parent: for example nvgt.ini, nvgt.json or nvgt.properties, or nvgtw.ini for the version of NVGT without a console on Windows.
 4. config.ini, config.properties and config.json in NVGT's own directory. These apply to both programs.
+
+A file given with -S comes after files 1 and 2, but before config.ini and the others in the last place.
 
 If you use more than one format under the same name, all of the files are loaded. Avoid setting the same option in 2 of them.
 
@@ -118,9 +120,9 @@ General:
 
 What to produce:
 
-* windows_bundle = integer, default 2: 0 only the executable, 1 a folder, 2 a .zip file, 3 both the folder and the .zip file. With 1 or 3, a folder left by an earlier build is replaced, but compiling fails if a folder of that name holds anything else.
+* windows_bundle = integer, default 2: 0 only the executable, 1 a folder, 2 a .zip file, 3 both the folder and the .zip file. With 1 or 3, a folder left by an earlier build is replaced. If a folder of that name doesn't contain the executable of an earlier build, compiling fails and nothing is deleted.
 * linux_bundle = integer, default 2: 0 only the executable, 1 a folder, 2 a .tar.gz file, 3 both the folder and the .tar.gz file. The same rule about an existing folder applies.
-* mac_bundle = integer, default 2: 0 only the executable, 1 an .app, 2 a disk image, 3 both. The disk image is a .dmg file when you compile on a Mac and an .iso file otherwise.
+* mac_bundle = integer, default 2: 0 only the executable, 1 an .app, 2 a disk image, 3 both. The disk image is a .dmg file when you compile on a Mac and an .iso file otherwise. With 1 or 3, an .app of the same name is replaced without a question.
 * ios_bundle = integer, default 2: 0 only the executable, 1 an .app, 2 an .ipa file, 3 both.
 * windows_console: produce a console program on Windows, same as `#pragma console`.
 
@@ -134,8 +136,8 @@ If one of the commands fails, compilation stops with an error. Each of them also
 
 Android:
 
-* android_home = string, default the ANDROID_HOME environment variable: the directory of the Android SDK.
-* android_install = integer, default 1: whether to install the game on a connected device after it has been signed: 0 no, 1 ask, 2 always.
+* android_home = string, default the ANDROID_HOME environment variable: the directory of the Android SDK. If neither is set, NVGT looks where Android Studio and Visual Studio install it.
+* android_install = integer, default 1: whether to install the game on a connected device after it has been signed: 0 no, 1 ask, 2 without asking if exactly one device is connected. NVGT can only ask when it shows message boxes, so when it runs in a terminal, 1 doesn't install anything.
 * android_java_home = string, default the JAVA_HOME environment variable: the directory of a Java installation.
 * android_manifest = string: the path to an AndroidManifest.xml file to use instead of the one that comes with NVGT.
 * android_path = string, default the PATH environment variable: where to look for the Android tools. NVGT also looks in a directory called android-tools inside its own directory.
@@ -207,7 +209,7 @@ A `#pragma` line in a script gives NVGT an instruction that isn't part of the pr
 * `#pragma no_auto_chdir`: don't change to the script's or program's directory when it starts. Relative paths then start at the directory that the user started it from, which is what command line tools usually need.
 
 ### Conditional compilation
-`#if <word>` and `#endif` include the lines between them only if the word is defined. NVGT defines the name of the platform when you compile for a particular one, and `plugin_<name>` for each `#pragma plugin` that comes earlier in the script. More words are listed in Operator Precedence and CLI Reference.
+`#if <word>` and `#endif` include the lines between them only if the word is defined. NVGT defines the name of the platform you compile for, or of the one you are using when you just run the script, and `plugin_<name>` for each `#pragma plugin` that comes earlier in the script. More words are listed in Operator Precedence and CLI Reference.
 
 ## Remarks on complex options
 

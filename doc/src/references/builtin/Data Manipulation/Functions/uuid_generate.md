@@ -8,3 +8,11 @@ uuid: the new UUID, which is version 1, or 4 if it is random.
 
 ## Remarks:
 Time based UUIDs include the MAC address of one of the computer's network adapters, which some may consider private. uuid_generate_random() includes nothing about the computer.
+
+## Example:
+```NVGT
+void main() {
+	uuid first = uuid_generate(), second = uuid_generate();
+	alert("New UUIDs", first.str + "\n" + second.str + "\nDifferent: " + (first != second)); // Different: true
+}
+```

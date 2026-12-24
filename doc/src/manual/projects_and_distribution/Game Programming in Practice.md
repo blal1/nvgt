@@ -698,10 +698,15 @@ bool save_game() {
 }
 
 bool load_game() {
-	dictionary@ data = deserialize(file_get_contents(save_file()));
+	dictionary@ data;
+	try {
+		@data = deserialize(file_get_contents(save_file()));
+	} catch {
+		return false; // Damaged.
+	}
 	int version = 0;
-	if (@data == null or !data.get("version", version) or version != save_version) {
-		return false; // Damaged, or written by a different version of the game.
+	if (!data.get("version", version) or version != save_version) {
+		return false; // Not a saved game, or written by a different version of the game.
 	}
 	data.get("score", score);
 	data.get("time", game_time);
@@ -741,7 +746,7 @@ A `dictionary` stores values under names. `serialize` turns it into a string tha
 
 The objects themselves can't be stored in this way, since a `sound` can't be written to a file. We store what is needed to create them again: the kind, the position, and for drones the number of hits left. The numbered names, such as `entity3_x`, keep them apart.
 
-`deserialize` can return an empty dictionary if the text makes no sense, so checking for null isn't enough. The entry `version` tells us two things: that this really is a saved game, and that it was written by a version of the game which stores the same things as this one. If you add something to the game state, raise `save_version`.
+`deserialize` throws an exception if the file is damaged, which is why it is called inside a `try` block. If the text is something else entirely, it returns an empty dictionary. The entry `version` tells us two things: that this really is a saved game, and that it was written by a version of the game which stores the same things as this one. If you add something to the game state, raise `save_version`.
 
 A saved game is deleted when the game has been played to the end. Otherwise the player could go back to it again and again.
 
