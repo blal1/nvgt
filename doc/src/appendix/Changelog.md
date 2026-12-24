@@ -30,7 +30,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
     * serialize leaves out cycles and anything nested more than 127 levels deep, and deserialize rejects impossible sizes.
     * file::open returns false for a name that the system doesn't allow instead of throwing an exception.
     * A missing or null JSON value is only equal to another one, no longer to 0 or an empty string.
-    * Writing JSON data that contains itself or is nested more than 500 levels deep throws an exception, as does an indentation above 1000. Data nested up to 500 levels deep can also be read, where the limit was 128.
+    * Putting a json_object or json_array in itself, directly or through others, throws an exception. Such data was never freed and crashed when it was written. Writing data nested more than 500 levels deep also throws one, as does an indentation above 1000. Data nested up to 500 levels deep can also be read, where the limit was 128.
     * datetime::set and calendar::set throw an exception if the month isn't between 1 and 12.
     * natural_number_sort compares numbers of any length correctly, and ignores the case of letters in front of a number.
     * A var that is const can no longer be changed by assigning a json_object or json_array to it.
@@ -98,6 +98,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
     * format_float no longer ends the program with huge numbers.
     * A timer_queue survives callbacks that change or destroy it.
 * User interface: renderers, textures, fonts and the menus of tray icons can still be used without a crash after their window or icon is gone.
+* input_box and info_box on Windows were written again, without the code they contained that came from an article under another license. They are now standard dialogs, info_box also accepts lines separated with \n alone, and an input of just "ÿ" is no longer taken for a canceled dialog.
 * legacy_sound no longer crashes with sound environments, several mixers or damaged packs.
 * The Windows installer only installs the plugins that were selected, and its context menu works if NVGT is in a folder with spaces.
 

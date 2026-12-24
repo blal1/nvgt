@@ -1,3 +1,4 @@
+/* Written for NVGT by Day Garwood, see https://github.com/samtupy/nvgt/pull/205 */
 #ifndef el_tonar_h
 #define el_tonar_h
 

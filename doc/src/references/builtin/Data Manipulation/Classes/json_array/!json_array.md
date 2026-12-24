@@ -12,7 +12,7 @@ See the json_object class for a presentation of JSON and of the way values are c
 
 Positions start at 0. Reading a position that doesn't exist gives an empty var, and writing to one past the end fills the gap with null values.
 
-As with json_object, objects and arrays that are inside an array are shared and not copied.
+As with json_object, objects and arrays that are inside an array are shared and not copied, and an array can never be put in itself.
 
 ## Example:
 ```NVGT

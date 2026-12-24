@@ -16,6 +16,8 @@
 #include <limits>
 #include <sstream>
 #include <string>
+#include <unordered_set>
+#include <vector>
 #include <angelscript.h>
 #include <obfuscate.h>
 #include <aswrappedcall.h>
@@ -406,11 +408,63 @@ poco_shared<Dynamic::Var>* json_parse_datastream(datastream* input) {
 	parser.setDepth(max_json_depth);
 	return new poco_shared<Dynamic::Var>(new Dynamic::Var(parser.parse(*istr)));
 }
+// Finds the object or array in a value, both are null if it is anything else.
+static void json_get_container(const Dynamic::Var& value, const JSON::Object*& object, const JSON::Array*& array) {
+	object = nullptr;
+	array = nullptr;
+	if (value.isEmpty()) return;
+	if (value.type() == typeid(JSON::Object::Ptr)) object = value.extract<JSON::Object::Ptr>().get();
+	else if (value.type() == typeid(JSON::Object)) object = &value.extract<JSON::Object>();
+	else if (value.type() == typeid(JSON::Array::Ptr)) array = value.extract<JSON::Array::Ptr>().get();
+	else if (value.type() == typeid(JSON::Array)) array = &value.extract<JSON::Array>();
+}
+// Objects and arrays share what is put in them, so one that ends up in itself, directly or not, would never be freed and couldn't be written. This throws before values that contain the target are put in it.
+class json_cycle_check {
+	const void* target;
+	bool needed;
+	std::vector<std::pair<const JSON::Object*, const JSON::Array*>> pending;
+	std::unordered_set<const void*> seen; // What is shared by several parents is only looked at once.
+public:
+	// If nothing but the script's handle refers to the target, no value can contain it. This is what makes filling a new object or array fast.
+	template <class T> explicit json_cycle_check(const SharedPtr<T>& target) : target(target.get()), needed(target.referenceCount() > 1) {}
+	template <class T> json_cycle_check(const SharedPtr<T>& target, const Dynamic::Var& value) : json_cycle_check(target) {
+		add(value);
+		run();
+	}
+	void add(const Dynamic::Var& value) {
+		if (!needed) return;
+		const JSON::Object* object;
+		const JSON::Array* array;
+		json_get_container(value, object, array);
+		const void* current = object ? (const void*)object : array;
+		if (!current) return;
+		if (current == target) throw InvalidArgumentException("json data can't contain itself");
+		if (seen.insert(current).second) pending.emplace_back(object, array);
+	}
+	void add_children(const JSON::Object& object) {
+		if (needed) for (const auto& i : object) add(i.second);
+	}
+	void add_children(const JSON::Array& array) {
+		if (needed) for (const auto& i : array) add(i);
+	}
+	void run() {
+		while (!pending.empty()) {
+			auto [object, array] = pending.back();
+			pending.pop_back();
+			if (object) add_children(*object);
+			else add_children(*array);
+		}
+	}
+};
 // We make a custom json_object class for a couple reasons, mostly so that we can build in poco's json querying as well as other more easily wrapped functions. We'll do very similar for arrays below, I'm not even remotely good enough at this c++ templating thing to avoid this duplicated code and I don't want to meld it all into one class.
 poco_json_object::poco_json_object(JSON::Object::Ptr o) : poco_shared<JSON::Object>(std::move(o)) {}
 poco_json_object::poco_json_object(poco_json_object* other) : poco_shared<Poco::JSON::Object>(new Poco::JSON::Object(*other->ptr)) {}
 poco_json_object& poco_json_object::operator=(poco_json_object* other) {
 	if (!other) throw InvalidArgumentException("json_object is null");
+	if (other->ptr == ptr) return *this;
+	json_cycle_check check(shared);
+	check.add_children(*other->ptr);
+	check.run();
 	(*ptr) = *other->ptr;
 	return *this;
 }
@@ -440,6 +494,7 @@ poco_json_object* poco_json_object::get_object(const std::string& key) const {
 	return new poco_json_object(obj);
 }
 void poco_json_object::set(const std::string& key, poco_shared<Dynamic::Var>* v) {
+	json_cycle_check(shared, *v->ptr);
 	ptr->set(key, *v->ptr);
 }
 bool poco_json_object::is_array(const std::string& key) const {
@@ -451,14 +506,11 @@ bool poco_json_object::is_null(const std::string& key) const {
 bool poco_json_object::is_object(const std::string& key) const {
 	return ptr->isObject(key);
 }
-// An object that contains itself would be written until the stack is full, and so would one that is nested without end.
+// One that is nested without end would be written until the stack is full.
 static void check_json_nesting(const Dynamic::Var& value, std::vector<const void*>& parents) {
-	const JSON::Object* object = nullptr;
-	const JSON::Array* array = nullptr;
-	if (value.type() == typeid(JSON::Object::Ptr)) object = value.extract<JSON::Object::Ptr>().get();
-	else if (value.type() == typeid(JSON::Object)) object = &value.extract<JSON::Object>();
-	else if (value.type() == typeid(JSON::Array::Ptr)) array = value.extract<JSON::Array::Ptr>().get();
-	else if (value.type() == typeid(JSON::Array)) array = &value.extract<JSON::Array>();
+	const JSON::Object* object;
+	const JSON::Array* array;
+	json_get_container(value, object, array);
 	const void* current = object ? (const void*)object : array;
 	if (!current) return;
 	if (std::find(parents.begin(), parents.end(), current) != parents.end()) throw InvalidArgumentException("the json data contains itself");
@@ -500,6 +552,10 @@ poco_json_array::poco_json_array(JSON::Array::Ptr a) : poco_shared<JSON::Array>(
 poco_json_array::poco_json_array(poco_json_array* other) : poco_shared<Poco::JSON::Array>(new Poco::JSON::Array(*other->ptr)) {}
 poco_json_array& poco_json_array::operator=(poco_json_array* other) {
 	if (!other) throw InvalidArgumentException("json_array is null");
+	if (other->ptr == ptr) return *this;
+	json_cycle_check check(shared);
+	check.add_children(*other->ptr);
+	check.run();
 	(*ptr) = *other->ptr;
 	return *this;
 }
@@ -517,6 +573,9 @@ poco_shared<Dynamic::Var>* poco_json_array::query(const std::string& path) const
 }
 poco_json_array& poco_json_array::extend(poco_json_array* array) {
 	if (!array) return *this;
+	json_cycle_check check(shared);
+	check.add_children(*array->ptr);
+	check.run();
 	const size_t count = array->ptr->size(); // Doesn't change even if an array extends itself.
 	for (size_t i = 0; i < count; i++) ptr->add(array->ptr->get(i));
 	return *this;
@@ -533,6 +592,7 @@ poco_json_object* poco_json_array::get_object(unsigned int index) const {
 }
 void poco_json_array::set(unsigned int index, poco_shared<Dynamic::Var>* v) {
 	if (index == UINT_MAX) throw InvalidArgumentException("json_array index out of range");
+	json_cycle_check(shared, *v->ptr);
 	ptr->set(index, *v->ptr);
 }
 void poco_json_array::remove(unsigned int index) {
@@ -540,6 +600,7 @@ void poco_json_array::remove(unsigned int index) {
 	ptr->remove(index);
 }
 void poco_json_array::add(poco_shared<Dynamic::Var>* v) {
+	json_cycle_check(shared, *v->ptr);
 	ptr->add(*v->ptr);
 }
 bool poco_json_array::is_array(unsigned int index) const {

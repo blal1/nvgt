@@ -18,6 +18,8 @@ An object can also be written directly in a script, as in the example. The names
 
 An object or array that you put into another one is not copied: if you change it later, the change is visible in both places. Similarly, the copy constructor and the assignment operator copy the list of values, but the objects and arrays inside it are shared with the original.
 
+An object or array can be in several places at once, but never in itself, whether directly or through others. Trying to put it there throws an exception and changes nothing.
+
 ## Example:
 ```NVGT
 void main() {

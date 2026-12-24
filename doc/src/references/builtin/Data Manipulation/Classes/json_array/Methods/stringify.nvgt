@@ -9,7 +9,7 @@
 	## Returns (1):
 		string: the JSON array as text.
 	## Remarks:
-		An exception is thrown if the data contains itself or is nested more than 500 levels deep, or if indent or step is higher than 1000.
+		An exception is thrown if the data is nested more than 500 levels deep, or if indent or step is higher than 1000.
 		Use an indent of 0 for data that is sent or stored by a program, and 2 or 4 for files that people will edit.
 */
 

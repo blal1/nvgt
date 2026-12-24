@@ -1,3 +1,4 @@
+/* Written for NVGT by Day Garwood, see https://github.com/samtupy/nvgt/pull/250 */
 #ifndef el_vb_h
 #define el_vb_h
 

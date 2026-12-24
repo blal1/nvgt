@@ -208,18 +208,16 @@ void next_keyboard_layout() {
 // None of the platform dialogs behind input_box and info_box have any options yet, so flags is only there to match what is registered with scripts.
 std::string input_box(const std::string& title, const std::string& text, const std::string& default_value, uint64_t flags) {
 	#ifdef _WIN32
-	std::wstring titleU, textU, defaultU;
+	std::wstring titleU, textU, valueU;
 	Poco::UnicodeConverter::convert(title, titleU);
 	Poco::UnicodeConverter::convert(text, textU);
-	Poco::UnicodeConverter::convert(default_value, defaultU);
-	std::wstring r = InputBox(titleU, textU, defaultU);
-	if (r == L"\xff") {
-		g_LastError = -12;
-		return "";
-	}
-	std::string resultA;
-	Poco::UnicodeConverter::convert(r, resultA);
+	Poco::UnicodeConverter::convert(default_value, valueU);
+	InputBoxResult r = InputBox(titleU, textU, valueU);
 	if (g_window) g_window->raise();
+	if (r == InputBoxResult::canceled) g_LastError = -12;
+	if (r != InputBoxResult::accepted) return "";
+	std::string resultA;
+	Poco::UnicodeConverter::convert(valueU, resultA);
 	return resultA;
 	#elif defined(__APPLE__)
 	std::string r = apple_input_box(title, text, default_value, false, false);
@@ -247,7 +245,9 @@ bool info_box(const std::string& title, const std::string& text, const std::stri
 	Poco::UnicodeConverter::convert(title, titleU);
 	Poco::UnicodeConverter::convert(text, textU);
 	Poco::UnicodeConverter::convert(value, valueU);
-	return InfoBox(titleU, textU, valueU);
+	bool r = InfoBox(titleU, textU, valueU);
+	if (g_window) g_window->raise();
+	return r;
 	#elif defined(__APPLE__)
 	apple_input_box(title, text, value, false, false);
 	return true;

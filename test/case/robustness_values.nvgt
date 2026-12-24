@@ -14,6 +14,61 @@ const int test_robustness_recursion_level = 3; // Takes seconds, as each growth 
 void test_robustness_recursion() {
 	assert(robustness_error("endless(0);", "int endless(int depth) { return endless(depth + 1) + 1; }") == "Stack overflow");
 }
+string json_cycle_attempt(int number, json_object@ o, json_array@ a, json_object@ outer) {
+	try {
+		if (number == 0) o.set("self", o);
+		else if (number == 1) o["self"] = o;
+		else if (number == 2) o.set("outer", outer);
+		else if (number == 3) a.add(a);
+		else if (number == 4) a[0] = outer;
+		else if (number == 5) a.add(outer);
+		else if (number == 6) {
+			json_array list = {1, outer};
+			a.extend(list);
+		}
+		else if (number == 7) o = outer;
+		else if (number == 8) {
+			json_array list = {outer};
+			a = list;
+		}
+		else if (number == 9) outer.get_object("o").set("x", outer);
+		else if (number == 10) {
+			var v;
+			v = outer;
+			a.add(v);
+		}
+	} catch { return get_exception_info(); }
+	return "";
+}
+void test_robustness_json_cycles() { // Data that contained itself was never freed, so it is refused.
+	json_object@ o = json_object(), outer = json_object();
+	json_array@ a = json_array();
+	a.add(1);
+	o.set("n", 1);
+	outer.set("o", o);
+	outer.set("a", a);
+	string before = outer.stringify();
+	for (int i = 0; i < 11; i++) {
+		string error = json_cycle_attempt(i, o, a, outer);
+		assert(error.find("can't contain itself") > -1, "attempt " + i + " gave: " + error);
+		assert(outer.stringify() == before, "attempt " + i + " changed the data");
+	}
+	o = o;
+	a = a;
+	a.extend(a);
+	assert(outer.stringify() == "{\"a\":[1,1],\"o\":{\"n\":1}}");
+	// The same data may be in several places. Following every path through it would never end here.
+	json_array@ same = json_array(), keep = json_array(), holder = json_array();
+	for (int i = 0; i < 64; i++) {
+		json_array@ next = json_array();
+		next.add(same);
+		next.add(same);
+		@same = next;
+	}
+	holder.add(keep);
+	keep.add(same);
+	assert(keep.length() == 1);
+}
 void test_robustness_values() {
 	assert(format_float(1e300, "", 0, 2).length() == 304);
 	assert(format_float(-1.7e308, "", 400, 10).length() == 400);
@@ -42,18 +97,7 @@ void test_robustness_values() {
 	twice.set("x", o);
 	twice.set("y", o);
 	assert(twice.stringify() == "{\"x\":{\"a\":1},\"y\":{\"a\":1}}");
-	o.set("self", o);
-	thrown = false;
-	try { o.stringify(); } catch { thrown = true; }
-	assert(thrown, "json that contains itself was written");
-	o.remove("self");
-	json_array list, top;
-	top.add(list);
-	list.add(top);
-	thrown = false;
-	try { list.stringify(); } catch { thrown = true; }
-	assert(thrown, "json that contains itself was written");
-	list.clear();
+	json_array list;
 
 	list.add(1);
 	assert(list.extend(list).length() == 2);
