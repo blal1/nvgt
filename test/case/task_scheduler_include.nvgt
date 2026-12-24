@@ -1,0 +1,84 @@
+// Tests the task_scheduler include. AI-generated.
+#include "task_scheduler.nvgt"
+
+string ts_log;
+bool ts_ready = false;
+void ts_a(scheduled_task@ t) { ts_log += "a"; }
+void ts_b(scheduled_task@ t) { ts_log += "b"; }
+void ts_c(scheduled_task@ t) { ts_log += "c"; if (t.runs == 3) t.finish(); }
+void ts_throw(scheduled_task@ t) { throw("oh no"); }
+void ts_cancel(scheduled_task@ t) { t.cancel(); }
+bool ts_is_ready(scheduled_task@ t) { return ts_ready; }
+
+void test_task_order() {
+	ts_log = "";
+	task_scheduler s;
+	s.run(ts_b, 20);
+	s.run(ts_a, 10);
+	scheduled_task@ last = s.run(ts_c, 20);
+	wait(40);
+	assert(ts_log == "");
+	s.update();
+	assert(ts_log == "abc" and s.size == 0 and last.state == TASK_FINISHED and last.runs == 1, ts_log);
+}
+void test_task_chain() {
+	ts_log = "";
+	task_scheduler s;
+	scheduled_task@ end = s.run(ts_a).then(ts_b, 10).then_repeat(ts_c, 1).then(ts_a);
+	assert(s.wait_for(end, 5000) and ts_log == "abccca", ts_log);
+	assert(s.wait_for(end.then(ts_b), 5000) and ts_log == "abcccab"); // Added after the end.
+	assert(!s.wait_for(s.run(ts_a, 60000), 20) and !s.wait_for(null));
+}
+void test_task_repeat() {
+	ts_log = "";
+	task_scheduler s;
+	assert(s.wait_for(s.repeat(ts_a, 5, 3), 5000) and ts_log == "aaa");
+	s.repeat(ts_b, 5);
+	wait(60);
+	s.update();
+	s.update();
+	assert(ts_log == "aaab" and s.size == 1, ts_log); // Missed runs aren't made up for.
+}
+void test_task_cancel() {
+	ts_log = "";
+	task_scheduler s;
+	scheduled_task@ first = s.run(ts_a);
+	scheduled_task@ second = first.then(ts_b);
+	first.cancel();
+	s.update();
+	assert(ts_log == "" and s.size == 0 and second.state == TASK_CANCELLED and first.then(ts_a).state == TASK_CANCELLED);
+	@first = s.run(ts_cancel);
+	@second = first.then(ts_b);
+	s.update();
+	assert(first.state == TASK_CANCELLED and second.state == TASK_CANCELLED);
+	@first = s.run(ts_a, 1000);
+	s.cancel_all();
+	assert(!first.active and s.size == 0);
+}
+void test_task_condition_and_pause() {
+	ts_log = "";
+	ts_ready = false;
+	task_scheduler s;
+	s.when(ts_is_ready, ts_a);
+	s.update();
+	assert(ts_log == "" and s.size == 1);
+	ts_ready = true;
+	s.pause();
+	s.update();
+	assert(ts_log == "" and s.paused);
+	s.resume();
+	s.update();
+	assert(ts_log == "a" and s.size == 0);
+}
+void test_task_exception() {
+	ts_log = "";
+	task_scheduler s;
+	scheduled_task@ bad = s.repeat(ts_throw, 0);
+	s.run(ts_a, 1);
+	wait(5);
+	bool thrown = false;
+	try { s.update(); } catch { thrown = get_exception_info().find("oh no") >= 0; }
+	assert(thrown and bad.state == TASK_CANCELLED);
+	s.update();
+	assert(ts_log == "a" and s.size == 0);
+}

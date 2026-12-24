@@ -1,0 +1,152 @@
+/* task_scheduler.nvgt - delayed, repeated, conditional and chained tasks on the main thread.
+ *
+ * NVGT - NonVisual Gaming Toolkit
+ * Copyright (c) 2022-2026 Sam Tupy
+ * https://nvgt.dev
+ * This software is provided "as-is", without any express or implied warranty. In no event will the authors be held liable for any damages arising from the use of this software.
+ * Permission is granted to anyone to use this software for any purpose, including commercial applications, and to alter it and redistribute it freely, subject to the following restrictions:
+ * 1. The origin of this software must not be misrepresented; you must not claim that you wrote the original software. If you use this software in a product, an acknowledgment in the product documentation would be appreciated but is not required.
+ * 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+ * 3. This notice may not be removed or altered from any source distribution.
+*/
+
+// Easing functions turn the part of the time that has passed, from 0 to 1, into the part of the change that has been made.
+
+funcdef void task_callback(scheduled_task@ task);
+funcdef bool task_condition(scheduled_task@ task);
+enum task_state { TASK_WAITING, TASK_FINISHED, TASK_CANCELLED }
+
+class scheduled_task {
+	dictionary user; // Never touched by the scheduler.
+	private task_scheduler@ owner;
+	private task_callback@ callback;
+	private task_condition@ condition;
+	private uint64 delay, interval, due = 0, order = 0;
+	private int remaining; // Runs that are left, -1 for no end.
+	private uint run_count = 0;
+	private task_state current_state = TASK_WAITING;
+	private scheduled_task@[] followers;
+
+	scheduled_task(task_scheduler@ owner, task_callback@ callback, task_condition@ condition, uint64 delay, uint64 interval, int times) {
+		@this.owner = owner;
+		@this.callback = callback;
+		@this.condition = condition;
+		this.delay = delay;
+		this.interval = interval;
+		remaining = times;
+	}
+	task_state state { get const { return current_state; } }
+	bool active { get const { return current_state == TASK_WAITING; } }
+	uint runs { get const { return run_count; } }
+
+	// Runs once this task has finished. Returns the new task, so that calls can be chained.
+	scheduled_task@ then(task_callback@ callback, uint64 delay = 0) { return follow(scheduled_task(owner, callback, null, delay, 0, 1)); }
+	scheduled_task@ then_repeat(task_callback@ callback, uint64 interval, int times = -1) { return follow(scheduled_task(owner, callback, null, interval, interval, times)); }
+	scheduled_task@ then_when(task_condition@ condition, task_callback@ callback = null) { return follow(scheduled_task(owner, callback, condition, 0, 0, 1)); }
+	// Also cancels everything that was to follow.
+	void cancel() {
+		if (current_state != TASK_WAITING) return;
+		current_state = TASK_CANCELLED;
+		cancel_followers();
+	}
+	// Ends a repeating task normally, so that its followers start.
+	void finish() {
+		if (current_state != TASK_WAITING) return;
+		current_state = TASK_FINISHED;
+		scheduled_task@[] list = followers;
+		followers.resize(0);
+		for (uint i = 0; i < list.length(); i++) {
+			if (list[i].active) owner.internal_start(list[i]);
+		}
+	}
+
+	private scheduled_task@ follow(scheduled_task@ t) {
+		if (current_state == TASK_FINISHED) owner.internal_start(t);
+		else if (current_state == TASK_CANCELLED) t.cancel();
+		else followers.insert_last(t);
+		return t;
+	}
+	private void cancel_followers() {
+		scheduled_task@[] list = followers;
+		followers.resize(0);
+		for (uint i = 0; i < list.length(); i++) list[i].cancel();
+	}
+	void internal_schedule(uint64 now, uint64 order) {
+		due = now + delay;
+		this.order = order;
+	}
+	bool internal_before(scheduled_task@ other) const { return due != other.due ? due < other.due : order < other.order; }
+	bool internal_is_due(uint64 now) const { return active and now >= due; }
+	void internal_run(uint64 now) {
+		if (@condition != null and !condition(this)) return;
+		if (!active) return; // The condition can cancel its task.
+		run_count++;
+		if (remaining > 0) remaining--;
+		// After a long pause of the game, a task isn't repeated for all the time that was missed.
+		if (remaining != 0) due = now - due < interval ? due + interval : now + interval;
+		bool last = remaining == 0;
+		try {
+			if (@callback != null) callback(this);
+		} catch {
+			string error = get_exception_info();
+			cancel();
+			throw(error);
+		}
+		if (last) finish();
+	}
+}
+
+class task_scheduler {
+	private scheduled_task@[] tasks;
+	private timer clock;
+	private uint64 counter = 0;
+
+	uint size { get const { return tasks.length(); } }
+	bool paused { get const { return clock.paused; } }
+
+	scheduled_task@ run(task_callback@ callback, uint64 delay = 0) { return internal_start(scheduled_task(this, callback, null, delay, 0, 1)); }
+	// The first run is after one interval.
+	scheduled_task@ repeat(task_callback@ callback, uint64 interval, int times = -1) { return internal_start(scheduled_task(this, callback, null, interval, interval, times)); }
+	// Asks the condition in every update until it returns true.
+	scheduled_task@ when(task_condition@ condition, task_callback@ callback = null) { return internal_start(scheduled_task(this, callback, condition, 0, 0, 1)); }
+	// Runs everything that is due, in the order of the times. Tasks that are added meanwhile wait for the next update.
+	void update() {
+		if (clock.paused) return;
+		uint64 now = clock.elapsed;
+		scheduled_task@[] due;
+		for (uint i = 0; i < tasks.length(); i++) {
+			if (!tasks[i].internal_is_due(now)) continue;
+			uint position = due.length();
+			while (position > 0 and tasks[i].internal_before(due[position - 1])) position--;
+			due.insert_at(position, tasks[i]);
+		}
+		for (uint i = 0; i < due.length(); i++) {
+			if (due[i].active) due[i].internal_run(now);
+		}
+		for (uint i = tasks.length(); i > 0; i--) {
+			if (!tasks[i - 1].active) tasks.remove_at(i - 1);
+		}
+	}
+	// Keeps the game responsive with wait and updates until the task has ended. Returns true if it finished, false if it was cancelled or the time is over.
+	bool wait_for(scheduled_task@ task, uint64 timeout = 0) {
+		if (@task == null) return false;
+		timer t;
+		while (task.active and (timeout == 0 or t.elapsed < timeout)) {
+			wait(5);
+			update();
+		}
+		return task.state == TASK_FINISHED;
+	}
+	void cancel_all() {
+		scheduled_task@[] list = tasks;
+		tasks.resize(0);
+		for (uint i = 0; i < list.length(); i++) list[i].cancel();
+	}
+	void pause() { clock.pause(); }
+	void resume() { clock.resume(); }
+	scheduled_task@ internal_start(scheduled_task@ t) {
+		t.internal_schedule(clock.elapsed, counter++);
+		tasks.insert_last(t);
+		return t;
+	}
+}

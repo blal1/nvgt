@@ -31,9 +31,6 @@ Either we will see if SDL will improve message boxes soon, or switch to somethin
 * Register asIScriptObject and asITypeInfo, for example as `script_object` and `script_type`, which would allow people to traverse script classes, read and write their properties and execute functions in them. This would also make it possible to serialize objects without the `dictionary@ opCast()` method and constructor that `dictionary.serialize()` needs today.
 * Hot reloading: add something like `script_module.reload()` which rebuilds a module from changed source while keeping the values of global variables whose types did not change, so that a game can be adjusted without restarting it.
 
-### Task scheduler
-`async`, threads and coroutines are available, and `timer_queue` can delay and repeat callbacks, but nothing coordinates them. We want a `task_scheduler` that can also chain, wait for and cancel tasks on the main thread, so that game logic does not need a collection of timers.
-
 ### Game logic includes
 Several building blocks are rewritten in nearly every game and should be provided as includes:
 * Translations: i18n.nvgt provides catalogs, but the words that form.nvgt and menu.nvgt speak by themselves, such as the types of controls, still have to be taken from it.
