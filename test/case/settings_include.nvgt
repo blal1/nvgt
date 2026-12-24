@@ -99,3 +99,24 @@ void test_settings_unreadable_file() {
 		assert(plain.remove_product());
 	}
 }
+void test_settings_remove_value_saves() {
+	directory_delete("NVGTTesting");
+	string[] formats = {"ini", "json", "nvgt"};
+	foreach (string format : formats) {
+		settings s, reader;
+		assert(s.setup("NVGTTesting", "removal", true, format));
+		assert(s.write_string("first", "1") and s.write_string("second", "2"));
+		assert(!s.remove_value("missing"));
+		assert(s.remove_value("first"));
+		assert(reader.setup("NVGTTesting", "removal", true, format)); // Reads the file while the other object is still active.
+		assert(!reader.exists("first") and reader.read_string("second") == "2");
+		s.instant_save = false;
+		assert(s.remove_value("second") and !s.exists("second"));
+		assert(reader.setup("NVGTTesting", "removal", true, format));
+		assert(reader.exists("second"));
+		assert(s.dump());
+		assert(reader.setup("NVGTTesting", "removal", true, format)); // Removing the last value must leave a file that can be read.
+		assert(!reader.exists("second"));
+		assert(s.remove_product());
+	}
+}

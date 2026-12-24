@@ -16,6 +16,8 @@
 #include <string>
 #include <cstring>
 #include <sstream>
+#include <stdexcept>
+#include <vector>
 #include <rng_get_bytes.h>
 #include <obfuscate.h>
 #include <Poco/SHA2Engine.h>
@@ -28,14 +30,14 @@ void string_pad(std::string& str, int blocksize = 16) {
 	str += std::string(remainder, (char)remainder);
 }
 void string_unpad(std::string& str) {
-	if (str.size() == 0) return;
-	if (str[str.size() - 1] > 16 || str[str.size() - 1] >= str.size()) {
+	if (str.empty()) return;
+	// Every version of string_pad wrote between 1 and 16 bytes that all contain their count, so anything else means a wrong key or damaged data.
+	size_t count = (unsigned char)str.back();
+	if (count < 1 || count > 16 || count > str.size() || str.compare(str.size() - count, count, std::string(count, (char)count)) != 0) {
 		str.resize(0);
 		return;
 	}
-	int new_size = str.size() - (str[str.size() - 1]);
-	if (new_size < 0) new_size = 0;
-	str.resize(new_size);
+	str.resize(str.size() - count);
 }
 std::string string_aes_encrypt(const std::string& original_text, std::string key) {
 	if (original_text.empty()) return "";
@@ -85,6 +87,43 @@ std::string string_aes_decrypt_r(const std::string& text, std::string& key) {
 	std::string t = text;
 	string_aes_decrypt(t, key);
 	return t;
+}
+
+// Authenticated encryption with a key derived from a password: Argon2id, then XChaCha20-Poly1305, both from Monocypher.
+// Format: 8 bytes header (the last is the version), 16 bytes salt, 24 bytes nonce, 16 bytes authentication code, encrypted text. The header and the salt are authenticated too.
+// The cost of the key derivation belongs to the version rather than being stored, so that modified data can't ask for gigabytes of memory. To change it, add a version and keep reading the old one.
+static const char authenticated_header[] = {'N', 'V', 'G', 'T', 'E', 'N', 'C', 1};
+static const size_t authenticated_salt = sizeof(authenticated_header), authenticated_nonce = authenticated_salt + 16, authenticated_mac = authenticated_nonce + 24, authenticated_text = authenticated_mac + 16;
+static void derive_authenticated_key(uint8_t output[32], const std::string& key, const uint8_t* salt) {
+	crypto_argon2_config config = {CRYPTO_ARGON2_ID, 19456, 2, 1}; // 19 MiB and 2 passes, the minimum that OWASP recommends.
+	crypto_argon2_inputs inputs = {(const uint8_t*)key.data(), salt, (uint32_t)key.size(), 16};
+	std::vector<uint64_t> work_area(size_t(config.nb_blocks) * 1024 / sizeof(uint64_t)); // Argon2 needs an alignment of 8 bytes.
+	crypto_argon2(output, 32, work_area.data(), config, inputs, crypto_argon2_no_extras);
+	crypto_wipe(work_area.data(), work_area.size() * sizeof(uint64_t));
+}
+std::string string_encrypt_authenticated(const std::string& text, const std::string& key) {
+	if (key.empty()) throw std::invalid_argument("Key must not be blank.");
+	std::string result(authenticated_text + text.size(), '\0');
+	uint8_t* data = (uint8_t*)&result[0];
+	memcpy(data, authenticated_header, sizeof(authenticated_header));
+	if (rng_get_bytes(data + authenticated_salt, 16 + 24) != 16 + 24) throw std::runtime_error("Could not obtain random bytes for the encryption.");
+	uint8_t derived_key[32];
+	derive_authenticated_key(derived_key, key, data + authenticated_salt);
+	crypto_aead_lock(data + authenticated_text, data + authenticated_mac, derived_key, data + authenticated_nonce, data, authenticated_nonce, (const uint8_t*)text.data(), text.size());
+	crypto_wipe(derived_key, sizeof(derived_key));
+	return result;
+}
+bool string_decrypt_authenticated(const std::string& encrypted, const std::string& key, std::string& text) {
+	text.clear();
+	if (key.empty() || encrypted.size() < authenticated_text || memcmp(encrypted.data(), authenticated_header, sizeof(authenticated_header)) != 0) return false;
+	const uint8_t* data = (const uint8_t*)encrypted.data();
+	std::string result(encrypted.size() - authenticated_text, '\0');
+	uint8_t derived_key[32];
+	derive_authenticated_key(derived_key, key, data + authenticated_salt);
+	bool success = crypto_aead_unlock((uint8_t*)&result[0], data + authenticated_mac, derived_key, data + authenticated_nonce, data, authenticated_nonce, data + authenticated_text, result.size()) == 0;
+	crypto_wipe(derived_key, sizeof(derived_key));
+	if (success) text = std::move(result);
+	return success;
 }
 
 std::string random_bytes(asUINT len) {
@@ -327,5 +366,7 @@ std::ostream &chacha_ostream::own_sink(bool owns) {
 void RegisterScriptCrypto(asIScriptEngine* engine) {
 	engine->RegisterGlobalFunction(_O("string string_aes_encrypt(const string&in plaintext, string key)"), asFUNCTION(string_aes_encrypt), asCALL_CDECL);
 	engine->RegisterGlobalFunction(_O("string string_aes_decrypt(const string&in ciphertext, string key)"), asFUNCTION(string_aes_decrypt), asCALL_CDECL);
+	engine->RegisterGlobalFunction(_O("string string_encrypt_authenticated(const string&in plaintext, const string&in key)"), asFUNCTION(string_encrypt_authenticated), asCALL_CDECL);
+	engine->RegisterGlobalFunction(_O("bool string_decrypt_authenticated(const string&in ciphertext, const string&in key, string&out plaintext)"), asFUNCTION(string_decrypt_authenticated), asCALL_CDECL);
 	engine->RegisterGlobalFunction(_O("string random_bytes(uint count)"), asFUNCTION(random_bytes), asCALL_CDECL);
 }

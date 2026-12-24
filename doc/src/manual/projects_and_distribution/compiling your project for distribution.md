@@ -61,7 +61,7 @@ Relative paths start at the directory of the main script, and the files keep the
 
 Load the files in your script with the same relative path, such as "sounds.dat". On desktop systems this works in the compiled game as well, because it changes to the directory with its assets when it starts.
 
-If you prefer to have the sounds inside of the executable, put them in a pack file and use `#pragma embed "sounds.dat"`. An embedded pack is opened by its file name with an asterisk before it, `"*sounds.dat"`. A lone asterisk is only reliable if exactly one pack is embedded. See the tutorial about pack files for how to create one.
+If you prefer to have the sounds inside of the executable, put them in a pack file and use `#pragma embed "sounds.dat"`. An embedded pack is opened by its file name with an asterisk before it, `"*sounds.dat"`. A lone asterisk opens the pack that was embedded first. See the tutorial about pack files for how to create one.
 
 ## Configuring the bundler
 Other settings are read from configuration files. The usual place is a file called .nvgtrc in the directory of your project. For example:

@@ -16,4 +16,4 @@ If another pack is open in this object, it is closed first. Opening fails if the
 
 To open a pack that is embedded into the compiled game, begin the filename with `*`, as in `p.open("*embedded.dat");`. Embedded packs can only be opened for reading.
 
-For BGT compatibility, a single `*` as in `p.open("*");` opens the first available embedded pack.
+For BGT compatibility, a single `*` as in `p.open("*");` opens the pack that was embedded first.

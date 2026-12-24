@@ -80,11 +80,19 @@ All of them take and return double. The new name is after the colon.
 * arc_cosine: acos.
 * arc_sine: asin.
 * arc_tangent: atan.
+* exponent: exp.
 * power: pow.
 * square_root: sqrt.
 * ceiling: ceil.
 
+* `string number_to_hex_string(int64 number)`: format_int with the option "H", which gives upper case digits.
+
 In code that runs very often, use the new names, which saves a function call each time.
+
+## Date functions
+* `int bgt_weekday(calendar@ date = null)`: the day of the week as BGT numbered it, from 1 for Monday to 7 for Sunday, for the given calendar object or for today.
+
+`DATE_WEEKDAY` and the `weekday` property of the calendar keep NVGT's numbers even with this include, because a script can't replace a property of the engine: `DATE_WEEKDAY` is 1 for Sunday to 7 for Saturday, and `weekday` is 0 for Sunday to 6 for Saturday. In an old BGT script, write `bgt_weekday()` in place of `DATE_WEEKDAY` and `bgt_weekday(date)` in place of `date.weekday`.
 
 ## String functions
 None of them change the string that you pass; they return a new one.
@@ -149,7 +157,7 @@ An old script that tries each reader in turn finds nothing when the player uses 
 None of these functions can read data that was encrypted by BGT.
 * `string string_hash(const string&in data, int algorithm, bool binary)`: string_hash_sha256 if algorithm is 1, string_hash_sha512 if it is 2. Any other number results in an empty string. If binary is false, the hash is returned in upper case hexadecimal, while the functions of NVGT use lower case.
 * `string file_hash(const string&in filename, int algorithm, bool binary)`: the same for the contents of a file. Returns an empty string if the file can't be opened.
-* `string string_encrypt(const string&in the_string, const string&in encryption_key)`: string_aes_encrypt.
+* `string string_encrypt(const string&in the_string, const string&in encryption_key)`: string_aes_encrypt. In new code use string_encrypt_authenticated.
 * `string string_decrypt(const string&in the_string, const string&in encryption_key)`: string_aes_decrypt.
 * `bool file_encrypt(const string&in input_file, const string&in output_file, string key)`: writes an encrypted copy of a file with an `asset_encryptor`. Returns false if one of the files can't be opened.
 * `bool file_decrypt(const string&in input_file, const string&in output_file, string key)`: decrypts such a copy with an `asset_decryptor`. Returns false if one of the files can't be opened, the key is wrong, or the file wasn't made by file_encrypt.
@@ -174,6 +182,9 @@ void main() {
 
 ## Serialization
 * `string serialize(dictionary@ the_data)`: dictionary.serialize. The opposite, `deserialize`, is built into NVGT.
+
+## Sound devices
+* `string[]@ list_sound_devices()`: a copy of the `sound_output_devices` array. To choose a device, assign its index to `sound_output_device`.
 
 ## Sound storage
 In NVGT, the property `sound_default_pack` holds the pack from which sounds are loaded. These functions set it from a file name.

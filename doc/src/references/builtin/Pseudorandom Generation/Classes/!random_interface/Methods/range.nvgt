@@ -7,7 +7,7 @@
 	## Returns:
 		int: A random number within the given range, or min if max is less than min.
 	## Remarks:
-		All generators derive this number from a random fraction with 23 bits of precision. If the range contains more than 8388608 numbers, some of the numbers in it can therefore never be returned. For very large ranges use the `random64()` function.
+		Every number in the range is as likely as the others, however large the range is. A range of up to 8388608 numbers takes exactly one step of the generator. A larger one can take more than one.
 */
 
 // Example:

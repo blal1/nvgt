@@ -7,6 +7,7 @@
 	## Returns:
 		string: the encrypted data, or an empty string if plaintext is empty.
 	## Remarks:
+		For new data, string_encrypt_authenticated is a better choice: it detects modifications and wrong keys, protects short passwords better and never gives the same result twice. This function remains for data that already exists, and its format doesn't change.
 		The key can be any string. The function computes the SHA-256 hash of it, and uses the 32 bytes of the result as the key of the cipher. The initialization vector of the CBC mode is also computed from this hash.
 		This has consequences that you should know:
 		* The same text encrypted with the same key always gives the same result. Somebody who sees two encrypted texts can tell whether they are identical, or whether they begin with the same 16 bytes or more. If this matters, add 16 random bytes from random_bytes at the beginning of the text, and remove them after you decrypt it.
