@@ -51,22 +51,22 @@ The string is not text that you can edit. It contains binary data, so if you use
 
 ## Values that are missing
 
-What happens if the file doesn't contain a value that you ask for? The get method returns false, and you can't rely on what the variable contains after that. In particular, a value that you gave to the variable before the call is not kept. This is different from BGT, where the variable didn't change.
+What happens if the file doesn't contain a value that you ask for? The get method returns false, and the variable is set to 0, an empty string or null. In particular, a value that you gave to the variable before the call is not kept. This is different from BGT, where the variable didn't change.
 
-So set the default value after a get that failed:
+So pass the default value to get as the third argument:
 
 ```NVGT
 void main() {
 	dictionary data; // Imagine that this was loaded from a file.
 	data["level"] = 3;
 	int level, coins;
-	if (!data.get("level", level)) level = 1;
-	if (!data.get("coins", coins)) coins = 100; // There are no coins in the data, so the default is used.
+	data.get("level", level, 1);
+	data.get("coins", coins, 100); // There are no coins in the data, so the default is used.
 	alert("Values", "Level " + level + ", " + coins + " coins"); // Displays level 3, 100 coins.
 }
 ```
 
-Writing this for each value takes time. The dget.nvgt include has short functions that do it: dgetn for numbers, dgets for strings, dgetb for booleans and dgetsl for arrays of strings. They receive the dictionary, the name and the default value. The rest of this tutorial uses them.
+The dget.nvgt include has functions that return the value instead, which is shorter when you load many of them: dgetn for numbers, dgets for strings, dgetb for booleans and dgetsl for arrays of strings. They receive the dictionary, the name and the default value. The rest of this tutorial uses them.
 
 ```NVGT
 #include "dget.nvgt"
