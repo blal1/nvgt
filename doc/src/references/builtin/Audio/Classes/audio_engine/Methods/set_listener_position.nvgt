@@ -9,7 +9,7 @@
 		* float z: the new z coordinate (1).
 		* const vector&in position: the new position (2).
 	## Remarks:
-		Call this whenever the player moves so that 3D sounds are heard from where they are. The position of a listener is measured in the same units as the positions of sounds.
+		Call this whenever the player moves so that 3D sounds are heard from where they are. The position of a listener is measured in the same units as the positions of sounds. A position containing NaN or infinity is ignored.
 */
 
 // Example:

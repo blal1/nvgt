@@ -181,6 +181,9 @@ MA_API float ma_sound_get_distance_to_listener(const ma_sound *pSound) {
 	return sqrt(pow(relativePos.x, 2) + pow(relativePos.y, 2) + pow(relativePos.z, 2));
 }
 
+// A single NaN or infinite position, direction or world up vector would make every sample of the affected sounds NaN, and filters such as the HRTF panner would never recover from that.
+static bool all_finite(float x, float y, float z) { return isfinite(x) && isfinite(y) && isfinite(z); }
+
 template <class A, class B>
 static B *op_cast(A *from) {
 	B *casted = dynamic_cast<B *>(from);
@@ -221,15 +224,18 @@ ma_result wav_seek_proc(ma_encoder *pEncoder, ma_int64 offset, ma_seek_origin or
 unordered_set<sound*> g_inlined_sounds;
 mutex g_inlined_sounds_mutex;
 void garbage_collect_inline_sounds() {
-	auto it = g_inlined_sounds.begin();
-	while (it != g_inlined_sounds.end()) {
-		if ((*it)->get_playing()) ++it;
-		else {
-			unique_lock<mutex> lock(g_inlined_sounds_mutex);
-			(*it)->release();
-			it = g_inlined_sounds.erase(it);
+	vector<sound*> finished; // Released without the lock, as closing a sound can take a while.
+	{
+		unique_lock<mutex> lock(g_inlined_sounds_mutex);
+		for (auto it = g_inlined_sounds.begin(); it != g_inlined_sounds.end();) {
+			if ((*it)->get_playing()) ++it;
+			else {
+				finished.push_back(*it);
+				it = g_inlined_sounds.erase(it);
+			}
 		}
 	}
+	for (sound* s : finished) s->release();
 }
 
 // Sound shapes let mixer/sound::set_position_3d position the sound as though it was more than one tile wide in each direction.
@@ -487,24 +493,17 @@ public:
 	int find_closest_listener(float x, float y, float z) const override { return engine ? ma_engine_find_closest_listener(&*engine, x, y, z) : -1; }
 	int find_closest_listener_vector(const vector3 &position) const override { return engine ? ma_engine_find_closest_listener(&*engine, position.GetX(), position.GetY(), position.GetZ()) : -1; }
 	void set_listener_position(unsigned int index, float x, float y, float z) override {
-		if (engine)
+		if (engine && all_finite(x, y, z))
 			ma_engine_listener_set_position(&*engine, index, x, y, z);
 		update_blocking_sound_shapes();
 	}
-	void set_listener_position_vector(unsigned int index, const vector3 &position) override {
-		if (engine)
-			ma_engine_listener_set_position(&*engine, index, position.GetX(), position.GetY(), position.GetZ());
-		update_blocking_sound_shapes();
-	}
+	void set_listener_position_vector(unsigned int index, const vector3 &position) override { set_listener_position(index, position.GetX(), position.GetY(), position.GetZ()); }
 	vector3 get_listener_position(unsigned int index) const override { return engine ? ma_vec3_to_vector3(ma_engine_listener_get_position(&*engine, index)) : vector3(); }
 	void set_listener_direction(unsigned int index, float x, float y, float z) override {
-		if (engine)
+		if (engine && all_finite(x, y, z))
 			ma_engine_listener_set_direction(&*engine, index, x, y, z);
 	}
-	void set_listener_direction_vector(unsigned int index, const vector3 &direction) override {
-		if (engine)
-			ma_engine_listener_set_direction(&*engine, index, direction.GetX(), direction.GetY(), direction.GetZ());
-	}
+	void set_listener_direction_vector(unsigned int index, const vector3 &direction) override { set_listener_direction(index, direction.GetX(), direction.GetY(), direction.GetZ()); }
 	vector3 get_listener_direction(unsigned int index) const override { return engine ? ma_vec3_to_vector3(ma_engine_listener_get_direction(&*engine, index)) : vector3(); }
 	void set_listener_velocity(unsigned int index, float x, float y, float z) override {
 		if (engine)
@@ -524,13 +523,10 @@ public:
 			ma_engine_listener_get_cone(&*engine, index, inner_radians, outer_radians, outer_gain);
 	}
 	void set_listener_world_up(unsigned int index, float x, float y, float z) override {
-		if (engine)
+		if (engine && all_finite(x, y, z))
 			ma_engine_listener_set_world_up(&*engine, index, x, y, z);
 	}
-	void set_listener_world_up_vector(unsigned int index, const vector3 &world_up) override {
-		if (engine)
-			ma_engine_listener_set_world_up(&*engine, index, world_up.GetX(), world_up.GetY(), world_up.GetZ());
-	}
+	void set_listener_world_up_vector(unsigned int index, const vector3 &world_up) override { set_listener_world_up(index, world_up.GetX(), world_up.GetY(), world_up.GetZ()); }
 	vector3 get_listener_world_up(unsigned int index) const override { return engine ? ma_vec3_to_vector3(ma_engine_listener_get_world_up(&*engine, index)) : vector3(); }
 	void set_listener_enabled(unsigned int index, bool enabled) override {
 		if (engine)
@@ -1187,11 +1183,12 @@ protected:
 	sound_shape* shape;
 	CScriptHandle shape_handle;
 	mutable audio_spatializer *spatializer;
-	mutex spatialization_params_mutex;
+	mutex spatialization_params_mutex; // Held while snd is replaced, as the spatializer may already be attached and reading it from the audio thread.
+	bool spatialization_params_valid; // Only used by the audio thread.
 	audio_node_chain* node_chain;
 	audio_node_chain* effects_chain;
 public:
-	mixer_impl(audio_engine *e, bool sound_group = true) : audio_node_impl(nullptr, e), snd(nullptr), shape(nullptr), node_chain(audio_node_chain::create(nullptr, nullptr, e)), effects_chain(nullptr), parent_mixer(nullptr), spatializer(nullptr) {
+	mixer_impl(audio_engine *e, bool sound_group = true) : audio_node_impl(nullptr, e), snd(nullptr), shape(nullptr), node_chain(audio_node_chain::create(nullptr, nullptr, e)), effects_chain(nullptr), parent_mixer(nullptr), spatializer(nullptr), spatialization_params_valid(false) {
 		init_sound();
 		node_chain->set_endpoint(e->get_endpoint());
 		if (!sound_group) return;
@@ -1301,7 +1298,10 @@ public:
 	}
 	audio_node_chain* get_internal_node_chain() override { return node_chain; }
 	bool get_spatialization_parameters(audio_spatialization_parameters& params) override {
-		if (!snd || !get_spatialization_enabled() || !spatialization_params_mutex.try_lock()) return false;
+		unique_lock<mutex> lock(spatialization_params_mutex, try_to_lock);
+		if (!lock.owns_lock()) return spatialization_params_valid; // The sound is being loaded or closed. Params still holds what was last retrieved, without which the end of a closing sound would be heard unattenuated.
+		spatialization_params_valid = snd && get_spatialization_enabled();
+		if (!spatialization_params_valid) return false;
 		vector3 listener_pos = get_engine()->get_listener_position(get_listener()), listener_dir = get_direction_to_listener(), pos = get_position_3d();
 		params.listener_x = listener_pos.GetX();
 		params.listener_y = listener_pos.GetY();
@@ -1320,7 +1320,6 @@ public:
 		params.rolloff = get_rolloff();
 		params.distance_model = linear;
 		params.attenuator = get_spatializer()->get_current_attenuator_id();
-		spatialization_params_mutex.unlock();
 		return true;
 	}
 	bool play(bool reset_loop_state = true) override {
@@ -1392,9 +1391,8 @@ public:
 	}
 	float get_distance_to_listener() const override { return snd && get_spatialization_enabled()? ma_sound_get_distance_to_listener(&*snd) : 0.0; }
 	void set_position_3d(float x, float y, float z) override {
-		if (!snd)
+		if (!snd || !all_finite(x, y, z))
 			return;
-		set_spatialization_enabled(true);
 		if (sound_get_default_3d_panner() >= 0 && get_preferred_3d_panner() < 0) set_3d_panner(sound_get_default_3d_panner());
 		if (sound_get_default_3d_attenuator() >= 0 && get_preferred_3d_attenuator() < 0) set_3d_attenuator(sound_get_default_3d_attenuator());
 		if (shape) {
@@ -1404,6 +1402,7 @@ public:
 			if (!is_contained) ma_sound_set_position(&*snd, pos.GetX(), pos.GetY(), pos.GetZ());
 			else ma_sound_set_position(&*snd, listener.GetX(), listener.GetY(), listener.GetZ());
 		} else ma_sound_set_position(&*snd, x, y, z);
+		set_spatialization_enabled(true); // Last, or the audio thread could briefly place the sound at its previous position.
 	}
 	void set_position_3d_vector(const vector3& position) override { set_position_3d(position.GetX(), position.GetY(), position.GetZ()); }
 	vector3 get_position_3d() const override {
@@ -1589,7 +1588,9 @@ class sound_impl final : public mixer_impl, public virtual sound {
 	bool fade_paused; // pause_fade leaves a stop time and a faded out volume behind, which must be undone before the sound can be heard again.
 	bool should_autoclose; // If this is true, the release method defers sound destruction until playback has complete.
 	mutable audio_data_source* datasource; // Avoid the need to keep looking up the pointer to the c++ ma_data_source wrapper associated with this sound.
-	inline void postload(const string& filename, bool async_load = false) {
+	inline void postload(unique_ptr<ma_sound>& new_snd, const string& filename, bool async_load = false) {
+		unique_lock<mutex> lock(spatialization_params_mutex);
+		snd = std::move(new_snd);
 		loaded_filename = filename;
 		node = (ma_node_base *)&*snd;
 		set_spatialization_enabled(false);                  // The user must call set_position_3d or manually enable spatialization or else their ambience and UI sounds will be spatialized.
@@ -1630,13 +1631,10 @@ public:
 	bool load_special(const std::string &filename, const size_t protocol_slot = 0, directive_t protocol_directive = nullptr, const size_t filter_slot = 0, directive_t filter_directive = nullptr, ma_uint32 ma_flags = MA_SOUND_FLAG_DECODE) override {
 		if (snd)
 			close();
-		snd = make_unique < ma_sound > ();
+		unique_ptr<ma_sound> new_snd = make_unique<ma_sound>(); // Only becomes snd once it is ready, see postload.
 		// The sound service converts our file name into a "tripplet" which includes information about the origin an asset is expected to come from. This guarantees that we don't mistake assets from different origins as the same just because they have the same name.
 		std::string triplet = g_sound_service->prepare_triplet(filename, protocol_slot, protocol_directive, filter_slot, filter_directive);
-		if (triplet.empty()) {
-			snd.reset();
-			return false;
-		}
+		if (triplet.empty()) return false;
 		ma_sound_config cfg = ma_sound_config_init();
 		ma_resource_manager_pipeline_notifications notifications = ma_resource_manager_pipeline_notifications_init();
 		notifications.done.pFence = &fence;
@@ -1650,7 +1648,7 @@ public:
 		I'll raise an issue with MA to see if he'd be okay with this change. For now we'll just wait a few milliseconds for the backlog to clear and fail permanently if we see multiple MA_OUT_OF_MEMORY conditions back  to back. This should give the job queue time
 		*/
 		for (int i = 0; i < 10; i++) {
-			g_soundsystem_last_error = ma_sound_init_ex(engine->get_ma_engine(), &cfg, &*snd);
+			g_soundsystem_last_error = ma_sound_init_ex(engine->get_ma_engine(), &cfg, &*new_snd);
 			if (g_soundsystem_last_error == MA_OUT_OF_MEMORY) {
 				// See above; this is probably job queue backlog rather than an actual out of memory. Take a break and try again.
 				wait(5);
@@ -1661,12 +1659,10 @@ public:
 		// For the time being, give it one more try without any flags if we got -10 (MA_INVALID_FILE) because MA's support for loading mp3 is limited.
 		if (g_soundsystem_last_error == MA_INVALID_FILE && !(ma_flags & MA_SOUND_FLAG_STREAM)) {
 			cfg.flags = 0;
-			g_soundsystem_last_error = ma_sound_init_ex(engine->get_ma_engine(), &cfg, &*snd);
+			g_soundsystem_last_error = ma_sound_init_ex(engine->get_ma_engine(), &cfg, &*new_snd);
 		}
 
-		if (g_soundsystem_last_error != MA_SUCCESS)
-			snd.reset();
-		else postload(filename, (cfg.flags & MA_SOUND_FLAG_ASYNC));
+		if (g_soundsystem_last_error == MA_SUCCESS) postload(new_snd, filename, (cfg.flags & MA_SOUND_FLAG_ASYNC));
 		// Sound service has to store data pertaining to our triplet, and this is the earliest point at which it's safe to clean that up.
 		g_sound_service->cleanup_triplet(triplet);
 		return g_soundsystem_last_error == MA_SUCCESS;
@@ -1729,14 +1725,13 @@ public:
 				return false;
 			}
 			ma_pcm_rb_set_sample_rate(&*pcm_stream, sample_rate);
-			snd = make_unique<ma_sound>();
-			if ((g_soundsystem_last_error = ma_sound_init_from_data_source(get_engine()->get_ma_engine(), &*pcm_stream, 0, nullptr, &*snd)) != MA_SUCCESS) {
-				snd.reset();
+			unique_ptr<ma_sound> new_snd = make_unique<ma_sound>();
+			if ((g_soundsystem_last_error = ma_sound_init_from_data_source(get_engine()->get_ma_engine(), &*pcm_stream, 0, nullptr, &*new_snd)) != MA_SUCCESS) {
 				ma_pcm_rb_uninit(&*pcm_stream);
 				pcm_stream.reset();
 				return false;
 			}
-			postload(":pcm", false);
+			postload(new_snd, ":pcm", false);
 			play(true);
 		}
 		if (!pcm_stream) return false;
@@ -1784,14 +1779,13 @@ public:
 			return false;
 		}
 		if (snd) close();
-		snd = make_unique<ma_sound>();
-		if ((g_soundsystem_last_error = ma_sound_init_from_data_source(get_engine()->get_ma_engine(), ds->get_ma_data_source(), 0, nullptr, &*snd)) != MA_SUCCESS) {
-			snd.reset();
+		unique_ptr<ma_sound> new_snd = make_unique<ma_sound>();
+		if ((g_soundsystem_last_error = ma_sound_init_from_data_source(get_engine()->get_ma_engine(), ds->get_ma_data_source(), 0, nullptr, &*new_snd)) != MA_SUCCESS) {
 			ds->release();
 			return false;
 		}
 		datasource = ds;
-		postload(":datasource", false);
+		postload(new_snd, ":datasource", false);
 		return true;
 	}
 	bool is_load_completed() const override {
@@ -1807,6 +1801,7 @@ public:
 			node_chain->remove_node(spatializer);
 			spatializer->release();
 			spatializer = nullptr;
+			spatialization_params_valid = false;
 		}
 		// The job thread may be waiting for data from a stalled network stream, and uninitializing the sound waits for that thread in turn.
 		ma_resource_manager_data_source* source = snd->pResourceManagerDataSource;
