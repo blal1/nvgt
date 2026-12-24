@@ -42,9 +42,10 @@ class engine_event {
 protected:
 	template <typename... Args> void fire(Args&... args) {
 		clean_inactive_listeners();
-		for (size_t i = 0; i < listeners.size(); i++) {
-			engine_event_listener l = listeners[i];
-			if (l.fire(std::forward<Args>(args)...)) break;
+		// Listeners may change the list while we go through it, so work on a copy. Ones that are removed before their turn are not called, and ones that are added wait for the next event.
+		std::vector<engine_event_listener> current = listeners;
+		for (engine_event_listener& l : current) {
+			if (find(l) > -1 && l.fire(std::forward<Args>(args)...)) break;
 		}
 	}
 	engine_event(const std::string& name, const std::string& type, const std::string& args, const asSFuncPtr& fire_func);

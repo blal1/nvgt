@@ -200,7 +200,8 @@ void next_keyboard_layout() {
 	ActivateKeyboardLayout((HKL)HKL_NEXT, 0);
 	#endif
 }
-std::string input_box(const std::string& title, const std::string& text, const std::string& default_value) {
+// None of the platform dialogs behind input_box and info_box have any options yet, so flags is only there to match what is registered with scripts.
+std::string input_box(const std::string& title, const std::string& text, const std::string& default_value, uint64_t flags) {
 	#ifdef _WIN32
 	std::wstring titleU, textU, defaultU;
 	Poco::UnicodeConverter::convert(title, titleU);
@@ -235,7 +236,7 @@ std::string input_box(const std::string& title, const std::string& text, const s
 	return r;
 	#endif
 }
-bool info_box(const std::string& title, const std::string& text, const std::string& value) {
+bool info_box(const std::string& title, const std::string& text, const std::string& value, uint64_t flags) {
 	#ifdef _WIN32
 	std::wstring titleU, textU, valueU;
 	Poco::UnicodeConverter::convert(title, titleU);

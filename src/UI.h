@@ -48,7 +48,7 @@ int message_box(const std::string& title, const std::string& text, const std::ve
 int alert(const std::string& title, const std::string& text, bool can_cancel = false, unsigned int flags = 0);
 int question(const std::string& title, const std::string& text, bool can_cancel = false, unsigned int flags = 0);
 void message(const std::string& text, const std::string& header);
-bool info_box(const std::string& title, const std::string& text, const std::string& value);
+bool info_box(const std::string& title, const std::string& text, const std::string& value, uint64_t flags = 0);
 bool ClipboardSetText(const std::string& text);
 std::string simple_file_open_dialog(const std::string& filters = "All files:*", const std::string& default_location = "");
 bool urlopen(const std::string& url);

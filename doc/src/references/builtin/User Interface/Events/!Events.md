@@ -20,6 +20,9 @@ Remove a listener with the `-=` operator or with `remove(listener)`. You can als
 
 Object listeners and method listeners only hold a weak reference to their object, so being registered with an event doesn't keep an object alive. Once the object is destroyed, its listener is removed automatically the next time the event fires.
 
+## Changing listeners while an event fires
+A listener can add or remove listeners of the event that is calling it, itself included. A listener that is removed before its turn is not called. One that is added is first called the next time the event fires, wherever it was inserted.
+
 ## Available events
 * Key events, which pass the key code as an int: `on_key_press`, `on_key_repeat` and `on_key_release`. Their listener interface is `engine_key_event_listener`.
 * Text input: `on_characters`, which passes the typed text as a string. Its listener interface is `engine_character_event_listener`.
