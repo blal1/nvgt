@@ -5,7 +5,7 @@ void pragma_check(const string&in pragma, const string&in code, const string&in 
 	process@ p = run({SCRIPT_EXECUTABLE, script}, PROCESS_CAPTURE);
 	assert(@p != null);
 	p.wait();
-	string output = p.stdout.read() + p.stderr.read();
+	string output = (p.stdout.read() + p.stderr.read()).replace("\r\n", "\n");
 	file_delete(script);
 	assert(output.find(expected) > -1, pragma + " printed " + output);
 }
