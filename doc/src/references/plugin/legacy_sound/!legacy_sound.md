@@ -22,7 +22,7 @@ The plugin exists for all platforms except iOS and Windows on ARM processors, fo
 BASS mixes the sounds in a thread of its own, so there is nothing to call in your game loop except what moves your sounds.
 
 ## License
-BASS and its add-ons are products of Un4seen Developments and aren't open source. NVGT's own license doesn't cover them. Read the terms on the website of BASS, un4seen.com, before you distribute a game with this plugin. In particular, a game that earns money needs a license that you must buy from them. BASS_FX has terms of its own. The built-in sound system has no such restrictions, which is another reason to migrate.
+BASS and its add-ons are products of Un4seen Developments and aren't open source. NVGT's own license doesn't cover them. Read the terms on the website of BASS, un4seen.com, before you distribute a game with this plugin. BASS is free if you aren't a commercial entity and don't make any money from your game, neither through sales nor through advertising or other ways. Otherwise you must buy a license for each platform. A license that someone else has bought, such as the developer of an engine, doesn't cover your game. The add-on BASSmix is free to use with BASS. BASS_FX was written by another developer. It's free, commercial games included, as long as it is credited. These terms are in the file 3rd_party_licenses.html that comes with NVGT as they were when the documentation was written. The built-in sound system has no such restrictions, which is another reason to migrate.
 
 The HRTF of the plugin uses Steam Audio, which is under the Apache License 2.0.
 

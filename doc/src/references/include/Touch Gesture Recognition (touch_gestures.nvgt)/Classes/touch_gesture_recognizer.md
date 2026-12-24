@@ -19,14 +19,19 @@ Distances are in fractions of the shortest side of the window unless noted, and 
 * float flick_velocity = 3.5: minimum speed of a flick, per second.
 * float edge_size = 0.04: normalized size of the borders where edge swipes begin.
 
+* touch_gesture_callback@ callback: the function that receives the gestures.
+* touch_tap_wait_callback@ tap_wait_callback = null: a function that decides whether to wait for further taps. If it is set, max_taps isn't used.
+* bool touching: true while at least one finger is on the surface. Read only.
+* bool has_pending_taps: true while taps are held back because more may follow. Read only.
+
 ## Methods:
 The recognizer can be used without a touch screen, for example to replay or test input. All of these take the current time as their last argument.
-* void finger_down(uint64 id, float x, float y, uint64 now);
-* void finger_move(uint64 id, float x, float y, uint64 now);
-* void finger_up(uint64 id, float x, float y, uint64 now);
-* void finger_cancel(uint64 id, uint64 now);
-* void update(uint64 now): must be called regularly.
-* void reset(uint64 now): cancels everything in progress.
-* void set_surface_size(float width, float height): used to correct distances, only the proportions matter. Ignored while a finger is down.
+* `void finger_down(uint64 id, float x, float y, uint64 now);`
+* `void finger_move(uint64 id, float x, float y, uint64 now);`
+* `void finger_up(uint64 id, float x, float y, uint64 now);`
+* `void finger_cancel(uint64 id, uint64 now);`
+* `void update(uint64 now);`: must be called regularly.
+* `void reset(uint64 now);`: cancels everything in progress.
+* `void set_surface_size(float width, float height);`: used to correct distances, only the proportions matter. Ignored while a finger is down.
 
 Besides these, `float get_distance(float dx, float dy)` converts a normalized distance to the unit used by the properties.

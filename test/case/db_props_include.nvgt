@@ -22,6 +22,18 @@ class db_props_note : database_object {
 	}
 }
 
+class db_props_setting : database_object {
+	database_string name("name");
+	database_string value("value");
+
+	db_props_setting(sqlite3@ db, const string&in name) {
+		super(db, "game settings", "name"); // The space only works if the name is quoted everywhere.
+		postconstruct();
+		value.type_extra = "NOT NULL";
+		this.name = name;
+	}
+}
+
 // Leaves the tags out of the query, so that they are only read from the database when they are used.
 db_props_article@ db_props_load(sqlite3@ db) {
 	sqlite3statement@ s = db.prepare("SELECT id, title FROM articles WHERE id = 1");
@@ -68,4 +80,37 @@ void test_db_props_include() {
 	n.title = "Note";
 	assert(n.commit());
 	assert(n.id == 1);
+	// An insertion that is refused is an error, and can be tried again after correcting the object.
+	db_props_setting s(db, "volume");
+	assert(db.execute(s.schema) == SQLITE_OK);
+	assert(!s.commit());
+	assert(!s._last_query_error.is_empty());
+	s.value = "50";
+	assert(s.commit());
+	assert(s._last_query_error.is_empty());
+	// The same goes for a key that exists, but later changes are written to the existing row.
+	db_props_setting other(db, "volume");
+	other.value = "60";
+	assert(!other.commit());
+	assert(!other._last_query_error.is_empty());
+	sqlite3statement@ q = db.prepare("SELECT value FROM 'game settings'");
+	assert(q.step() == SQLITE_ROW);
+	assert(q.column_text(0) == "50");
+	q.reset();
+	other.value = "70";
+	assert(other.commit());
+	assert(q.step() == SQLITE_ROW);
+	assert(q.column_text(0) == "70");
+	q.reset();
+	// A failed update can be tried again as well.
+	assert(db.execute("CREATE TRIGGER locked BEFORE UPDATE ON 'game settings' BEGIN SELECT RAISE(ABORT, 'locked'); END;") == SQLITE_OK);
+	other.value = "80";
+	assert(!other.commit());
+	assert(db.execute("DROP TRIGGER locked") == SQLITE_OK);
+	assert(other.commit());
+	assert(q.step() == SQLITE_ROW);
+	assert(q.column_text(0) == "80");
+	q.reset();
+	assert(other.drop());
+	assert(q.step() == SQLITE_DONE);
 }

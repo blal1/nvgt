@@ -5,7 +5,21 @@
 		* touch_gesture_manager@ parent: The manager this interface will be added to.
 		* float minx, maxx, miny, maxy = TOUCH_UNCOORDINATED: The normalized bounds of this interface, default for the entire screen.
 	## Remarks:
-		Override on_gesture(touch_gesture@) to receive everything, or any of on_tap, on_long_press, on_swipe, on_compound_swipe, on_circle, on_drag, on_pinch, on_rotate, on_split_tap and on_anchored_swipe, which all take a touch_gesture@ as well.
+		Override this method to receive everything:
+		void on_gesture(touch_gesture@ gesture);
+		Its original version calls one of the following, so you can override only those that you need instead:
+		void on_tap(touch_gesture@ gesture);
+		void on_long_press(touch_gesture@ gesture);
+		void on_swipe(touch_gesture@ gesture);
+		void on_compound_swipe(touch_gesture@ gesture);
+		void on_circle(touch_gesture@ gesture);
+		void on_drag(touch_gesture@ gesture);
+		void on_pinch(touch_gesture@ gesture);
+		void on_rotate(touch_gesture@ gesture);
+		void on_split_tap(touch_gesture@ gesture);
+		void on_anchored_swipe(touch_gesture@ gesture);
+		The manager passes each movement of a finger to the following method, which feeds the recognizer. If you override it, call the original version too:
+		void on_raw_finger(touch_screen_finger@ finger, touch_finger_phase phase);
 		The recognizer property can be used to adjust the detection, see touch_gesture_recognizer.
 		Interfaces from this include can be used in the same manager as those from touch.nvgt. Each one tracks its own fingers, so 2 thumbs can be used independently if each has its own area.
 		If you remove an interface from its manager while fingers may be on it and intend to add it again, call its force_release_all method, which cancels the gestures in progress.

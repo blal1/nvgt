@@ -15,7 +15,7 @@ A compiled game contains one library, nvgt_sqlite, which includes SQLite. On com
 
 All methods wait until the database has done its work. If a query takes long, run it in another thread so that your game doesn't stop. Open a separate `sqlite3` object in each thread. Sharing one mixes up results such as `get_last_error_text()`.
 
-SQLite is in the public domain. For encryption the plugin uses SQLite3 Multiple Ciphers by Ulrich Telle, which is under the MIT license. This license requires that you include its copyright notice and text with your game. The file 3rd_party_licenses.html that comes with NVGT only mentions SQLite, so add this notice to your credits.
+SQLite is in the public domain. For encryption the plugin uses SQLite3 Multiple Ciphers by Ulrich Telle, which is under the MIT license. This license requires that you include its copyright notice and text with your game. It's in the file 3rd_party_licenses.html that comes with NVGT, as are the notices of the code that SQLite3 Multiple Ciphers contains.
 
 ## Example:
 ```NVGT
