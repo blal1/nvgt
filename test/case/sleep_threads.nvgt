@@ -1,0 +1,48 @@
+// AI generated tests for the sleep function outside of coroutines, where it once returned immediately.
+void sleep_threads_routine(dictionary@ args) {
+	timer t;
+	sleep(200);
+	args.set("elapsed", t.elapsed);
+}
+int sleep_threads_async() {
+	timer t;
+	sleep(200);
+	return t.elapsed;
+}
+void test_sleep_in_thread() {
+	dictionary args;
+	thread t;
+	t.start(sleep_threads_routine, args);
+	t.join();
+	int elapsed = 0;
+	assert(args.get("elapsed", elapsed) && elapsed >= 190, "slept " + elapsed);
+	dictionary pool_args;
+	thread_pool pool;
+	pool.start(sleep_threads_routine, pool_args);
+	pool.join_all();
+	assert(pool_args.get("elapsed", elapsed) && elapsed >= 190, "slept " + elapsed);
+}
+void test_sleep_in_async() {
+	async<int> a(sleep_threads_async);
+	assert(a.value >= 190, "slept " + a.value);
+}
+void test_sleep_woken_up() {
+	thread t;
+	t.start(function(args) { sleep(20000); });
+	timer elapsed;
+	do t.wake_up(); while (!t.join(20) and elapsed.elapsed < 15000);
+	assert(elapsed.elapsed < 15000);
+}
+void test_sleep_does_not_block_exit() {
+	string script = "tmp/sleep_threads.nvgt";
+	assert(file_put_contents(script, "#pragma console\nvoid routine(dictionary@ args) { sleep(30000); print(\"wrong;\"); }\nint nap() { sleep(30000); print(\"wrong;\"); return 1; }\nvoid main() { thread t; t.start(routine); thread_pool_default.start(routine); async<int> a(nap); wait(100); exit(3); }"));
+	timer t;
+	process@ p = run({SCRIPT_EXECUTABLE, script}, PROCESS_CAPTURE);
+	while (p.running and t.elapsed < 20000) wait(5);
+	bool stuck = p.running;
+	if (stuck) p.kill();
+	int code = p.wait();
+	assert(!stuck && code == 3, "%0 after %1 ms".format(code, t.elapsed));
+	assert(p.stdout.read().empty());
+	file_delete(script);
+}

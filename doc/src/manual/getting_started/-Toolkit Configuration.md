@@ -229,7 +229,7 @@ NVGT compiles a game by attaching the compiled script to a program that has been
 * nc doesn't contain the script compiler, so the game can't compile further scripts while it runs. It's available for desktop platforms and Android.
 * upx is compressed with UPX. It exists only for x64 Windows, and only if whoever built NVGT enabled it.
 
-If the file for a platform isn't in the directory, you can't compile for that platform.
+If the file for a platform isn't in the directory, you can't compile for that platform. The stub must have the same version as the compiler: a program made with a stub of another version shows an error that says so when it starts, and ends with exit code 65.
 
 ### using the legacy sound plugin
 The legacy_sound plugin defines classes with the same names as NVGT's own sound system, so the two can't be used together unless one of them is moved out of the way:

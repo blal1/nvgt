@@ -14,4 +14,5 @@
 
 class asIScriptEngine;
 
+bool thread_is_main();
 void RegisterThreading(asIScriptEngine* engine);

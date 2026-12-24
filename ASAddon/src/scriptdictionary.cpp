@@ -353,13 +353,72 @@ bool CScriptDictionary::Get(const dictKey_t &key, void *value, int typeId) const
 {
 	dictMap_t::const_iterator it;
 	it = dict.find(key);
-	if( it != dict.end() )
-		return it->second.Get(value, typeId);
+	if( it != dict.end() && it->second.Get(value, typeId) )
+		return true;
 
-	// AngelScript has already initialized the value with a default value,
-	// so we don't have to do anything if we don't find the element, or if
-	// the element is incompatible with the requested type.
+	// AngelScript has already initialized objects and handles with a default value,
+	// so there is nothing to do for those if we don't find the element, or if the
+	// element is incompatible with the requested type. It doesn't do so for primitives,
+	// and the script's variable would receive whatever was on the stack.
+	if( !(typeId & (asTYPEID_OBJHANDLE | asTYPEID_MASK_OBJECT)) )
+		memset(value, 0, engine->GetSizeOfPrimitiveType(typeId));
 
+	return false;
+}
+
+// Retrieves a value given to a parameter of any type. Unlike the overloads of get for int64 and
+// double, such a parameter receives the exact type of the variable, so numbers are converted here
+static bool GetAsAnyType(const CScriptDictValue &stored, void *value, int typeId)
+{
+	if( stored.Get(value, typeId) )
+		return true;
+
+	asINT64 i;
+	double d;
+	switch( typeId )
+	{
+	case asTYPEID_FLOAT:  if( !stored.Get(d) ) return false; *(float*)value = float(d); return true;
+	case asTYPEID_INT8:
+	case asTYPEID_UINT8:  if( !stored.Get(i) ) return false; *(asBYTE*)value = asBYTE(i); return true;
+	case asTYPEID_INT16:
+	case asTYPEID_UINT16: if( !stored.Get(i) ) return false; *(asWORD*)value = asWORD(i); return true;
+	case asTYPEID_INT32:
+	case asTYPEID_UINT32: if( !stored.Get(i) ) return false; *(asDWORD*)value = asDWORD(i); return true;
+	case asTYPEID_UINT64: if( !stored.Get(i) ) return false; *(asQWORD*)value = asQWORD(i); return true;
+	default: return false;
+	}
+}
+
+bool CScriptDictionary::Get(const dictKey_t &key, void *value, int typeId, void *defaultValue, int defaultTypeId) const
+{
+	dictMap_t::const_iterator it = dict.find(key);
+	if( it != dict.end() && GetAsAnyType(it->second, value, typeId) )
+		return true;
+
+	// The value is already null if a handle was requested
+	if( (typeId & asTYPEID_OBJHANDLE) && (defaultTypeId == asTYPEID_VOID || ((defaultTypeId & asTYPEID_OBJHANDLE) && *(void**)defaultValue == 0)) )
+		return false;
+
+	// Numbers are stored as int64 or double, as they are by the overloads of set
+	CScriptDictValue def(engine);
+	switch( defaultTypeId )
+	{
+	case asTYPEID_INT8:   def.Set(asINT64(*(signed char*)defaultValue)); break;
+	case asTYPEID_INT16:  def.Set(asINT64(*(short*)defaultValue)); break;
+	case asTYPEID_INT32:  def.Set(asINT64(*(int*)defaultValue)); break;
+	case asTYPEID_UINT8:  def.Set(asINT64(*(asBYTE*)defaultValue)); break;
+	case asTYPEID_UINT16: def.Set(asINT64(*(asWORD*)defaultValue)); break;
+	case asTYPEID_UINT32: def.Set(asINT64(*(asDWORD*)defaultValue)); break;
+	case asTYPEID_UINT64: def.Set(asINT64(*(asQWORD*)defaultValue)); break;
+	case asTYPEID_FLOAT:  def.Set(double(*(float*)defaultValue)); break;
+	default:              def.Set(defaultValue, defaultTypeId);
+	}
+	if( !GetAsAnyType(def, value, typeId) )
+	{
+		asIScriptContext *ctx = asGetActiveContext();
+		if( ctx )
+			ctx->SetException("The default value doesn't fit the type of the variable");
+	}
 	return false;
 }
 
@@ -517,6 +576,15 @@ void ScriptDictionaryGet_Generic(asIScriptGeneric *gen)
 	void *ref = *(void**)gen->GetAddressOfArg(1);
 	int typeId = gen->GetArgTypeId(1);
 	*(bool*)gen->GetAddressOfReturnLocation() = dict->Get(*key, ref, typeId);
+}
+
+void ScriptDictionaryGetDefault_Generic(asIScriptGeneric *gen)
+{
+	CScriptDictionary *dict = (CScriptDictionary*)gen->GetObject();
+	dictKey_t *key = *(dictKey_t**)gen->GetAddressOfArg(0);
+	void *ref = *(void**)gen->GetAddressOfArg(1);
+	void *def = *(void**)gen->GetAddressOfArg(2);
+	*(bool*)gen->GetAddressOfReturnLocation() = dict->Get(*key, ref, gen->GetArgTypeId(1), def, gen->GetArgTypeId(2));
 }
 
 void ScriptDictionaryGetInt_Generic(asIScriptGeneric *gen)
@@ -1277,6 +1345,7 @@ void RegisterScriptDictionary_Native(asIScriptEngine *engine)
 
 	r = engine->RegisterObjectMethod("dictionary", "void set(const string &in key, const ?&in value)", asMETHODPR(CScriptDictionary,Set,(const dictKey_t&,void*,int),void), asCALL_THISCALL); assert( r >= 0 );
 	r = engine->RegisterObjectMethod("dictionary", "bool get(const string &in key, ?&out value) const", asMETHODPR(CScriptDictionary,Get,(const dictKey_t&,void*,int) const,bool), asCALL_THISCALL); assert( r >= 0 );
+	r = engine->RegisterObjectMethod("dictionary", "bool get(const string &in key, ?&out value, const ?&in default_value) const", asMETHODPR(CScriptDictionary,Get,(const dictKey_t&,void*,int,void*,int) const,bool), asCALL_THISCALL); assert( r >= 0 );
 
 	r = engine->RegisterObjectMethod("dictionary", "void set(const string &in key, const int64&in value)", asMETHODPR(CScriptDictionary,Set,(const dictKey_t&,const asINT64&),void), asCALL_THISCALL); assert( r >= 0 );
 	r = engine->RegisterObjectMethod("dictionary", "bool get(const string &in key, int64&out value) const", asMETHODPR(CScriptDictionary,Get,(const dictKey_t&,asINT64&) const,bool), asCALL_THISCALL); assert( r >= 0 );
@@ -1368,6 +1437,7 @@ void RegisterScriptDictionary_Generic(asIScriptEngine *engine)
 
 	r = engine->RegisterObjectMethod("dictionary", "void set(const string &in key, const ?&in value)", asFUNCTION(ScriptDictionarySet_Generic), asCALL_GENERIC); assert( r >= 0 );
 	r = engine->RegisterObjectMethod("dictionary", "bool get(const string &in key, ?&out value) const", asFUNCTION(ScriptDictionaryGet_Generic), asCALL_GENERIC); assert( r >= 0 );
+	r = engine->RegisterObjectMethod("dictionary", "bool get(const string &in key, ?&out value, const ?&in default_value) const", asFUNCTION(ScriptDictionaryGetDefault_Generic), asCALL_GENERIC); assert( r >= 0 );
 
 	r = engine->RegisterObjectMethod("dictionary", "void set(const string &in key, const int64&in value)", asFUNCTION(ScriptDictionarySetInt_Generic), asCALL_GENERIC); assert( r >= 0 );
 	r = engine->RegisterObjectMethod("dictionary", "bool get(const string &in key, int64&out value) const", asFUNCTION(ScriptDictionaryGetInt_Generic), asCALL_GENERIC); assert( r >= 0 );

@@ -260,6 +260,7 @@ public:
 	nvgt_bytecode_ostream(NVGTBytecodeStream *stream) : nvgt_bytecode_stream_ios(stream), std::ostream(&_buf) {}
 };
 
+static const string g_payload_signature = "NVGTcode"; // Begins the encrypted data section, followed by the versions that produced it.
 string g_scriptMessagesWarn;
 string g_scriptMessagesErr;
 string g_scriptMessagesLine0;
@@ -303,7 +304,17 @@ void MessageCallback(const asSMessageInfo *msg, void* param) {
 	} else
 		g_scriptMessagesWarn += g_scriptMessagesInfo + buffer;
 }
+// Whether an error can be printed, otherwise it must be shown in a dialog. A console without a window, which a console program gets when it is started by a service or by another program that captures its output, counts too as nobody might be there to close the dialog.
+static bool errors_go_to_console() {
+	#ifdef _WIN32
+	if (GetConsoleCP() != 0) return true;
+	#endif
+	return is_console_available();
+}
+static void end_after_thread_exception();
+static std::atomic<bool> g_thread_exception_pending = false; // An exception that a thread didn't catch is waiting for the main thread to end the program.
 void nvgt_line_callback(asIScriptContext *ctx, void* obj) {
+	if (g_thread_exception_pending.load(std::memory_order_relaxed)) end_after_thread_exception();
 	#ifndef NVGT_STUB
 	if (g_dbg) {
 		if (g_ASDebugBreak) {
@@ -380,6 +391,7 @@ void Exit(int retcode = 0) {
 	g_exit_pending = true;
 	g_ctxMgr->AbortAll();
 	if (g_callback_ctx) g_callback_ctx->Abort(); // Callback mode runs its entry points outside of the context manager.
+	if (asIScriptContext* ctx = asGetActiveContext()) ctx->Abort(); // Neither does the context manager know about the one that initializes the global variables.
 }
 void end_nested_call(asIScriptContext* ctx, bool new_context) {
 	if (new_context) {
@@ -390,12 +402,32 @@ void end_nested_call(asIScriptContext* ctx, bool new_context) {
 }
 namespace {
 void report_script_runtime_failure(asIScriptContext* ctx, int r, int& retcode);
+void report_unhandled_exception(const string& exc);
 }
 void uncaught_exception_callback(asIScriptContext* ctx) { // The main function or a coroutine failed to catch an exception, which ends the program.
 	if (g_shutting_down) return;
 	g_shutting_down = true; // So that callbacks which run while a message is displayed don't start more code.
 	report_script_runtime_failure(ctx, asEXECUTION_EXCEPTION, g_retcode);
 	Exit(g_retcode);
+}
+static bool g_threads_end_program = false; // Whether an exception in a thread still ends the program, which is not the case before the script starts or once functions such as on_exit() are running.
+static std::atomic<bool> g_thread_exception_claimed = false; // Only the first one is reported, others are often a consequence of it.
+static string g_thread_exception; // Belongs to the thread which claimed the above until g_thread_exception_pending is set, then to the main thread.
+bool thread_exception_report(asIScriptContext* ctx) {
+	if (g_shutting_down || g_thread_exception_claimed.exchange(true)) return false;
+	g_thread_exception = GetExceptionInfo(ctx, true);
+	if (errors_go_to_console()) { // Do this right away, the main thread may be busy for a while or even waiting for something that this thread will no longer do.
+		report_unhandled_exception(g_thread_exception);
+		g_thread_exception.clear();
+	}
+	return true;
+}
+void thread_exception_end_program() { g_thread_exception_pending = true; }
+static void end_after_thread_exception() {
+	if (!g_threads_end_program || g_shutting_down || !thread_is_main() || !g_thread_exception_pending.exchange(false)) return;
+	g_shutting_down = true; // As in uncaught_exception_callback.
+	if (!g_thread_exception.empty()) report_unhandled_exception(g_thread_exception);
+	Exit(-1);
 }
 asUINT GetTimeCallback() {
 	return ticks();
@@ -715,6 +747,8 @@ int SaveCompiledScript(asIScriptEngine *engine, unsigned char** output) {
 	NVGTBytecodeStream codestream;
 	nvgt_bytecode_ostream ostr(&codestream);
 	BinaryWriter bw(ostr);
+	bw.writeRaw(g_payload_signature);
+	bw << NVGT_VERSION << string(asGetLibraryVersion()) << NVGT_VERSION_COMMIT_HASH;
 	serialize_nvgt_plugins(bw);
 	bw << int(g_system_namespaces.size());
 	for (const auto& ns : g_system_namespaces) bw << ns.first << ns.second;
@@ -785,6 +819,13 @@ int CompileExecutable(asIScriptEngine *engine, const string &scriptFile) {
 	#endif // !NVGT_MOBILE
 }
 #else
+int report_version_mismatch(const string& nvgt_version = "", const string& angelscript_version = "") {
+	string built_with = nvgt_version.empty() ? "another version of NVGT" : format("NVGT %s (Angelscript %s)", nvgt_version, angelscript_version);
+	string text = format("This program was compiled with %s, but the stub it was attached to belongs to NVGT %s (Angelscript %s). Use a compiler and stubs that come from the same build of NVGT, then compile the program again.", built_with, NVGT_VERSION, string(asGetLibraryVersion()));
+	if (errors_go_to_console()) fprintf(stderr, "%s\n", text.c_str());
+	else alert("error", text);
+	return -1;
+}
 int LoadCompiledScript(asIScriptEngine *engine, unsigned char* code, asUINT size) {
 	asIScriptModule *mod = engine->GetModule("nvgt_game", asGM_ALWAYS_CREATE);
 	if (mod == 0)
@@ -794,6 +835,12 @@ int LoadCompiledScript(asIScriptEngine *engine, unsigned char* code, asUINT size
 	codestream.set(code, size);
 	nvgt_bytecode_istream istr(&codestream);
 	BinaryReader br(istr);
+	string signature(g_payload_signature.size(), '\0');
+	br.readRaw(signature.data(), signature.size());
+	if (signature != g_payload_signature) return report_version_mismatch();
+	string nvgt_version, angelscript_version, commit_hash;
+	br >> nvgt_version >> angelscript_version >> commit_hash;
+	if (nvgt_version != NVGT_VERSION || angelscript_version != asGetLibraryVersion()) return report_version_mismatch(nvgt_version, angelscript_version);
 	vector<string> plugins;
 	if (!read_serialized_nvgt_plugins(br, plugins)) return -1;
 	int ns_count;
@@ -823,8 +870,10 @@ int LoadCompiledScript(asIScriptEngine *engine, unsigned char* code, asUINT size
 	br >> no_auto_chdir;
 	if (no_auto_chdir) Application::instance().config().setString("app.no_auto_chdir", "");
 	codestream.reset_cursor(); // Angelscript can produce bytecode load failures as a result of user misconfigurations or bugs, and such failures only include an offset of bytes read maintained by Angelscript internally. The solution in such cases is to breakpoint NVGTBytecodeStream::Read if cursor is greater than the offset given, then one can get more debug info. For that to work, we make sure that the codestream's variable that tracks number of bytes written does not include the count of those written by engine properties, plugins etc. We could theoretically store such data at the end of the stream instead of the beginning and avoid this, but then we are trusting Angelscript to read exactly the number of bytes it's written, and since I don't know how much of a gamble that is, I opted for this instead.
-	if (mod->LoadByteCode(&codestream, &g_debug) < 0)
+	if (mod->LoadByteCode(&codestream, &g_debug) < 0) {
+		if (commit_hash != NVGT_VERSION_COMMIT_HASH) engine->WriteMessage("", 0, 0, asMSGTYPE_ERROR, format("This program was compiled by a build of NVGT from commit %s, but the stub it was attached to was built from commit %s. Use a compiler and stubs that come from the same build.", commit_hash, NVGT_VERSION_COMMIT_HASH).c_str());
 		return -1;
+	}
 	// engine->SetEngineProperty(asEP_PROPERTY_ACCESSOR_MODE, 2);
 	return 0;
 }
@@ -862,6 +911,10 @@ int LoadCompiledExecutable(asIScriptEngine *engine) {
 	if (!load_embedded_packs(br)) return -1;
 	br.read7BitEncoded(code_size);
 	code_size ^= NVGT_BYTECODE_NUMBER_XOR;
+	const std::streamoff code_start = fs.tellg();
+	fs.seekg(0, std::ios::end);
+	if (code_start < 0 || code_size > fs.tellg() - code_start) return report_version_mismatch(); // The number is hidden with a value that can differ between builds.
+	fs.seekg(code_start);
 	unsigned char* code = (unsigned char*)malloc(code_size);
 	br.readRaw((char*)code, code_size);
 	fs.close();
@@ -937,13 +990,16 @@ struct nvgt_sdl_callback_state {
 
 nvgt_sdl_callback_state* g_active_callback_state = nullptr;
 
+void report_unhandled_exception(const string& exc) {
+	if (errors_go_to_console()) {
+		if (!Util::Application::instance().config().hasOption("application.QUIET")) fprintf(stderr, "unhandled exception\n%s\n", exc.c_str());
+	} else if (question("unhandled exception", exc + "\r\nCopy to clipboard?", false, SDL_MESSAGEBOX_ERROR) == 1) ClipboardSetText(exc);
+}
+
 void report_script_runtime_failure(asIScriptContext* ctx, int r, int& retcode) {
-	bool console = is_console_available(), silent = Util::Application::instance().config().hasOption("application.QUIET");
+	bool console = errors_go_to_console(), silent = Util::Application::instance().config().hasOption("application.QUIET");
 	if (r == asEXECUTION_EXCEPTION) {
-		string exc = GetExceptionInfo(ctx, true);
-		if (console) {
-			if (!silent) fprintf(stderr, "unhandled exception\n%s\n", exc.c_str());
-		} else if (question("unhandled exception", exc + "\r\nCopy to clipboard?", false, SDL_MESSAGEBOX_ERROR) == 1) ClipboardSetText(exc);
+		report_unhandled_exception(GetExceptionInfo(ctx, true));
 		retcode = -1;
 	} else if (r == asEXECUTION_ABORTED) {
 		retcode = g_retcode;
@@ -1032,6 +1088,7 @@ SDL_AppResult SDLCALL nvgt_sdl_app_iterate(void* appstate) {
 	if (!state) return SDL_APP_FAILURE;
 	nvgt_callback_frame_begin();
 	if (g_GCMode == 2) garbage_collect_action();
+	if (g_thread_exception_pending) end_after_thread_exception();
 	if (g_ctxMgr) g_ctxMgr->ExecuteScripts();
 	SDL_AppResult res = invoke_callback_result(state, state->ep.iter_func);
 	nvgt_callback_frame_end();
@@ -1076,6 +1133,17 @@ int run_app_callbacks() {
 }
 } // namespace
 
+static int end_script(asIScriptEngine* engine, asIScriptModule* mod, int retcode) {
+	if (g_ctxMgr) {
+		delete g_ctxMgr;
+		g_ctxMgr = 0;
+	}
+	g_ctxPool.clear();
+	mod->Discard();
+	engine->GarbageCollect();
+	return retcode;
+}
+
 int ExecuteScript(asIScriptEngine *engine, const string &scriptFile) {
 	auto_chdir();
 	asIScriptModule *mod = engine->GetModule("nvgt_game", asGM_ONLY_IF_EXISTS);
@@ -1094,10 +1162,15 @@ int ExecuteScript(asIScriptEngine *engine, const string &scriptFile) {
 	asIScriptContext *ctx = engine->RequestContext();
 	if (!ctx)
 		return -1;
+	g_threads_end_program = true;
 	if (prefunc) {
-		if (ctx->Prepare(prefunc) < 0 || ctx->Execute() < 0) {
+		int r = ctx->Prepare(prefunc);
+		if (r >= 0) r = ctx->Execute();
+		if (r != asEXECUTION_FINISHED) {
+			int retcode = -1;
+			if (r >= 0) report_script_runtime_failure(ctx, r, retcode); // Sets retcode to that of exit() if it was called.
 			engine->ReturnContext(ctx);
-			return -1;
+			return retcode;
 		}
 		if (!ctx->GetReturnByte()) {
 			engine->ReturnContext(ctx);
@@ -1107,7 +1180,14 @@ int ExecuteScript(asIScriptEngine *engine, const string &scriptFile) {
 	} else {
 		engine->ReturnContext(ctx);
 	}
-	if (mod->ResetGlobalVars(0) < 0) {
+	int globals_result = mod->ResetGlobalVars(0);
+	if (g_exit_pending) {
+		// exit() was called or a thread failed. on_exit() isn't run, it could for example overwrite saved settings with those of variables that have no value yet.
+		g_exit_pending = g_threads_end_program = false;
+		g_scriptMessagesErr = g_scriptMessagesLine0 = ""; // Angelscript complains that a variable could not be initialized.
+		return end_script(engine, mod, g_retcode);
+	}
+	if (globals_result < 0) {
 		// In this case any extra information is printed as an info message, we usually filter those out.
 		g_scriptMessagesErr += g_scriptMessagesInfo;
 		return -1;
@@ -1127,7 +1207,6 @@ int ExecuteScript(asIScriptEngine *engine, const string &scriptFile) {
 		retcode = state.retcode != 0 ? state.retcode : r; // SDL itself can fail to start, without calling any of ours.
 	} else {
 		asIScriptFunction *func = ep.main_func;
-		g_shutting_down = g_exit_pending = false; // exit() doesn't do anything while global variables are being initialized.
 		ctx = g_ctxMgr->AddContext(engine, func, true);
 		#ifndef NVGT_STUB
 		if (g_dbg) {
@@ -1137,6 +1216,7 @@ int ExecuteScript(asIScriptEngine *engine, const string &scriptFile) {
 		#endif
 		while (g_ctxMgr->ExecuteScripts())
 			;
+		if (g_thread_exception_pending) end_after_thread_exception(); // The main function may have been waiting for the thread and returned right after that.
 		int r = ctx->GetState();
 		if (g_shutting_down) retcode = g_retcode; // exit() was called or an exception wasn't caught, by the main function or by a coroutine.
 		else if (r != asEXECUTION_FINISHED) {
@@ -1151,7 +1231,7 @@ int ExecuteScript(asIScriptEngine *engine, const string &scriptFile) {
 		}
 	}
 	asIScriptFunction *outfunc = mod->GetFunctionByDecl("void on_exit()");
-	g_exit_pending = false;
+	g_exit_pending = g_threads_end_program = false;
 	if (outfunc) {
 		ctx = g_ctxMgr->AddContext(engine, outfunc);
 		if (ctx) {
@@ -1159,14 +1239,7 @@ int ExecuteScript(asIScriptEngine *engine, const string &scriptFile) {
 			g_ctxMgr->DoneWithContext(ctx);
 		}
 	}
-	if (g_ctxMgr) {
-		delete g_ctxMgr;
-		g_ctxMgr = 0;
-	}
-	g_ctxPool.clear();
-	mod->Discard();
-	engine->GarbageCollect();
-	return retcode;
+	return end_script(engine, mod, retcode);
 }
 
 #ifndef NVGT_STUB
@@ -1364,13 +1437,12 @@ void ExceptionHandlerCallback(asIScriptContext *ctx, void* obj) {
 }
 
 asITypeInfo* get_array_type(const std::string &decl) {
-	if (!g_TypeInfoCache.contains(decl)) {
-		asITypeInfo *t = g_ScriptEngine->GetTypeInfoByDecl(decl.c_str());
-		if (!t)
-			return nullptr;
-		g_TypeInfoCache[decl] = t;
-	}
-	return g_TypeInfoCache[decl];
+	static Mutex cache_mutex; // Many functions that return arrays can be called from any thread.
+	ScopedLock<Mutex> l(cache_mutex);
+	if (auto it = g_TypeInfoCache.find(decl); it != g_TypeInfoCache.end()) return it->second;
+	asITypeInfo *t = g_ScriptEngine->GetTypeInfoByDecl(decl.c_str());
+	if (t) g_TypeInfoCache[decl] = t;
+	return t;
 }
 // As of Angelscript 2.38.0, we need a custom dictionary method to retrieve strings because our string class has constructors for int and double, causing dictionary::get(string, ?&out) to throw a multiple defined signature error.
 bool script_dictionary_get_string(CScriptDictionary* dict, const std::string& key, std::string* value) {

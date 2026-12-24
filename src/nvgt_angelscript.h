@@ -28,6 +28,8 @@ std::string get_system_namespace(const std::string& system);
 
 void nvgt_line_callback(asIScriptContext* ctx, void* obj);
 void end_nested_call(asIScriptContext* ctx, bool new_context); // Call this when done with a context used to call a script function from c++, new_context is false if it was the active one with its state pushed.
+bool thread_exception_report(asIScriptContext* ctx); // Reports an exception that wasn't caught in a thread, returning true if thread_exception_end_program() must be called once the thread is done with the script engine.
+void thread_exception_end_program();
 void ShowAngelscriptMessages();
 int PreconfigureEngine(asIScriptEngine* engine);
 int ConfigureEngine(asIScriptEngine* engine);
