@@ -1,6 +1,8 @@
 /**
-	This property returns a string containing the current platform version, such as "6.2 (Build 9200)".
+	This property returns a string containing the current platform version, such as "10.0 (Build 26100)".
 	const string PLATFORM_VERSION;
+	## Remarks:
+		On Windows 11, the version still begins with 10.0. The build number is 22000 or more.
 */
 
 // example:

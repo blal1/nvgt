@@ -1,6 +1,8 @@
 /**
 	Return the size of the JSON object.
-	uint json_object::size();
+	uint json_object::size() const;
+	## Returns:
+		uint: the number of keys.
 	## Remarks:
 		Note that this function returns the number of top-level keys; it's not recursive.
 */

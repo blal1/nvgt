@@ -1,8 +1,10 @@
 /**
-	This property returns the number of bytes immediately available to be read from a stream.
-	const int available;
+	The number of bytes that are left to read.
+	const uint64 available;
 	## Remarks:
-		This property may not be implemented in all streams, for example decoders. If it is unavailable, it will return 0.
+		For files and plain datastreams, this is the number of bytes between the read position and the end.
+		Decoders, decompressors and similar streams don't know how much data will come out, so it can be 0 for them even though there is more to read. Don't use it as the condition of a loop with these, read until a read returns nothing instead.
+		If the stream is closed or can't be read, the value is 18446744073709551615, the biggest value of a uint64, and not 0. Check the active property first if this can happen.
 */
 
 // Example:

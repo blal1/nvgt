@@ -13,7 +13,7 @@ json_object@: a handle to the nested object, or null if the element is not an ob
 This method provides type-safe access to nested objects within an array. Use is_object() first to check if the element at the given index is actually an object.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
 	json_array@ users = parse_json("""[{"name": "Alice"}, {"name": "Bob"}]""");
 	json_object@ first_user = users.get_object(0);

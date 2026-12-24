@@ -1,20 +1,23 @@
 /**
-	Write a string into a stream.
-	uint write_string(string content);
+	Write a string so that read_string can read it back.
+	datastream& write_string(string value);
 	## Arguments:
-		* content: The content that is to be written.
+		* string value: the string to write.
 	## Returns:
-		uint: the number of bytes written.
+		datastream&: the stream itself, of the same class as the one the function was called on, so that calls can be chained.
 	## Remarks:
-		This method behaves differently depending on the binary flag:
-			* If binary is true, it prepends the number of bytes to write as a uint8.
-			* If binary is false, it will merely write the entire string.
+		What this method writes depends on the binary property:
+		* If binary is true, the default, the length of the string in bytes is written first, as a 7-bit encoded integer (see write_7bit_encoded). It takes 1 byte for a string of up to 127 bytes, 2 bytes up to 16383, and so on. The string follows. It can contain anything, including spaces, line breaks and null characters.
+		* If binary is false, only the string itself is written.
+		To write plain text to a file, use write, which never adds a length.
+		If an encoding was given when the stream was opened, the string is converted to it when binary is true.
 */
 
 // Example:
 void main() {
 	datastream ds;
-	ds.binary=true;
 	ds.write_string("Hello");
-	alert("Test", ds.read());
+	alert("example", ds.str().length()); // Will display 6: one byte for the length and 5 for the text.
+	ds.seek(0);
+	alert("example", ds.read_string()); // Will display Hello.
 }

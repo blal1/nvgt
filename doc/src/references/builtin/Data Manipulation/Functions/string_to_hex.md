@@ -10,7 +10,7 @@ Convert a string to its hexadecimal representation.
 string: the hexadecimal representation of the input data.
 
 ## Remarks:
-This function converts each byte of the input string into two hexadecimal characters. The output uses uppercase hexadecimal digits (A-F).
+This function converts each byte of the input string into two hexadecimal characters. The output uses lowercase letters (a-f).
 
 This is useful for displaying binary data in a human-readable format, or for transmitting binary data over text-only channels.
 
@@ -25,7 +25,7 @@ void main() {
 	string text = "Hello";
 	string hex = string_to_hex(text);
 	alert("Hex encoded", hex);
-	
+
 	// Convert binary data to hex for display
 	string binary_data = random_bytes(16);
 	alert("Random bytes (hex)", string_to_hex(binary_data));

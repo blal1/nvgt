@@ -10,25 +10,31 @@ Calculate the CRC32 checksum of a string.
 uint: the CRC32 checksum of the data, or 0 if the data is empty.
 
 ## Remarks:
-CRC32 (Cyclic Redundancy Check) is a widely-used checksum algorithm that provides good error detection capabilities. It is commonly used for detecting accidental changes to data, such as transmission errors or file corruption.
+This is the same CRC32 as in zip files and many other programs. If you store it with some data, you can check later that the data was not damaged by accident, for example because the computer was turned off while a file was being written.
 
-CRC32 is not suitable for cryptographic purposes or detecting intentional tampering. For security-sensitive applications, use a cryptographic hash function like `string_hash_sha256()` instead.
-
-The checksum is computed over the raw bytes of the input string.
+It doesn't protect against people: anyone can modify the data and compute the checksum again, and it is easy to find a different text with the same checksum. To compare files safely, use string_hash_sha256.
 
 ## Example:
 ```NVGT
+// Adds the checksum in front of the data, as 4 bytes.
+string add_checksum(const string&in data) {
+	datastream stream;
+	stream.write_uint(crc32(data));
+	stream.write(data);
+	return stream.str();
+}
+
+bool check_data(const string&in stored) {
+	if (stored.length() < 4) return false;
+	datastream stream(stored);
+	uint checksum = stream.read_uint();
+	return crc32(stored.substr(4)) == checksum;
+}
+
 void main() {
-	string data = "The quick brown fox jumps over the lazy dog";
-	uint checksum = crc32(data);
-	alert("CRC32 checksum", checksum);
-	
-	// Store checksum with data for later verification
-	string stored_data = data;
-	uint stored_checksum = checksum;
-	
-	// Later, verify the data hasn't changed
-	if (crc32(stored_data) == stored_checksum)
-		alert("Verification", "Data verified successfully");
+	string stored = add_checksum("level 5, 300 coins");
+	alert("The data is", check_data(stored) ? "intact" : "damaged"); // Displays intact.
+	stored[10] = "?";
+	alert("The data is", check_data(stored) ? "intact" : "damaged"); // Displays damaged.
 }
 ```

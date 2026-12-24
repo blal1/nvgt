@@ -1,14 +1,21 @@
 /**
-	Write the value of a 16-bit integer into a stream.
-	uint write_int16(int16 content);
+	Write a 16-bit integer to a stream.
+	datastream& write_int16(int16 value);
 	## Arguments:
-		* content: The content that is to be written.
+		* int16 value: the value to write. It can be from -32768 to 32767.
 	## Returns:
-		uint: the number of bytes written.
+		datastream&: the stream itself, of the same class as the one the function was called on, so that calls can be chained.
+	## Remarks:
+		This writes exactly 2 bytes, which `read_int16()` can read back. The bytes are in the order that was chosen when the stream was opened, see the datastream_byte_order enumeration. Whoever reads the data must use the same order as whoever wrote it.
+		If the binary property is false, the number is written as text. Nothing is added after it, so write a space or a line break yourself between two numbers, otherwise they can't be told apart when reading.
+		To know whether writing worked, check the good property.
 */
 
 // Example:
 void main() {
 	datastream ds;
-	ds.write_int16(4);
+	ds.write_int16(-3000);
+	alert("example", ds.str().length()); // Will display 2, the number of bytes in the stream.
+	ds.seek(0);
+	alert("example", "" + ds.read_int16()); // Will display -3000.
 }

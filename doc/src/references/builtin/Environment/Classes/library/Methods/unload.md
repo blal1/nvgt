@@ -1,7 +1,7 @@
 # unload
 Unloads the currently loaded library.
 
-`bool unload();`
+`bool library::unload();`
 
 ## Returns:
 bool: true if the library was unloaded successfully, false if no library was loaded.

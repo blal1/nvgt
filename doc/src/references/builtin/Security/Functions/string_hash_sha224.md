@@ -4,28 +4,23 @@ Calculate the SHA-224 hash of a string.
 `string string_hash_sha224(const string&in data, bool binary = false);`
 
 ## Arguments:
-* const string&in data: the data to hash.
-* bool binary: if true, return the raw binary hash; if false (default), return a hexadecimal string.
+* const string&in data: the data to hash, which can be text or binary data of any length.
+* bool binary = false: if true, return the raw bytes of the hash; if false, return them as hexadecimal digits.
 
 ## Returns:
-string: the SHA-224 hash of the data. The hash is 28 bytes in binary form or 56 hexadecimal characters in string form.
+string: the SHA-224 hash of the data, which is 28 bytes if binary is true or 56 lowercase hexadecimal digits otherwise.
 
 ## Remarks:
-SHA-224 is a truncated version of SHA-256, producing a 224-bit (28-byte) hash value. It provides a good balance between security and hash size when a full 256-bit hash is not needed.
+SHA-224 is a variant of SHA-256 with a shorter result. It takes the same time to compute. Use it only when another program or a protocol requires this size.
 
-SHA-224 is part of the SHA-2 family of hash functions and is considered cryptographically secure for most applications.
+Don't use it alone for passwords, and don't expect it to stop somebody from modifying a file if the hash is stored where they can change it too. The introduction of the Security section explains why.
 
 ## Example:
 ```NVGT
 void main() {
-	string message = "Hello, World!";
-	
-	// Get hexadecimal hash
-	string hex_hash = string_hash_sha224(message);
-	alert("SHA-224 (hex)", hex_hash);
-	
-	// Get binary hash
-	string binary_hash = string_hash_sha224(message, true);
-	alert("SHA-224 (binary length)", binary_hash.length() + " bytes");
+	string hash = string_hash_sha224("abc");
+	alert("SHA-224 of abc", hash); // Displays 23097d223405d8228642a477bda255b32aadbce4bda0b3f7e36c9da7
+	alert("Length in binary form", string_hash_sha224("abc", true).length() + " bytes"); // Displays 28 bytes.
+	alert("With another letter", string_hash_sha224("abd")); // A small change gives a completely different hash.
 }
 ```

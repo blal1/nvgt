@@ -1,14 +1,21 @@
 /**
-	Write the value of a 64-bit unsigned integer into a stream.
-	uint write_uint64(uint64 content);
+	Write a 64-bit unsigned integer to a stream.
+	datastream& write_uint64(uint64 value);
 	## Arguments:
-		None.
+		* uint64 value: the value to write.
 	## Returns:
-		uint64: The data that was read from the stream or 0 on failure.
+		datastream&: the stream itself, of the same class as the one the function was called on, so that calls can be chained.
+	## Remarks:
+		This writes exactly 8 bytes, which `read_uint64()` can read back. The bytes are in the order that was chosen when the stream was opened, see the datastream_byte_order enumeration. Whoever reads the data must use the same order as whoever wrote it.
+		If the binary property is false, the number is written as text. Nothing is added after it, so write a space or a line break yourself between two numbers, otherwise they can't be told apart when reading.
+		To know whether writing worked, check the good property.
 */
 
 // Example:
 void main() {
 	datastream ds;
-	ds.write_uint64(50);
+	ds.write_uint64(5000000000);
+	alert("example", ds.str().length()); // Will display 8, the number of bytes in the stream.
+	ds.seek(0);
+	alert("example", "" + ds.read_uint64()); // Will display 5000000000.
 }

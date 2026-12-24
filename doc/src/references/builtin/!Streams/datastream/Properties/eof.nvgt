@@ -1,14 +1,19 @@
 /**
-	This property will be true on a stream when it has no more data to read.
+	This property will be true on a stream after an attempt to read past its end.
 	const bool eof;
+	## Remarks:
+		Reading the last byte is not enough to make this true: something has to be missing. If a stream contains 5 bytes and you read 5, eof is still false, and it only becomes true with the next read. For this reason, check whether the read itself returned something, or the fail property, rather than eof alone.
+		After eof becomes true, nothing more can be read until you seek back, unless the skip_eof property is true.
 */
 
 // Example:
 void main() {
 	datastream ds("hello");
-	alert("example", ds.eof); // Will show false because we always start at the beginning of a default datastream, thus there is data to read.
-	ds.read();
-	alert("example", ds.eof); // Will now show true because any further .read calls will fail as we have reached the end of the stream.
+	ds.read(5);
+	alert("example", ds.eof); // Will show false, because the 5 bytes that were asked for were there.
+	ds.read(1);
+	alert("example", ds.eof); // Will now show true, because there was nothing left to read.
 	ds.seek(3);
-	alert("example", ds.eof); // Will again show false because we are no longer at the end of the stream.
+	alert("example", ds.eof); // Will show false again, because we went back.
+	alert("example", ds.read(2)); // Will show "lo".
 }

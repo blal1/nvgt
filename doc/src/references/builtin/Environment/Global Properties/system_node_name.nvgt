@@ -1,5 +1,5 @@
 /**
-	This property returns the node name, or another word, host name, of your system.
+	This property returns the node name, in other words the name of the computer on the network.
 	const string system_node_name;
 */
 

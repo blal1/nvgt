@@ -16,16 +16,14 @@ This function is similar to the Unix `touch` command, but it only updates the mo
 The file must already exist for this function to succeed. To create a file if it doesn't exist, use a file stream or `file_put_contents()` first.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
-	// Update file's modification time to now
-	if (file_touch("myfile.txt")) {
-		alert("Success", "File timestamp updated");
+	file_put_contents("touch_example.txt", "something");
+	timestamp yesterday = timestamp() - 24 * 60 * 60 * int64(1000000); // Timestamps count in microseconds.
+	if (file_touch("touch_example.txt", yesterday)) {
+		datetime dt = file_get_date_modified("touch_example.txt");
+		alert("Modified on", dt.year + "-" + dt.month + "-" + dt.day);
 	}
-	
-	// Set to a specific time
-	timestamp t;
-	t = timestamp();  // Current time
-	file_touch("myfile.txt", t);
+	file_delete("touch_example.txt");
 }
 ```

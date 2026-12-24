@@ -1,22 +1,23 @@
 /**
-	Get a value out of a JSON object using a query.
-	var@ json_object::opCall(const string&in query);
+	Get a value that is deep inside a JSON object using a query.
+	var@ json_object::opCall(const string&in path, var@ default_value = null) const;
 	## Arguments:
-		* const string&in query: the JSON query (see the remarks section for details).
+		* const string&in path: where the value is (see remarks).
+		* var@ default_value = null: what to return if there is nothing there.
 	## Returns:
-		var@: a handle to the object, null if not found.
+		var@: the value, or default_value if it couldn't be found.
 	## Remarks:
-		Queries are formatted like so:
-		> first_field.subfield.subfield
-		It can be as nested as you like.
-		This method also works on json_array's, and you access array indexes just with their raw numbers, like so:
-		> world.players.0
+		The path is made of names separated by dots, such as `world.player.name`. To go into an array, add an index in brackets after its name, such as `world.players[0].name`.
+		This way you don't have to check that each level exists. If any part of the path is missing, you receive the default value.
+		Names that contain a dot or a bracket can't be reached this way.
 */
 
 // Example:
 void main() {
-	string data = """{"countries":{"us":["Colorado", "Kansas", "Minnesota"]}}""";
+	string data = """{"world": {"players": [{"name": "Alex"}, {"name": "Sam"}]}}""";
 	json_object@ o = parse_json(data);
-	string locations = o("countries.us");
-	alert("My favorite states are", locations);
+	string name = o("world.players[1].name", "nobody");
+	alert("The second player is", name); // Displays Sam.
+	name = o("world.players[5].name", "nobody");
+	alert("The sixth player is", name); // Displays nobody.
 }

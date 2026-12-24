@@ -1,21 +1,25 @@
 /**
-	Read a string from a stream.
+	Read a string that was written by write_string.
 	string read_string();
-	## Arguments:
-		None.
 	## Returns:
-		string: The data that was read from the stream or an empty string on failure.
+		string: the string that was read, or an empty string on failure.
 	## Remarks:
-		This method behaves differently depending on the binary flag:
-			* If binary is true, it expects the number of bytes to read to be prepended to the string as a uint8.
-			* If binary is false, it will read a single word from the string using any whitespace as its boundary.
-		Typically it is only useful to call this function if the good property on the stream is true, therefor you can query the stream's good property in a loop to see if you should continue reading data if you are trying to perform some sort of buffered reading of a stream.
+		What this method expects depends on the binary property:
+		* If binary is true, the default, the string must be preceded by its length in bytes, stored as a 7-bit encoded integer (see write_7bit_encoded). This is what write_string writes.
+		* If binary is false, a single word is read. Spaces and line breaks before the word are skipped, and reading stops at the next one.
+		To read ordinary text, such as a text file, use read, read_line or read_until instead. On such data this method would take the first character for a length.
+		If an encoding was given when the stream was opened, the string is converted from it to UTF-8 when binary is true.
 */
 
 // Example:
 void main() {
-	datastream ds("Hello there,\nI am a string wrapped in a sstream!");
-	ds.binary=false;
-	alert("example", ds.read_string()); // Returns "Hello".
-	alert("example", ds.read_string()); // Returns "there,".
+	datastream ds;
+	ds.write_string("Two words").write_string("and more");
+	ds.seek(0);
+	alert("example", ds.read_string()); // Will display "Two words".
+	alert("example", ds.read_string()); // Will display "and more".
+	datastream text("Hello there,\nfriend!");
+	text.binary = false;
+	alert("example", text.read_string()); // Will display "Hello".
+	alert("example", text.read_string()); // Will display "there,".
 }

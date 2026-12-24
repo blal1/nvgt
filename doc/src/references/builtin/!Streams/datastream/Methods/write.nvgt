@@ -1,20 +1,26 @@
 /**
 	Write raw bytes to a stream.
-	uint write(string content);
+	uint write(const string&in data);
 	## Arguments:
-		* content: The content that is to be written.
+		* const string&in data: the data to write.
 	## Returns:
-		uint: the number of bytes written.
+		uint: the number of bytes by which the write position moved, or 0 if the stream can't be written.
 	## Remarks:
-		If needed, you can use the returned value to verify whether the data you intended to write to the stream was written successfully by checking whether the return value of this function matches the length of the data you passed to it.
+		The string is written as it is, without a length or a line ending. To store strings that you want to read back one by one, use write_string, or write a separator between them.
+		For files and plain datastreams, the write worked if the returned value is the length of the data. Streams that have no position, such as encoders, compressors and discarding_writer, return 0 even when everything went well. Check their good property instead.
+		If the position is not at the end, existing data is replaced.
 */
 
 // Example:
 void main() {
-	// This time we'll use a file which is another type of datastream to show how the functions in this datastream class work on it's children.
-	file f("test.txt", "wb");
+	file f("write_example.txt", "w");
+	if (!f.active) {
+		alert("Error", "The file could not be created.");
+		return;
+	}
 	string data = "This is a test file";
 	bool success = f.write(data) == data.length();
 	f.close();
-	alert("Information", "The file with the data has been " + (success? "successfully" : "unsuccessfully") + " written");
+	alert("Information", success ? "The data was written" : "The data could not be written");
+	file_delete("write_example.txt");
 }

@@ -2,10 +2,14 @@
 This enum holds various constants that can be passed to the regular expression classes in order to change their behavior.
 
 ## Notes:
-Portions of this regexp_options documentation were Copied from POCO header files.
+Portions of this regexp_options documentation were copied from POCO header files.
 * Options marked [ctor] can be passed to the constructor of regexp objects.
 * Options marked [match] can be passed to match, extract, split and subst.
 * Options marked [subst] can be passed to subst.
+
+Combine several options with the `|` operator. The result is an integer: the functions and methods accept it as it is, but the constructor of the regexp class needs a conversion, for example `regexp_options(RE_UTF8 | RE_CASELESS)`.
+
+RE_UTF8 is the default everywhere. When you pass other options, add it back, otherwise accented letters are treated as several characters.
 
 See the PCRE documentation for more information.
 

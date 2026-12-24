@@ -18,20 +18,20 @@ This function only finds directories, not files. To find files, use `find_files(
 
 The function accepts absolute or relative paths. The special entries `.` (current directory) and `..` (parent directory) are excluded from results.
 
-**Note:** The path should not end with a trailing slash or backslash.
+The returned strings are only names, without the path that you gave. Add it back before you use them, as in the example. They are in no particular order, so sort the array if the order matters.
+
+The search doesn't go into subdirectories. Hidden directories, whose name starts with a dot, are included on Windows but not on the other platforms.
+
+The path itself should not end with a slash or backslash: write `sounds/*`, not `sounds/`.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
-	// Find all directories in the current folder
-	string[]@ dirs = find_directories("*");
-	
-	for (uint i = 0; i < dirs.length(); i++) {
-		screen_reader_speak(dirs[i], false);
-	}
-	
-	// Find directories matching a pattern
-	string[]@ levels = find_directories("level_*");
-	alert("Found", levels.length() + " level directories");
+	directory_create("find_example/forest");
+	directory_create("find_example/cave");
+	string[]@ levels = find_directories("find_example/*");
+	levels.sort_ascending();
+	for (uint i = 0; i < levels.length(); i++) alert("Level", levels[i] + " is in find_example/" + levels[i]); // Displays cave, then forest.
+	directory_delete("find_example");
 }
 ```

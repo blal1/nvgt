@@ -1,26 +1,28 @@
 /**
-	Encrypts a string using the AES 256 bit CBC algorithm.
-	string string_aes_encrypt(const string&in the_data, const string&in the_key)
+	Encrypts a string using the AES algorithm, with a 256 bit key and the CBC mode.
+	string string_aes_encrypt(const string&in plaintext, string key);
 	## Arguments:
-		* const string&in the_data: The data to be encrypted.
-		* const string&in the_key: The key to encrypt the data with.
+		* const string&in plaintext: the text or binary data to encrypt.
+		* string key: the key, which is also needed to decrypt the data.
 	## Returns:
-		string: Encrypted ciphertext on success or an empty string on failure.
+		string: the encrypted data, or an empty string if plaintext is empty.
 	## Remarks:
-		The Advanced Encryption Standard (AES) is a publicly available algorithm for encrypting data which is trusted world wide at the time of implementation into NVGT. This algorithm takes as input some plain text or binary data, then converts that data into unreadable bytes given an encryption key known only to the programmer. Only with the correct encryption key can the data returned from this function be converted (deciphered) back into the original, unencrypted data.
-		For anyone interested in more details or who wants more control over the AES encryption such as by providing your own initialization vector, see the aes_encrypt datastream class which gives this control. In the case of this high level encryption function, NVGT will derive an initialization vector from the encryption key provided using hashes, bitwise math, and any other custom security functions a c++ programmer wishes to add to their own version of NVGT. For most users, this is not a concern and most will not even need to know what an initialization vector is to safely use the encryption provided by this function.
+		The key can be any string. The function computes the SHA-256 hash of it, and uses the 32 bytes of the result as the key of the cipher. The initialization vector of the CBC mode is also computed from this hash.
+		This has consequences that you should know:
+		* The same text encrypted with the same key always gives the same result. Somebody who sees two encrypted texts can tell whether they are identical, or whether they begin with the same 16 bytes or more. If this matters, add 16 random bytes from random_bytes at the beginning of the text, and remove them after you decrypt it.
+		* A single hash is very quick to compute, so a short or common password used as the key can be found by trying many of them. Use a long random key, for example from random_bytes.
+		* Nothing proves that the data was not modified. Don't consider that data is trustworthy because it could be decrypted.
+		* A key that is written in your game can be extracted from it. See the introduction of the Security section.
+		The result is binary data, whose length is the next multiple of 16 bytes that is greater than the length of the text. Use string_base64_encode or string_to_hex if you need to put it in a text file.
+		To encrypt big files or to have a different result each time, see the asset_encryptor stream, which uses a random nonce but doesn't detect modifications either.
 */
 
 // Example:
 void main() {
-	string plaintext = "Hello, I am a string!";
-	string encrypted_text = string_aes_encrypt(plaintext, "nvgt_example_key_for_docs");
-	// Prove that the text was encrypted by showing a base64 encoded version of it to the user. We encode the encrypted data for display because it may contain unprintable characters after encryption.
-	alert("example", string_base64_encode(encrypted_text));
-	string decrypted_text = string_aes_decrypt(encrypted_text, "wrong_nvgt_example_key_for_docs");
-	// Show that the text could not be decrypted because the wrong key was provided.
-	alert("example", decrypted_text); // The dialog will be empty because decrypted_text is an empty string due to decryption failure.
-	// Now show how the text can indeed be decrypted with the proper key.
-	decrypted_text = string_aes_decrypt(encrypted_text, "nvgt_example_key_for_docs");
-	alert("example", decrypted_text);
+	string key = "nvgt_example_key_for_docs";
+	string encrypted = string_aes_encrypt("Hello, I am a string!", key);
+	// The encrypted data contains characters that can't be displayed, so encode it first.
+	alert("Encrypted", string_base64_encode(encrypted));
+	alert("Length", encrypted.length() + " bytes"); // Displays 32 bytes.
+	alert("Decrypted", string_aes_decrypt(encrypted, key));
 }

@@ -8,6 +8,7 @@
 		bool: true if the file was extracted, false otherwise.
 	## Remarks:
 		This fails if the pack is not open for reading, if it doesn't contain the requested file, or if the destination can't be written.
+		If you extract every file of a pack that you didn't make, don't use the internal names directly as paths: a name such as `../../something` would write outside of your directory.
 */
 
 // Example:

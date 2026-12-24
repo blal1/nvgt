@@ -3,12 +3,12 @@
 	const string DIRECTORY_APPDATA;
 	## remarks:
 		A slash character is already appended to the directory returned by this property.
-		This function may return different values depending on the operating system the application is being run on.
-			* On Windows, usually C:\Users\%username%\appdata\roaming/.
+		This property may return different values depending on the operating system the application is being run on.
+			* On Windows, usually C:\Users\%username%\AppData\Roaming\.
 			* on macOS, usually ~/Library/Preferences/.
 			* on Linux, usually ~/.config/.
 			* on Android, the app's internal storage path.
-		In any case, the directory returned should be writable.
+		In any case, the directory returned should be writable. It is shared by all programs, so create a directory for your game in it, or let `DIRECTORY_PREFERENCES()` do all of this for you.
 */
 
 // example:

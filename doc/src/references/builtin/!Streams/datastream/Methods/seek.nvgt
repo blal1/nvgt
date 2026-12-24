@@ -1,21 +1,21 @@
 /**
-	Seek to an offset in the datastream.
-	bool seek(int offset);
+	Move to a position in the stream.
+	bool seek(uint64 offset);
 	## Arguments:
-		offset: The byte offset you wish to seek to.
+		* uint64 offset: the position to move to, in bytes from the beginning of the stream.
 	## Returns:
-		bool: Returns true if the stream could seek, false otherwise.
+		bool: true if the stream could be moved, false otherwise.
 	## Remarks:
-		Note that most datastreams do not support seeking as this would result in needing to store more data in memory than we are comfortable with, however, file objects and raw datastreams that read from a string do support seeking. Other than these stream types, you should assume that seek operations are not supported unless otherwise documented.
+		If the stream can both be read and written, both positions are moved. Use rseek or wseek to move only one of them.
+		Files, plain datastreams and files opened from a pack support this. Most streams that are connected to another one, such as encoders and compressors, don't. If you need to go back in decoded data, read all of it into a plain datastream first.
+		Seeking back after the end was reached is allowed, and makes the eof and fail properties false again. On the other hand, a seek that fails, for example because the position is past the end of a plain datastream, leaves fail set to true, and the stream then has to be opened again. Compare the position with the size first if it comes from data you don't control.
 */
 
 // Example:
 void main() {
-	datastream ds;
-	if (!ds.open("this is a demonstration")) {
-		alert("Oh no", "Maybe this could happen for a file but it should never happen for a basic datastream!");
-		exit();
-	}
-		ds.seek(10);
-alert("example", ds.read()); // Will display "demonstration".
+	datastream ds("this is a demonstration");
+	ds.seek(10);
+	alert("example", ds.read()); // Will display "demonstration".
+	ds.seek(0);
+	alert("example", ds.read(4)); // Will display "this".
 }

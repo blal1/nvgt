@@ -4,7 +4,9 @@
 	## Arguments:
 		* const string&in key: the key of the object to get.
 	## Returns:
-		var@: a handle to the object, or null if not found.
+		var@: the value, or an empty var if there is no such key. The handle itself is never null.
+	## Remarks:
+		Converting an empty var to a string or a number throws an exception, so use the get method with a default value if the key may be missing.
 */
 
 // Example:

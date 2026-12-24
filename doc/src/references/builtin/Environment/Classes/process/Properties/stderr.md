@@ -1,26 +1,23 @@
 # stderr
-Returns a datastream for reading from the process's standard error.
+A stream from which you can read the error messages of the program.
 
-`datastream@ stderr { get; }`
+`const datastream@ process::stderr;`
 
 ## Remarks:
-This property returns a readable datastream connected to the child process's stderr pipe. It is only available when the process was launched with the `PROCESS_PIPE_STDERR` flag.
+This is null unless the program was started with PROCESS_PIPE_STDERR, or with PROCESS_CAPTURE which includes it.
 
-If you want to merge stderr into stdout instead of handling them separately, use the `PROCESS_STDERR_TO_STDOUT` flag instead of `PROCESS_PIPE_STDERR`.
+If you don't need to distinguish errors from normal output, combine PROCESS_PIPE_STDOUT with PROCESS_STDERR_TO_STDOUT and only use stdout. This is also safer when a program writes a lot of errors, because you then have a single stream to read.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
-	// Launch a command that might produce errors
-	process@ p = run({"git", "status"}, PROCESS_CAPTURE | PROCESS_PIPE_STDERR);
+	string[] command = {"sh", "-c", "echo normal; echo wrong 1>&2"};
+	if (system_is_windows) command = {"cmd", "/c", "echo normal& echo wrong 1>&2"};
+	process@ p = run(command, PROCESS_CAPTURE);
 	if (@p == null) return;
-	
-	p.wait();
-	
+	string output = p.read();
 	string errors = p.stderr.read();
-	if (errors.length() > 0)
-		alert("Errors", errors);
-	else
-		alert("Output", p.read());
+	alert("Output", output); // Displays normal.
+	alert("Errors", errors); // Displays wrong.
 }
 ```

@@ -1,25 +1,28 @@
 # wait
-Blocks until the process exits and returns its exit code.
+Blocks until the program ends and returns its exit code.
 
-`int wait();`
+`int process::wait();`
 
 ## Returns:
-int: the exit code of the process, or -1 if the process handle is invalid.
+int: the exit code of the program, or -1 if the object is not valid.
 
 ## Remarks:
-This method blocks the calling thread until the child process terminates. It is important to call wait() on any process you spawn to properly clean up system resources associated with the process.
+Most programs return 0 when everything went well, and another number for an error.
 
-If you need non-blocking behavior, check the `running` property before calling wait(), or use a timer-based polling loop.
+Your game does nothing else while it waits, so its window stops answering. If the program can take some time, check the running property in your game loop instead, and call wait when it is false.
+
+If you asked for the output of the program, read it before you call this, otherwise both programs can block each other. The page of the process class explains this.
+
+The exit code of a program that was started with PROCESS_BACKGROUND is not known, and is always 0.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
-	process@ p = run({"ping", "-n", "2", "localhost"}, PROCESS_CAPTURE);
+	string[] command = {"sh", "-c", "exit 3"};
+	if (system_is_windows) command = {"cmd", "/c", "exit 3"};
+	process@ p = run(command);
 	if (@p == null) return;
-	
-	// Wait for ping to complete
 	int exit_code = p.wait();
-	
-	alert("Done", "Process exited with code: " + exit_code);
+	alert("The program returned", exit_code); // Displays 3.
 }
 ```

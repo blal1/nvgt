@@ -1,784 +1,603 @@
 # Serialization Tutorial
 
-Serialization is the process of converting data structures in your game—such as player statistics, inventory items, and world state—into a format that can be saved to disk and later restored. This tutorial covers the various serialization options available in NVGT, from simple key-value storage to complex nested data structures.
+When your game ends, everything that is in its variables is lost. If the player should find their level, their inventory or their settings again the next day, the game has to write them to a file, and read them when it starts. Turning the variables of a program into a string that can be stored is called serialization, and turning the string back into variables is called deserialization.
 
-## Why Serialization Matters
+In this tutorial, you will first save a few values, then make this work when the file is missing or damaged, when you release a new version of your game, and when your data is made of your own classes. The last parts present other formats, for settings and for exchanging data with other programs, and a complete small game.
 
-Every game that tracks progress needs to save and load data. Consider what you might need to persist:
+You should already know variables, functions, arrays and classes. All the programs can be copied into a file and run.
 
-* Player position, health, and inventory
-* Game settings and preferences
-* High scores and achievements
-* Level progress and unlocked content
-* Multiplayer state synchronization
+## What should be saved?
 
-NVGT provides several approaches to serialization, each suited to different needs.
+Begin by making a list of what the game needs in order to continue. Save what can't be found in another way, and nothing more. For example:
 
-## Dictionary Serialization
+* If the game is only saved between two levels, save the number of the level, but not the position of the player, because each level begins in the same place.
+* Save the inventory, the score and the quests that are finished, since they depend on what the player did.
+* Don't save the sounds that are playing or the objects that load them. Save what is needed to start them again, such as a filename.
+* Don't save what can be calculated. If the maximum health depends on the level, the level is enough.
 
-The simplest and most flexible way to save game data in NVGT is using the `dictionary` class with its built-in `serialize()` method.
+## A first saved game
 
-### Basic Usage
+The easiest way to serialize several values is to put them in a dictionary, which gives a name to each of them. Its serialize method turns everything into one string, and the deserialize function creates a dictionary from such a string.
 
 ```NVGT
-void save_game() {
-    dictionary save_data;
-    
-    // Store various types of data
-    save_data["player_name"] = "Hero";
-    save_data["health"] = 100;
-    save_data["score"] = 50000;
-    save_data["alive"] = true;
-    save_data["play_time"] = 3600.5;
-    
-    // Serialize to a string
-    string data = save_data.serialize();
-    
-    // Write to file
-    file f;
-    f.open("savegame.dat", "wb");
-    f.write(data);
-    f.close();
-}
-
-void load_game() {
-    // Read from file
-    file f;
-    f.open("savegame.dat", "rb");
-    string data = f.read();
-    f.close();
-    
-    // Deserialize back to dictionary
-    dictionary@ save_data = deserialize(data);
-    
-    if (save_data is null) {
-        alert("Error", "Failed to load save data!");
-        return;
-    }
-    
-    // Retrieve values
-    string player_name;
-    int health, score;
-    bool alive;
-    double play_time;
-    
-    save_data.get("player_name", player_name);
-    save_data.get("health", health);
-    save_data.get("score", score);
-    save_data.get("alive", alive);
-    save_data.get("play_time", play_time);
+void main() {
+	// Save.
+	dictionary data;
+	data["name"] = "Alex";
+	data["level"] = 3;
+	data["health"] = 87.5;
+	if (!file_put_contents("first.sav", data.serialize())) {
+		alert("Error", "The game could not be saved.");
+		return;
+	}
+	// Load. In a real game, this would happen the next time that the program is run.
+	dictionary@ loaded = deserialize(file_get_contents("first.sav"));
+	string name;
+	int level;
+	double health;
+	loaded.get("name", name);
+	loaded.get("level", level);
+	loaded.get("health", health);
+	alert("Loaded", name + " is at level " + level + " with " + health + " health.");
+	file_delete("first.sav"); // Only because this is an example.
 }
 ```
 
-### Supported Types
+The get method looks for a name in the dictionary and puts the value in the variable that you give it.
 
-The serialization system supports:
+The names are what makes this method comfortable. The order in which you store the values doesn't matter, and you can add new ones later without making the old files unreadable. A name that is misspelled is not an error for the compiler, though, so check that you write exactly the same one when you save and when you load.
 
-* **Primitives**: `bool`, `int8`-`int64`, `uint8`-`uint64`, `float`, `double`
-* **Strings**: Full Unicode support
-* **Dictionaries**: Can be nested
-* **Arrays**: Of any supported type
-* **Vectors**: The `vector` type (3D coordinates)
-* **JSON objects and arrays**: `json_object`, `json_array`
-* **Custom classes**: With proper serialization support (see below)
+The string is not text that you can edit. It contains binary data, so if you use the file class instead of file_put_contents and file_get_contents, open the file with the "wb" and "rb" modes.
 
-### Nested Data
+## Values that are missing
 
-Dictionaries can contain other dictionaries and arrays:
+What happens if the file doesn't contain a value that you ask for? The get method returns false, and you can't rely on what the variable contains after that. In particular, a value that you gave to the variable before the call is not kept. This is different from BGT, where the variable didn't change.
+
+So set the default value after a get that failed:
 
 ```NVGT
-void save_complex_data() {
-    // Player inventory as an array of dictionaries
-    dictionary[] inventory;
-    
-    dictionary sword;
-    sword["name"] = "Iron Sword";
-    sword["damage"] = 15;
-    sword["weight"] = 5.5;
-    inventory.insert_last(sword);
-    
-    dictionary shield;
-    shield["name"] = "Wooden Shield";
-    shield["defense"] = 10;
-    shield["weight"] = 3.0;
-    inventory.insert_last(shield);
-    
-    // Player stats
-    dictionary stats;
-    stats["strength"] = 12;
-    stats["dexterity"] = 14;
-    stats["intelligence"] = 10;
-    
-    // Main save data
-    dictionary save_data;
-    save_data["player_name"] = "Hero";
-    save_data["level"] = 5;
-    save_data["inventory"] = inventory;
-    save_data["stats"] = stats;
-    save_data["position"] = vector(100.5, 50.0, 0.0);
-    
-    // All nested data is serialized automatically
-    string data = save_data.serialize();
-    
-    // Save to file...
-}
-
-void load_complex_data() {
-    // Read and deserialize...
-    dictionary@ save_data = deserialize(file_contents);
-    
-    // Retrieve nested dictionary
-    dictionary@ stats;
-    save_data.get("stats", @stats);
-    
-    int strength;
-    stats.get("strength", strength);
-    
-    // Retrieve array of dictionaries
-    dictionary[]@ inventory;
-    save_data.get("inventory", @inventory);
-    
-    for (uint i = 0; i < inventory.length(); i++) {
-        string item_name;
-        inventory[i].get("name", item_name);
-        // Process each item...
-    }
-    
-    // Retrieve vector
-    vector pos;
-    save_data.get("position", pos);
+void main() {
+	dictionary data; // Imagine that this was loaded from a file.
+	data["level"] = 3;
+	int level, coins;
+	if (!data.get("level", level)) level = 1;
+	if (!data.get("coins", coins)) coins = 100; // There are no coins in the data, so the default is used.
+	alert("Values", "Level " + level + ", " + coins + " coins"); // Displays level 3, 100 coins.
 }
 ```
 
-### Serializing Custom Classes
-
-Your own classes can support serialization by implementing two special methods:
-
-1. A constructor that takes a `dictionary@` parameter
-2. An `opCast` method that returns `dictionary@`
+Writing this for each value takes time. The dget.nvgt include has short functions that do it: dgetn for numbers, dgets for strings, dgetb for booleans and dgetsl for arrays of strings. They receive the dictionary, the name and the default value. The rest of this tutorial uses them.
 
 ```NVGT
-class Player {
-    string name;
-    int health;
-    int max_health;
-    int level;
-    int experience;
-    vector position;
-    
-    // Normal constructor
-    Player() {
-        name = "New Player";
-        health = 100;
-        max_health = 100;
-        level = 1;
-        experience = 0;
-        position = vector(0, 0, 0);
-    }
-    
-    // Deserialization constructor
-    Player(dictionary@ data) {
-        data.get("name", name);
-        data.get("health", health);
-        data.get("max_health", max_health);
-        data.get("level", level);
-        data.get("experience", experience);
-        data.get("position", position);
-    }
-    
-    // Serialization method
-    dictionary@ opCast() {
-        dictionary d;
-        d["name"] = name;
-        d["health"] = health;
-        d["max_health"] = max_health;
-        d["level"] = level;
-        d["experience"] = experience;
-        d["position"] = position;
-        return d;
-    }
+#include "dget.nvgt"
+
+void main() {
+	dictionary data;
+	data["level"] = 3;
+	int level = dgetn(data, "level", 1);
+	int coins = dgetn(data, "coins", 100);
+	string name = dgets(data, "name", "Unknown");
+	alert("Values", name + ", level " + level + ", " + coins + " coins"); // Displays Unknown, level 3, 100 coins.
+}
+```
+
+## Where to put the file
+
+The examples of this tutorial write in the current directory, so that you can find the files easily. Don't do this in a finished game: the player may have installed it in a place where programs aren't allowed to write.
+
+Use get_preferences_path, which gives you a directory made for this on each system, and creates it if necessary. The path it returns already ends with a separator:
+
+```NVGT
+string save_filename() {
+	return get_preferences_path("My Company", "My Game") + "game.sav";
+}
+```
+
+Choose the two names once and for all. If you change them in a later version, the game will look in another directory, and your players will think that their games are lost.
+
+## Files that are missing or damaged
+
+There are four situations that your loading code should handle:
+
+* The file doesn't exist. This is normal the first time that the game is run.
+* The file is empty, or it is something else than a saved game. In this case, deserialize returns an empty dictionary. It never returns null.
+* The beginning of the file is right but the rest is damaged, for example because the computer was turned off while the file was being written. In this case, deserialize throws an exception. Without a try block, this would stop your game.
+* The file can be read, but contains values that make no sense, because the player modified it or because there was a mistake in a previous version of your game.
+
+The following function deals with the first three. It returns null when there is nothing that can be used. The dictionary contains a value named version, which will also be useful in the next section.
+
+```NVGT
+#include "dget.nvgt"
+
+dictionary@ load_data(const string&in filename) {
+	if (!file_exists(filename)) return null;
+	try {
+		dictionary@ data = deserialize(file_get_contents(filename));
+		if (!data.exists("version")) return null; // This is not one of our files.
+		return data;
+	} catch {
+		return null; // The file is damaged.
+	}
 }
 
 void main() {
-    // Create and configure player
-    Player hero;
-    hero.name = "Champion";
-    hero.level = 10;
-    hero.position = vector(500, 300, 0);
-    
-    // Serialize including the custom class
-    dictionary save_data;
-    save_data["player"] = @hero;
-    
-    string data = save_data.serialize();
-    
-    // Later, deserialize
-    dictionary@ loaded = deserialize(data);
-    
-    // Retrieve the player object
-    Player@ loaded_player = cast<Player@>(loaded["player"]);
-    
-    if (loaded_player !is null) {
-        alert("Loaded", "Welcome back, " + loaded_player.name + "!");
-    }
+	dictionary data;
+	data["version"] = 1;
+	data["health"] = 5000;
+	string text = data.serialize();
+	file_put_contents("good.sav", text);
+	file_put_contents("damaged.sav", text.substr(0, text.length() - 5)); // The end is missing.
+	file_put_contents("other.sav", "This is not a saved game.");
+	string[] files = {"good.sav", "damaged.sav", "other.sav", "missing.sav"};
+	for (uint i = 0; i < files.length(); i++) {
+		dictionary@ loaded = load_data(files[i]);
+		if (@loaded == null) {
+			alert(files[i], "This file can't be used.");
+			continue;
+		}
+		// The fourth situation: don't accept impossible values.
+		int health = dgetn(loaded, "health", 100);
+		if (health < 1 or health > 100) health = 100;
+		alert(files[i], "Loaded with " + health + " health.");
+	}
+	for (uint i = 0; i < files.length(); i++) file_delete(files[i]);
 }
 ```
 
-## JSON Serialization
+Values that are used as an index in an array are the most important ones to check, because a wrong one throws an exception much later, in a part of the game that seems to have nothing to do with loading.
 
-For human-readable save files or web API communication, NVGT provides JSON support through `json_object` and `json_array` classes.
+When a file can't be used, don't silently begin a new game and save over it. Tell the player, and keep the file, since it may be possible to repair it.
 
-### Creating JSON Objects
+## Saving without losing the previous game
+
+If something goes wrong while the file is being written, the new game is incomplete and the old one is already gone. To avoid this, write the new data in a temporary file, and replace the old file only when this has succeeded.
+
+The file_move function refuses to replace a file, so the old one must be deleted first. If the game stops exactly between the two, the only complete file is the temporary one. That is why the loading code should look there too.
 
 ```NVGT
-void save_as_json() {
-    json_object player;
-    player["name"] = "Hero";
-    player["health"] = 100;
-    player["alive"] = true;
-    
-    // Nested object
-    json_object stats;
-    stats["strength"] = 15;
-    stats["dexterity"] = 12;
-    player["stats"] = stats;
-    
-    // Array
-    json_array inventory;
-    inventory.push("Sword");
-    inventory.push("Shield");
-    inventory.push("Potion");
-    player["inventory"] = inventory;
-    
-    // Convert to string
-    string json_text = player.stringify();
-    
-    // Pretty-print with indentation
-    string pretty = player.stringify(true);
-    
-    // Write to file
-    file f;
-    f.open("save.json", "w");
-    f.write(pretty);
-    f.close();
+bool save_text(const string&in filename, const string&in text) {
+	string temporary = filename + ".tmp";
+	if (!file_put_contents(temporary, text)) {
+		file_delete(temporary);
+		return false; // The previous file is still there.
+	}
+	if (file_exists(filename) and !file_delete(filename)) return false;
+	return file_move(temporary, filename);
+}
+
+string load_text(const string&in filename) {
+	if (!file_exists(filename) and file_exists(filename + ".tmp")) file_move(filename + ".tmp", filename);
+	return file_get_contents(filename); // An empty string if there is no file at all.
+}
+
+void main() {
+	save_text("safe.sav", "level 1");
+	save_text("safe.sav", "level 2");
+	alert("Loaded", load_text("safe.sav")); // Displays level 2.
+	file_delete("safe.sav");
 }
 ```
 
-### Parsing JSON
+## What a dictionary can contain
+
+These values can be serialized:
+
+* Numbers of any type, booleans, enums and strings.
+* The vector type.
+* Other dictionaries.
+* Arrays of any of these.
+* json_object, json_array and name_value_collection objects.
+* Objects of your own classes, if you prepare them as the next section shows.
+
+Any other value, such as a sound or a timer, is left out without any error. So if something is missing after loading, begin by checking its type.
+
+To get an array or a dictionary back, give the get method a handle, with an @ sign in front of the variable:
 
 ```NVGT
-void load_from_json() {
-    // Read file
-    file f;
-    f.open("save.json", "r");
-    string json_text = f.read();
-    f.close();
-    
-    // Parse JSON
-    json_object@ data = parse_json(json_text);
-    
-    if (data is null) {
-        alert("Error", "Failed to parse JSON!");
-        return;
-    }
-    
-    // Access values
-    string name = data["name"];
-    int health = data["health"];
-    bool alive = data["alive"];
-    
-    // Access nested object
-    json_object@ stats = data["stats"];
-    int strength = stats["strength"];
-    
-    // Access array
-    json_array@ inventory = data["inventory"];
-    for (uint i = 0; i < inventory.size(); i++) {
-        string item = inventory[i];
-    }
+void main() {
+	string[] inventory = {"lamp", "rope"};
+	dictionary sword = {{"name", "Iron sword"}, {"damage", 15}};
+	dictionary data;
+	data["inventory"] = inventory;
+	data["weapon"] = sword;
+	data["position"] = vector(10, 5, 0);
+
+	dictionary@ loaded = deserialize(data.serialize());
+	string[]@ items;
+	if (!loaded.get("inventory", @items)) @items = string[](); // No inventory in the data, so use an empty one.
+	alert("Inventory", join(items, ", ")); // Displays lamp, rope.
+	dictionary@ weapon;
+	if (loaded.get("weapon", @weapon)) {
+		int damage;
+		weapon.get("damage", damage);
+		alert("Damage", damage); // Displays 15.
+	}
+	vector position;
+	if (loaded.get("position", position)) alert("Position", position.x + ", " + position.y); // Displays 10, 5.
 }
 ```
 
-### JSON vs Dictionary Serialization
+## Saving your own classes
 
-| Feature | Dictionary Serialize | JSON |
-|---------|---------------------|------|
-| Human readable | No (binary) | Yes |
-| File size | Smaller | Larger |
-| Speed | Faster | Slower |
-| Web compatibility | No | Yes |
-| Custom classes | Automatic | Manual |
+A game usually keeps its data in objects. An object can be put in a dictionary and serialized if its class has these two things:
 
-Use dictionary serialization for game saves; use JSON for configuration files, debugging, or web communication.
+1. A method declared as `dictionary@ opCast()`, which returns a dictionary with everything that must be saved.
+2. A constructor that takes a `dictionary@`, which does the opposite.
 
-## INI File Support
-
-NVGT includes the `ini.nvgt` include file for reading and writing INI-format configuration files:
+NVGT calls the first one when you serialize, and the second one when you deserialize. It also does so for each element of an array of such objects.
 
 ```NVGT
-#include "ini.nvgt"
+#include "dget.nvgt"
 
-void save_config() {
-    ini config;
-    
-    // Set values in sections
-    config.set_string("audio", "volume", "80");
-    config.set_string("audio", "music_enabled", "true");
-    config.set_string("video", "fullscreen", "false");
-    config.set_string("video", "resolution", "1920x1080");
-    config.set_string("controls", "jump_key", "space");
-    
-    // Save to file
-    config.save("config.ini");
+class monster {
+	string name;
+	int health;
+	vector position;
+	monster() {} // Needed to create arrays of monsters.
+	monster(const string&in name, int health, const vector&in position) {
+		this.name = name;
+		this.health = health;
+		this.position = position;
+	}
+	// Called when a monster is loaded.
+	monster(dictionary@ data) {
+		name = dgets(data, "name", "monster");
+		health = dgetn(data, "health", 10);
+		if (!data.get("position", position)) position = vector(0, 0, 0);
+	}
+	// Called when a monster is saved.
+	dictionary@ opCast() {
+		return {{"name", name}, {"health", health}, {"position", position}};
+	}
 }
 
-void load_config() {
-    ini config;
-    
-    if (!config.load("config.ini")) {
-        alert("Warning", "Config file not found, using defaults.");
-        return;
-    }
-    
-    // Read values with defaults
-    string volume = config.get_string("audio", "volume", "100");
-    string music = config.get_string("audio", "music_enabled", "true");
-    
-    int vol = parse_int(volume);
-    bool music_on = (music == "true");
+void main() {
+	monster@[] monsters;
+	monsters.insert_last(monster("wolf", 30, vector(4, 0, 0)));
+	monsters.insert_last(monster("bear", 80, vector(12, 3, 0)));
+	dictionary data;
+	data["monsters"] = monsters;
+
+	dictionary@ loaded = deserialize(data.serialize());
+	monster@[]@ result;
+	if (!loaded.get("monsters", @result)) {
+		alert("Error", "There are no monsters in the data.");
+		return;
+	}
+	for (uint i = 0; i < result.length(); i++)
+		alert(result[i].name, result[i].health + " health at " + result[i].position.x + ", " + result[i].position.y);
 }
 ```
 
-INI files look like this:
-```ini
-[audio]
-volume=80
-music_enabled=true
+A few things to know:
 
-[video]
-fullscreen=false
-resolution=1920x1080
+* If one of the two parts is missing or has a slightly different declaration, objects of this class are left out like any other value that isn't supported.
+* The type of the array must be the same when you save and when you load. An array of handles, `monster@[]`, can't be read as `monster[]`.
+* Each object is saved separately. If two monsters refer to the same target, each of them will have its own copy of the target after loading. Save an identifier, such as the position of the target in an array, and find the object again after loading.
+* Never make two objects contain each other in their data, for example a room that saves its monsters and a monster that saves its room. Each of them would save the other again and again. NVGT stops at 128 levels, and you obtain a file full of useless copies.
 
-[controls]
-jump_key=space
+## New versions of your game
+
+After you release your game, players have files that were made by the old version. Most changes are easy to deal with: when you add a value, old files don't contain it, and the default value is used. When you stop using a value, it is just ignored.
+
+It is more difficult when the meaning of a value changes. Suppose that version 1 stored the distance in steps, and that version 2 stores it in meters. For this, put a version number in the file, and convert old data right after loading it, so that the rest of the game only knows the current format.
+
+```NVGT
+#include "dget.nvgt"
+
+const int SAVE_VERSION = 3;
+
+// Returns false if the data comes from a version of the game that is newer than this one.
+bool upgrade(dictionary@ data) {
+	int version = dgetn(data, "version", 1);
+	if (version > SAVE_VERSION) return false;
+	if (version < 2) {
+		// Version 2 counts in meters instead of steps.
+		data["distance"] = dgetn(data, "distance") * 0.75;
+	}
+	if (version < 3) {
+		// Version 3 allows several weapons instead of one.
+		string[] weapons = {dgets(data, "weapon", "fists")};
+		data["weapons"] = weapons;
+		data.delete("weapon");
+	}
+	data["version"] = SAVE_VERSION;
+	return true;
+}
+
+void main() {
+	dictionary old_data = {{"version", 1}, {"distance", 200}, {"weapon", "axe"}};
+	if (!upgrade(old_data)) {
+		alert("Error", "This game was saved with a newer version. Please update your game.");
+		return;
+	}
+	double distance = dgetn(old_data, "distance");
+	string[] weapons = dgetsl(old_data, "weapons");
+	alert("After the conversion", distance + " meters, weapons: " + join(weapons, ", ")); // Displays 150 meters, weapons: axe.
+}
 ```
 
-## Settings Include
+Each step converts from one version to the next, so a very old file goes through all of them. Never change a step once it has been released. Keep a few files of each version of your game, and try to load them before each release.
 
-The `settings.nvgt` include provides a higher-level interface for game settings that wraps INI functionality with type-safe access:
+## JSON, for data that people or other programs read
+
+JSON is a text format. It is a good choice if you want to edit the data by hand, for example to describe levels, or to exchange it with a website or a program written in another language. For saved games, dictionaries are more convenient, because JSON has no vectors and doesn't know your classes.
+
+Fill in a json_object or a json_array, then call its stringify method. Its argument is the number of spaces of indentation. Without it, everything is on one line.
+
+```NVGT
+void main() {
+	json_object level = {{"name", "The forest"}, {"width", 100}};
+	json_array enemies = {"wolf", "bear"};
+	level["enemies"] = enemies;
+	file_put_contents("level.json", level.stringify(4));
+
+	try {
+		json_object@ loaded = parse_json(file_get_contents("level.json"));
+		string name = loaded["name"];
+		int width = loaded["width"];
+		bool night = loaded.get("night", false); // A default value, since there is no night in the file.
+		alert(name, width + " wide, " + (night ? "at night" : "during the day"));
+		json_array@ names = loaded.get_array("enemies");
+		if (@names != null) {
+			for (uint i = 0; i < names.length(); i++) alert("Enemy " + (i + 1), names[i]);
+		}
+	} catch {
+		alert("The level can't be loaded", get_exception_info());
+	}
+	file_delete("level.json");
+}
+```
+
+The try block is necessary with files that people edit. The parse_json function throws an exception if there is a mistake in the text, and so does the conversion of a value that is missing or of the wrong type, such as `int width = loaded["width"];` if the file has no width.
+
+## Settings
+
+For the options of a game, such as the volume or the speed of the speech, the settings.nvgt include does nearly everything for you. It chooses the directory, creates the file and writes each change immediately.
 
 ```NVGT
 #include "settings.nvgt"
 
-settings game_settings;
+void main() {
+	settings config;
+	// The company, the product, and false to use the directory made for this and not the current one.
+	if (!config.setup("My Company", "My Game", false)) {
+		alert("Error", "The settings can't be loaded.");
+		return;
+	}
+	double volume = config.read_number("volume", 80); // 80 is the default value.
+	bool music = config.read_bool("music", true);
+	string name = config.read_string("name", "Player");
+	alert("Settings", name + ", volume " + volume + ", music " + (music ? "on" : "off"));
+	config.write_number("volume", volume - 5);
+	config.write_bool("music", !music);
+	config.write_string("name", "Alex");
+	alert("Saved", "Run this program again to see the new values.");
+	config.close();
+}
+```
+
+The settings are stored in a file in the INI format by default. The setup method has a fourth argument, which can be "json" or "nvgt" instead. In BGT, the settings class used the Windows registry, and its last argument was not a path but told whether the settings were for all users.
+
+If you need several sections, or if you want to read an INI file that comes from elsewhere, use the ini.nvgt include directly:
+
+```NVGT
+#include "ini.nvgt"
 
 void main() {
-    // Open or create settings file
-    game_settings.set_filename("game_settings.ini");
-    
-    // Write settings
-    game_settings.write_number("audio", "master_volume", 80);
-    game_settings.write_number("audio", "sfx_volume", 100);
-    game_settings.write_bool("audio", "music_enabled", true);
-    game_settings.write_string("player", "name", "Hero");
-    
-    // Read settings with defaults
-    double master_vol = game_settings.read_number("audio", "master_volume", 100);
-    bool music_on = game_settings.read_bool("audio", "music_enabled", true);
-    string name = game_settings.read_string("player", "name", "Player");
-    
-    // Check if key exists
-    if (game_settings.key_exists("player", "last_save")) {
-        // Load last save...
-    }
-    
-    // Delete a key
-    game_settings.delete_key("player", "temp_data");
-    
-    // Delete entire section
-    game_settings.delete_section("debug");
+	ini config;
+	config.create_section("audio"); // A section must exist before you write in it.
+	config.create_section("keys");
+	config.set_double("audio", "volume", 80);
+	config.set_bool("audio", "music", true);
+	config.set_string("keys", "jump", "space");
+	if (!config.save("config.ini")) alert("Error", config.get_error_text());
+
+	ini loaded;
+	if (!loaded.load("config.ini")) {
+		int line = loaded.get_error_line();
+		alert("Error on line " + line, loaded.get_error_text());
+		return;
+	}
+	alert("Volume", loaded.get_double("audio", "volume", 100)); // Displays 80.
+	alert("Jump key", loaded.get_string("keys", "jump", "up")); // Displays space.
+	alert("Crouch key", loaded.get_string("keys", "crouch", "down")); // Not in the file, so this displays down.
+	file_delete("config.ini");
 }
 ```
 
-## Encrypted Saves
+The first argument of each method is the name of the section. The file that this creates looks like this:
 
-For protecting save data from tampering, combine serialization with NVGT's encryption:
+```
+[audio]
+volume=80
+music=1
 
-```NVGT
-const string ENCRYPTION_KEY = "your-secret-key-here";
-
-void save_encrypted() {
-    dictionary save_data;
-    save_data["score"] = 999999;
-    save_data["unlocked_all"] = true;
-    
-    string data = save_data.serialize();
-    
-    // Encrypt the serialized data
-    string encrypted = string_aes_encrypt(data, ENCRYPTION_KEY);
-    
-    // Save encrypted data
-    file f;
-    f.open("savegame.enc", "wb");
-    f.write(encrypted);
-    f.close();
-}
-
-void load_encrypted() {
-    file f;
-    f.open("savegame.enc", "rb");
-    string encrypted = f.read();
-    f.close();
-    
-    // Decrypt
-    string data = string_aes_decrypt(encrypted, ENCRYPTION_KEY);
-    
-    if (data.is_empty()) {
-        alert("Error", "Save file corrupted or tampered with!");
-        return;
-    }
-    
-    dictionary@ save_data = deserialize(data);
-    // Use save_data...
-}
+[keys]
+jump=space
 ```
 
-**Security Note**: The encryption key should not be stored in plain text in your script if you want real protection. Consider deriving it from hardware IDs or using other obfuscation techniques. Remember that determined hackers can always find ways to modify local saves.
+## Your own binary format
 
-## Datastreams
-
-For low-level binary data manipulation, NVGT provides datastream classes:
+With a datastream, you decide what each byte means. The result is as small as possible, which can be useful for the messages of an online game or for big maps. But there are no names any more: the values must be read in exactly the same order and with the same types as they were written, and each change of the format makes the old files unreadable unless you take care of it. Prefer dictionaries when size doesn't matter.
 
 ```NVGT
-void write_binary_data() {
-    datastream ds;
-    
-    // Write various types
-    ds.write_int(42);
-    ds.write_float(3.14159);
-    ds.write_string("Hello, World!");
-    ds.write_bool(true);
-    
-    // Get the binary data
-    string data = ds.str();
-    
-    // Write to file
-    file f;
-    f.open("data.bin", "wb");
-    f.write(data);
-    f.close();
-}
+void main() {
+	// A map where each tile is a number from 0 to 255.
+	uint8[] tiles = {0, 0, 1, 1, 2, 0};
+	file output;
+	if (!output.open("map.bin", "wb")) {
+		alert("Error", "The map can't be written.");
+		return;
+	}
+	output.write("MAP1"); // Lets us recognize the file, and its version.
+	output.write_uint(tiles.length());
+	for (uint i = 0; i < tiles.length(); i++) output.write_uint8(tiles[i]);
+	output.close();
 
-void read_binary_data() {
-    file f;
-    f.open("data.bin", "rb");
-    string data = f.read();
-    f.close();
-    
-    datastream ds(data);
-    
-    // Read in same order as written
-    int num = ds.read_int();
-    float pi = ds.read_float();
-    string text = ds.read_string();
-    bool flag = ds.read_bool();
+	file input;
+	if (!input.open("map.bin", "rb")) return;
+	if (input.read(4) != "MAP1") {
+		alert("Error", "This is not a map.");
+		return;
+	}
+	uint count = input.read_uint();
+	if (count > 100000) { // Never trust a size that comes from a file.
+		alert("Error", "This map is damaged.");
+		return;
+	}
+	uint8[] loaded;
+	for (uint i = 0; i < count; i++) loaded.insert_last(input.read_uint8());
+	if (input.fail) alert("Error", "The end of the map is missing.");
+	else alert("The map is loaded", loaded.length() + " tiles, and the third one is " + loaded[2]); // Displays 6 tiles, and the third one is 1.
+	input.close();
+	file_delete("map.bin");
 }
 ```
 
-Datastreams are useful for:
-* Network packet construction
-* Custom binary file formats
-* Memory-efficient data storage
-* Interfacing with external systems
+The fail property becomes true if one of the reads could not be done, so a single check at the end is enough. The Streams section of the reference describes all the types that can be written.
 
-## Version Compatibility
+## Preventing players from modifying their games
 
-When updating your game, save file formats may change. Handle this gracefully:
+A string returned by serialize is not encrypted. With a suitable editor, a player can find the number of coins and change it. You can encrypt it with string_aes_encrypt before you write it:
 
 ```NVGT
-const int SAVE_VERSION = 3;
+const string SAVE_KEY = "replace this with a long random text";
 
-void save_game_versioned() {
-    dictionary save_data;
-    save_data["_version"] = SAVE_VERSION;
-    save_data["player_name"] = player_name;
-    save_data["health"] = health;
-    // New in version 2
-    save_data["mana"] = mana;
-    // New in version 3
-    save_data["achievements"] = achievements;
-    
-    string data = save_data.serialize();
-    // Save...
+string save_to_text(dictionary@ data) {
+	return string_aes_encrypt(data.serialize(), SAVE_KEY);
 }
 
-void load_game_versioned() {
-    // Load and deserialize...
-    dictionary@ save_data = deserialize(file_contents);
-    
-    int version = 1;
-    save_data.get("_version", version);
-    
-    // Load base data (all versions)
-    save_data.get("player_name", player_name);
-    save_data.get("health", health);
-    
-    // Version 2+ features
-    if (version >= 2) {
-        save_data.get("mana", mana);
-    } else {
-        mana = 100;  // Default for old saves
-    }
-    
-    // Version 3+ features
-    if (version >= 3) {
-        save_data.get("achievements", achievements);
-    } else {
-        achievements.resize(0);  // No achievements in old saves
-    }
+dictionary@ load_from_text(const string&in text) {
+	try {
+		dictionary@ data = deserialize(string_aes_decrypt(text, SAVE_KEY));
+		if (!data.exists("version")) return null;
+		return data;
+	} catch {
+		return null;
+	}
+}
+
+void main() {
+	dictionary data = {{"version", 1}, {"coins", 25}};
+	string text = save_to_text(data);
+	dictionary@ loaded = load_from_text(text);
+	if (@loaded != null) {
+		int coins;
+		loaded.get("coins", coins);
+		alert("Coins", coins); // Displays 25.
+	}
+	if (@load_from_text("something else") == null) alert("Another text", "This can't be loaded.");
 }
 ```
 
-## Best Practices
+This stops people who are only curious. It doesn't stop somebody who really wants to cheat, because the key is inside your game and can be extracted from it. Nor does it prove that the file was not modified, so keep the same checks as before after you decrypt it. For a game that is played alone, this is enough: the player who cheats only spoils their own game. For scores that are compared online, or for an online game, the server must keep the data and check what it receives. The Pack Files and Security Tutorial says more about this.
 
-### 1. Use Meaningful Keys
+## A complete example
 
-```NVGT
-// Good
-save_data["player_health"] = health;
-save_data["current_level"] = level;
-
-// Bad
-save_data["ph"] = health;
-save_data["l"] = level;
-```
-
-### 2. Always Handle Missing Data
+This small game puts everything together. The player digs for treasures, and can close the game at any time and continue later. Press space to dig, I to hear the inventory, S to save, and Escape to save and quit.
 
 ```NVGT
-int health = 100;  // Default value
-save_data.get("health", health);  // Only overwrites if key exists
-```
-
-### 3. Validate Loaded Data
-
-```NVGT
-save_data.get("health", health);
-if (health < 0 or health > max_health) {
-    health = max_health;  // Sanitize invalid data
-}
-```
-
-### 4. Use Constants for Keys
-
-```NVGT
-const string KEY_HEALTH = "health";
-const string KEY_SCORE = "score";
-
-save_data[KEY_HEALTH] = health;
-save_data.get(KEY_HEALTH, health);
-```
-
-### 5. Implement Auto-Save
-
-```NVGT
-timer auto_save_timer;
-const int AUTO_SAVE_INTERVAL = 60000;  // 1 minute
-
-void main_loop() {
-    if (auto_save_timer.elapsed >= AUTO_SAVE_INTERVAL) {
-        save_game();
-        auto_save_timer.restart();
-    }
-}
-```
-
-### 6. Keep Multiple Save Slots
-
-```NVGT
-void save_to_slot(int slot) {
-    dictionary save_data;
-    // Populate save_data...
-    
-    string filename = "save_slot_" + slot + ".dat";
-    // Save to filename...
-}
-```
-
-## Complete Example: RPG Save System
-
-Here is a comprehensive example combining multiple techniques:
-
-```NVGT
+#include "dget.nvgt"
 #include "speech.nvgt"
 
-const string SAVE_FILE = "rpg_save.dat";
-const string SETTINGS_FILE = "rpg_settings.ini";
 const int SAVE_VERSION = 1;
+const string[] TREASURES = {"an old coin", "a ring", "a rusty key", "a pearl"};
 
-class GameState {
-    // Player data
-    string player_name;
-    int health;
-    int max_health;
-    int level;
-    int experience;
-    vector position;
-    
-    // Inventory
-    string[] inventory;
-    
-    // Game progress
-    bool[] quests_completed;
-    int play_time_seconds;
-    
-    GameState() {
-        player_name = "Hero";
-        health = 100;
-        max_health = 100;
-        level = 1;
-        experience = 0;
-        position = vector(0, 0, 0);
-    }
-    
-    // Deserialization constructor
-    GameState(dictionary@ data) {
-        // Load with defaults
-        player_name = "Hero";
-        data.get("player_name", player_name);
-        
-        health = 100;
-        data.get("health", health);
-        
-        max_health = 100;
-        data.get("max_health", max_health);
-        
-        level = 1;
-        data.get("level", level);
-        
-        experience = 0;
-        data.get("experience", experience);
-        
-        position = vector(0, 0, 0);
-        data.get("position", position);
-        
-        data.get("inventory", inventory);
-        data.get("quests_completed", quests_completed);
-        
-        play_time_seconds = 0;
-        data.get("play_time_seconds", play_time_seconds);
-    }
-    
-    // Serialization
-    dictionary@ opCast() {
-        dictionary d;
-        d["player_name"] = player_name;
-        d["health"] = health;
-        d["max_health"] = max_health;
-        d["level"] = level;
-        d["experience"] = experience;
-        d["position"] = position;
-        d["inventory"] = inventory;
-        d["quests_completed"] = quests_completed;
-        d["play_time_seconds"] = play_time_seconds;
-        return d;
-    }
+class game_state {
+	int depth;
+	string[] inventory;
+	game_state() {
+		depth = 0;
+	}
+	game_state(dictionary@ data) {
+		depth = dgetn(data, "depth", 0);
+		if (depth < 0) depth = 0; // Don't accept impossible values.
+		inventory = dgetsl(data, "inventory");
+	}
+	dictionary@ opCast() {
+		return {{"depth", depth}, {"inventory", inventory}};
+	}
 }
 
-GameState@ game;
-
-bool save_game() {
-    dictionary save_data;
-    save_data["_version"] = SAVE_VERSION;
-    save_data["_timestamp"] = "" + timestamp_to_datetime(timestamp());
-    save_data["game"] = @game;
-    
-    string data = save_data.serialize();
-    
-    file f;
-    if (!f.open(SAVE_FILE, "wb")) {
-        return false;
-    }
-    
-    f.write(data);
-    f.close();
-    
-    speak("Game saved.");
-    return true;
+bool save_game(game_state@ state, const string&in filename) {
+	dictionary data;
+	data["version"] = SAVE_VERSION;
+	data["state"] = @state;
+	string temporary = filename + ".tmp";
+	if (!file_put_contents(temporary, data.serialize())) return false;
+	if (file_exists(filename) and !file_delete(filename)) return false;
+	return file_move(temporary, filename);
 }
 
-bool load_game() {
-    file f;
-    if (!f.open(SAVE_FILE, "rb")) {
-        speak("No save file found.");
-        return false;
-    }
-    
-    string data = f.read();
-    f.close();
-    
-    dictionary@ save_data = deserialize(data);
-    if (save_data is null) {
-        speak("Save file corrupted!");
-        return false;
-    }
-    
-    int version = 0;
-    save_data.get("_version", version);
-    
-    if (version > SAVE_VERSION) {
-        speak("Save file is from a newer version of the game!");
-        return false;
-    }
-    
-    @game = cast<GameState@>(save_data["game"]);
-    
-    if (game is null) {
-        speak("Failed to load game state!");
-        return false;
-    }
-    
-    speak("Welcome back, " + game.player_name + "!");
-    return true;
+// Returns null if there is no game to load. The error is empty if this is simply because no game was saved yet.
+game_state@ load_game(const string&in filename, string&out error) {
+	error = "";
+	if (!file_exists(filename) and file_exists(filename + ".tmp")) file_move(filename + ".tmp", filename);
+	if (!file_exists(filename)) return null;
+	try {
+		dictionary@ data = deserialize(file_get_contents(filename));
+		if (dgetn(data, "version", 0) > SAVE_VERSION) {
+			error = "This game was saved with a newer version of the program.";
+			return null;
+		}
+		game_state@ state;
+		if (data.get("state", @state)) return state;
+	} catch {}
+	error = "The saved game is damaged.";
+	return null;
+}
+
+void dig(game_state@ state) {
+	state.depth++;
+	string message = "You are at " + state.depth + " meters.";
+	if (random(1, 4) == 1) {
+		string treasure = TREASURES[random(0, TREASURES.length() - 1)];
+		state.inventory.insert_last(treasure);
+		message += " You find " + treasure + "!";
+	}
+	speak(message);
 }
 
 void main() {
-    show_window("RPG Save Demo");
-    
-    @game = GameState();
-    
-    speak("Press S to save, L to load, N for new game, Escape to quit.");
-    
-    while (true) {
-        wait(5);
-        
-        if (key_pressed(KEY_ESCAPE)) break;
-        
-        if (key_pressed(KEY_S)) {
-            save_game();
-        }
-        
-        if (key_pressed(KEY_L)) {
-            load_game();
-        }
-        
-        if (key_pressed(KEY_N)) {
-            @game = GameState();
-            speak("New game started.");
-        }
-    }
+	string filename = get_preferences_path("My Company", "Treasure Digger") + "game.sav";
+	string error;
+	game_state@ state = load_game(filename, error);
+	if (!error.empty()) {
+		// Don't overwrite a file that could perhaps be repaired without asking.
+		if (question("Error", error + " Do you want to start a new game? The saved one will be lost.") != 1) return;
+	}
+	show_window("Treasure Digger");
+	if (@state == null) {
+		@state = game_state();
+		speak("Welcome! Press space to dig.");
+	} else speak("Welcome back! You are at " + state.depth + " meters.");
+	while (true) {
+		wait(5);
+		if (key_pressed(KEY_SPACE)) dig(state);
+		if (key_pressed(KEY_I)) {
+			if (state.inventory.empty()) speak("You have not found anything yet.");
+			else speak("You have " + join(state.inventory, ", ") + ".");
+		}
+		if (key_pressed(KEY_S)) speak(save_game(state, filename) ? "Game saved." : "The game could not be saved.");
+		if (key_pressed(KEY_ESCAPE)) {
+			if (save_game(state, filename)) break;
+			if (question("Error", "The game could not be saved. Do you want to quit anyway?") == 1) break;
+		}
+	}
 }
 ```
 
-## Summary
+Here are some ideas to go further:
 
-NVGT provides flexible serialization options for any game's needs:
+* Add the date of the last save, and speak it when the game starts.
+* Let the player have several games, with one file for each. The find_files function gives you the list.
+* Save automatically every few minutes with a timer.
 
-* **Dictionary serialization**: Best for game saves with complex nested data
-* **JSON**: Best for human-readable configuration and web APIs
-* **INI files**: Best for simple settings with sections
-* **Settings include**: Best for type-safe game options
-* **Encryption**: Essential for protecting save data integrity
-* **Datastreams**: Best for custom binary formats
+## Which one should you choose?
 
-Choose the approach that best fits your game's requirements, and always implement version handling to maintain compatibility as your game evolves.
+* A dictionary with serialize: for saved games, and more generally for data that only your game reads.
+* JSON: for data that you edit by hand or exchange with other programs.
+* The settings include: for the options of a game.
+* The ini include: for simple text files with sections.
+* A datastream: when size matters, or to read a format defined by somebody else.

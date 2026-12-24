@@ -2,9 +2,9 @@
 	Close a datastream as well as any that are connected to it.
 	bool close_all();
 	## Returns:
-		bool: true if the stream and any connected to it could be closed, false otherwise.
+		bool: true if this stream was open and is now closed, false if it was already closed. In that second case the connected streams are not closed either.
 	## Remarks:
-		This is exactly the same thing as calling the close method with the close_connected boolean argument set to true. On the default datastream class it will have no effect besides freeing the internal string, however you can look at the example below to see a case where there is an effect by calling close_all().
+		This is exactly the same thing as calling the close method with the close_all argument set to true. The streams are closed in the right order: the one you call it on first, then the one it is connected to, and so on. On a stream that isn't connected to another one, it does the same thing as close().
 */
 
 // Example:

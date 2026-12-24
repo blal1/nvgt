@@ -1,23 +1,26 @@
 /**
 	Reads the entire content of a file and returns it as a string.
-	string file_get_contents(string filename)
+	string file_get_contents(const string&in filename);
 	## Arguments:
-		* string filename: the name of the file to read.
+		* const string&in filename: the name of the file to read.
 	## Returns:
-		The contents of the file on success, an empty string on failure.
+		string: the contents of the file, or an empty string on failure.
 	## Remarks:
-		This is a convenience function, though it is currently the only way to read an Android asset. If you wish to access a file with more control, see the file datastream class.
-		Be careful to avoid reading files that are too large with this function, as the entire file will be in memory in order to return it as a continguous string.
+		This is a shortcut for opening a file, reading all of it and closing it. An empty file and an error give the same result, so call file_exists first or use the file class if you need to tell them apart.
+		The contents are returned exactly as they are, including the carriage returns that end lines in files made on Windows.
+		Close the file first if your script is writing to it with a file object, otherwise you may receive an empty string.
+		Be careful to avoid reading files that are too large with this function, as the entire file will be in memory in order to return it as a contiguous string.
 */
 
 // Example:
 void main() {
-	string filename = input_box("Filename", "Enter the name of a file to read.", "");
-	string contents = file_get_contents(filename);
-	if (contents == "")
-		alert("Example", "Either the file was not found, or it contained no text.");
-	else {
-		clipboard_set_text(contents);
-		alert("Example", "The contents of the file is now on your clipboard.");
+	file_put_contents("contents_example.txt", "sword\nshield\nlantern");
+	string contents = file_get_contents("contents_example.txt");
+	file_delete("contents_example.txt");
+	if (contents.empty()) {
+		alert("Example", "Either the file was not found, or it contained nothing.");
+		return;
 	}
+	string[]@ items = contents.split("\n");
+	alert("Example", items.length() + " items, the first one is " + items[0]); // Displays "3 items, the first one is sword".
 }

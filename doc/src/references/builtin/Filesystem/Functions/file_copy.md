@@ -1,11 +1,26 @@
 # file_copy
-Coppies a file from one location to another.
+Copies a file from one location to another.
 
-`bool file_copy(const string&in source_filename, const string&in destination_filename);`
+`bool file_copy(const string&in source, const string&in destination, bool overwrite);`
 
 ## Arguments:
-* const string&in source_filename: the path/name of the file to be coppied.
-* const string&in destination_filename: the path (including filename) to copy the file to.
+* const string&in source: the path of the file to copy.
+* const string&in destination: the path of the copy, including its filename.
+* bool overwrite: what to do if the destination already exists: true to replace it, false to leave it alone and fail.
 
 ## Returns:
-bool: true if the file was successfully coppied, false otherwise.
+bool: true if the file was copied, false otherwise.
+
+## Remarks:
+Unlike in BGT, the third argument is required. The directory of the destination must exist.
+
+## Example:
+```NVGT
+void main() {
+	file_put_contents("copy_example.txt", "version 1");
+	alert("First copy", file_copy("copy_example.txt", "copy_example.bak", false) ? "worked" : "failed"); // Displays "worked".
+	alert("Second copy", file_copy("copy_example.txt", "copy_example.bak", false) ? "worked" : "failed"); // Displays "failed", since the copy exists now.
+	file_delete("copy_example.txt");
+	file_delete("copy_example.bak");
+}
+```

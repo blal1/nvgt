@@ -1,24 +1,22 @@
 # str
 Get or set the string contents of the datastream.
 
-```
-string datastream::str();
-void datastream::str(const string&in new_data);
-```
+1. `string str();`
+2. `void str(const string&in new_data);`
 
-## Arguments (setter):
+## Arguments (2):
 * const string&in new_data: the new string content to set.
 
-## Returns (getter):
+## Returns (1):
 string: the current string contents of the stream.
 
 ## Remarks:
-When a datastream is backed by a string buffer (the default constructor creates one), you can use `str()` to get the entire contents as a string, or `str(new_data)` to replace the contents. This is useful for inspecting what has been written to the stream or for initializing a stream with specific data.
+When a datastream is backed by a string buffer (the default constructor creates one), `str()` returns its entire contents without changing the position, and `str(new_data)` replaces the contents and goes back to the beginning. This is the simplest way to get everything that was written to a stream, since there is no need to seek first.
 
-Note that this method only works with datastreams backed by string buffers. For other stream types (like files), it will return an empty string.
+This method only exists in the datastream class itself, not in file and the other streams. If a datastream handle refers to one of those, it returns an empty string.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
 	datastream ds;
 	ds.write("Hello ");
@@ -28,7 +26,6 @@ void main() {
 	alert("Contents", contents);
 	
 	ds.str("New data");
-	ds.seek(0);
 	alert("After reset", ds.read());
 }
 ```

@@ -16,11 +16,11 @@
 		* const string&in filename (6): a filename to put in parent.
 		* const spec::path&in relative (7): a relative path to resolve against parent.
 	## Remarks:
-		This class is in the spec namespace, so scripts write it as `spec::path` unless they have a `using namespace spec;` statement.
+		This class is in the spec namespace, so scripts write its name as `spec::path`, and the values of path_style as `spec::PATH_STYLE_UNIX` and so on. If you use it a lot, put `using namespace spec;` at the top of your script, after which you can write just `path`.
 		A path is made up of an optional node (for UNC paths on Windows), an optional device (such as a drive letter), a list of directories and an optional filename. A path whose string ends with a separator, such as `sounds/`, is a directory with no filename, while `sounds/door` is a file named door in the sounds directory, however it exists on disk. This class only deals with the text of paths, it never looks at the filesystem, so nothing has to exist.
 		Paths are parsed in the style of the operating system NVGT is running on unless a path_style is given, and to_string() can produce any style. On Windows both forward and back slashes are accepted.
 		A path converts to a string implicitly, and `/` joins two paths, so that `spec::path("sounds") / "door.ogg"` is `sounds/door.ogg` (or `sounds\door.ogg` on Windows). If the right side is absolute it is returned unchanged.
-		`p[i]` returns directory i, counting from 0, and an index equal to depth returns the filename.
+		`p[i]` returns directory i, counting from 0, and an index equal to depth returns the filename. A larger index throws an exception.
 		Many methods return the path itself, so calls can be chained, such as `p.make_directory().push_directory("music")`.
 */
 

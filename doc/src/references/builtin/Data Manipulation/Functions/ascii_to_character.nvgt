@@ -1,14 +1,17 @@
 /**
 	Return the character that corresponds to the given ascii value.
-	string ascii_to_character(uint8 ascii);
+	string ascii_to_character(uint8 character_code);
 	## Arguments:
-		* uint8 ascii: the ascii value to convert.
+		* uint8 character_code: the ascii value to convert.
 	## Returns:
-		string: the character for the given ascii value.
+		string: a string of one byte, which is the character if the value is less than 128.
+	## Remarks:
+		Values from 128 to 255 are not characters by themselves in UTF-8, the encoding of strings in NVGT, so the result can't be displayed or spoken. It is still useful to build binary data.
 */
 
 // Example:
 void main() {
-	uint8 ascii = parse_int(input_box("ASCII value", "Enter the ascii value to convert."));
-	alert("Info", ascii + " has a value of " + ascii_to_character(ascii));
+	string alphabet;
+	for (uint8 code = 65; code <= 90; code++) alphabet += ascii_to_character(code);
+	alert("Info", alphabet); // Displays the uppercase letters from A to Z.
 }

@@ -1,20 +1,17 @@
 /**
 	Decodes a string from base32.
-	string string_base32_decode(const string&in the_data);
+	string string_base32_decode(const string&in encoded);
 	## Arguments:
-		* const string&in the_data: The data that is to be decoded.
+		* const string&in encoded: The base32 text to decode, in uppercase letters and without spaces.
 	## Returns:
-		String: The decoded string on success or an empty string on failure.
+		string: The decoded string on success or an empty string on failure.
 	## Remarks:
+		If the text was typed by a person, pass it to string_base32_normalize first, which converts it to uppercase and removes the spaces and hyphens.
 		You can learn more about the base32 format [here](https://en.wikipedia.org/wiki/Base32).
 */
 
 // Example:
 void main() {
-	string text = input_box("Text", "Enter the text to decode.");
-	if (text.is_empty()) {
-		alert("Error", "You did not type any text.");
-		exit();
-	}
-	alert("Info", string_base32_decode(text));
+	alert("Info", string_base32_decode("NBSWY3DP")); // Displays "hello".
+	alert("Info", string_base32_decode(string_base32_normalize("nbsw y3dp"))); // Also displays "hello".
 }

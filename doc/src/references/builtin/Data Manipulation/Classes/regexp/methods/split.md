@@ -16,7 +16,7 @@ string[]@: an array containing the overall match followed by any captured groups
 Unlike typical split functions that use the pattern as a delimiter, this method returns the matched portions. The first element is the entire match, followed by each captured group in parentheses. This is useful for parsing structured text.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
 	regexp re("(\\d{4})-(\\d{2})-(\\d{2})");
 	string date = "Today is 2024-03-15 and tomorrow...";

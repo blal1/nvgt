@@ -1,33 +1,44 @@
 # datastreams
-Streams, also known as datastreams, are one of the primary ways of moving around and manipulating data in nvgt. With their convenient function calls, low memory footprint when dealing with large datasets and with their ability to connect to one another to create a chain of mutations on any data, datastreams are probably the most convenient method for data manipulation in NVGT that exist.
+A stream is a sequence of bytes that a script reads or writes a piece at a time. Files, data kept in memory, compressed data, encoded data, encrypted data and the console are all handled this way in NVGT, and they all share the same functions: those of the datastream class. Once you know how to read a file, you also know how to read a file stored in a pack, or some text that is encoded in hexadecimal.
 
-A datastream could be a file on disk, a file downloading from/uploading to the internet, a simple incapsulated string, or some sort of a manipulator such as an encoder, decryptor or compression stream.
+Start with the datastream class, which documents everything the streams have in common, then read about the file class. The other streams only add a constructor and sometimes a few functions of their own.
 
-Datastreams can roughly be split into 3 categories, or if you want to be really specific 2.5.
-* sources: These streams are things like file objects, internet downloads, or really anything that either inputs new data into the application or outputs data from it. Thus, they can read, write or both depending on the properties of the stream.
-* readers: These streams only support read/input operations, an example may be a decoder. Usually these attach to another stream, read data from the connected stream, and mutate that data as the stream is read from.
-* writers: The polar opposite of readers, these streams usually connect to another stream E. a file object opened in writing mode where data gets mutated (usually encoded) before being written to the connected stream.
+There are three kinds of streams:
+* Sources, such as file and the plain datastream class, are where the data really is. Depending on how they are opened, they can be read, written, or both.
+* Readers, such as hex_decoder and inflating_reader, can only be read. A reader is connected to another stream: when you read from it, it reads from the connected stream and transforms the data on the way.
+* Writers, such as hex_encoder and deflating_writer, can only be written. A writer is connected to another stream too: what you write to it is transformed, then written to the connected stream.
 
-Occasionally, you may see a reader referred to as a decoder, and a writer referred to as an encoder.
+## Connecting streams
+Because a reader or a writer is itself a stream, another one can be connected to it. The data then goes through all of them in turn. The stream you use directly is the last one you create:
 
-Particularly when considering reader and writer streams that manipulate data, you can typically chain any number of streams of the same type together to cause a sequence of data mutations to be performed in one function call. For example you could connect an inflating_reader to a hex_decoder that is in turn connected to a file object in read mode. From that point, calling any of the read functions associated with the inflating stream would automatically first read from the file, hex decode it, and decompress/inflate it as needed. Inversely, you could connect a deflating_writer to a hex encoder which is connected to a file object in write mode, causing any data written to the inflating stream to be compressed, hex encoded, and finally written to the file.
+* To read a file that was compressed and then encoded in hexadecimal, connect a hex_decoder to the file, then an inflating_reader to the hex_decoder. Read from the inflating_reader.
+* To write such a file, connect a hex_encoder to the file, then a deflating_writer to the hex_encoder. Write to the deflating_writer.
 
-There are a few readers and writers that, instead of manipulating data in any way as they pass through, give you details about that data. You can see counting_reader and counting_writer as examples of this, these streams count the number of lines and characters that are read or written through them.
+A stream keeps the one it is connected to alive, so a connected stream can be created directly in the constructor call of the next one, without a variable of its own.
 
-Lets put this together with a little demonstration. Say you have a compressed and hex encoded file with many lines in it, and you'd like to read the file while determining the line count as the file is read. You could execute the following, for example:
-```
-counting_reader f(inflating_reader(hex_decoder(file("test.txt", "rb"))));
-string result;
-while(f.good()) {
-	result += f.read(100);
-	alert("test", "currently on line " + f.lines + " on character position " + f.pos);
+Two rules avoid most mistakes:
+* Close writers when you are done, starting with the one you write to. Many of them keep the last bytes until they are closed, so data is missing at the end of the file if you close the file first. Calling `close_all()` on the stream you write to closes the whole chain in the right order.
+* Connect readers to streams that can be read, and writers to streams that can be written. Otherwise the constructor throws an exception, and the open function returns false.
+
+A few streams don't change the data. The counting_reader and counting_writer streams count lines and characters as they go by, and the duplicating_reader and duplicating_writer streams copy them to other streams.
+
+## Example
+```NVGT
+#pragma console
+void main() {
+	// Write three lines of text, compressed and then encoded in hexadecimal.
+	deflating_writer output(hex_encoder(file("streams_example.txt", "w")));
+	output.write("sword\nshield\nlantern\n");
+	output.close_all(); // Closes the compressor, the encoder and the file, in this order.
+	println("In the file: " + file_get_contents("streams_example.txt"));
+	// Now read them back. Every read goes through the file, the decoder, the decompressor and the counter.
+	counting_reader input(inflating_reader(hex_decoder(file("streams_example.txt", "r"))));
+	while (true) {
+		string line = input.read_line();
+		if (input.fail) break; // There was nothing left to read.
+		println("Line " + input.lines + ": " + line);
+	}
+	input.close_all();
+	file_delete("streams_example.txt");
 }
-f.close();
-alert("test", "The file contains a total of " + f.lines + " and after decoding, contains the following text: \n" + result);
 ```
-
-More datastreams could be added to the engine at any time.
-
-The available datastreams are listed below in this subsection of the documentation.
-
-All streams are derived from the datastream class, so you will want to have a look at the documentation for that class first before seeing what extras are provided by the datastream you want to work with.

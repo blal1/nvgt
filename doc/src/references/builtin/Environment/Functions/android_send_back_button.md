@@ -1,18 +1,21 @@
 # android_send_back_button
-Simulates a press of the back button on Android devices.
+Does the same thing as if the user pressed the back button of an Android device.
 
 `void android_send_back_button();`
 
 ## Remarks:
-This function triggers the Android back button action programmatically. It can be used to implement custom back button behavior or to dismiss system dialogs.
+On other platforms, this function does nothing.
 
-On non-Android platforms, this function does nothing.
+NVGT receives the back button of Android as the KEY_AC_BACK key. This function is useful if your game handles this key itself, but has a place where the system should do its usual action.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
-	// In an Android app, this might close the current activity
-	// or navigate back in a navigation stack
-	android_send_back_button();
+	show_window("Back button example");
+	while (true) {
+		wait(5);
+		if (key_pressed(KEY_ESCAPE)) break;
+		if (key_pressed(KEY_SPACE)) android_send_back_button(); // Only has an effect on Android.
+	}
 }
 ```

@@ -22,13 +22,16 @@ Hard links have several characteristics:
 This function may fail if the filesystem doesn't support hard links, if you lack permissions, or if the paths are on different filesystems.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
-	// Create a hard link
-	if (file_hard_link("original.txt", "link.txt")) {
-		alert("Success", "Hard link created");
+	file_put_contents("link_example_1.txt", "original");
+	if (file_hard_link("link_example_1.txt", "link_example_2.txt")) {
+		file_put_contents("link_example_1.txt", "changed");
+		alert("Other name", file_get_contents("link_example_2.txt")); // Displays "changed", since both names are the same file.
+		file_delete("link_example_2.txt");
 	} else {
-		alert("Error", "Could not create hard link");
+		alert("Error", "Could not create the hard link.");
 	}
+	file_delete("link_example_1.txt");
 }
 ```

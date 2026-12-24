@@ -1,19 +1,19 @@
 /**
-	Retrieve the offset of a datastream.
-	int get_pos();
-	## Arguments:
-		None.
+	The current position in the stream, in bytes from its beginning.
+	int64 get_pos() const property;
 	## Returns:
-		int: Returns the byte offset of the stream.
+		int64: the position, 0 if the stream is closed, or -1 if the stream has no position.
+	## Remarks:
+		This is a property, so you can write `ds.pos` instead of `ds.get_pos()`.
+		It is the read position if the stream can be read, otherwise the write position. For a stream that does both, rpos and wpos give each of them.
+		Encoders, decoders, compressors and most other streams that are connected to another one have no position, so this is -1 for them. It is also -1 while the fail property is true, for example after a read that went past the end.
 */
 
 // Example:
 void main() {
-	datastream ds;
-	if (!ds.open("this is a demonstration")) {
-		alert("Oh no", "Maybe this could happen for a file but it should never happen for a basic datastream!");
-		exit();
-	}
+	datastream ds("this is a demonstration");
 	ds.seek(10);
-	alert("Position", ds.get_pos());
+	alert("Position", ds.pos); // Displays 10.
+	ds.read(4);
+	alert("Position", ds.pos); // Displays 14.
 }

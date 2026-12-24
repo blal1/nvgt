@@ -1,37 +1,34 @@
 # call
 Calls a function in the loaded library.
 
-`var@ call(const string& in signature, ...);`
+`var@ library::call(const string&in signature, ...);`
 
 ## Arguments:
-* const string& in signature: the C-style function signature.
-* ...: the arguments to pass to the function, matching the types in the signature.
+* const string&in signature: the declaration of the function, in the form `return_type name(type, type)`. See the library class for the types.
+* ...: the arguments to pass to the function, in the order of the signature.
 
 ## Returns:
-var@: the return value wrapped in a variant, or an empty variant for void functions.
+var@: the result of the function, which you can assign to a variable of the right type. It is empty if the return type is void.
 
 ## Remarks:
-The signature format is: `return_type function_name(param_type1, param_type2, ...);`
+An exception is thrown if no library is loaded, if the signature can't be understood, if the library has no such function or if there are fewer arguments than the signature says.
 
-Supported types include: `void`, `bool`, `int8`, `uint8`, `int16`, `uint16`, `int`, `int32`, `uint`, `uint32`, `int64`, `uint64`, `float`, `double`, `char`, `short`, `long`, and pointer types ending in `*`.
+On Windows, many functions that deal with text exist in two versions, whose names end with A and W, and the name without this letter doesn't exist in the library. Prefer the W version with `wchar*` parameters, because the A version doesn't understand UTF-8.
 
-When passing NVGT strings to `char*` parameters, they are automatically converted to null-terminated C strings. For `wchar*` parameters on Windows, strings are converted from UTF-8 to UTF-16.
-
-Pointer return types like `char*` and `wchar*` are automatically converted back to NVGT strings. Other pointer types are returned as `uint64` addresses.
-
-If you need to call the same function repeatedly, use `get()` to obtain a `library_function` handle for better performance.
+If you call the same function many times, the get method avoids writing the signature again.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
+	if (!system_is_windows) return;
 	library lib;
-	lib.load("kernel32.dll");
-	
-	// Get the current process ID
-	var@ pid = lib.call("uint GetCurrentProcessId();");
-	alert("Process ID", pid);
-	
-	// Sleep for 1 second
-	lib.call("void Sleep(uint);", 1000);
+	if (!lib.load("kernel32.dll")) return;
+	uint process_id = lib.call("uint GetCurrentProcessId()");
+	alert("Process ID", process_id);
+	try {
+		lib.call("int NoSuchFunction()");
+	} catch {
+		alert("Error", get_exception_info()); // The library doesn't have this function.
+	}
 }
 ```

@@ -1,8 +1,9 @@
 /**
-	This property will be true if the previous function failed.
+	This property will be true if something failed since the stream was opened.
 	const bool fail;
 	## Remarks:
-		This is good for checking the success or failure of the last operation. It differs from bad in that this is generally set in recoverable errors (EOF, type mismatch and so on).
+		This becomes true when a read returned less than what was asked for, when the text read is not a number while the binary property is false, or when a seek was refused. It stays true, and every read that follows fails, so you can read several values and check this property once at the end.
+		If the end of the stream was the cause, the eof property is true as well, and seeking back makes both false again. In the other cases, the stream has to be opened again.
 */
 
 // Example:

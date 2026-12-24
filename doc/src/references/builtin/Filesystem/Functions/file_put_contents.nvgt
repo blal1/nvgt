@@ -1,10 +1,10 @@
 /**
 	Writes a string to a file.
-	bool file_put_contents(string filename, string content, bool append = false)
+	bool file_put_contents(const string&in filename, const string&in contents, bool append = false);
 	## Arguments:
-		* string filename: the name of the file to write to.
-		* string content: the content to write.
-		* bool append = false: specifies whether the current contents of the file should be overwritten when writing.
+		* const string&in filename: the name of the file to write to. It is created if it doesn't exist, but its directory must exist.
+		* const string&in contents: the data to write, which is written exactly as it is.
+		* bool append = false: true to add the data at the end of the file, false to replace everything the file contained.
 	## Returns:
 		bool: true on success, false on failure.
 */
@@ -15,4 +15,7 @@ void main() {
 		alert("Example", "Failed to write the file.");
 	else
 		alert("Example", "Successfully wrote the example file.");
+	file_put_contents("example.txt", ", with something added.", true);
+	alert("Example", file_get_contents("example.txt")); // Displays "This is an example, with something added."
+	file_delete("example.txt");
 }

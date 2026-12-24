@@ -1,11 +1,15 @@
 /**
-	Return the JSON array as a string.
-	string json_array::stringify(int indent = 0, int step = -1);
+	Convert the JSON array to text.
+	1. string json_array::stringify(uint indent = 0, int step = -1);
+	2. void json_array::stringify(datastream@ stream, uint indent = 0, int step = -1);
 	## Arguments:
-		* int indent = 0: specifies how many spaces to use to indent the JSON. If 0, no indentation or formatting is performed.
-		* int step = -1: the outwards indentation step, for example setting it to two would cause your outdents to only be two spaces. -1 (the default) keeps it how it is, normally you don't need to use this parameter.
-	## Returns:
-		string: the JSON array as a string.
+		* datastream@ stream (2): the stream to write the text to, such as a file.
+		* uint indent = 0: how many spaces to put before the contents. If 0, everything is on a single line without any space.
+		* int step = -1: how many spaces to add at each deeper level. The default of -1 uses the same number as indent, so you normally don't need this argument.
+	## Returns (1):
+		string: the JSON array as text.
+	## Remarks:
+		Use an indent of 0 for data that is sent or stored by a program, and 2 or 4 for files that people will edit.
 */
 
 // Example:

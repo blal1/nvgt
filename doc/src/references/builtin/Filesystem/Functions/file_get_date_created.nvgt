@@ -1,16 +1,21 @@
 /**
-	Get a datetime object representing the creation date of a particular file.
-	datetime file_get_date_created(const string&in filename);
+	Get the date and time of the creation of a file.
+	timestamp file_get_date_created(const string&in path);
 	## Arguments:
-		* const string&in filename; the name of the file to check.
+		* const string&in path: the path of the file to check.
 	## Returns:
-		datetime: an initialized datetime object, with all its fields set to the creation date of the file.
+		timestamp: the date and time, in UTC and not in the local time zone.
 	## Remarks:
-		The date returned is in UTC, not your local timezone.
+		An exception is thrown if the file doesn't exist, so check this first with file_exists.
+		A timestamp can be compared with another one, which is enough to know which file is newer. Convert it to a datetime to get the year, the hour and so on, as in the example.
+		Some systems don't record the creation date of a file, and return another date instead.
 */
 
 // Example:
 void main() {
-	datetime dt = file_get_date_created("file_get_date_created.nvgt");
-	alert("file_get_date_created.nvgt was created on", dt.year + "-" + dt.month + "-" + dt.day + ", " + dt.hour +":" + dt.minute + ":" + dt.second);
+	string path = "date_example.txt";
+	file_put_contents(path, "something");
+	datetime dt = file_get_date_created(path);
+	alert("The file was created on", dt.year + "-" + dt.month + "-" + dt.day + ", " + dt.hour + ":" + dt.minute + ":" + dt.second + " UTC");
+	file_delete(path);
 }

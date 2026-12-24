@@ -22,9 +22,11 @@ This is useful for:
 * Finding similar strings
 * Detecting typos
 
-The optional cost parameters allow you to weight different types of edits differently. For example, you might want insertions to cost less than substitutions if you're looking for substring matches.
+The optional cost parameters allow you to weight different types of edits differently. For example, you might want insertions to cost less if the player often types only the beginning of a name.
 
-Note that this function uses significant memory proportional to the product of the string lengths, so it should not be used on very long strings.
+The strings are compared byte by byte, so replacing an accented letter counts for more than one edit. Uppercase and lowercase letters are different; convert both strings to lowercase first if you don't want that.
+
+The time this takes grows with the product of the two lengths, so it is meant for words and short sentences.
 
 ## Example:
 ```NVGT
@@ -32,14 +34,14 @@ void main() {
 	// Basic distance calculation
 	uint dist1 = string_distance("kitten", "sitting");
 	alert("kitten -> sitting", dist1 + " edits");
-	
+
 	uint dist2 = string_distance("hello", "hallo");
 	alert("hello -> hallo", dist2 + " edit");
-	
+
 	// Find closest match in a list
 	string[] words = {"apple", "apricot", "banana", "grape", "orange"};
 	string search = "appel"; // Misspelled "apple"
-	
+
 	string closest;
 	uint min_dist = 999;
 	for (uint i = 0; i < words.length(); i++) {

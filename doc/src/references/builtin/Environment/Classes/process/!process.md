@@ -1,48 +1,45 @@
 # process
-The process class allows you to launch and interact with external processes, including piping data to their standard input and reading from their standard output and error streams.
+This class runs another program, and can exchange text with it.
 
-```nvgt
-process@ run(const string[]& in args, int flags = 0, const string& in workdir = "");
-```
+`process@ run(const string[]&in args, int flags = 0, const string&in workdir = "");`
 
 ## Arguments:
-* const string[]& in args: an array of strings where the first element is the program to execute and subsequent elements are command-line arguments.
-* int flags = 0: a bitmask of process_flags controlling how the process is launched and what streams are connected.
-* const string& in workdir = "": optional working directory for the process. If empty, inherits the current directory.
+* const string[]&in args: the program to run, followed by its arguments, each one in its own element.
+* int flags = 0: a combination of values of the process_flags enum.
+* const string&in workdir = "": the directory in which the program is started. If empty, it is the current directory of your game.
 
 ## Returns:
-process@: a handle to the launched process, or null if the launch failed.
+process@: the running program, or null if it could not be started.
 
 ## Remarks:
-The process class provides a modern way to spawn and control external programs. Unlike the simpler `run()` function that just launches a program and optionally waits for it, this class gives you full control over the process's standard streams.
+A process object can't be created directly: call the run function with an array. There is another version of run that takes a filename and a string of arguments, which is simpler if you only want to start a program and don't need its output.
 
-When you need to send data to a child process's stdin, use the `PROCESS_PIPE_STDIN` flag and write to the `stdin` property. Crucially, you must call `process.stdin.close()` when done writing to signal EOF to the child process, otherwise programs that read until EOF (like `sort`, `cat`, or many command-line tools) will hang indefinitely waiting for more input.
+As each argument has its own element, you don't have to add quotes around those that contain spaces.
 
-The process holds references to its stream handles internally. You can safely store a reference to `process.stdin`, `process.stdout`, or `process.stderr` and use it even after releasing the process handle, though the underlying pipe may become invalid once the process terminates.
+This runs a program and not a command line. The commands that are a part of the command prompt of Windows, such as dir or echo, are not programs. To use them, run `cmd` with the arguments `/c` and the command. Never put a text that comes from a player or from the network in such a command, since it could contain other commands.
+
+A program has three streams: stdin is the text that it reads, stdout is the text that it writes, and stderr is where it writes its error messages. By default, you have access to none of them. Ask for those you need with the PROCESS_PIPE_STDIN, PROCESS_PIPE_STDOUT and PROCESS_PIPE_STDERR flags. PROCESS_CAPTURE is short for the last two.
+
+There are two traps:
+* A program that reads its input until the end, such as sort, waits until you call `stdin.close()`.
+* Only a small amount of output can wait to be read, usually a few kilobytes. After that, the program is paused until you read some of it. So if you call wait before you read the output, both programs can wait for each other forever. Call read first, which also waits for the end of the program, then wait to get the exit code. If you ask for stderr with a pipe of its own, you must read it too, so PROCESS_STDERR_TO_STDOUT is easier when a program can write a lot of errors.
+
+BGT had no equivalent of this class, only the run function.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
-	// Launch the sort command with stdin/stdout pipes
-	process@ p = run({"sort"}, PROCESS_PIPE_STDIN | PROCESS_CAPTURE);
+	process@ p = run({"sort"}, PROCESS_PIPE_STDIN | PROCESS_PIPE_STDOUT);
 	if (@p == null) {
-		alert("Error", "Failed to launch process");
+		alert("Error", "The program could not be started.");
 		return;
 	}
-	
-	// Write unsorted lines to the process
 	p.stdin.write("banana\n");
 	p.stdin.write("apple\n");
 	p.stdin.write("cherry\n");
-	
-	// IMPORTANT: Close stdin to signal EOF, otherwise sort will wait forever
-	p.stdin.close();
-	
-	// Wait for the process to finish and read sorted output
-	p.wait();
+	p.stdin.close(); // Without this, sort would wait for more lines.
 	string output = p.read();
-	
-	alert("Sorted Output", output);
-	// Output will be: apple\nbanana\ncherry\n
+	int exit_code = p.wait();
+	alert("Exit code " + exit_code, output); // Displays apple, banana and cherry.
 }
 ```

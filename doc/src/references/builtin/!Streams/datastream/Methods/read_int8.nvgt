@@ -1,14 +1,21 @@
 /**
-	Read raw bytes from a stream into an 8-bit integer.
+	Read an 8-bit integer from a stream.
 	int8 read_int8();
-	## Arguments:
-		None.
 	## Returns:
-		int8: The data that was read from the stream or 0 on failure.
+		int8: the value that was read, or 0 on failure.
+	## Remarks:
+		This reads the byte written by `write_int8()`. A single byte has no order, so the byte order of the stream doesn't matter here.
+		Since 0 can also be a valid value, look at the fail property if you need to know whether the value was really read. It becomes true when nothing was left.
+		If the binary property is false, the next character that isn't a space or a line break is read, and its code is returned.
 */
 
 // Example:
 void main() {
-	datastream ds("Hello there, I am a string wrapped in a sstream!");
-	alert("example", ds.read_int8()); // Will display the first byte of the string as an integer (72).
+	datastream ds;
+	ds.write_int8(-5);
+	ds.seek(0);
+	int8 value = ds.read_int8();
+	alert("example", "" + value); // Will display -5.
+	ds.read_int8(); // There is nothing left to read.
+	alert("example", ds.fail ? "The second read failed" : "The second read worked"); // Will display "The second read failed".
 }

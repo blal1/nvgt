@@ -4,39 +4,25 @@ Calculate the SHA-256 hash of a string.
 `string string_hash_sha256(const string&in data, bool binary = false);`
 
 ## Arguments:
-* const string&in data: the data to hash.
-* bool binary: if true, return the raw binary hash; if false (default), return a hexadecimal string.
+* const string&in data: the data to hash, which can be text or binary data of any length.
+* bool binary = false: if true, return the raw bytes of the hash; if false, return them as hexadecimal digits.
 
 ## Returns:
-string: the SHA-256 hash of the data. The hash is 32 bytes in binary form or 64 hexadecimal characters in string form.
+string: the SHA-256 hash of the data, which is 32 bytes if binary is true or 64 lowercase hexadecimal digits otherwise.
 
 ## Remarks:
-SHA-256 is part of the SHA-2 family of cryptographic hash functions, producing a 256-bit (32-byte) hash value. It is widely considered secure and is used extensively in security applications, including:
-* Digital signatures
-* Certificate generation
-* Blockchain and cryptocurrency
-* Password hashing (when combined with proper salting and stretching)
-* Data integrity verification
+The same data always gives the same hash, two different texts with the same hash have never been found, and the data can't be computed from its hash, except by trying all the likely texts. It is the one to choose when you have no particular reason to use another.
 
-SHA-256 provides a good balance of security and performance. For applications requiring even higher security margins, consider `string_hash_sha384()` or `string_hash_sha512()`.
+In a game, it can be used to check that a downloaded file is the one you published, by comparing its hash with one that you put in the game or that comes from a server that you trust. It can also tell quickly whether two big files are the same.
 
-A hash is a fixed-size representation of arbitrary data. The same input always produces the same hash, but it is computationally infeasible to find two different inputs that produce the same hash or to reverse the hash to find the original input.
+Don't use it alone for passwords, and don't expect it to stop somebody from modifying a file if the hash is stored where they can change it too. The introduction of the Security section explains why.
 
 ## Example:
 ```NVGT
 void main() {
-	string message = "Hello, World!";
-	
-	// Get hexadecimal hash
-	string hex_hash = string_hash_sha256(message);
-	alert("SHA-256 (hex)", hex_hash);
-	
-	// Get binary hash
-	string binary_hash = string_hash_sha256(message, true);
-	alert("SHA-256 (binary length)", binary_hash.length() + " bytes");
-	
-	// Demonstrate that identical inputs produce identical hashes
-	string same_hash = string_hash_sha256("Hello, World!");
-	alert("Hashes match", hex_hash == same_hash ? "yes" : "no");
+	string hash = string_hash_sha256("abc");
+	alert("SHA-256 of abc", hash); // Displays ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+	alert("Length in binary form", string_hash_sha256("abc", true).length() + " bytes"); // Displays 32 bytes.
+	alert("With another letter", string_hash_sha256("abd")); // A small change gives a completely different hash.
 }
 ```

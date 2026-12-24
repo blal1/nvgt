@@ -1,5 +1,5 @@
 # random_bytes
-Generate a string of cryptographically secure random bytes.
+Generate a string of random bytes that can't be predicted.
 
 `string random_bytes(uint count);`
 
@@ -7,25 +7,24 @@ Generate a string of cryptographically secure random bytes.
 * uint count: the number of random bytes to generate.
 
 ## Returns:
-string: a string containing the requested number of random bytes, or an empty string on failure.
+string: the random bytes, or an empty string if count is 0 or if the operating system could not provide them.
 
 ## Remarks:
-This function uses a cryptographically secure random number generator provided by the operating system to generate random bytes suitable for security-sensitive applications such as encryption keys, nonces, and other cryptographic material.
+The bytes come from the secure random generator of the operating system. Use this function for keys, for codes sent to a player and for anything else that nobody should be able to guess. The random function and the random generator classes are not suitable for that, since their next numbers can be computed from the previous ones, but they are what you need for gameplay.
 
-Unlike the pseudorandom generators like `random()` which are fast but predictable if the seed is known, `random_bytes` provides true randomness that cannot be predicted or reproduced, making it appropriate for security purposes.
+The result is binary data. To display it or to put it in a text file, use string_to_hex or string_base64_encode.
 
-The returned string contains raw binary data, not printable characters. If you need a human-readable representation, you can convert it using `string_to_hex()` or `string_base64_encode()`.
+32 bytes are a good size for a key.
 
 ## Example:
 ```NVGT
 void main() {
-	// Generate a 32-byte (256-bit) random key
 	string key = random_bytes(32);
 	if (key.empty()) {
-		alert("Error", "Failed to generate random bytes");
+		alert("Error", "Could not generate random bytes.");
 		return;
 	}
-	alert("Key length", key.length() + " bytes");
-	alert("Key (hex)", string_to_hex(key));
+	alert("A new key", string_to_hex(key)); // Displays 64 hexadecimal digits.
+	alert("A code to read aloud", string_base32_encode(random_bytes(5))); // Displays 8 letters and digits.
 }
 ```

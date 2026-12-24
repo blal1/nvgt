@@ -1,8 +1,8 @@
 /**
-	This property will be true if the previous function failed with a fatal error.
+	This property will be true if a serious error occurred, such as a device failure.
 	const bool bad;
 	## Remarks:
-		This is good for checking the success or failure of the last operation. It differs from fail in that this is generally set in unrecoverable errors (such as device failure or unreadable data).
+		The usual failures, such as reaching the end or reading something that isn't a number, only set the fail property. Fail is also true whenever bad is true, so checking fail is enough unless you want to tell the two cases apart.
 */
 
 // Example:

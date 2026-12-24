@@ -1,25 +1,22 @@
 # library_function
-Represents a prepared function handle from a loaded library that can be called repeatedly with high efficiency.
+A function of a library, ready to be called.
 
 ## Remarks:
-A `library_function` handle is obtained by calling the `get()` method on a library object. Once obtained, it can be called like a regular function using the function call operator.
+You can't create such an object yourself: it is returned by the get method of the library class. Call it as if it was a normal function, with the arguments that its signature describes.
 
-Using a library_function is more efficient than repeatedly calling `library.call()` with the same signature, because the function lookup, signature parsing, and libffi preparation only happen once when the handle is created.
-
-The handle remains valid as long as the parent library is loaded. If the library is unloaded, the handle becomes invalid and attempting to call it will throw an exception.
+It can be used as long as the library is loaded. If the library is unloaded, the valid property becomes false, and calling the function throws an exception.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
+	if (!system_is_windows) return;
 	library lib;
-	lib.load("kernel32.dll");
-	
-	// Get a function handle
-	library_function@ beep = lib.get("bool Beep(uint, uint);");
-	
-	// Call it multiple times
-	beep(440, 200);  // A4 note, 200ms
-	beep(523, 200);  // C5 note, 200ms
-	beep(659, 400);  // E5 note, 400ms
+	if (!lib.load("kernel32.dll")) return;
+	library_function@ mul_div = lib.get("int MulDiv(int, int, int)");
+	int result = mul_div(10, 6, 4);
+	alert("10 times 6 divided by 4 is", result); // Displays 15.
+	lib.unload();
+	alert("The function can still be called", mul_div.valid ? "yes" : "no"); // Displays no.
+	alert("The reason is", mul_div.error); // Displays "library was unloaded".
 }
 ```

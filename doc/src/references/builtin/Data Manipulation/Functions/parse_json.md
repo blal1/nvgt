@@ -1,49 +1,37 @@
 # parse_json
-Parse a JSON string into a var object.
+Convert JSON text to objects that a script can use.
 
 1. `var@ parse_json(const string&in payload);`
-2. `var@ parse_json(datastream@+ stream);`
+2. `var@ parse_json(datastream@ stream);`
 
 ## Arguments (1):
-* const string&in payload: the JSON string to parse.
+* const string&in payload: the JSON text.
 
 ## Arguments (2):
-* datastream@+ stream: a datastream containing JSON data to parse.
+* datastream@ stream: a stream to read the JSON text from, such as a file.
 
 ## Returns:
-var@: a handle to a var object containing the parsed JSON data, or null on parse error.
+var@: the parsed data, which you can assign directly to a `json_object@` if the text is an object in braces, or to a `json_array@` if it is an array in brackets. The other one is null when the type is not the right one.
 
 ## Remarks:
-This function parses a JSON string and returns a var object that can hold any JSON value: objects, arrays, strings, numbers, booleans, or null.
+An exception is thrown if the text isn't valid JSON, if it is empty, or if the stream can't be read. The function never returns null. Always use a try block for a file that can be edited or for data from the network, otherwise a single missing comma ends your game with an error message.
 
-For JSON objects, the returned var can be cast to a `json_object@`. For JSON arrays, it can be cast to a `json_array@`. For primitive values, use the appropriate type conversion.
-
-If the JSON is malformed, the function throws an exception. Use a try-catch block to handle parse errors gracefully.
+The text must be an object or an array. A single number or string, though valid JSON, throws an exception as well.
 
 ## Example:
 ```NVGT
 void main() {
-	string json_text = '{"name": "Player", "score": 1000, "active": true}';
-	
-	var@ result = parse_json(json_text);
-	if (@result == null) {
-		alert("Error", "Failed to parse JSON");
-		return;
-	}
-	
-	// Cast to json_object for object access
-	json_object@ obj = cast<json_object@>(result);
-	if (@obj != null) {
-		alert("Name", string(obj["name"]));
-		alert("Score", int(obj["score"]));
-	}
-	
-	// Parse a JSON array
-	string array_json = '[1, 2, 3, 4, 5]';
-	var@ arr_result = parse_json(array_json);
-	json_array@ arr = cast<json_array@>(arr_result);
-	if (@arr != null) {
-		alert("Array length", arr.length());
+	string[] texts = {"""{"name": "Alex", "score": 1000}""", """[1, 2, 3]""", """{"name": "Alex", "score": }"""};
+	for (uint i = 0; i < texts.length(); i++) {
+		try {
+			var@ result = parse_json(texts[i]);
+			json_object@ object = result;
+			json_array@ list = result;
+			if (@object != null) alert("This is an object", int(object["score"]));
+			else if (@list != null) alert("This is an array", list.length() + " values");
+		} catch {
+			alert("This is not valid", get_exception_info());
+		}
 	}
 }
 ```

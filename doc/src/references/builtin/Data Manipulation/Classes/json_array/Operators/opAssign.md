@@ -10,18 +10,18 @@ Assign another JSON array to this one.
 json_array&: a reference to this array after assignment.
 
 ## Remarks:
-This operator copies all elements from the source array to this array, replacing any existing contents. The source array is not modified.
+This replaces the contents of this array with those of the other one. Values added to one of them later don't appear in the other. However, objects and arrays that are inside the array are shared by both and not copied.
+
+To make two variables refer to the same array instead, use a handle assignment with `@`.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
 	json_array@ a = parse_json("[1, 2, 3]");
-	json_array@ b;
-	@b = @a; // Handle assignment
 	json_array c;
-	c = a; // Value assignment using opAssign
+	c = a; // Copies the values.
 	a.add(4);
 	alert("Original", a.stringify()); // [1,2,3,4]
-	alert("Copy", c.stringify()); // May or may not include 4 depending on sharing
+	alert("Copy", c.stringify()); // [1,2,3]
 }
 ```

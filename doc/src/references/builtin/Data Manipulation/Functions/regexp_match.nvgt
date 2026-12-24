@@ -1,12 +1,14 @@
 /**
 	Test if the text matches the specified regular expression.
-	bool regexp_match(const string&in text, const string&in pattern);
+	bool regexp_match(const string&in text, const string&in pattern, int options = RE_UTF8);
 	## Arguments:
 		* const string&in text: the text to compare against the regular expression.
 		* const string&in pattern: the regular expression to match.
+		* int options = RE_UTF8: a combination of values of the regexp_options enum. If you pass something else, include RE_UTF8 unless the text isn't UTF-8.
 	## Returns:
-		bool: true if the text matches the given regular expression, false otherwise.
+		bool: true if the text matches the given regular expression, false otherwise or if the regular expression is not valid.
 	## Remarks:
+		The whole text must match. To look for the regular expression anywhere in the text, use regexp_search.
 		If you would like a lower level interface to regular_expressions in NVGT, check out the regexp class which this function more or less wraps.
 		To learn more about regular expressions, visit: https://en.wikipedia.org/wiki/Regular_expression
 */

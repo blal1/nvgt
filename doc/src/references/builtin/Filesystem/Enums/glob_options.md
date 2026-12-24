@@ -8,18 +8,19 @@ Options that control the behavior of the `glob()` function.
 * GLOB_CASELESS: Perform case-insensitive pattern matching.
 
 ## Remarks:
-These flags can be combined using the bitwise OR operator (`|`) to enable multiple options simultaneously.
+These flags can be combined using the bitwise OR operator (`|`) to enable multiple options. The result of `|` is an integer, so it has to be converted back with `glob_options(...)`, as in the example.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
-	// Find all .txt files, ignoring hidden files
-	string[]@ files = glob("**/*.txt", GLOB_IGNORE_HIDDEN);
-	
-	// Case-insensitive search for images
-	string[]@ images = glob("*.PNG", GLOB_CASELESS);
-	
-	// Combine multiple options
-	string[]@ all = glob("**/*", GLOB_IGNORE_HIDDEN | GLOB_FOLLOW_SYMLINKS);
+	// Everything in the current directory, except what starts with a dot.
+	string[]@ visible = glob("*", GLOB_IGNORE_HIDDEN);
+	alert("Visible entries", visible.length());
+	// Find sounds whether their extension is ogg, OGG or Ogg.
+	string[]@ sounds = glob("sounds/*.ogg", GLOB_CASELESS);
+	alert("Sounds", sounds.length());
+	// Combine several options.
+	string[]@ both = glob("sounds/*.ogg", glob_options(GLOB_IGNORE_HIDDEN | GLOB_CASELESS));
+	alert("Sounds that are not hidden", both.length());
 }
 ```

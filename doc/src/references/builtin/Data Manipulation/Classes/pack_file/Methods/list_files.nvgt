@@ -4,7 +4,7 @@
 	## Returns:
 		string[]@: a handle to an array containing the internal name of every file in the pack. The array is empty if no pack is open.
 	## Remarks:
-		This works for packs opened with either `create()` or `open()`. The order of the names is not guaranteed, so sort the array if you need a particular order.
+		This works for packs opened with either `create()` or `open()`. The order of the names is not guaranteed, so sort the array if you need a particular order. In BGT, they were in the order in which they were added.
 */
 
 // Example:

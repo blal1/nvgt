@@ -1,14 +1,21 @@
 /**
-	Read raw bytes from a stream into a 64-bit unsigned integer.
+	Read a 64-bit unsigned integer from a stream.
 	uint64 read_uint64();
-	## Arguments:
-		None.
 	## Returns:
-		uint64: The data that was read from the stream or 0 on failure.
+		uint64: the value that was read, or 0 on failure.
+	## Remarks:
+		This reads the 8 bytes written by `write_uint64()`. The bytes are in the order that was chosen when the stream was opened, see the datastream_byte_order enumeration. Whoever reads the data must use the same order as whoever wrote it.
+		Since 0 can also be a valid value, look at the fail property if you need to know whether the value was really read. It becomes true when fewer than 8 bytes were left.
+		If the binary property is false, a number written as text is read, after skipping any spaces and line breaks before it. Reading stops at the first character that can't be part of the number, and if there is no number at all the function returns 0 and fail becomes true.
 */
 
 // Example:
 void main() {
-	datastream ds("Hello there, I am a string wrapped in a sstream!");
-	alert("example", ds.read_uint64()); // Will display the first eight bytes of the string as an unsigned integer.
+	datastream ds;
+	ds.write_uint64(5000000000);
+	ds.seek(0);
+	uint64 value = ds.read_uint64();
+	alert("example", "" + value); // Will display 5000000000.
+	ds.read_uint64(); // There is nothing left to read.
+	alert("example", ds.fail ? "The second read failed" : "The second read worked"); // Will display "The second read failed".
 }

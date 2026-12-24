@@ -4,30 +4,23 @@ Calculate the SHA-512 hash of a string.
 `string string_hash_sha512(const string&in data, bool binary = false);`
 
 ## Arguments:
-* const string&in data: the data to hash.
-* bool binary: if true, return the raw binary hash; if false (default), return a hexadecimal string.
+* const string&in data: the data to hash, which can be text or binary data of any length.
+* bool binary = false: if true, return the raw bytes of the hash; if false, return them as hexadecimal digits.
 
 ## Returns:
-string: the SHA-512 hash of the data. The hash is 64 bytes in binary form or 128 hexadecimal characters in string form.
+string: the SHA-512 hash of the data, which is 64 bytes if binary is true or 128 lowercase hexadecimal digits otherwise.
 
 ## Remarks:
-SHA-512 produces a 512-bit (64-byte) hash value and is the largest member of the SHA-2 family. It provides the highest security margin of the SHA-2 algorithms and is actually often faster than SHA-256 on 64-bit systems due to its use of 64-bit operations.
+SHA-512 belongs to the same family as SHA-256, and gives a longer result. SHA-256 is enough for a game, so use this one if another program or a protocol requires it.
 
-SHA-512 is recommended for applications requiring the highest level of hash security, though SHA-256 remains sufficient for most purposes.
-
-The larger hash size means SHA-512 has an even lower probability of hash collisions (two different inputs producing the same hash) compared to smaller hash functions.
+Don't use it alone for passwords, and don't expect it to stop somebody from modifying a file if the hash is stored where they can change it too. The introduction of the Security section explains why.
 
 ## Example:
 ```NVGT
 void main() {
-	string message = "Hello, World!";
-	
-	// Get hexadecimal hash
-	string hex_hash = string_hash_sha512(message);
-	alert("SHA-512 (hex)", hex_hash);
-	
-	// Get binary hash
-	string binary_hash = string_hash_sha512(message, true);
-	alert("SHA-512 (binary length)", binary_hash.length() + " bytes");
+	string hash = string_hash_sha512("abc");
+	alert("SHA-512 of abc", hash); // Displays ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f
+	alert("Length in binary form", string_hash_sha512("abc", true).length() + " bytes"); // Displays 64 bytes.
+	alert("With another letter", string_hash_sha512("abd")); // A small change gives a completely different hash.
 }
 ```

@@ -10,16 +10,18 @@ Assign another JSON object to this one.
 json_object&: a reference to this object after assignment.
 
 ## Remarks:
-This operator copies all key-value pairs from the source object to this object, replacing any existing contents. The source object is not modified.
+This replaces the contents of this object with those of the other one. Keys added to one of them later don't appear in the other. However, objects and arrays that are inside the object are shared by both and not copied.
+
+To make two variables refer to the same object instead, use a handle assignment with `@`.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
 	json_object@ a = parse_json("""{"x": 1, "y": 2}""");
-	json_object@ b;
-	@b = @a; // Handle assignment
 	json_object c;
-	c = a; // Value assignment using opAssign
-	alert("Copy", c.stringify());
+	c = a; // Copies the values.
+	a["z"] = 3;
+	alert("Original", a.stringify()); // {"x":1,"y":2,"z":3}
+	alert("Copy", c.stringify()); // {"x":1,"y":2}
 }
 ```

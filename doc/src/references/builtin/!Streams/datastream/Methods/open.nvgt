@@ -1,24 +1,24 @@
 /**
-	Open a datastream, connecting it to a source or another stream depending on type.
-	bool open(...);
+	Open a stream that was closed or created without arguments.
+	bool open(const string&in initial_data = "", const string&in encoding = "", int byteorder = STREAM_BYTE_ORDER_NATIVE);
 	## Arguments:
-		Same as in the constructor for the datastream you wish to open (see remarks).
+		The same as those of the constructor. Every stream class has an open function that takes the arguments of its own constructor, which are documented on the main page of the class.
 	## Returns:
-		bool: Returns true if the stream could be opened, false otherwise.
+		bool: true if the stream could be opened, false otherwise.
 	## Remarks:
-		Most datastreams can be closed and then reopened, or can be created in an uninitialized state meaning they must be opened to begin with.
-		All datastreams can be constructed in an already initialized/opened state, and the constructors that allow this for each stream will contain the exact same arguments as that streams associated open() function, and each streams constructor topics is where such arguments are documented.
-		For example, the true signature for the open function on the default datastream class is bool open(string initial_data = "", string encoding = "", datastream_byteorder byteorder = STREAM_BYTE_ORDER_NATIVE) while the signature of the open function for the file datastream is bool open(string filename, string mode, string encoding = "", datastream_byte_order byteorder = STREAM_BYTE_ORDER_NATIVE).
-		As mentioned in the top level datastreams topic, the encoding and byteorder arguments are present in each stream and thus will not be redocumented for each one.
-		For all streams, this function will call the associated close() function prior to opening the requested resource if the stream is already active at this time. If it turns out that users do not desire this behaviour, it may be made optional or could get removed in the future.
+		Opening a stream this way does the same thing as creating it with arguments, but it lets you know whether it worked, and lets you use the same variable for several files in turn.
+		For example, the open function of the file class is `bool open(const string&in path, const string&in mode, const string&in encoding = "", int byteorder = STREAM_BYTE_ORDER_NATIVE)`, and that of the hex_decoder class is `bool open(datastream@ stream, const string&in encoding = "", int byteorder = STREAM_BYTE_ORDER_NATIVE)`.
+		If the stream is already open, it is closed first.
 */
 
 // Example:
 void main() {
-	datastream ds;
-	if (!ds.open("this is a demonstration")) {
-		alert("Oh no", "Maybe this could happen for a file but it should never happen for a basic datastream!");
-		exit();
+	datastream ds("first");
+	alert("example", ds.read()); // Will display "first".
+	ds.close();
+	if (!ds.open("second")) {
+		alert("Error", "The stream could not be opened.");
+		return;
 	}
-	alert("example", ds.read()); // Will display "this is a demonstration".
+	alert("example", ds.read()); // Will display "second".
 }

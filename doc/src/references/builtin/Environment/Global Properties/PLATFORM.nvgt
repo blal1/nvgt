@@ -1,6 +1,8 @@
 /**
-	This property returns a string containing the current platform, such as "Windows NT".
+	The name of the operating system, such as "Windows NT" on all versions of Windows, "Linux" or "Darwin" on macOS.
 	const string PLATFORM;
+	## Remarks:
+		To run different code depending on the system, the OS property and properties such as system_is_windows are safer, because you can't misspell them without an error.
 */
 
 // example:

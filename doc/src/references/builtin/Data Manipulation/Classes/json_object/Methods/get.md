@@ -11,10 +11,12 @@ Get a value from the JSON object with an optional default.
 var@: a handle to the value, or the default value if the key doesn't exist.
 
 ## Remarks:
-Unlike using the index operator directly, get() allows you to specify a default value to return when a key is not present. This can simplify code that handles optional JSON fields.
+Without a default value, null is returned for a missing key, while the index operator returns an empty var. The default value is what makes this function useful: reading an optional setting takes a single line, without any risk of exception.
+
+The default is only used if the key is missing. If the key is there with a value of another type than you expect, converting it can still throw an exception.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
 	json_object@ config = parse_json("""{"name": "MyApp", "version": "1.0"}""");
 	var@ name = config.get("name", "Unknown");

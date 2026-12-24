@@ -1,20 +1,30 @@
 /**
 	Read raw bytes from a stream.
-	string read(uint amount = 0);
+	string read(uint count = 0);
 	## Arguments:
-		* uint amount = 0: The number of bytes to read, or 0 to read the entire stream. Only applicable for strings.
+		* uint count = 0: the number of bytes to read, or 0 to read everything up to the end of the stream.
 	## Returns:
-		string: The data that was read from the stream or an empty string on failure.
+		string: the data that was read, or an empty string if there was nothing left to read or if the stream can't be read.
 	## Remarks:
-		If the length of the string returned by this function is less than the number of bytes requested in the amount argument, either the end of the stream was reached or there was an error. You can check what happened by evaluating the fail or eof properties on the stream.
-		This is the lowest level method of reading from a stream. All other reading functions either read a certain datatype or until a certain condition is met.
-		This should not be confused with the read_string function.
-		Typically it is only useful to call this function if the good property on the stream is true, therefor you can query the stream's good property in a loop to see if you should continue reading data if you are trying to perform some sort of buffered reading of a stream.
+		If the string is shorter than what you asked for, the end of the stream was reached: the eof and fail properties are then true.
+		If the stream contains exactly the number of bytes you asked for, neither of them becomes true until you try to read again. For this reason, don't rely on eof alone to know when to stop. A loop that reads until it receives an empty string is always correct, as in the example.
+		The count is a number of bytes, not of characters. In UTF-8 an accented letter takes 2 bytes, and it can be cut in two if a read stops in the middle of it.
+		With a count of 0 the whole rest of the stream goes into memory. Read big files in pieces if you don't need them all at once.
+		Don't confuse this function with read_string, which reads a string written by write_string.
 */
 
 // Example:
 void main() {
-	datastream ds("Hello there, I am a string wrapped in a sstream!");
+	datastream ds("Hello there, I am a string in a stream!");
 	alert("example", ds.read(6)); // Will display Hello followed by a space.
-	alert("example", ds.read()); // Will display there, I am a string wrapped in a sstream!
+	alert("example", ds.read()); // Will display "there, I am a string in a stream!"
+	// Read a stream 10 bytes at a time.
+	ds.seek(0);
+	int pieces = 0;
+	while (true) {
+		string piece = ds.read(10);
+		if (piece.empty()) break;
+		pieces++;
+	}
+	alert("example", pieces); // Will display 4: three pieces of 10 bytes and one of 9.
 }

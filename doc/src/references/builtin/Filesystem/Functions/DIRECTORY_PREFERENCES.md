@@ -8,7 +8,7 @@ Returns a platform-appropriate directory path for storing application preference
 * const string& in application_name: your application's name.
 
 ## Returns:
-string: the full path to the preferences directory, with a trailing separator.
+string: the full path to the preferences directory, with a trailing separator, or an empty string if it couldn't be found or created.
 
 ## Remarks:
 This function returns a directory suitable for storing user-specific application data such as settings, save files, and configuration. The returned path is platform-specific:
@@ -18,16 +18,17 @@ This function returns a directory suitable for storing user-specific application
 * **Linux:** `~/.local/share/<company>/<app>/`
 * **Android:** The app's internal storage directory
 
-The directory is created automatically if it doesn't exist. The function is equivalent to `get_preferences_path()`.
+The directory is created automatically if it doesn't exist. This is another name for the `get_preferences_path()` function, whose page has more advice on choosing the names.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
-	string prefs_dir = DIRECTORY_PREFERENCES("MyCompany", "MyGame");
-	alert("Preferences Directory", prefs_dir);
-	
-	// Save a configuration file
-	string config_path = prefs_dir + "config.txt";
-	file_put_contents(config_path, "volume=100\ndifficulty=normal\n");
+	string folder = DIRECTORY_PREFERENCES("", "NVGT preferences example");
+	if (folder.empty()) {
+		alert("Error", "There is nowhere to save the settings.");
+		return;
+	}
+	if (file_put_contents(folder + "config.txt", "volume=100\ndifficulty=normal\n")) alert("Settings saved in", folder);
+	directory_delete(folder); // Only because this is an example.
 }
 ```

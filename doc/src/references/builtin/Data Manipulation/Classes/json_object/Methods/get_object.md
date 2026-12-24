@@ -13,7 +13,7 @@ json_object@: a handle to the nested object, or null if the key doesn't exist or
 This method provides type-safe access to nested objects. Use is_object() first to check if the value at the given key is actually an object.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
 	json_object@ data = parse_json("""{"user": {"name": "Alice", "age": 30}}""");
 	json_object@ user = data.get_object("user");

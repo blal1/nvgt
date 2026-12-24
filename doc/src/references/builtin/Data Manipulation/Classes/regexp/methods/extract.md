@@ -16,7 +16,7 @@ string: the first matching substring, or an empty string if no match is found.
 This method finds the first match of the pattern in the text and returns the matched substring. If the pattern contains capturing groups, only the overall match is returned - use split() to get captured groups.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
 	regexp re("\\d+");
 	string text = "There are 42 apples and 17 oranges";

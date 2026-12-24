@@ -10,16 +10,14 @@ Get a directory component at the specified level.
 const string&: the directory name at the specified level.
 
 ## Remarks:
-This operator provides indexed access to directory components. Level 0 is the first directory after the root/device. Use the depth property to determine how many directory levels exist in the path.
+Level 0 is the first directory, not counting the device. The depth property gives the number of directories. An index equal to depth returns the filename, and a larger or negative one throws an exception.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
-	path p("C:/Users/Documents/Projects/MyApp");
-	alert("Depth", p.depth); // 4
-	alert("Level 0", p[0]); // Users
-	alert("Level 1", p[1]); // Documents
-	alert("Level 2", p[2]); // Projects
-	alert("Level 3", p[3]); // MyApp
+	spec::path p("sounds/monsters/wolf/howl.ogg");
+	alert("Depth", p.depth); // Displays 3.
+	for (int i = 0; i < p.depth; i++) alert("Directory " + i, p[i]); // Displays sounds, monsters, then wolf.
+	alert("Filename", p[p.depth]); // Displays howl.ogg.
 }
 ```

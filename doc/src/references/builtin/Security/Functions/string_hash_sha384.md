@@ -4,28 +4,23 @@ Calculate the SHA-384 hash of a string.
 `string string_hash_sha384(const string&in data, bool binary = false);`
 
 ## Arguments:
-* const string&in data: the data to hash.
-* bool binary: if true, return the raw binary hash; if false (default), return a hexadecimal string.
+* const string&in data: the data to hash, which can be text or binary data of any length.
+* bool binary = false: if true, return the raw bytes of the hash; if false, return them as hexadecimal digits.
 
 ## Returns:
-string: the SHA-384 hash of the data. The hash is 48 bytes in binary form or 96 hexadecimal characters in string form.
+string: the SHA-384 hash of the data, which is 48 bytes if binary is true or 96 lowercase hexadecimal digits otherwise.
 
 ## Remarks:
-SHA-384 is a truncated version of SHA-512, producing a 384-bit (48-byte) hash value. It offers higher security than SHA-256 while being slightly faster than SHA-512 due to the truncation.
+SHA-384 is a variant of SHA-512 with a shorter result. It takes the same time to compute. SHA-256 is enough for a game, so use this one if another program or a protocol requires it.
 
-SHA-384 is part of the SHA-2 family and is recommended when a 256-bit hash is insufficient but a full 512-bit hash is not required.
+Don't use it alone for passwords, and don't expect it to stop somebody from modifying a file if the hash is stored where they can change it too. The introduction of the Security section explains why.
 
 ## Example:
 ```NVGT
 void main() {
-	string message = "Hello, World!";
-	
-	// Get hexadecimal hash
-	string hex_hash = string_hash_sha384(message);
-	alert("SHA-384 (hex)", hex_hash);
-	
-	// Get binary hash
-	string binary_hash = string_hash_sha384(message, true);
-	alert("SHA-384 (binary length)", binary_hash.length() + " bytes");
+	string hash = string_hash_sha384("abc");
+	alert("SHA-384 of abc", hash); // Displays cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7
+	alert("Length in binary form", string_hash_sha384("abc", true).length() + " bytes"); // Displays 48 bytes.
+	alert("With another letter", string_hash_sha384("abd")); // A small change gives a completely different hash.
 }
 ```

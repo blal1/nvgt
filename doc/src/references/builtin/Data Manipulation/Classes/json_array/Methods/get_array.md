@@ -13,7 +13,7 @@ json_array@: a handle to the nested array, or null if the element is not an arra
 This method provides type-safe access to nested arrays. Use is_array() first to check if the element at the given index is actually an array.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
 	json_array@ data = parse_json("[[1, 2], [3, 4], [5, 6]]");
 	json_array@ first = data.get_array(0);

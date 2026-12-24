@@ -1,23 +1,23 @@
 /**
-	The base class for all datastreams, this stream can read and write to an internal string buffer maintained by the class if constructed directly. Any other datastream can also be cast to the "datastream" type to facilitate passing datastreams of any type throughout the application, and thus any child datastreams such as encoders, file sources or any others will contain the functions listed here as they are derived from the datastream class.
+	The base class of all streams. Used directly, it reads and writes a string kept in memory.
 	1. datastream();
-	2. datastream(string initial_data = "", string encoding = "", datastream_byte_order byteorder = STREAM_BYTE_ORDER_NATIVE);
+	2. datastream(const string&in initial_data, const string&in encoding = "", int byteorder = STREAM_BYTE_ORDER_NATIVE);
 	## Arguments (2):
-		* string initial_data = "": The initial contents of this stream derived from a string.
-		* string encoding = "": The text encoding used to read or write strings to this stream (see remarks), this argument appears in all non-empty child datastream constructors.
-		* datastream_byte_order byteorder = STREAM_BYTE_ORDER_NATIVE: The byte order to read or write binary data to this stream using (see remarks), this argument appears in all non-empty child datastream constructors.
+		* const string&in initial_data: the initial contents of the stream.
+		* const string&in encoding = "": the text encoding that write_string() and read_string() convert to and from (see remarks).
+		* int byteorder = STREAM_BYTE_ORDER_NATIVE: the order of the bytes of numbers, a value of the datastream_byte_order enumeration (see remarks).
 	## Remarks:
-		If this class is directly instantiated, the effect is basically that the string class gets wrapped with streaming functions. The default datastream class will create an internal string object, and any data passed into the initial_data parameter will be copied to that internal string. Then, the read/write functions on the stream will do their work on the internal string object held by the datastream class, which can be read or retrieved in full at any time. Internally, this wraps the std::stringstream class in c++.
-		It must be noted, however, that this is the parent class for all other datastreams in nvgt. This means that any child datastream such as the file class can be cast to a generic datastream handle. In this case, the read/write functions for the casted handle will perform the function of the child stream which has been casted instead of on an internal string. This is the same for any other parent/child class relationship in programming, but it was mentioned here to avoid any confusion between the default datastream implementation and a datastream handle casted from a different stream.
-		The encoding argument, present in nearly all child datastream  constructors, controls what encoding if any strings should be converted to from UTF8 as they are written to the stream with the write_string() function or << operator while the binary property on the stream is set to true, as well as what encoding to convert from when reading them with read_string() or the >> operator. If set to an empty string (the default), strings are left in UTF8 when writing, and already expected to be in UTF8 in a stream when reading from it.
-		The byteorder argument, again present in nearly all child datastream constructors, controls what endianness is used when reading/writing binary data from/to a stream, that is the read_int/write_float/similar functions when the binary property on the stream is set to true. When a value takes more than one byte, the endianness or byte order controls whether the bytes of that value are read/written from left to right or right to left, or in proper terms whether the most significant byte of the value should be written first. The values that can be accepted here are:
-		* STREAM_BYTE_ORDER_NATIVE (default): The byte order used by the system the script is running on.
-		* STREAM_BYTE_ORDER_BIG_ENDIAN: The most significant byte is read/written first.
-		* STREAM_BYTE_ORDER_NETWORK: Same as STREAM_BYTE_ORDER_BIG_ENDIAN, provided because this is indeed a very common name for the big endian byte order as it is typically used for data transmission.
-		* STREAM_BYTE_ORDER_LITTLE_ENDIAN: The most significant byte is read/written last.
-		Usually, you can leave the byteorder value at the default for most streams. However in some situations where you are transmitting binary data between systems running on different architectures, it may be better to set the transmitting and receiving streams of such an application to a common byte order that is not system native.
-		Though this was mentioned above, it's worth reiterating once more that all other stream types contain all of the functions listed in this base datastream class unless otherwise noted, and thus are not documented multiple times in child classes.
-		If an initial_data argument is provided when constructing a datastream, the stream will be set at the beginning, ready to read the initial data rather than at the end. If you wish to append more data to the datastream after it is constructed, you should call the seek_end() method on it first.
+		Every other stream, such as file, hex_decoder or deflating_writer, has all the functions, properties and operators documented in this section, except `str()` which only makes sense for a stream kept in memory. They are only documented here. Every stream can also be passed to a function that expects a `datastream@`, which then works with whatever stream it receives.
+		The functions fall into these groups:
+		* Raw data: read, read_line and read_until return strings, write writes one.
+		* Values: read_int and write_int, read_string and write_string, and the similar functions for the other types. The `<<` and `>>` operators do the same thing.
+		* Moving: pos, available, seek, seek_end and seek_relative. The functions that start with r or w, such as rseek and wpos, only concern the read or the write position.
+		* State: active, good, eof, fail and bad.
+		* Settings: binary, autoflush, skip_eof and sync_rw_cursors.
+		A stream created with initial data is positioned at its beginning, ready to read that data. Anything you write there replaces it. To add something after it, call `seek_end()` first.
+		A plain datastream has a position for reading and a position for writing. After `write()`, the read position is moved to the write position, so call `seek(0)` before you read back what you wrote. See the sync_rw_cursors property.
+		The encoding argument is accepted by the constructor and the open function of nearly every stream. Strings in NVGT are UTF-8. If an encoding such as "windows-1252" is given, write_string and the `<<` operator convert strings to it, and read_string and the `>>` operator convert them back, as long as the binary property is true. The read, read_line, read_until and write functions never convert anything. An exception is thrown if the encoding is not known.
+		The byteorder argument is accepted in the same places. It decides whether the functions that read or write numbers in binary, such as read_int and write_float, handle the least significant byte or the most significant byte first. The default is fine unless you read a file format or a network protocol that requires a given order.
 */
 
 // Example:
@@ -29,11 +29,19 @@ void main() {
 	ds2.write("good bye.");
 	ds2.seek(0);
 	alert("example", ds2.read()); // Will display "Hello there, good bye."
-	// The following shows how this datastream can be used as an area to store encoded data.
+	// Store several values one after another, then read them in the same order.
+	datastream player;
+	player << "Alex" << 75 << 12.5f; // A name, a health and a position.
+	player.seek(0);
+	string name;
+	int health;
+	float position;
+	player >> name >> health >> position;
+	alert("example", name + " has " + health + " health at " + position); // Will display "Alex has 75 health at 12.5".
+	// A datastream can also receive the output of another stream.
 	datastream encoded;
-	hex_encoder h(encoded); // We attach the encoded datastream to a hex encoder.
-	h.write("I am a hex string"); // "I am a hex string" in hex is written to the datastream object called encoded.
+	hex_encoder h(encoded);
+	h.write("hi");
 	h.close();
-	encoded.seek(0);
-	alert("example", hex_decoder(encoded).read()); // We attach a hex_decoder to the encoded datastream and read from it, thus this will display "I am a hex string".
+	alert("example", encoded.str()); // Will display 6869, which is "hi" in hexadecimal.
 }

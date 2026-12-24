@@ -1,5 +1,5 @@
 /**
-	This property returns the number of processors on your system. Note that this returns the number of threads, not physical cores.
+	This property returns the number of processors on your system. This is the number of threads that can run at the same time, which is often twice the number of physical cores.
 	const uint PROCESSOR_COUNT;
 */
 

@@ -1,20 +1,16 @@
 /**
 	Encodes a string as base32.
-	string string_base32_encode(const string&in the_data);
+	string string_base32_encode(const string&in binary);
 	## Arguments:
-		* const string&in the_data: The data that is to be encoded.
+		* const string&in binary: The data that is to be encoded.
 	## Returns:
-		String: The encoded string on success or an empty string on failure.
+		string: The encoded string.
 	## Remarks:
+		Base32 only uses uppercase letters and the digits 2 to 7, so it is suitable for codes that people read aloud or type.
 		You can learn more about the base32 format [here](https://en.wikipedia.org/wiki/Base32).
 */
 
 // Example:
 void main() {
-	string text = input_box("Text", "Enter the text to encode.");
-	if (text.is_empty()) {
-		alert("Error", "You did not type any text.");
-		exit();
-	}
-	alert("Info", string_base32_encode(text));
+	alert("Info", string_base32_encode("hello")); // Displays NBSWY3DP.
 }

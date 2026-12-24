@@ -9,20 +9,24 @@
 	## Remarks:
 		If a file already exists at the given path, it is replaced. If this object already had a pack open, that pack is closed first.
 		While the pack is open for writing, add files to it with `add_file()`, `add_memory()` or `add_stream()`. The pack is not complete until `close()` is called or the object is destroyed, because that is when its table of contents is written.
-		If you pass a key here, you must pass the same key to `open()` to read the pack later.
+		If you pass a key here, you must pass the same key to `open()` to read the pack later. Here is what this gives you:
+		* Both the contents and the names of the files are encrypted, with the XChaCha20 cipher and a new random nonce for each pack.
+		* The key of the cipher is a single BLAKE2b hash of the string you pass. This is quick to compute, so somebody can try a great number of short passwords. Use a long random string.
+		* Nothing proves that the pack was not modified. Changing bytes in an encrypted or unencrypted pack is not detected, except in its table of contents, which has a checksum against accidental damage.
+		* The key must be somewhere in your game for it to open the pack. It can be extracted by somebody who takes the time, so don't put anything truly secret in a pack.
 */
 
 // Example:
 void main() {
 	pack_file p;
-	if (!p.create("secret.dat", "my password")) {
+	if (!p.create("secret.dat", "a long random key")) {
 		alert("Error", "Unable to create the pack.");
 		return;
 	}
 	p.add_memory("note.txt", "Nobody can read this without the key.");
 	p.close();
 	alert("Encrypted pack opens without the key", p.open("secret.dat") ? "yes" : "no");
-	alert("Encrypted pack opens with the key", p.open("secret.dat", "my password") ? "yes" : "no");
+	alert("Encrypted pack opens with the key", p.open("secret.dat", "a long random key") ? "yes" : "no");
 	p.close();
 	file_delete("secret.dat");
 }

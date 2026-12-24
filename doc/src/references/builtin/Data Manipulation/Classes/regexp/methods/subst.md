@@ -19,7 +19,7 @@ This method modifies the input string in place. By default, only the first match
 The replacement string can reference captured groups using $1, $2, etc. Use $0 for the entire match.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
 	regexp re("\\b(\\w+)@(\\w+\\.\\w+)\\b");
 	string text = "Contact: alice@example.com or bob@test.org";

@@ -16,22 +16,22 @@ This function can be used to rename a file (if source and destination are in the
 The operation may fail if:
 * The source file doesn't exist
 * You lack permissions to read the source or write to the destination
-* The destination already exists
-* Moving across different filesystems (some implementations may not support this)
+* The destination already exists. This function never replaces a file: delete the old one first if this is what you want.
 
 For copying a file while keeping the original, use `file_copy()` instead.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
-	// Rename a file
-	if (file_move("old_name.txt", "new_name.txt")) {
-		alert("Success", "File renamed");
+	// Save a game safely: the previous save is only replaced once the new one is complete.
+	file_put_contents("move_example.sav", "old save");
+	if (!file_put_contents("move_example.tmp", "new save")) {
+		alert("Error", "The game could not be saved. The previous save was kept.");
+		return;
 	}
-	
-	// Move to a different directory
-	if (file_move("file.txt", "backup/file.txt")) {
-		alert("Success", "File moved to backup");
-	}
+	file_delete("move_example.sav");
+	file_move("move_example.tmp", "move_example.sav");
+	alert("Saved", file_get_contents("move_example.sav")); // Displays "new save".
+	file_delete("move_example.sav");
 }
 ```

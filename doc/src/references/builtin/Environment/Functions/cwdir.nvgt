@@ -2,7 +2,7 @@
 	Check the current working directory.
 	string cwdir();
 	## Returns:
-		string: a string containing the current working directory.
+		string: the full path of the current working directory, with a slash or a backslash at the end.
 */
 
 // Example:

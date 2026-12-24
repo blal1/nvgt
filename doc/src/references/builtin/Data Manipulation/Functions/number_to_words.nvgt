@@ -1,13 +1,13 @@
 /**
 	Convert a number into its string equivalent, for example, one thousand four hundred and fifty six.
-	string number_to_words(int64 the_number, bool include_and = true);
+	string number_to_words(int64 number, bool include_and = true);
 	## Arguments:
-		* int64 the_number: the number to convert.
+		* int64 number: the number to convert.
 		* bool include_and = true: whether or not to include the word "and" in the output.
 	## Returns:
 		string: the specified number, converted to a readable string.
 	## Remarks:
-		At this time, this function only produces English results.
+		At this time, this function only produces English results. A negative number starts with the word negative.
 */
 
 // Example:

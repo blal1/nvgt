@@ -1,21 +1,23 @@
 /**
 	The regexp object allows for the easy usage of regular expressions in NVGT.
-	regexp(const string&in pattern, int options = RE_UTF8);
+	regexp(const string&in pattern, regexp_options options = RE_UTF8);
 	## Arguments:
 		* const string&in pattern: the regular expression's pattern (see remarks).
-		* int options = RE_UTF8: a combination of any of the values from the `regexp_options` enum.
+		* regexp_options options = RE_UTF8: a combination of any of the values from the `regexp_options` enum. Combining several of them gives an integer, which must be converted back, for example `regexp_options(RE_UTF8 | RE_CASELESS)`.
 	## Remarks:
-		Regular expressions are a language used for matching, substituting, and otherwise manipulating text. To learn about the regular expression syntax that nVGT uses (called PCRE), see this link: https://en.wikipedia.org/wiki/Perl_Compatible_Regular_Expressions
+		Regular expressions are a language used for matching, substituting, and otherwise manipulating text. An exception is thrown if the pattern is not valid.
+		In a script string, each backslash of the pattern must be written twice, for example `"\\d+"` for one or more digits.
+		If you only need to do something once, the regexp_match, regexp_search and regexp_replace functions are simpler. Creating a regexp object is useful to use the same pattern many times, or to find which parts of the text matched.
+		To learn about the regular expression syntax that NVGT uses (called PCRE), see this link: https://en.wikipedia.org/wiki/Perl_Compatible_Regular_Expressions
 */
 
 // Example:
 void main() {
-	regexp re("^[a-z]{2,4}$"); // Will match any lowercase alphabetical string between 2 and 4 characters in length.
-	string compare = input_box("Text", "Enter the text to check against the regular expression.");
-	if (compare.empty()) {
-		alert("Regular expression tester", "You didn't type a string to test.");
-		exit(1);
+	regexp re("^([a-z]+) ([0-9]+)$"); // A lowercase word, a space, then a number.
+	string[] commands = {"give 5", "give five", "take 12"};
+	for (uint i = 0; i < commands.length(); i++) {
+		string[]@ parts = re.split(commands[i]);
+		if (parts.empty()) alert(commands[i], "This command is not valid.");
+		else alert(commands[i], "The command is " + parts[1] + " and the number is " + parts[2]);
 	}
-	bool matches = re.match(compare);
-	alert("The regular expression", matches ? "matches" : "does not match");
 }

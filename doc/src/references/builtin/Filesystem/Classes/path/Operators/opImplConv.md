@@ -10,9 +10,9 @@ string: the path as a string in the native platform format.
 This operator allows a path object to be used directly where a string is expected. The resulting string uses the native directory separator for the current platform (backslash on Windows, forward slash on Unix-like systems).
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
-	path p("C:/Users/Documents/file.txt");
+	spec::path p("C:/Users/Documents/file.txt");
 	string s = p; // Implicit conversion
 	alert("Path string", s);
 	// Also works in concatenation:

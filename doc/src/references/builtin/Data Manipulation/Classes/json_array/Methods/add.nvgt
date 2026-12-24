@@ -1,8 +1,8 @@
 /**
 	Add a value to the end of a JSON array.
-	void json_array::add(var@ value);
+	void json_array::add(const var&in value);
 	## Arguments:
-		* var@ value: a handle to the value to be set.
+		* const var&in value: the value to add, which can be a number, a string, a bool, a json_object or a json_array.
 */
 
 // Example:

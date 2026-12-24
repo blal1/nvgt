@@ -11,13 +11,12 @@ This constant contains the platform-appropriate line ending:
 Use this constant with line-converting streams when you want to convert text to the native format of the current system.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
 	// Convert any line endings to the system default
 	datastream input("line1\nline2\r\nline3\r");
 	line_converting_reader converter(input, spec::NEWLINE_DEFAULT);
-	
-	string text = converter.read();
-	// 'text' now has consistent line endings for this platform
+	string text = converter.read(); // All the line endings are now those of this platform.
+	alert("Lines", text);
 }
 ```

@@ -1,29 +1,24 @@
 # stdin
-Returns a datastream for writing to the process's standard input.
+A stream with which you can send text to the program.
 
-`datastream@ stdin { get; }`
+`const datastream@ process::stdin;`
 
 ## Remarks:
-This property returns a writable datastream connected to the child process's stdin pipe. It is only available when the process was launched with the `PROCESS_PIPE_STDIN` flag.
+This is null unless the program was started with PROCESS_PIPE_STDIN.
 
-**Important:** When you are done writing data, you must call `stdin.close()` to signal end-of-file (EOF) to the child process. Many programs (like `sort`, `cat`, filters, and other command-line utilities) read from stdin until EOF before producing output. If you don't close stdin, these programs will hang indefinitely waiting for more input.
+What you write is sent immediately. Most programs read their input line by line, so end each line with `\n`.
 
-The returned datastream has `autoflush` enabled by default, meaning writes are sent to the pipe immediately without manual flushing.
+Call the close method of the stream when you have nothing more to write. Many programs read all of their input before they do anything, and would wait forever without this.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
-	process@ p = run({"sort"}, PROCESS_PIPE_STDIN | PROCESS_CAPTURE);
+	process@ p = run({"sort"}, PROCESS_PIPE_STDIN | PROCESS_PIPE_STDOUT);
 	if (@p == null) return;
-	
-	// Write data
-	p.stdin.write("zebra\n");
-	p.stdin.write("apple\n");
-	
-	// Close to signal EOF - this is essential!
-	p.stdin.close();
-	
-	p.wait();
-	alert("Sorted", p.read());
+	string[] names = {"Sam", "Alex", "Kim"};
+	for (uint i = 0; i < names.length(); i++) p.stdin.write(names[i] + "\n");
+	p.stdin.close(); // There is nothing more to sort.
+	string output = p.read();
+	alert("Sorted", output); // Displays Alex, Kim and Sam.
 }
 ```

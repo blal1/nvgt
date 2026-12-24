@@ -1,23 +1,37 @@
 /**
-	Decrypts a string using the AES 256 bit CBC algorithm.
-	string string_aes_decrypt(const string&in the_data, const string&in the_key)
+	Decrypts a string that was encrypted with string_aes_encrypt.
+	string string_aes_decrypt(const string&in ciphertext, string key);
 	## Arguments:
-		* const string&in the_data: The data to be decrypted.
-		* const string&in the_key: The key to decrypt the data with.
+		* const string&in ciphertext: the encrypted data.
+		* string key: the key that was used to encrypt it.
 	## Returns:
-		string: decrypted text on success or an empty string on failure.
+		string: the original data, or an empty string if it could not be decrypted.
 	## Remarks:
-		The Advanced Encryption Standard (AES) is a publicly available algorithm for encrypting data which is trusted world wide at the time of implementation into NVGT. This algorithm takes as input some plain text or binary data, then converts that data into unreadable bytes given an encryption key known only to the programmer. Only with the correct encryption key can the data returned from this function be converted (deciphered) back into the original, unencrypted data.
-		For anyone interested in more details or who wants more control over the AES encryption such as by providing your own initialization vector, see the aes_encrypt datastream class which gives this control. In the case of this high level encryption function, NVGT will derive an initialization vector from the encryption key provided using hashes, bitwise math, and any other custom security functions a c++ programmer wishes to add to their own version of NVGT. For most users, this is not a concern and most will not even need to know what an initialization vector is to safely use the encryption provided by this function.
+		An empty string is returned if the length of the data is not a multiple of 16 bytes, and in most cases when the key is wrong or the data was modified. But this is not reliable: about one time in 20, a wrong key gives you some meaningless data instead of an empty string, and a modification of the encrypted data may only change a part of the text.
+		So always check what you receive. If you must recognize a wrong key with certainty, put a few known characters at the beginning of the text before you encrypt it, as in the example. If you use what you decrypted with a function that can throw an exception, such as deserialize or parse_json, use a try block.
+		See string_aes_encrypt for the details of the encryption and its limits.
 */
 
 // Example:
+const string HEADER = "SAVE1:"; // Any text that you will recognize.
+
+string encrypt_save(const string&in data, const string&in key) {
+	return string_aes_encrypt(HEADER + data, key);
+}
+
+// Returns false if the key is wrong or if the data doesn't come from encrypt_save.
+bool decrypt_save(const string&in encrypted, const string&in key, string&out data) {
+	string result = string_aes_decrypt(encrypted, key);
+	if (!result.starts_with(HEADER)) return false;
+	data = result.substr(HEADER.length());
+	return true;
+}
+
 void main() {
-	string encrypted_text = string_aes_encrypt(string_base64_decode("SGVsbG8sIEkgYW0gYSBzdHJpbmch"), "nvgt_example_key_for_docs"); // We encrypt our example string after decoding it with base64; only encoded as such to prevent seeing unreadable characters.
-	string decrypted_text = string_aes_decrypt(encrypted_text, "wrong_nvgt_example_key_for_docs");
-	// Show that the text could not be decrypted because the wrong key was provided.
-	alert("example", decrypted_text); // The dialog will be empty because decrypted_text is an empty string due to decryption failure.
-	// Now show how the text can indeed be decrypted with the proper key.
-	decrypted_text = string_aes_decrypt(encrypted_text, "nvgt_example_key_for_docs");
-	alert("example", decrypted_text);
+	string encrypted = encrypt_save("level 5", "nvgt_example_key_for_docs");
+	string data;
+	if (decrypt_save(encrypted, "a wrong key", data)) alert("With a wrong key", data);
+	else alert("With a wrong key", "This could not be decrypted.");
+	if (decrypt_save(encrypted, "nvgt_example_key_for_docs", data)) alert("With the right key", data); // Displays "level 5".
+	else alert("With the right key", "This could not be decrypted.");
 }

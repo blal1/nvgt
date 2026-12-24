@@ -4,13 +4,16 @@
 	## Arguments:
 		* uint index: the index of the value to get.
 	## Returns:
-		var@: a handle to the object, or null if not found.
+		var@: the value, or an empty var if the index doesn't exist. The handle itself is never null, so check the empty property of the var or compare the index with the size.
 */
 
 // Example:
 void main() {
 	json_array@ cats = parse_json("""["Athena", "Willow", "Punk", "Franky", "Yoda", "Waffles"]""");
-	alert("The third cat is", cats[2]);
-	for (uint i = 0; i < cats.size(); i++)
-		alert("Awww", "Hi " + cats[i]);
+	string third = cats[2];
+	alert("The third cat is", third);
+	string message;
+	for (uint i = 0; i < cats.size(); i++) message += "Hi " + cats[i] + ". ";
+	alert("Awww", message);
+	alert("There is a cat number 10", cats[9].empty ? "no" : "yes"); // Displays no.
 }

@@ -1,20 +1,19 @@
 /**
-	Expand environment variables.
+	Replace the environment variables in a text by their values.
 	string expand_environment_variables(const string&in variables);
 	## Arguments:
-		* const string&in variables: A string containing the variable(s) you wish to expand.
+		* const string&in variables: a text that contains names of variables.
 	## Returns:
-		string: the expanded environment variable(s) if successful or an empty string if not.
+		string: the text with the values of the variables.
+	## Remarks:
+		The syntax is the one of the operating system. On Windows, a variable is written `%NAME%`, and a variable that doesn't exist is left as it is. On other systems, it is written `$NAME` or `${NAME}`.
+		To read a single variable in the same way everywhere, use read_environment_variable. To find the directories where a game should store its files, use get_preferences_path and the DIRECTORY properties instead.
 */
 
 // Example:
 void main() {
-	// The end goal here is to obtain the user's home directory on the running system if possible. This logic happens in a below function; here we just display the result.
-	alert("Result", get_home_directory());
-}
-
-string get_home_directory() {
-	if (system_is_windows) return expand_environment_variables("%USERPROFILE%");
-	else if (system_is_unix) return expand_environment_variables("$HOME");
-	else return "Unknown";
+	string home;
+	if (system_is_windows) home = expand_environment_variables("The home directory is %USERPROFILE%");
+	else home = expand_environment_variables("The home directory is $HOME");
+	alert("Result", home);
 }

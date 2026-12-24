@@ -1,14 +1,21 @@
 /**
-	Write the value of an 8-bit unsigned integer into a stream.
-	uint write_uint8(uint8 content);
+	Write an 8-bit unsigned integer to a stream.
+	datastream& write_uint8(uint8 value);
 	## Arguments:
-		None.
+		* uint8 value: the value to write. It can be from 0 to 255.
 	## Returns:
-		uint8: The data that was read from the stream or 0 on failure.
+		datastream&: the stream itself, of the same class as the one the function was called on, so that calls can be chained.
+	## Remarks:
+		This writes exactly 1 byte, which `read_uint8()` can read back. A single byte has no order, so the byte order of the stream doesn't matter here.
+		If the binary property is false, the character with this code is written.
+		To know whether writing worked, check the good property.
 */
 
 // Example:
 void main() {
 	datastream ds;
-	ds.write_uint8(12);
+	ds.write_uint8(200);
+	alert("example", ds.str().length()); // Will display 1, the number of bytes in the stream.
+	ds.seek(0);
+	alert("example", "" + ds.read_uint8()); // Will display 200.
 }

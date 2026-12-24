@@ -10,10 +10,10 @@ Test if a string fully matches the regular expression pattern.
 bool: true if the entire text matches the pattern, false otherwise.
 
 ## Remarks:
-This operator checks if the entire string matches the pattern, not just a substring. For partial matching, use the match() method with appropriate options.
+This operator checks if the entire string matches the pattern, not just a substring. The match() method does the same thing. To look for the pattern anywhere in the text, use extract(), or the regexp_search function.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
 	regexp email_pattern("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
 	string valid = "user@example.com";

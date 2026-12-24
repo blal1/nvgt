@@ -1,31 +1,27 @@
 # opCall
 Calls the function with the given arguments.
 
-`var@ opCall(...);`
+`var@ library_function::opCall(...);`
 
 ## Arguments:
-* ...: the arguments to pass to the function, matching the types specified in the signature when the handle was created.
+* ...: the arguments to pass to the function, in the order of the signature that was given to the get method.
 
 ## Returns:
-var@: the return value wrapped in a variant, or an empty variant for void functions.
+var@: the result of the function, which you can assign to a variable of the right type. It is empty if the return type is void.
 
 ## Remarks:
-The arguments must match the types specified in the function signature. NVGT strings passed to `char*` parameters are automatically converted to C strings. On Windows, strings passed to `wchar*` are converted from UTF-8 to UTF-16.
+The arguments are converted as the page of the library class explains.
 
-Throws an exception if the handle has been invalidated (e.g., the parent library was unloaded).
+An exception is thrown if there are fewer arguments than the signature says, or if the library has been unloaded.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
+	if (!system_is_windows) return;
 	library lib;
-	lib.load("user32.dll");
-	
-	library_function@ msgBox = lib.get("int MessageBoxA(int, char*, char*, int);");
-	
-	// Call using the function call operator
-	var@ result = msgBox(0, "Message", "Title", 0);
-	
-	// The result contains the return value as an int
-	int button_pressed = result;
+	if (!lib.load("kernel32.dll")) return;
+	library_function@ text_length = lib.get("int lstrlenW(wchar*)");
+	int length = text_length("hello");
+	alert("The number of characters in hello is", length); // Displays 5.
 }
 ```

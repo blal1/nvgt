@@ -1,14 +1,14 @@
 /**
-	COMMAND_LINE returns anything that is passed as command line arguments. Note that it returns anything after the application name, and keep in mind that you will have to parse the output yourself (basic example below).
+	The command line arguments that were passed to your program, in a single string.
 	const string COMMAND_LINE;
+	## Remarks:
+		The name of the program is not included. The arguments are separated by spaces, so if one of them contains a space, you can't know where it begins and ends. Use the ARGS property to receive each argument separately. This property mostly exists because BGT had it.
 */
 
-// example:
+// Example:
 void main() {
-	const string[]@ arguments = COMMAND_LINE.split(" ");
-	// Did we get any arguments?
-	if (arguments[0] == "")
+	if (COMMAND_LINE.empty())
 		alert("Command Line", "No arguments provided.");
 	else
-		alert("Command Line", "The first argument is " + arguments[0]);
+		alert("Command Line", COMMAND_LINE);
 }

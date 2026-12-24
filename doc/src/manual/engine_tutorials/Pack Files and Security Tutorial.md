@@ -1,637 +1,456 @@
 # Pack Files and Security Tutorial
 
-## Introduction
+An audio game can easily have hundreds of sounds. A pack file stores all of them in a single file, which is easier to distribute than a big directory, and which players can't open by accident. The pack can even be put inside the executable of your game.
 
-NVGT provides tools for bundling game assets into pack files and protecting data with encryption. This tutorial covers:
+In this tutorial, you will create a pack, load sounds from it, embed it in a compiled game and encrypt it. You will then see how to encrypt other data, and what encryption can and can't do for a game. This last point matters: many developers believe that their files are safe when they are not.
 
-* **Pack files**: Bundle multiple files into a single archive for easier distribution and faster loading
-* **AES encryption**: Protect sensitive data with industry-standard encryption
-* **Stream encryption**: Encrypt files and data streams with ChaCha20
-* **Asset protection**: Best practices for protecting your game's assets
+You should already know how to play a sound and how to compile a game.
 
-These features help you organize your game's resources, protect your content from casual copying, and secure sensitive data like saved games or player information.
+## Creating a pack
 
-## Pack Files
+A pack is made by a small script that you run on your own computer each time your sounds change. It is not a part of the game. Begin with a simple one:
 
-Pack files combine multiple assets into a single archive. This has several benefits:
-
-* **Faster loading**: One file open operation instead of hundreds
-* **Easier distribution**: Fewer files to manage and ship
-* **Basic protection**: Assets aren't immediately accessible to casual users
-* **Optional encryption**: Can be encrypted for stronger protection
-
-### Creating a Pack File
-
-```nvgt
+```NVGT
 void main() {
 	pack_file p;
-	
-	// Create a new pack file
-	if (!p.create("game_data.pak")) {
-		alert("Error", "Failed to create pack file");
+	if (!p.create("example.dat")) {
+		alert("Error", "The pack could not be created.");
 		return;
 	}
-	
-	// Add files from disk
-	p.add_file("sounds/footstep.ogg", "footstep.ogg");
-	p.add_file("sounds/door.ogg", "door.ogg");
-	p.add_file("sounds/music.ogg", "music/background.ogg");
-	
-	// Add data directly from memory
-	string level_data = "1,2,3,4,5";
-	p.add_memory("levels/level1.dat", level_data);
-	
-	// Add from a datastream
-	file f;
-	if (f.open("config.txt", "rb")) {
-		datastream@ stream = f;
-		p.add_stream("config.txt", stream);
-		f.close();
-	}
-	
-	// Close finalizes the pack file
-	p.close();
-	
-	alert("Success", "Pack file created!");
+	p.add_memory("welcome.txt", "Welcome to the game!");
+	p.add_memory("levels/1.txt", "A quiet forest.");
+	p.close(); // The pack can't be used before this.
+	alert("Done", "The pack was created.");
 }
 ```
 
-### Reading from a Pack File
+The add_memory method adds a string. To add a file from the disk, call add_file with the path of the file, then the name that it will have in the pack. The names are simply text: a slash in a name looks like a directory, but you don't need to create anything for it. Uppercase and lowercase letters are different in these names, even on Windows, where they are the same in the names of normal files. If you only use lowercase, you avoid sounds that work before you make the pack and are not found afterwards.
 
-```nvgt
-void main() {
-	pack_file p;
-	
-	// Open an existing pack
-	if (!p.open("game_data.pak")) {
-		alert("Error", "Failed to open pack file");
-		return;
-	}
-	
-	// Check if a file exists
-	if (p.file_exists("footstep.ogg")) {
-		println("Found footstep.ogg");
-	}
-	
-	// Get file size
-	int64 size = p.get_file_size("footstep.ogg");
-	println("Size: " + size + " bytes");
-	
-	// Get a file as a datastream
-	datastream@ stream = p.get_file("levels/level1.dat");
-	if (@stream != null and stream.active) {
-		string data = stream.read();
-		println("Level data: " + data);
-	}
-	
-	// List all files in the pack
-	string[]@ files = p.list_files();
-	println("Pack contains " + files.length() + " files:");
+You certainly don't want to write one line for each of your sounds. The following script adds all of the files of a directory named sounds, and of the directories inside it:
+
+```NVGT
+int added = 0;
+string[] errors;
+
+// Adds the files of a directory, then calls itself for each directory inside it.
+void add_directory(pack_file@ p, const string&in directory, const string&in prefix) {
+	string[]@ files = find_files(directory + "/*");
 	for (uint i = 0; i < files.length(); i++) {
-		println("  " + files[i]);
+		if (p.add_file(directory + "/" + files[i], prefix + files[i])) added++;
+		else errors.insert_last(directory + "/" + files[i]);
 	}
-	
-	// Get file count
-	uint count = p.file_count;
-	
+	string[]@ directories = find_directories(directory + "/*");
+	for (uint i = 0; i < directories.length(); i++)
+		add_directory(p, directory + "/" + directories[i], prefix + directories[i] + "/");
+}
+
+void main() {
+	if (!directory_exists("sounds")) {
+		alert("Error", "There is no directory named sounds here.");
+		return;
+	}
+	pack_file p;
+	if (!p.create("sounds.dat")) {
+		alert("Error", "The pack could not be created.");
+		return;
+	}
+	add_directory(p, "sounds", "");
 	p.close();
+	if (errors.empty()) alert("Done", added + " files were added.");
+	else alert("Some files could not be added", join(errors, "\n"));
 }
 ```
 
-### Encrypted Pack Files
+A file named `sounds/steps/grass1.ogg` is now called `steps/grass1.ogg` in the pack.
 
-Pack files can be encrypted with a password:
+A pack can't be modified once it has been closed. To change something, create it again. A pack is not compressed either, so use a compressed format such as OGG for long sounds.
 
-```nvgt
+## Reading a pack
+
+Open the pack with the open method, then ask for a file with get_file. You receive a datastream, which is read exactly like a file on the disk.
+
+```NVGT
 void main() {
-	string password = "my_secret_key_123";
-	
-	// Create an encrypted pack
+	// Create a pack, so that this example can be run on its own.
 	pack_file p;
-	if (!p.create("secure_data.pak", password)) {
-		alert("Error", "Failed to create encrypted pack");
-		return;
-	}
-	
-	p.add_file("secret.txt", "secret.txt");
-	p.add_memory("data.bin", "sensitive information");
+	p.create("example.dat");
+	p.add_memory("welcome.txt", "Welcome to the game!");
+	p.add_memory("levels/1.txt", "A quiet forest.");
 	p.close();
-	
-	// Open the encrypted pack (must provide correct password)
-	pack_file reader;
-	if (!reader.open("secure_data.pak", password)) {
-		alert("Error", "Failed to open pack (wrong password?)");
+
+	if (!p.open("example.dat")) {
+		alert("Error", "The file example.dat is missing or damaged. Please install the game again.");
 		return;
 	}
-	
-	// Read as normal
-	datastream@ stream = reader.get_file("data.bin");
-	if (@stream != null) {
-		println("Data: " + stream.read());
+	string[]@ names = p.list_files();
+	names.sort_ascending();
+	alert("The pack contains", join(names, ", ")); // Displays levels/1.txt, welcome.txt.
+	if (p.file_exists("levels/1.txt")) {
+		datastream@ stream = p.get_file("levels/1.txt");
+		alert("Level 1", stream.read()); // Displays a quiet forest.
+		stream.close();
 	}
-	
-	reader.close();
+	p.close();
+	file_delete("example.dat");
 }
 ```
 
-### Using Packs with the Sound System
+Always check what open returns. If the pack is missing, the player should hear a clear message instead of a game without any sound.
 
-NVGT's sound system integrates directly with pack files:
+## Playing sounds from a pack
 
-```nvgt
+You could pass the pack to each sound that you load, but there is a simpler way. Assign the pack to the sound_default_pack property once, at the beginning of the game. All of the sounds are then loaded from it, including those of the sound_play function and the sound pool, without changing anything else.
+
+This program needs the sounds.dat file of the script above, with a sound called explosion.ogg:
+
+```NVGT
+pack_file sounds;
+
+bool open_sounds() {
+	if (!sounds.open("sounds.dat")) return false;
+	@sound_default_pack = sounds;
+	return true;
+}
+
 void main() {
-	show_window("Pack Audio Demo");
-	
-	// Open the pack file
-	pack_file sounds_pack;
-	if (!sounds_pack.open("sounds.pak")) {
-		alert("Error", "Failed to open sounds pack");
+	if (!open_sounds()) {
+		alert("Error", "The file sounds.dat is missing or damaged. Please install the game again.");
 		return;
 	}
-	
-	// Load a sound from the pack
-	sound s;
-	if (!s.load("explosion.ogg", sounds_pack)) {
-		alert("Error", "Failed to load sound from pack");
+	show_window("Pack example");
+	sound explosion;
+	if (!explosion.load("explosion.ogg")) {
+		alert("Error", "The sound explosion.ogg is not in the pack.");
 		return;
 	}
-	
-	while (!s.load_complete) wait(5);
-	
-	s.play();
-	
-	while (s.playing) wait(5);
-	
-	sounds_pack.close();
-}
-```
-
-### Default Sound Pack
-
-You can set a default pack for all sound loading:
-
-```nvgt
-void main() {
-	show_window("Default Pack Demo");
-	
-	// Open and assign to the built-in global sound_default_pack property
-	pack_file p;
-	p.open("sounds.pak");
-	@sound_default_pack = @p;
-	
-	// Now sounds load from the pack automatically
-	sound s;
-	s.load("footstep.ogg");  // Looks in sound_default_pack first
-	
-	while (!s.load_complete) wait(5);
-	
-	// Also works with sound_play
-	sound@ explosion = sound_play("explosion.ogg");
-	
-	wait(3000);
-}
-```
-
-### Default Decryption Key
-
-For encrypted packs, you can set a default decryption key:
-
-```nvgt
-void main() {
-	show_window("Encrypted Pack Demo");
-	
-	// Set the built-in global decryption key property (write-only)
-	string key = "my_secret_key";
-	sound_default_decryption_key = key;
-	
-	// Pack will be decrypted automatically with the key
-	pack_file p;
-	p.open("encrypted_sounds.pak", key);
-	@sound_default_pack = @p;
-	
-	// Sounds load transparently
-	sound s;
-	s.load("secret_sound.ogg");
-	
-	while (!s.load_complete) wait(5);
-	
-	s.play();
-	wait(3000);
-}
-```
-
-## AES Encryption
-
-For encrypting arbitrary data, NVGT provides AES (Advanced Encryption Standard) functions.
-
-### String Encryption
-
-```nvgt
-void main() {
-	string key = "my_encryption_key";
-	string plaintext = "This is secret data that needs protection!";
-	
-	// Encrypt the string
-	string encrypted = string_aes_encrypt(plaintext, key);
-	println("Encrypted length: " + encrypted.length() + " bytes");
-	
-	// Decrypt it back
-	string decrypted = string_aes_decrypt(encrypted, key);
-	println("Decrypted: " + decrypted);
-	
-	// Verify
-	if (decrypted == plaintext) {
-		println("Encryption/decryption successful!");
-	}
-	
-	// Wrong key produces garbage or empty string
-	string wrong = string_aes_decrypt(encrypted, "wrong_key");
-	println("Wrong key result: " + wrong.length() + " bytes");
-}
-```
-
-### Saving Encrypted Data
-
-```nvgt
-void main() {
-	string key = "player_save_key_12345";
-	
-	// Game state to save
-	dictionary save_data;
-	save_data["player_name"] = "Hero";
-	save_data["level"] = 15;
-	save_data["gold"] = 5000;
-	save_data["health"] = 100;
-	
-	// Serialize to string (simple format for example)
-	string data = "";
-	string[]@ keys = save_data.get_keys();
-	for (uint i = 0; i < keys.length(); i++) {
-		data += keys[i] + "=";
-		int64 int_val;
-		string str_val;
-		if (save_data.get(keys[i], int_val)) {
-			data += int_val;
-		} else if (save_data.get(keys[i], str_val)) {
-			data += str_val;
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		if (key_pressed(KEY_SPACE)) {
+			explosion.seek(0);
+			explosion.play();
 		}
-		data += "\n";
 	}
-	
-	// Encrypt and save
-	string encrypted = string_aes_encrypt(data, key);
-	file_put_contents("save.dat", encrypted);
-	
-	println("Game saved (encrypted)!");
-	
-	// Load and decrypt
-	string loaded = file_get_contents("save.dat");
-	string decrypted = string_aes_decrypt(loaded, key);
-	
-	println("Loaded data:");
-	println(decrypted);
 }
 ```
 
-### Generating Random Keys
+While a default pack is set, sounds are only looked for in the pack, and not on the disk. To load one sound from the disk, pass null as the second argument of load. To stop using the pack, assign null to the property with `@sound_default_pack = null;`.
 
-For strong encryption, use random keys:
+In BGT, this was done with the set_sound_storage function.
 
-```nvgt
+During development, making the pack again after each change is tedious. You can use the pack only if it is there:
+
+```NVGT
+pack_file sounds;
+
+// The prefix to put before the name of each sound.
+string sound_directory = "";
+
 void main() {
-	// Generate random bytes for a key
-	string random_key = random_bytes(32);  // 256-bit key
-	
-	println("Generated " + random_key.length() + " random bytes");
-	
-	// You could encode this for storage/display
-	string hex_key = string_to_hex(random_key);
-	println("Hex: " + hex_key);
-	
-	// Or use a password-based approach
-	// (Note: AES functions internally hash the key, so any string works)
-	string user_password = "user_chosen_password";
-	string encrypted = string_aes_encrypt("data", user_password);
+	if (sounds.open("sounds.dat")) @sound_default_pack = sounds;
+	else sound_directory = "sounds/"; // No pack, so use the files on the disk.
+	alert("Sounds are loaded from", sound_directory.empty() ? "the pack" : "the directory");
+	sound explosion;
+	explosion.load(sound_directory + "explosion.ogg");
 }
 ```
 
-## Stream Encryption with ChaCha20
+## Distributing the pack with the game
 
-For streaming encryption of files or data, NVGT uses ChaCha20 (a modern stream cipher). This is what pack files use internally when encrypted.
+There are two ways to give the pack to your players.
 
-The encryption uses ChaCha20-XChaCha20 variant with a 24-byte nonce, providing strong security while being fast enough for real-time asset loading.
+### As a separate file
 
-### How Stream Encryption Works
+Write this line at the top of your main script:
 
-1. The encryption key is derived using BLAKE2b from your password
-2. A random 24-byte nonce is generated and prepended to the output
-3. Data is encrypted in 64-byte blocks using the ChaCha20 stream cipher
-4. A magic number is included for format validation
+`#pragma asset "sounds.dat"`
 
-This happens automatically when you use encrypted pack files, but understanding it helps with debugging and security decisions.
+When you compile, NVGT copies the file next to your game in the right place for each system. In the script, open it as before, with `sounds.open("sounds.dat")`.
 
-## Best Practices for Asset Protection
+### Inside the executable
 
-### Understanding the Threat Model
+Write this line instead:
 
-Before implementing protection, understand what you're protecting against:
+`#pragma embed "sounds.dat"`
 
-1. **Casual users**: Just want to peek at files. Pack files without encryption stop them.
-2. **Curious users**: Will try basic tools. Encryption stops them.
-3. **Determined users**: Will reverse engineer your game. No protection is absolute.
+The content of the pack becomes a part of the executable file, and there is no other file to distribute. To open an embedded pack, put an asterisk before its name:
 
-### Layered Protection
+```NVGT
+#pragma embed "sounds.dat"
 
-Use multiple layers of protection:
+pack_file sounds;
 
-```nvgt
 void main() {
-	// 1. Put assets in an encrypted pack
+	if (!sounds.open("*sounds.dat")) {
+		alert("Error", "The sounds can't be opened.");
+		return;
+	}
+	@sound_default_pack = sounds;
+	alert("Number of sounds", sounds.file_count);
+}
+```
+
+The quotes in the pragma line are required. Without them, the name is cut at the period, and the pack is not found.
+
+When you run the script from source, nothing is embedded yet. NVGT knows this, and opens the pack on the disk instead, so the same code works in both cases. The pack must therefore exist before you run or compile the game.
+
+If the pack is in a directory, write the whole path in the pragma line, but only the name of the file when you open it. A pack embedded with `#pragma embed "data/sounds.dat"` is opened with `*sounds.dat`. For this reason, two embedded packs can't have the same filename.
+
+### Differences with BGT
+
+* In BGT, a pack was embedded with `#include "sounds.dat"`. In NVGT, `#include` is only for scripts.
+* BGT allowed one pack for each game, which was opened with the name `*`. In NVGT, you can embed as many as you want, each with its own line, and open each one by its name.
+* The name `*` alone still works, so that old scripts don't need to be changed. Only use it if you embed a single pack: with several, you can't know which one it opens.
+* The format of the packs is different. Packs made by BGT must be created again with NVGT.
+
+### Which one is better?
+
+An embedded pack is convenient for a small game. If you have hundreds of megabytes of sounds, a separate file is preferable. When you publish an update that only changes the code, players don't have to download all of the sounds again.
+
+Embedding is not a protection. The content of the pack is copied into the executable as it is, so if the pack is not encrypted, the sounds can be extracted from it.
+
+## Encrypting a pack
+
+If you open an unencrypted pack with a text editor, you can read the names of the files, and any program that looks for sounds in other files can extract them. To prevent this, give a key to the create method, and the same one to the open method:
+
+```NVGT
+const string PACK_KEY = "replace this with a long random text";
+
+void main() {
 	pack_file p;
-	p.create("assets.pak", "encryption_key_1");
-	p.add_file("sounds/secret.ogg", "secret.ogg");
+	if (!p.create("secret.dat", PACK_KEY)) return;
+	p.add_memory("ending.txt", "The butler did it.");
 	p.close();
-	
-	// 2. Encrypt the pack file itself with a different key
-	string pack_data = file_get_contents("assets.pak");
-	string double_encrypted = string_aes_encrypt(pack_data, "encryption_key_2");
-	file_put_contents("assets.bin", double_encrypted);
-	
-	// 3. Rename to obscure the purpose
-	// (In practice, do this during your build process)
+	alert("Without the key", p.open("secret.dat") ? "The pack opens." : "The pack does not open."); // It does not open.
+	alert("With a wrong key", p.open("secret.dat", "another key") ? "The pack opens." : "The pack does not open."); // It does not open.
+	if (p.open("secret.dat", PACK_KEY)) {
+		datastream@ stream = p.get_file("ending.txt");
+		alert("With the right key", stream.read()); // Displays the ending.
+		stream.close();
+	}
+	p.close();
+	file_delete("secret.dat");
 }
 ```
 
-### Key Management
+Everything else works as before: you can embed an encrypted pack, and use it as the default pack for sounds.
 
-**Never hardcode keys in obvious ways:**
+To obtain a good key, run this once and copy the result into your scripts:
 
-```nvgt
-// BAD - Easy to find in the binary
-string key = "my_secret_key";
-
-// BETTER - Build the key at runtime
-string get_key() {
-	string parts = "my_" + "secret_" + "key";
-	return parts;
-}
-
-// EVEN BETTER - Derive from multiple sources
-string get_key() {
-	string base = "partial_key";
-	// Mix with something that varies
-	string salt = SCRIPT_NAME;  // Or other runtime values
-	return base + "_" + string_hash(salt);
-}
-```
-
-### Embedding Packs in Executables
-
-When you compile your NVGT game, packs can be embedded in the executable. The sound system automatically checks for embedded packs.
-
-```nvgt
+```NVGT
 void main() {
-	show_window("Embedded Pack");
-	
-	// If the pack was embedded during compilation,
-	// it's automatically available
+	string key = string_to_hex(random_bytes(32));
+	clipboard_set_text(key);
+	alert("A new key was copied to the clipboard", key);
+}
+```
+
+Here is what the encryption does exactly. The contents and the names of the files are encrypted with the XChaCha20 cipher. The key of the cipher is the BLAKE2b hash of the text that you give, and a random number stored at the beginning of the pack makes each pack different. The cipher itself is solid, but there are two things that it doesn't do:
+
+* It doesn't make a short key strong. The hash is quick to compute, so a program can try many words. This is why the key should be long and random.
+* It doesn't detect modifications. If somebody changes some bytes of the pack, they are decrypted into other bytes and nothing tells you.
+
+## The key is in your game
+
+Your game must be able to open the pack without asking anything to the player. So the key is in the game, and the game is on the computer of the player. Somebody with the right tools can find it, or can simply wait until your game has decrypted a sound and copy it from memory. The sounds can also be recorded while they are played.
+
+There is no way around this. Cutting the key into pieces, computing it when the game starts, or encrypting twice with two keys makes the search a bit longer, but all of the pieces are still there. Deriving the key from the hardware of the computer doesn't work for a pack, since all of the players receive the same one.
+
+So what is an encrypted pack good for? It keeps honest and curious people from hearing the ending before they reach it, and from reusing your sounds without thinking. For most games, this is all that is needed. Spend your time on the game rather than on more complicated protections, which mostly create problems for the people who play normally.
+
+Some advice that remains useful:
+
+* Never put in a game a key or a password that opens something else, such as your server, your email or your website. Suppose that everyone can read it.
+* Use a different key for each game and each purpose.
+* Don't publish the script that contains the key, for example in a public repository. Put the key in a small separate file that you include, and don't share that file.
+* If you use sounds from a commercial library, read its license. Some require that the sounds can't be extracted easily, and an encrypted pack is what they usually have in mind.
+
+## Encrypting other data
+
+### Strings
+
+The string_aes_encrypt and string_aes_decrypt functions encrypt a string of any kind, for example a saved game:
+
+```NVGT
+void main() {
+	string key = "replace this with a long random text";
+	string encrypted = string_aes_encrypt("level 5, 300 coins", key);
+	file_put_contents("game.sav", encrypted);
+
+	string text = string_aes_decrypt(file_get_contents("game.sav"), key);
+	if (text.starts_with("level ")) alert("Loaded", text);
+	else alert("Error", "The saved game is damaged.");
+	file_delete("game.sav");
+}
+```
+
+They use AES with a 256 bit key in CBC mode. The key and the initialization vector both come from the SHA-256 hash of the text that you give as the key. As a result, the same data encrypted with the same key always gives the same result, and there is no check that the data was not modified. A wrong key usually gives an empty string, but sometimes meaningless data, so verify what you receive, as the example does. The page of string_aes_encrypt gives the details.
+
+The Serialization Tutorial shows how to save a whole game in this way.
+
+### Files
+
+For something too big to be kept in a string, use the asset_encryptor and asset_decryptor streams. They encrypt what passes through them, in the same way as an encrypted pack:
+
+```NVGT
+void main() {
+	string key = "replace this with a long random text";
+	file output;
+	if (!output.open("story.dat", "wb")) return;
+	asset_encryptor encryptor(output, key);
+	encryptor.write("Once upon a time, ");
+	encryptor.write("there was a small robot.");
+	encryptor.close();
+	output.close();
+
+	file input;
+	if (!input.open("story.dat", "rb")) return;
+	try {
+		asset_decryptor decryptor(input, key); // Throws an exception if the key is wrong.
+		alert("The story", decryptor.read());
+		decryptor.close();
+	} catch {
+		alert("Error", get_exception_info());
+	}
+	input.close();
+	file_delete("story.dat");
+}
+```
+
+If you encrypt sound files one by one with asset_encryptor instead of using a pack, assign the key to the sound_default_decryption_key property, and they will be decrypted when they are loaded. This property has nothing to do with encrypted packs, whose key is given to the open method.
+
+## Checking that a file is the right one
+
+Encryption doesn't tell you whether a file was modified, but a hash does, as long as the expected hash is in a place that you trust. For example, if your game downloads new sounds, it can get the hash from your website through https, and compare it with the one of the file:
+
+```NVGT
+bool is_file_right(const string&in filename, const string&in expected_hash) {
+	if (!file_exists(filename)) return false;
+	return string_hash_sha256(file_get_contents(filename)) == expected_hash;
+}
+
+void main() {
+	file_put_contents("update.dat", "new sounds");
+	string expected = string_hash_sha256("new sounds"); // In a real game, this would come from your website.
+	alert("Before", is_file_right("update.dat", expected) ? "The file is right." : "The file is wrong."); // It is right.
+	file_put_contents("update.dat", "other sounds");
+	alert("After", is_file_right("update.dat", expected) ? "The file is right." : "The file is wrong."); // It is wrong.
+	file_delete("update.dat");
+}
+```
+
+This is useful against damaged downloads, and against a file that was replaced on its way. It doesn't help against the player, who controls both the file and the game. In particular, writing the hash of a saved game inside the saved game protects nothing, since anyone who can modify one can compute the other again.
+
+## Online games
+
+In an online game, cheating is a real problem because it spoils the game of other people. The rule is that the server never trusts what a player's program says. The program says "I press the fire key", not "I have killed this monster", and the server decides what happens. The server also keeps the inventories and the scores. Then it no longer matters whether somebody modifies their copy of the game.
+
+If players have accounts, be careful with their passwords, because many people use the same one everywhere:
+
+* Never write passwords in a file or a database, even encrypted.
+* The string_hash functions are not made for passwords, with or without a salt. They are so fast that a stolen list can be attacked by trying billions of words. A function such as Argon2id, scrypt or bcrypt is needed. NVGT doesn't include one, so let a service or a program that has one manage the accounts, or use a well known library through the library class.
+* The network class doesn't encrypt what it sends. Send passwords through https only.
+
+The introduction of the Security section of the reference summarizes what each function can and can't do.
+
+## A complete example
+
+This project has two scripts in the same directory. The first one creates the pack. So that you can try it without having any sound, it makes them with the tone_synth class. Save it as `make_pack.nvgt` and run it once.
+
+```NVGT
+const string PACK_KEY = "replace this with a long random text";
+
+bool add_tone(pack_file@ p, const string&in name, double frequency, int length) {
+	tone_synth synth;
+	synth.freq_ms(frequency, length);
+	if (!synth.write_wave_file("temporary.wav")) return false;
+	bool success = p.add_file("temporary.wav", name);
+	file_delete("temporary.wav");
+	return success;
+}
+
+void main() {
 	pack_file p;
-	
-	// Open with empty filename to access embedded pack
-	// The offset and size are determined at compile time
-	if (p.open("")) {
-		println("Found embedded pack with " + p.file_count + " files");
+	if (!p.create("game.dat", PACK_KEY)) {
+		alert("Error", "The pack could not be created.");
+		return;
 	}
-	
-	// Sounds can load from it transparently
-	sound s;
-	s.load("embedded_sound.ogg", p);
+	bool success = add_tone(p, "low.wav", 220, 200) and add_tone(p, "high.wav", 880, 200);
+	success = success and p.add_memory("help.txt", "Press the up arrow if the sound is high, and the down arrow if it is low. Press escape to quit.");
+	p.close();
+	if (success) alert("Done", "The pack was created.");
+	else alert("Error", "Some files could not be added.");
 }
 ```
 
-### Protecting Saved Games
+The second one is the game. Save it as `game.nvgt`. You can run it or compile it. Once it is compiled, delete game.dat: the game still works, because it uses the pack that is inside the executable.
 
-Encrypt saved games to prevent cheating:
-
-```nvgt
-class game_save {
-	string player_name;
-	int level;
-	int gold;
-	int64 play_time;
-	
-	string serialize() {
-		// Simple format - in production, use proper serialization
-		return player_name + "|" + level + "|" + gold + "|" + play_time;
-	}
-	
-	bool deserialize(const string&in data) {
-		string[]@ parts = data.split("|");
-		if (parts.length() != 4) return false;
-		player_name = parts[0];
-		level = parse_int(parts[1]);
-		gold = parse_int(parts[2]);
-		play_time = parse_int(parts[3]);
-		return true;
-	}
-}
-
-string save_game(game_save@ save, const string&in key) {
-	string data = save.serialize();
-	
-	// Add a checksum to detect tampering
-	string checksum = string_hash(data, "sha256");
-	data = checksum.substr(0, 16) + data;
-	
-	return string_aes_encrypt(data, key);
-}
-
-bool load_game(game_save@ save, const string&in encrypted, const string&in key) {
-	string data = string_aes_decrypt(encrypted, key);
-	if (data.empty()) return false;  // Decryption failed
-	
-	// Verify checksum
-	if (data.length() < 16) return false;
-	string stored_checksum = data.substr(0, 16);
-	string actual_data = data.substr(16);
-	string computed_checksum = string_hash(actual_data, "sha256").substr(0, 16);
-	
-	if (stored_checksum != computed_checksum) {
-		println("Save file has been tampered with!");
-		return false;
-	}
-	
-	return save.deserialize(actual_data);
-}
-```
-
-## Complete Example: Asset Manager
-
-Here's a complete asset management system using pack files and encryption:
-
-```nvgt
+```NVGT
+#pragma embed "game.dat"
 #include "speech.nvgt"
 
-class asset_manager {
-	pack_file main_pack;
-	pack_file music_pack;
-	string encryption_key;
-	dictionary loaded_sounds;
-	
-	bool initialize(const string&in key) {
-		encryption_key = key;
-		
-		// Open main asset pack
-		if (!main_pack.open("assets.pak", key)) {
-			println("Failed to open assets.pak");
-			return false;
-		}
-		
-		// Open music pack (might be separate for easier updates)
-		if (!music_pack.open("music.pak", key)) {
-			println("Failed to open music.pak");
-			// Non-fatal, music is optional
-		}
-		
-		return true;
-	}
-	
-	sound@ get_sound(const string&in name) {
-		// Check if already loaded
-		sound@ cached;
-		if (loaded_sounds.get(name, @cached)) {
-			if (@cached != null) {
-				// Return a copy that shares the loaded data
-				sound@ copy = sound();
-				copy.load(name, main_pack);
-				return copy;
-			}
-		}
-		
-		// Load new sound
-		sound@ s = sound();
-		if (!s.load(name, main_pack)) {
-			println("Failed to load sound: " + name);
-			return null;
-		}
-		
-		// Cache it
-		loaded_sounds.set(name, @s);
-		
-		return s;
-	}
-	
-	sound@ play_sound(const string&in name) {
-		sound@ s = get_sound(name);
-		if (@s == null) return null;
-		
-		while (!s.load_complete) wait(1);
-		s.play();
-		return s;
-	}
-	
-	sound@ play_music(const string&in name, bool loop = true) {
-		if (!music_pack.active) return null;
-		
-		sound@ s = sound();
-		if (!s.stream(name, music_pack)) {
-			println("Failed to stream music: " + name);
-			return null;
-		}
-		
-		while (!s.load_complete) wait(1);
-		if (loop) s.play_looped();
-		else s.play();
-		
-		return s;
-	}
-	
-	string load_text(const string&in name) {
-		datastream@ stream = main_pack.get_file(name);
-		if (@stream == null or !stream.active) {
-			return "";
-		}
-		return stream.read();
-	}
-	
-	void shutdown() {
-		loaded_sounds.delete_all();
-		main_pack.close();
-		music_pack.close();
-	}
+const string PACK_KEY = "replace this with a long random text"; // The same as in make_pack.nvgt.
+pack_file assets;
+
+string read_text(const string&in name) {
+	if (!assets.file_exists(name)) return "";
+	datastream@ stream = assets.get_file(name);
+	string text = stream.read();
+	stream.close();
+	return text;
 }
 
-// Global asset manager
-asset_manager assets;
-
 void main() {
-	show_window("Asset Manager Demo");
-	
-	// Initialize with encryption key
-	if (!assets.initialize("my_game_key_2024")) {
-		alert("Error", "Failed to initialize assets");
+	if (!assets.open("*game.dat", PACK_KEY)) {
+		alert("Error", "The game can't open its sounds.");
 		return;
 	}
-	
-	speak("Assets loaded. Press space to play sound, M for music.");
-	
-	sound@ current_music;
-	
-	while (true) {
-		wait(5);
-		
-		if (key_pressed(KEY_SPACE)) {
-			assets.play_sound("click.ogg");
-		}
-		
-		if (key_pressed(KEY_M)) {
-			if (@current_music != null and current_music.playing) {
-				current_music.stop();
-				@current_music = null;
-				speak("Music stopped");
-			} else {
-				@current_music = assets.play_music("background.ogg");
-				if (@current_music != null) {
-					speak("Playing music");
-				}
-			}
-		}
-		
-		if (key_pressed(KEY_ESCAPE)) break;
+	@sound_default_pack = assets;
+	sound low, high;
+	if (!low.load("low.wav") or !high.load("high.wav")) {
+		alert("Error", "A sound is missing.");
+		return;
 	}
-	
-	assets.shutdown();
+	show_window("High or low");
+	speak(read_text("help.txt"));
+	int score = 0;
+	bool is_high = false;
+	bool playing = false; // True while the game waits for an answer.
+	timer pause;
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		if (!playing) {
+			if (pause.elapsed < 1500) continue;
+			is_high = random(0, 1) == 1;
+			if (is_high) {
+				high.seek(0);
+				high.play();
+			} else {
+				low.seek(0);
+				low.play();
+			}
+			playing = true;
+			continue;
+		}
+		bool up = key_pressed(KEY_UP);
+		bool down = key_pressed(KEY_DOWN);
+		if (!up and !down) continue;
+		if (up == is_high) {
+			score++;
+			speak("Right! " + score);
+		} else speak("Wrong.");
+		playing = false;
+		pause.restart();
+	}
+	alert("Your score", score);
 }
 ```
 
-## Security Considerations
+To go further, replace the tones with your own sounds, use the script that adds a whole directory, and put the key in a separate file that both scripts include.
 
-### What Encryption Protects
+## Summary
 
-* Data at rest (files on disk)
-* Casual inspection of assets
-* Simple extraction tools
-* Automated asset rippers
-
-### What Encryption Doesn't Protect
-
-* Memory inspection while the game runs
-* Debuggers and reverse engineering tools
-* Screen/audio capture
-* Determined attackers with time and skill
-
-### Recommendations
-
-1. **Don't over-engineer**: Basic encryption stops most casual copying.
-2. **Consider your audience**: Audio game players generally aren't trying to steal assets.
-3. **Focus on user experience**: Don't let protection schemes hurt legitimate players.
-4. **Legal protection matters**: Copyright and licenses provide more real protection than encryption.
-5. **Keep keys safe**: Don't put encryption keys in CLAUDE.md files, READMEs, or public repositories!
-
-## Conclusion
-
-NVGT's pack file and encryption features provide practical tools for organizing and protecting your game assets. Use pack files to streamline distribution and loading, add encryption for sensitive data, and remember that protection is about raising the barrier, not creating an impenetrable fortress.
-
-For most games, encrypted pack files provide sufficient protection while keeping the development and distribution process simple. Focus your energy on making a great game rather than elaborate protection schemes.
-
-For more details on specific classes and methods, consult the reference documentation for `pack_file`, `string_aes_encrypt`, `string_aes_decrypt`, and related functions.
+* Create your packs with a separate script, and use sound_default_pack in the game.
+* Embed a pack with `#pragma embed "name.dat"` and open it with `*name.dat`.
+* Give a long random key to hide the contents from curious people, and don't expect more from it.
+* Encryption hides data, but it doesn't prove that the data was not modified.
+* Everything that must not be cheated with belongs on a server.

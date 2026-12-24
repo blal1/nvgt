@@ -1,8 +1,8 @@
 /**
 	Determine if the value with the given key is a JSON object or not.
-	bool json_object::is_object(string key);
+	bool json_object::is_object(const string&in key) const;
 	## Arguments:
-		* string key: the key to query.
+		* const string&in key: the key to query.
 	## Returns:
 		bool: true if the value with the specified key is a JSON object, false otherwise.
 */

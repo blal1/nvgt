@@ -1,16 +1,17 @@
 /**
 	Decodes a string which has previously been encoded in base64.
-	string string_base64_decode(const string&in the_data, string_base64_options options = STRING_BASE64_PADLESS);
+	string string_base64_decode(const string&in encoded, string_base64_options options = STRING_BASE64_PADLESS);
 	## Arguments:
-		* const string&in the_data: The data that is to be decoded.
-		* string_base64_options options = STRING_BASE64_PADLESS: A bitwise of options that control the behavior of the decoding (see remarks).
+		* const string&in encoded: The data that is to be decoded.
+		* string_base64_options options = STRING_BASE64_PADLESS: A value that controls the behavior of the decoding (see remarks).
 	## Returns:
-		String: The decoded string on success or an empty string on failure.
+		string: The decoded string on success or an empty string on failure.
 	## Remarks:
 		The following options may be passed to the options argument of this function:
-			* STRING_BASE64_DEFAULT: The defaults passed to the string_base64_encode function.
-			* STRING_BASE64_URL: Use base64 URL encoding as opposed to the / and = characters.
+			* STRING_BASE64_DEFAULT: Require the = characters at the end.
+			* STRING_BASE64_URL: Use the - and _ characters instead of + and /, so that the text can be part of a web address.
 			* STRING_BASE64_PADLESS: Allows decoding even if the string does not end with = padding characters.
+			* STRING_BASE64_URL_PADLESS: Both of the above.
 		You can learn more about base64 [here.](https://en.wikipedia.org/wiki/Base64)
 */
 

@@ -22,7 +22,7 @@ Different scheduling policies have different priority ranges and behaviors:
 Real-time scheduling policies require elevated permissions (typically root or CAP_SYS_NICE capability).
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
 	uint tid = thread_current_id();
 	

@@ -1,40 +1,41 @@
 # string_create_from_pointer
-Creates an NVGT string from a raw memory pointer to a C-style null-terminated string or a fixed-length buffer.
+Creates a string from data at a given address in memory.
 
 `string string_create_from_pointer(uint64 ptr, uint64 length);`
 
 ## Arguments:
-* uint64 ptr: the memory address of the C string or buffer.
-* uint64 length: the number of bytes to read. If 0, reads until a null terminator is found.
+* uint64 ptr: the address of the data.
+* uint64 length: the number of bytes to copy, or 0 to stop at the first null character.
 
 ## Returns:
-string: a new NVGT string containing the data, or an empty string if ptr is null.
+string: a copy of the data, or an empty string if ptr is 0.
 
 ## Remarks:
-This function is primarily useful when working with the library class and native code that returns string data through pointers. It allows you to convert C-style strings back to NVGT strings.
+You only need this function with the library class, when a function of a library gives you text or data through an address instead of returning it.
 
-**Warning:** This function reads directly from memory. Passing an invalid pointer or incorrect length can cause crashes or read garbage data. Only use this with valid pointers obtained from known sources.
+If the length is not 0, exactly this number of bytes is copied, including null characters.
 
-When length is 0, the function treats the memory as a null-terminated string and reads until it finds a zero byte. When length is non-zero, exactly that many bytes are read regardless of null terminators.
+Nothing can check that the address is right. With a wrong address or a length that is too big, the game crashes or you receive random data.
+
+To give a function some memory in which it can write, resize a string to the right number of bytes and pass its address property, as in the example. The string must continue to exist, and must not be modified, until the function has finished.
 
 ## Example:
-```nvgt
+```NVGT
 void main() {
+	if (!system_is_windows) return;
 	library lib;
-	lib.load("kernel32.dll");
-	
-	// GetComputerNameA writes to a buffer and returns success/failure
-	// We need to pass a pointer to a buffer
+	if (!lib.load("kernel32.dll")) return;
+	// GetComputerNameA writes the name in the first buffer.
+	// The second one contains the size of the first, as a number of 4 bytes.
 	string buffer;
 	buffer.resize(256);
-	uint size = 256;
-	
-	var@ result = lib.call("bool GetComputerNameA(uint64, uint*);", buffer.address, size);
-	
-	if (result) {
-		// The buffer now contains the computer name
-		string name = string_create_from_pointer(buffer.address, 0);  // Read until null
-		alert("Computer Name", name);
+	datastream stream;
+	stream.write_uint(buffer.length());
+	string size = stream.str();
+	int success = lib.call("int GetComputerNameA(void*, void*)", buffer.address, size.address);
+	if (success != 0) {
+		string name = string_create_from_pointer(buffer.address, 0);
+		alert("The name of this computer is", name);
 	}
 }
 ```

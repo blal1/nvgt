@@ -1,14 +1,16 @@
 /**
 	Set a value in a JSON object.
-	void json_object::set(const string&in key, var@ value);
+	void json_object::set(const string&in key, const var&in value);
 	## Arguments:
 		* const string&in key: the key to give the value.
-		* var@ value: a handle to the value to be set.
+		* const var&in value: the value, which can be a number, a string, a bool, a json_object or a json_array.
+	## Remarks:
+		If the key already exists, its value is replaced. This does the same thing as `object[key] = value`.
 */
 
 // Example:
 void main() {
-	json_object@ o = parse_json("{}");;
+	json_object@ o = parse_json("{}");
 	o.set("nvgt_user", true);
 	alert("Info", (bool(o["nvgt_user"]) ? "You are an NVGT user" : "You are not a regular NVGT user"));
 }

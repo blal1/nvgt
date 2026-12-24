@@ -1,27 +1,41 @@
 /**
-	This method will open a file for reading or writing.
-	bool file::open(string filename, string open_mode);
+	Open a file for reading or writing.
+	bool open(const string&in path, const string&in mode, const string&in encoding = "", int byteorder = STREAM_BYTE_ORDER_NATIVE);
 	## Arguments:
-		* string filename: the name of the file to open. This can be either an absolute or relative path.
-		* string open_mode: the mode to open, see remarks.
+		* const string&in path: the path of the file, absolute or relative to the current directory.
+		* const string&in mode: how to open the file, see remarks.
+		* const string&in encoding = "": the text encoding for strings, see the datastream class.
+		* int byteorder = STREAM_BYTE_ORDER_NATIVE: the byte order for numbers, see the datastream class.
 	## Returns:
-		bool: true on success, false on failure.
+		bool: true on success, false on failure. No exception is thrown.
 	## Remarks:
-		While on some operating systems (mostly windows) both the slash(`/`), and the backslash(`\`) can be used to specify the filename, it is very strongly recommended to use the / character for greatest cross platform compatibility.
-		The following is a list of valid open modes.
-		* a: append.
-		* w: write.
-		* r: read.
-		* r+: read and write.
-		For backwards compatibility with code that used a version of the file object from when there was a difference between text and binary file open modes, a b character is also accepted (for example rb) to indicate binary. The current stream implementation ignores this character other than to gracefully accept it rather than complaining that it is an invalid mode. You can use other text encoding APIs such as string_recode and the line_converting_reader if you really need to try recreating something similar to the old behavior.
-		The file will be created if the file does not exist if opened in either write or append mode. When opened in read mode, the file must exist in order to be successful.
+		These are the modes:
+		* "r": read. The file must exist.
+		* "w": write. The file is created if it doesn't exist. If it does, everything it contained is erased immediately.
+		* "a": append. The file is created if it doesn't exist. Whatever you write is added at its end.
+		* "r+": read and write. The file must exist, and its contents are kept. The position starts at the end of the file, so call `seek(0)` before you read or if you want to replace the beginning. Call seek each time you switch between reading and writing.
+		In other languages "w+" and "a+" also allow reading. Here they don't: they do the same thing as "w" and "a".
+		A letter b, as in "rb", is accepted and changes nothing. It comes from BGT, where it was needed to stop line endings from being converted. Files are never converted here.
+		Opening fails if the path is wrong, if the folder doesn't exist, or if the system doesn't let you use the file. For example, a game installed in Program Files usually can't write in its own folder. Save the files of the player in `DIRECTORY_PREFERENCES()` instead. To create a missing folder, call directory_create first.
+		Write paths with the slash (/), which works on every platform. The backslash only works on Windows.
 */
 
 // Example:
 void main() {
 	file f;
-	f.open("test.txt", "wb");
-	f.write("This is a test");
+	if (!f.open("open_example.txt", "w")) {
+		alert("Error", "The file could not be created.");
+		return;
+	}
+	f.write("one");
 	f.close();
-	alert("Information", "The file has been written");
+	f.open("open_example.txt", "a"); // Add something at the end.
+	f.write(" two");
+	f.close();
+	f.open("open_example.txt", "r+"); // Replace the beginning without erasing the rest.
+	f.seek(0);
+	f.write("ONE");
+	f.close();
+	alert("Information", file_get_contents("open_example.txt")); // Displays "ONE two".
+	file_delete("open_example.txt");
 }

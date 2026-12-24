@@ -1,6 +1,8 @@
 /**
-	This property returns the node ID, or another words, primary MAC address, of your system.
+	This property returns the node ID, in other words the address of the main network adapter (MAC address), of your system.
 	const string system_node_id;
+	## Remarks:
+		This identifies the computer of a person, so don't send it to a server without telling the player. It can change when another network adapter is used, and it is easy to modify.
 */
 
 // example:

@@ -4,10 +4,12 @@
 	## Arguments:
 		* const string&in variable: The environment variable you wish to write to.
 		* const string&in value: The value you wish to write to this variable.
+	## Remarks:
+		The change is only seen by your program and by the programs that it starts afterwards. It is lost when your program ends, so this can't be used to save settings.
 */
 
 // Example:
 void main() {
 	write_environment_variable("NVGT_Test_for_docs", "Testing");
-	alert("Result", read_environment_variable("NVGT_Test_for_docs"));
+	alert("Result", read_environment_variable("NVGT_Test_for_docs")); // Displays Testing.
 }

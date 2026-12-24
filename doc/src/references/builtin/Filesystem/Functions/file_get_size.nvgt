@@ -1,13 +1,16 @@
 /**
-	Get the size of a file (in bytes).
-	int64 file_get_size(const string&in filename);
+	Get the size of a file in bytes.
+	int64 file_get_size(const string&in path);
 	## Arguments:
-		* const string&in filename: the name/path of the file to get the size of.
+		* const string&in path: the path of the file.
 	## Returns:
-		int64: the size of the file (in bytes).
+		int64: the size of the file, or -1 if it doesn't exist or can't be accessed.
 */
 
 // Example:
 void main() {
-	alert("file_get.size.nvgt is", file_get_size("file_get_size.nvgt") + " bytes");
+	file_put_contents("size_example.txt", "12345");
+	alert("Size", file_get_size("size_example.txt") + " bytes"); // Displays "5 bytes".
+	file_delete("size_example.txt");
+	alert("Size", file_get_size("size_example.txt")); // Displays -1, because the file no longer exists.
 }

@@ -1,40 +1,35 @@
 # HOTP
-Generate an HMAC-based One-Time Password (HOTP) as specified in RFC 4226.
+Generate a one-time password based on a counter (HOTP), as specified in RFC 4226.
 
 `uint HOTP(const string&in key, uint64 counter, uint digits = 6);`
 
 ## Arguments:
-* const string&in key: the shared secret key.
-* uint64 counter: the counter value that changes for each password generated.
-* uint digits: the number of digits in the resulting password (1-9, default 6).
+* const string&in key: the secret key, as raw bytes.
+* uint64 counter: the value that changes for each password.
+* uint digits = 6: the number of digits of the password, from 1 to 9. With any other value, there are 6 digits.
 
 ## Returns:
-uint: the generated one-time password as an unsigned integer.
+uint: the one-time password.
 
 ## Remarks:
-HOTP is a standard algorithm for generating one-time passwords based on a shared secret key and an incrementing counter. It is commonly used in two-factor authentication systems.
+These are the codes that authenticator apps display. Both sides know the same secret key and the same counter, so they can compute the same code, and a code that somebody overhears is no longer useful once the counter has changed. The algorithm uses HMAC with SHA-1, as the standard requires.
 
-The key should be a secret value shared between the server and client. The counter should be incremented after each successful authentication.
+Most apps use a variant called TOTP, where the counter is the number of periods of 30 seconds since the first of January 1970. To implement it, pass `TIME_STAMP / 30` as the counter.
 
-TOTP (Time-based One-Time Password) can be implemented using this function by deriving the counter from the current time (typically `TIME_STAMP / 30`).
+Authenticator apps give or ask for the key in base32. Pass it to string_base32_normalize then string_base32_decode to obtain the raw bytes. Generate a new key for each user with random_bytes, 20 bytes being the usual size.
 
-The resulting password is a numeric value. To display it with leading zeros, format it appropriately:
-```
-string password_str = string(HOTP(key, counter, 6));
-while (password_str.length() < 6) password_str = "0" + password_str;
-```
+The result is a number, so the zeros at its beginning are lost. Use format_int to display them, as in the example.
+
+On the server, accept each code only once, and limit the number of tries, as there are only a million codes of 6 digits. The key has to stay secret: checking codes in a program that runs on the computer of the player protects nothing.
 
 ## Example:
 ```NVGT
 void main() {
-	string secret = "12345678901234567890"; // Shared secret
-	uint64 counter = 1;
-	uint otp = HOTP(secret, counter, 6);
-	alert("One-Time Password", otp);
-	
-	// For TOTP, use time-based counter
-	uint64 time_counter = TIME_STAMP / 30;
-	uint totp = HOTP(secret, time_counter, 6);
-	alert("Time-based OTP", totp);
+	string key = "12345678901234567890"; // The key of the examples in the standard.
+	for (uint counter = 0; counter < 3; counter++)
+		alert("Counter " + counter, format_int(HOTP(key, counter), "0", 6)); // Displays 755224, 287082, then 359152.
+	// The code that an authenticator app would display now.
+	string app_key = string_base32_decode(string_base32_normalize("gezd gnbv gy3t qojq gezd gnbv gy3t qojq"));
+	alert("Current code", format_int(HOTP(app_key, TIME_STAMP / 30), "0", 6));
 }
 ```
