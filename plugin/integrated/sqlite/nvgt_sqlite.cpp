@@ -43,7 +43,12 @@ void sqlite3statement::release() {
 }
 int sqlite3statement::step() { return sqlite3_step(statement); }
 int sqlite3statement::reset() { return sqlite3_reset(statement); }
-std::string sqlite3statement::get_expanded_sql_statement() { return stdstr(sqlite3_expanded_sql(statement)); }
+std::string sqlite3statement::get_expanded_sql_statement() {
+	char* sql = sqlite3_expanded_sql(statement);
+	std::string ret = stdstr(sql);
+	sqlite3_free(sql);
+	return ret;
+}
 std::string sqlite3statement::get_sql_statement() { return stdstr(sqlite3_sql(statement)); }
 int sqlite3statement::get_column_count() { return sqlite3_column_count(statement); }
 int sqlite3statement::get_bind_param_count() { return sqlite3_bind_parameter_count(statement); }
@@ -205,7 +210,10 @@ asINT64 sqlite3DB::get_rows_changed() { return db ? sqlite3_changes(db) : 0; }
 asINT64 sqlite3DB::get_total_rows_changed() { return db ? sqlite3_total_changes(db) : 0; }
 int sqlite3DB::limit(int id, int val) { return db ? sqlite3_limit(db, id, val) : -1; }
 int sqlite3DB::set_authorizer(asIScriptFunction* auth, const std::string& user_data) {
-	if (!db) return -1;
+	if (!db) {
+		if (auth) auth->Release();
+		return -1;
+	}
 	if (authorizer) authorizer->Release();
 	authorizer = auth;
 	authorizer_user_data = user_data;
@@ -257,7 +265,7 @@ void RegisterSqlite3(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod(_O("sqlite3"), _O("int close()"), asMETHOD(sqlite3DB, close), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("sqlite3"), _O("int open(const string&in, int=6)"), asMETHOD(sqlite3DB, open), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("sqlite3"), _O("sqlite3statement@ prepare(const string&in, int&out=void)"), asMETHOD(sqlite3DB, prepare), asCALL_THISCALL);
-	engine->RegisterObjectMethod(_O("sqlite3"), _O("int execute(const string&in, string[][]@=null)"), asMETHOD(sqlite3DB, execute), asCALL_THISCALL);
+	engine->RegisterObjectMethod(_O("sqlite3"), _O("int execute(const string&in, string[][]@+ results = null)"), asMETHOD(sqlite3DB, execute), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("sqlite3"), _O("int64 get_rows_changed() property"), asMETHOD(sqlite3DB, get_rows_changed), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("sqlite3"), _O("int64 get_total_rows_changed() property"), asMETHOD(sqlite3DB, get_total_rows_changed), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("sqlite3"), _O("int limit(int id, int val)"), asMETHOD(sqlite3DB, limit), asCALL_THISCALL);
@@ -270,10 +278,11 @@ void RegisterSqlite3(asIScriptEngine* engine) {
 }
 
 plugin_main(nvgt_plugin_shared* shared) {
-	prepare_plugin(shared);
+	if (!prepare_plugin(shared)) return false;
 	if (const auto rc = sqlite3_initialize(); rc != SQLITE_OK) {
 		return false;
 	}
+	CScriptArray::SetMemoryFunctions(asAllocMem, asFreeMem); // The addon's own defaults are read before prepare_plugin has set them.
 	g_ScriptEngine = shared->script_engine;
 	RegisterSqlite3(shared->script_engine);
 	RegisterScriptPack(shared->script_engine);
