@@ -479,7 +479,11 @@ static void present_window() {
 		if (renderer && renderer->is_valid()) {
 			// Wayland needs one buffer before a new window appears. Let existing drawing be that first frame.
 			if (!renderer->has_presented() && !renderer->has_pending_frame()) {
+				// This can happen at any time after the system uncovers or resizes the window, so leave the script's draw color alone.
+				unsigned int r = 0, g = 0, b = 0, a = 255;
+				renderer->get_draw_color(r, g, b, a);
 				g_window->clear(0, 0, 0);
+				renderer->set_draw_color(r, g, b, a);
 				renderer->mark_blank();
 			}
 			renderer->present_if_dirty();

@@ -42,4 +42,6 @@ void test_window_present() {
 	window_present_check_black("untouched", idle); // A game that never draws gets its black window,
 	window_present_check_black("reshown", idle + forget + " w.hide(); wait(5); w.show();" + idle); // again after being hidden,
 	window_present_check_black("resized", idle + forget + " w.set_size(300, 200);" + idle); // and after being resized.
+	string check_color = " uint r, g, b, a; w.renderer.get_draw_color(r, g, b, a); if (r != 10 or g != 20 or b != 30 or a != 40) exit(3);";
+	window_present_check_black("draw_color", "w.renderer.set_draw_color(10, 20, 30, 40);" + idle + check_color + " w.set_size(300, 200);" + idle + check_color.replace("uint r, g, b, a; ", "")); // None of which changes the color the script draws with.
 }
