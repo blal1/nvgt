@@ -1,6 +1,89 @@
 # Changelog
 This document lists all major changes that have taken place in NVGT since we started keeping track.
 
+## New in 0.90.0 (in development):
+This section isn't a complete list of what changed since 0.89.1 yet. It begins with the changes that may require you to adapt a script.
+
+### Changes that may affect existing scripts
+* Scripting language:
+    * An exception that isn't caught in a thread or in the processing callback of an audio engine is now reported and ends the program, where it was once silently ignored. The exit code after an uncaught exception is 70, in compiled programs as well.
+    * Functions declared in scripts can no longer have variadic parameters (`void f(int ...)`), which crashed the compiler.
+    * An enum value that exists in several enums is now an error where nothing tells which one is meant, and so is a division of constants whose result is too large for the type.
+    * Changing the size of an array or sorting it from within its own comparison function or a copy constructor throws an exception instead of corrupting memory.
+    * Sorting an array keeps the order of equal elements, and places null handles first.
+    * Programs that use the constant 0x8000000000000000 must be compiled again, as it was saved as 0.
+* Audio:
+    * tone_synth starts with the sawtooth waveform, as in BGT.
+    * sound_pool::set_sounds_amp takes a linear amplitude from 0 to 1, and paused sounds keep their slots in a pool.
+    * In soundtrack.nvgt, `&` joins notes into a chord again.
+    * The pause and stop methods of music_manager also affect a track that hasn't started yet.
+    * The volume, pan, pitch, distances and similar properties of a sound with nothing loaded return the values of a new sound rather than NaN.
+* User interface:
+    * audio_form refuses a 51st control, disabled controls ignore the user, and set_disallowed_chars replaces the previous characters instead of adding to them.
+    * reset_keyboard also releases simulated keys. tts_voice::set_voice returns false and keeps the previous voice if the new one can't be selected.
+* Data:
+    * serialize leaves out cycles and anything nested more than 127 levels deep, and deserialize rejects impossible sizes.
+    * file::open returns false for a name that the system doesn't allow instead of throwing an exception.
+    * A missing or null JSON value is only equal to another one, no longer to 0 or an empty string.
+    * random with a range larger than 8388608 can return every number of it, so it returns other numbers for the same seed than before. Smaller ranges are unchanged.
+    * string_aes_decrypt rejects invalid padding.
+    * settings::remove_value saves at once.
+    * database_object::commit returns false if the row was refused, for example because its primary key already exists.
+    * The rfind and find_last methods of the text properties in db_props.nvgt start at the end by default.
+* Network:
+    * http follows redirects as the standard says: the request becomes a GET without a body after a 303, or after a 301 or 302 in response to a POST. A redirect that can't be followed safely is returned to the script.
+    * url_encode always encodes a plus sign as %2B, and url_decode turns a plus sign into a space.
+    * parse_email_message reads the recipients. If you add your own and send the message, it also goes to the original ones.
+* World:
+    * The search_range of the pathfinder is a limit per axis, and parent aware callbacks are asked about every step, so they are called more often.
+    * get_3d_distance_circle with two vectors returns the sum of the axes like the version with numbers. The should_run callback of a character controller also applies while it is moving.
+    * physics_world throws an exception if max_bodies isn't between 1 and 8388608, and planes are refused for characters and dynamic bodies.
+* Command line and compiling:
+    * Errors and warnings are written to stderr rather than stdout, and `--silent` hides them too.
+    * An asset from outside the folder of the script is stored under its own name, and a destination outside of the bundle is an error. The `$folder` form keeps its files uncompressed.
+    * A period in the name of a product is kept, so `game 1.2.nvgt` no longer becomes `game 1.zip`.
+* legacy_sound: sound::pitch_lower_limit is 5 with a sound loaded, which is the lowest pitch that was ever accepted.
+
+### Added
+* The touch_gestures.nvgt include, which recognizes gestures made with several fingers, with an analog stick and explore by touch.
+* `dictionary::get` can take a default value.
+* force_key_down, force_key_up, reset_forced_key and reset_all_forced_keys, as in BGT.
+* string_encrypt_authenticated and string_decrypt_authenticated, which detect data that was changed.
+* predelay, repeat_f and repeat_intro in music.nvgt.
+* exponent, number_to_hex_string, list_sound_devices and bgt_weekday in bgt_compat.nvgt.
+* georadius_places and georadiusbymember_places in the redis plugin.
+* The state and time of audio nodes, the device of audio_engine, the mixer of a mixer or sound, and the volume of microphone are usable as properties. The sender, subject and priority of mail_message and the file_type of ftp_client can be assigned.
+* `nvgt -P script.nvgt` includes the plugins of that script in the as.predefined file.
+* The reference documents every function, class and property of the engine and its includes with the signature it really has, and the licenses of all libraries that NVGT ships are listed.
+
+### Fixed
+* Bundling:
+    * Compiling could delete or replace the original files of assets, for example those of `#pragma asset "../sounds"`, or files in linked folders.
+    * Packages can be created in folders whose names contain any character.
+* Scripting language:
+    * Memory errors and crashes in array, grid and any with enums of other sizes than 32 bits, or when the code they call changes them. Sorting and inserting is also much faster.
+    * Crashes and wrong results of the compiler with 64 bit enums, and with an exception in the constructor of a class.
+    * Very deep recursion no longer takes seconds.
+    * Errors in includes and pragmas name the file and line that contains them.
+    * exit works while global variables are initialized, and sleep waits in functions that run in a thread.
+* Audio:
+    * Loads that failed could be reported as successful, and opening and closing files on several threads could wait forever.
+    * An audio_engine that is no longer used is destroyed, along with its device and threads. Its processing callback can be replaced at any time.
+    * Files larger than 256 KiB that are streamed from a URL can loop.
+* Network:
+    * mail_message returns the text of its content, keeps all parts when it is parsed, can be sent several times, and encodes names and subjects that aren't plain English text. Line breaks in them can't add headers.
+    * http sends the port in the Host header, reuses the connection if keepalive is on, and doesn't try again after a certificate was rejected.
+    * Git commits, iterators and entries remain usable after their repository is closed.
+* World:
+    * coordinate_map finds areas with any negative priority and rotated areas everywhere, no longer releases an area twice, and its filters may reset the map.
+    * Many crashes of the physics engine with missing, removed and static bodies, characters and large worlds.
+* Data:
+    * A sqlite_pack that another program has locked reports an error after 5 seconds instead of waiting forever, and its key can be changed.
+    * A single asterisk opens the first pack embedded with `#pragma embed`.
+    * Fonts are found by family or full name, also within collections.
+* legacy_sound no longer crashes with sound environments, several mixers or damaged packs.
+* The Windows installer only installs the plugins that were selected, and its context menu works if NVGT is in a folder with spaces.
+
 ## New in 0.89.1-beta (10/09/2024):
 * Fixes copying of shared libraries while bundling on MacOS which was resulting in an assertion violation from Poco.
 * Fixes MacOS not changing to the directory of scripts launched from finder or the open command.

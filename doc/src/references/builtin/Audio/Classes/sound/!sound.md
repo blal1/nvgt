@@ -10,6 +10,8 @@ A sound created with `sound()` belongs to the default audio engine and goes into
 
 In a game where several sounds come from the same object, such as a character's footsteps and voice, put them into a mixer for that object and position the mixer rather than each sound, which is cheaper and moves all of them together. See the remarks of the mixer class.
 
+Set properties such as `volume`, `pan`, `pitch` and `min_distance` after loading. While nothing is loaded, setting them has no effect and they return the value that a newly loaded sound has.
+
 ### Choosing how to load
 * `load()` decodes a whole file into memory, which suits sound effects.
 * `stream()` decodes a file while it plays, which suits music and long ambiences.
