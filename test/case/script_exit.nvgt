@@ -76,3 +76,20 @@ void test_exception_in_thread_reported_once() {
 	assert(first > -1 && error.find("unhandled exception", first + 1) < 0, error);
 	file_delete(script);
 }
+void test_exit_with_running_threads() { // The main thread once destroyed the script while the others were still using it, which sometimes crashed.
+	string code = "class c { ~c() { print(\"destroyed;\"); } }\nc g; thread_event e; mutex m; thread[] t(8);\n";
+	string busy = "void busy(dictionary@ args) { while (true) { string[] a; for (int i = 0; i < 50; i++) a.insert_last(\"x\" + i); dictionary d = {{\"a\", a}}; } }\n";
+	for (int i = 0; i < 5; i++) script_exit_check("busy_threads", code + busy + "void main() { for (uint i = 0; i < 8; i++) t[i].start(busy); wait(20); exit(5); }", 5, "on_exit;destroyed;");
+	script_exit_check("busy_threads_return", code + busy + "int main() { for (uint i = 0; i < 8; i++) t[i].start(busy); async<void> r(busy, null); wait(20); return 6; }", 6, "on_exit;destroyed;");
+	string waiting = "void sleeper(dictionary@ args) { while (true) sleep(100000); }\nvoid waiter(dictionary@ args) { while (true) wait(100000); }\nvoid eventer(dictionary@ args) { while (true) e.wait(); }\nvoid trier(dictionary@ args) { while (true) e.try_wait(100000); }\nint asyncer() { while (true) sleep(100000); return 1; }\n";
+	script_exit_check("waiting_threads", code + waiting + "void main() { t[0].start(sleeper); t[1].start(waiter); t[2].start(eventer); t[3].start(trier); async<int> r(asyncer); wait(20); exit(5); }", 5, "on_exit;destroyed;");
+	script_exit_check("exit_in_threads", code + "void leave(dictionary@ args) { exit(3); while (true) {} }\nvoid main() { for (uint i = 0; i < 8; i++) t[i].start(leave); while (true) wait(5); }", 3, "on_exit;destroyed;");
+	script_exit_check("exceptions_in_threads", code + "void thrower(dictionary@ args) { while (true) { try { throw(\"oops\"); } catch { string s = last_exception_call_stack; if (s.find(\"thrower\") < 0) print(\"wrong;\"); } } }\nvoid main() { for (uint i = 0; i < 8; i++) t[i].start(thrower); wait(100); exit(5); }", 5, "on_exit;destroyed;");
+	script_exit_check("started_by_destructor", "void late(dictionary@ args) { print(\"wrong;\"); }\nclass c { ~c() { thread t; t.start(late); print(\"destroyed;\"); } }\nc g;\nvoid main() {}", 0, "on_exit;destroyed;");
+}
+void test_exit_with_stuck_thread() { // Nothing can be destroyed in this case, but the program must end with what it has written.
+	string saved = "tmp/script_exit_test/stuck.txt";
+	script_exit_check("stuck_thread", "mutex m; file f(\"stuck.txt\", \"wb\");\nvoid locker(dictionary@ args) { m.lock(); }\nvoid main() { f.write(\"saved\"); m.lock(); thread t; t.start(locker); wait(50); exit(5); }", 5, "on_exit;");
+	assert(file_get_contents(saved) == "saved");
+	file_delete(saved);
+}

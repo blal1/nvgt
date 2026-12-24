@@ -1,0 +1,29 @@
+// AI generated tests for the limit of nested calls, without which endless recursion looked like a freeze. They run as child processes with a lower limit than the default.
+void recursion_limit_check(int limit, const string&in code, int expected_code, const string&in expected_output, const string&in expected_error = "") {
+	string script = "tmp/recursion_limit.nvgt";
+	assert(file_put_contents(script, "#pragma console\nint endless(int n) { return endless(n + 1) + 1; }\nint deep(int n) { return n == 0 ? 0 : deep(n - 1) + 1; }\n" + code));
+	process@ p = run({SCRIPT_EXECUTABLE, "-s", "scripting.max_call_stack_size=" + limit, script}, PROCESS_CAPTURE);
+	assert(@p != null);
+	string output, error;
+	timer t;
+	while (p.running and t.elapsed < 30000) { // The child waits when a pipe is full.
+		error += p.stderr.read();
+		wait(5);
+	}
+	if (p.running) p.kill();
+	int result = p.wait();
+	output = p.stdout.read();
+	error += p.stderr.read();
+	assert(result == expected_code and output == expected_output, "with limit %0 the result was %1, it printed %2 %3".format(limit, result, output, error));
+	if (!expected_error.empty()) assert(error.find(expected_error) > -1, "with limit %0 it printed %1".format(limit, error));
+	file_delete(script);
+}
+void test_endless_recursion() {
+	recursion_limit_check(10000, "void main() { try { endless(0); } catch { string s = last_exception_call_stack; print(get_exception_info() + \";\" + (s.length() < 50000 and s.find(\"more calls\") > -1)); } }", 0, "Stack overflow;true");
+	recursion_limit_check(10000, "void main() { endless(0); }", 70, "", "more calls");
+}
+void test_recursion_limit_setting() {
+	recursion_limit_check(100, "void main() { print(deep(200)); }", 70, "", "Stack overflow");
+	recursion_limit_check(0, "void main() { print(deep(12000)); }", 0, "12000");
+	recursion_limit_check(15000, "void main() { print(deep(12000)); }", 0, "12000");
+}

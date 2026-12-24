@@ -2,7 +2,7 @@
 	Get the call stack (list of functions called) at the current point in time in your script.
 	string get_call_stack();
 	## Returns:
-		string: a formatted list of the call stack.
+		string: a formatted list of the call stack. If more than 100 calls are nested, only the 50 at each end are listed.
 	## Remarks:
 		In the context of a catch block, it's better to use the `last_exception_call_stack` property. If you use `get_call_stack()`, you'll get the callstack where you are in the try statement, as opposed to the call stack that actually caused the exception being caught.
 */

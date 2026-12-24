@@ -34,6 +34,7 @@
 #include <opus/opus.h>
 #include <opus/opusenc.h>
 #include "sound_nodes.h"
+#include "threading.h"
 #include "pack.h"
 #include "datastreams.h"
 #include <miniaudio_wdl_resampler.h>
@@ -313,7 +314,11 @@ class audio_engine_impl final : public audio_node_impl, public virtual audio_eng
 		if (engine->script_data_callback) engine->run_processing_callback(pOutput, pDevice->playback.channels * frames_read, frames_read);
 	}
 	void run_processing_callback(void* output, ma_uint64 samples, ma_uint64 frames) {
-		if (g_shutting_down || !try_duplicate()) return; // The script receives a handle to the engine.
+		if (g_shutting_down || !script_thread_begin()) return;
+		if (!try_duplicate()) { // The script receives a handle to the engine.
+			script_thread_end();
+			return;
+		}
 		current_callback_engine = this;
 		asIScriptFunction* callback;
 		{
@@ -325,13 +330,14 @@ class audio_engine_impl final : public audio_node_impl, public virtual audio_eng
 		asIScriptContext* ctx = callback? g_ScriptEngine->RequestContext() : nullptr;
 		if (ctx) {
 			script_memory_buffer buf(g_ScriptEngine->GetTypeInfoByDecl("memory_buffer<float>"), output, samples); // Todo: Support all data formats.
-			if (ctx->Prepare(callback) >= 0 && ctx->SetArgObject(0, static_cast<audio_engine*>(this)) >= 0 && ctx->SetArgObject(1, &buf) >= 0 && ctx->SetArgQWord(2, frames) >= 0 && ctx->Execute() == asEXECUTION_EXCEPTION) failed = thread_exception_report(ctx);
+			if (ctx->Prepare(callback) >= 0 && ctx->SetArgObject(0, static_cast<audio_engine*>(this)) >= 0 && ctx->SetArgObject(1, &buf) >= 0 && ctx->SetArgQWord(2, frames) >= 0 && script_thread_execute(ctx) == asEXECUTION_EXCEPTION) failed = thread_exception_report(ctx);
 			g_ScriptEngine->ReturnContext(ctx);
 		}
 		if (callback) callback->Release();
 		release();
 		current_callback_engine = nullptr;
 		if (failed) thread_exception_end_program(); // The main thread does this, so nothing is displayed here.
+		script_thread_end();
 	}
 
 public:
@@ -432,10 +438,14 @@ public:
 	void release() override {
 		if (--refcount > 0) return;
 		if (current_callback_engine != this) delete this;
-		else thread([this] { // Stopping the device waits for the audio thread, so that thread can't do it.
-			delete this;
-			asThreadCleanup();
-		}).detach();
+		else { // Stopping the device waits for the audio thread, so that thread can't do it.
+			script_thread_begin(true);
+			thread([this] {
+				delete this;
+				asThreadCleanup();
+				script_thread_end();
+			}).detach();
+		}
 	}
 	ma_engine *get_ma_engine() const override { return engine.get(); }
 	audio_node *get_endpoint() const override { return engine_endpoint; }

@@ -34,6 +34,7 @@
 #include <Poco/Path.h>
 #include <Poco/UnicodeConverter.h>
 #include <SDL3/SDL.h>
+#include "datastreams.h" // flush_open_files
 #include "filesystem.h"
 #include "scriptarray.h"
 #include "nvgt_angelscript.h" // nvgt's angelscript implementation
@@ -51,6 +52,7 @@
 #include "random_interface.h"    // cleanup_default_random()
 #include "serialize.h" // current location of g_StringTypeid (subject to change)
 #include "sound.h"
+#include "threading.h" // stop_script_threads
 #include "tts.h"
 #include "UI.h" // message
 #include "version.h"
@@ -124,6 +126,15 @@ protected:
 		#endif
 		g_ScriptEngine = asCreateScriptEngine();
 		if (!g_ScriptEngine || PreconfigureEngine(g_ScriptEngine) < 0) throw ApplicationException("unable to initialize script engine");
+	}
+	// Called with the exit code when the script has ended, returns it if the program can shut down normally.
+	int leave(int retcode) {
+		if (stop_script_threads()) return retcode;
+		// A thread is stuck in something that doesn't return, and could crash if anything it uses were destroyed now. Only save what has been written so far.
+		flush_open_files();
+		cout.flush();
+		fflush(nullptr);
+		_Exit(retcode);
 	}
 	void setupCommandLineProperty(const vector<string>& argv, int offset = 0) {
 		// Prepare the COMMAND_LINE property used by scripts by combining all arguments into one string, for bgt backwards compatibility. NVGT also has a new ARGS array which we will also set up here.
@@ -360,10 +371,10 @@ protected:
 		int retcode = Application::EXIT_OK;
 		if (mode == NVGT_RUN && (retcode = ExecuteScript(g_ScriptEngine, scriptfile.c_str())) < 0 || mode == NVGT_COMPILE && CompileExecutable(g_ScriptEngine, scriptfile)) {
 			ShowAngelscriptMessages();
-			return Application::EXIT_SOFTWARE;
+			return leave(Application::EXIT_SOFTWARE);
 		}
 		if (mode == NVGT_COMPILE) ShowAngelscriptMessages(); // Warnings are otherwise only shown when a script starts or compiling fails, so -w1 printed nothing with -c.
-		return retcode;
+		return leave(retcode);
 	}
 	#else
 	virtual int main(const std::vector<std::string>& args) override {
@@ -377,12 +388,12 @@ protected:
 		}
 		if ((retcode = ExecuteScript(g_ScriptEngine, commandName().c_str())) < 0) {
 			ShowAngelscriptMessages();
-			return Application::EXIT_SOFTWARE;
+			return leave(Application::EXIT_SOFTWARE);
 		}
 		#if defined(__APPLE__) && defined(NVGT_MOBILE)
 		_exit(retcode); // It's not recommended to call exit() on IOS but it does function, we'll let it work here but will recommend against it in docs.
 		#else
-		return retcode;
+		return leave(retcode);
 		#endif
 	}
 	#endif

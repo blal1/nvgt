@@ -805,6 +805,34 @@ void CScriptDictValue::Set(const double &value)
 	Set(const_cast<double*>(&value), asTYPEID_DOUBLE);
 }
 
+// Enums are stored as they are, in the size of their underlying type
+static asINT64 GetEnumValue(asIScriptEngine *engine, int typeId, const void *value)
+{
+	asITypeInfo *ti = engine->GetTypeInfoById(typeId);
+	switch( ti ? ti->GetUnderlyingTypeId() : asTYPEID_INT32 )
+	{
+	case asTYPEID_INT8:   return *(const signed char*)value;
+	case asTYPEID_UINT8:  return *(const asBYTE*)value;
+	case asTYPEID_INT16:  return *(const short*)value;
+	case asTYPEID_UINT16: return *(const asWORD*)value;
+	case asTYPEID_UINT32: return *(const asDWORD*)value;
+	case asTYPEID_INT64:
+	case asTYPEID_UINT64: return *(const asINT64*)value;
+	default:              return *(const int*)value;
+	}
+}
+
+static void SetEnumValue(asIScriptEngine *engine, int typeId, void *ref, asINT64 value)
+{
+	switch( engine->GetSizeOfPrimitiveType(typeId) )
+	{
+	case 1:  *(asBYTE*)ref = asBYTE(value); break;
+	case 2:  *(asWORD*)ref = asWORD(value); break;
+	case 8:  *(asINT64*)ref = value; break;
+	default: *(asDWORD*)ref = asDWORD(value);
+	}
+}
+
 bool CScriptDictValue::Get(void *value, int typeId) const
 {
 	// Return the value
@@ -865,10 +893,7 @@ bool CScriptDictValue::Get(void *value, int typeId) const
 			}
 			else if (m_typeId > asTYPEID_DOUBLE && (m_typeId & asTYPEID_MASK_OBJECT) == 0)
 			{
-				// Use memcpy instead of type cast to make sure the code is endianess agnostic
-				int localValue;
-				memcpy(&localValue, &m_valueInt, sizeof(int));
-				*(double*)value = double(localValue); // enums are 32bit
+				*(double*)value = double(GetEnumValue(m_engine, m_typeId, &m_valueInt));
 			}
 			else
 			{
@@ -892,10 +917,7 @@ bool CScriptDictValue::Get(void *value, int typeId) const
 			}
 			else if (m_typeId > asTYPEID_DOUBLE && (m_typeId & asTYPEID_MASK_OBJECT) == 0)
 			{
-				// Use memcpy instead of type cast to make sure the code is endianess agnostic
-				int localValue;
-				memcpy(&localValue, &m_valueInt, sizeof(int));
-				*(asINT64*)value = localValue; // enums are 32bit
+				*(asINT64*)value = GetEnumValue(m_engine, m_typeId, &m_valueInt);
 			}
 			else
 			{
@@ -908,32 +930,12 @@ bool CScriptDictValue::Get(void *value, int typeId) const
 		}
 		else if( typeId > asTYPEID_DOUBLE && (m_typeId & asTYPEID_MASK_OBJECT) == 0 )
 		{
-			// The desired type is an enum. These are always 32bit integers
-			if( m_typeId == asTYPEID_DOUBLE )
-				*(int*)value = int(m_valueFlt);
-			else if( m_typeId == asTYPEID_INT64 )
-				*(int*)value = int(m_valueInt);
-			else if (m_typeId == asTYPEID_BOOL)
-			{
-				// Use memcpy instead of type cast to make sure the code is endianess agnostic
-				char localValue;
-				memcpy(&localValue, &m_valueInt, sizeof(char));
-				*(int*)value = localValue ? 1 : 0;
-			}
-			else if (m_typeId > asTYPEID_DOUBLE && (m_typeId & asTYPEID_MASK_OBJECT) == 0)
-			{
-				// Use memcpy instead of type cast to make sure the code is endianess agnostic
-				int localValue;
-				memcpy(&localValue, &m_valueInt, sizeof(int));
-				*(int*)value = localValue; // enums are 32bit
-			}
-			else
-			{
-				// The stored type is an object
-				// TODO: Check if the object has a conversion operator to a primitive value
-				*(int*)value = 0;
+			// The desired type is an enum, which can have an underlying type of any size. A stored
+			// object was already ruled out above, so the value can always be read as an integer
+			asINT64 localValue;
+			if( !Get(&localValue, asTYPEID_INT64) )
 				return false;
-			}
+			SetEnumValue(m_engine, typeId, value, localValue);
 			return true;
 		}
 		else if( typeId == asTYPEID_BOOL )

@@ -683,7 +683,7 @@ Functions can't be declared inside other functions, except for the anonymous one
 
 `return` ends the function at once. In a void function it is written without a value.
 
-A function can call itself. If too many calls are nested, which usually means that a function never stops calling itself, you get the exception "Stack overflow". The option `scripting.max_call_stack_size` in a configuration file sets the limit. A low one finds such an error faster.
+A function can call itself. If it never stops doing so, you get the exception "Stack overflow" once 100,000 calls are nested, which you can catch like any other. If a function legitimately needs to go that deep, use a loop and an array instead. The limit can be changed with the option `scripting.max_call_stack_size`, for example with `#pragma config` (see Toolkit Configuration).
 
 ### Default Arguments
 

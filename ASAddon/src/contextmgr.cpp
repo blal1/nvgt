@@ -121,6 +121,7 @@ CContextMgr::CContextMgr()
 	m_exceptionFunc = 0;
 	m_currentThread = 0;
 	m_executing     = false;
+	m_executingCtx  = 0;
 	m_hasAttached   = false;
 
 	m_numExecutions         = 0;
@@ -196,11 +197,15 @@ int CContextMgr::ExecuteScripts()
 			engine->GetGCStatistics(&gcSize1);
 
 			// Execute the script for this thread and co-routine
-			int r = thread->coRoutines[currentCoRoutine]->Execute();
+			asIScriptContext *ctx = thread->coRoutines[currentCoRoutine];
+			bool keepCtx = thread->keepCtxAfterExecution == ctx;
+			m_executingCtx = ctx;
+			int r = ctx->Execute();
 
 			// Let the application see an exception that wasn't caught before the context is cleaned up
 			if( r == asEXECUTION_EXCEPTION && m_exceptionFunc )
-				m_exceptionFunc(thread->coRoutines[currentCoRoutine]);
+				m_exceptionFunc(ctx);
+			m_executingCtx = 0;
 
 			// Determine how many new objects were created in the GC
 			engine->GetGCStatistics(&gcSize2);
@@ -211,9 +216,9 @@ int CContextMgr::ExecuteScripts()
 			{
 				// The context has terminated execution (for one reason or other)
 				// Unless the application has requested to keep the context we'll return it to the pool now
+				if( !keepCtx )
+					engine->ReturnContext(ctx);
 				if(m_threads.size()<1) return 0; // AbortAll was probably called from script.
-				if( thread->keepCtxAfterExecution != thread->coRoutines[currentCoRoutine])
-					engine->ReturnContext(thread->coRoutines[currentCoRoutine]);
 				thread->coRoutines[currentCoRoutine] = 0;
 
 				thread->coRoutines.erase(thread->coRoutines.begin() + thread->currentCoRoutine);
@@ -297,8 +302,11 @@ void CContextMgr::AbortAll()
 			if( ctx )
 			{
 				ctx->Abort();
-				ctx->GetEngine()->ReturnContext(ctx);
-				ctx = 0;
+
+				// The context that called this is still being executed, if it was returned to the pool
+				// now, another thread could begin to use it. ExecuteScripts() returns it afterwards.
+				if( ctx != m_executingCtx && ctx != m_threads[n]->keepCtxAfterExecution )
+					ctx->GetEngine()->ReturnContext(ctx);
 			}
 		}
 		m_threads[n]->coRoutines.resize(0);

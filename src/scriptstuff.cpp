@@ -193,6 +193,11 @@ std::string get_call_stack_ctx(asIScriptContext* ctx) {
 	snprintf(tmp, 4096, "Call stack size: %d\r\n\r\n", size);
 	std::string stack = tmp;
 	for (asUINT i = 0; i < size; i++) {
+		if (size > 100 && i == 50) { // Endless recursion would otherwise result in megabytes of text.
+			snprintf(tmp, 4096, "(%u more calls)\r\n\r\n", size - 100);
+			stack += tmp;
+			i = size - 50;
+		}
 		const char* section = nullptr;
 		int line = 0, col = 0;
 		asIScriptFunction* func = ctx->GetFunction(i);
