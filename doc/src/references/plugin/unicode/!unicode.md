@@ -23,6 +23,11 @@ The string class can do much of this already, see its documentation. Converting 
 
 The plugin also adds the `unicode::general_category` enum.
 
+## Requirements
+The plugin works on all platforms and has one library, unicode, without further dependencies. Its methods can be called from any thread, and there is nothing to call in a loop.
+
+The uni_algo library is in the public domain, or under the MIT license if you prefer. Nothing has to be mentioned in your game.
+
 ## Remarks:
 All methods expect strings in UTF-8, which is what NVGT uses for the text in your script. None of them change the string that they are called on.
 
