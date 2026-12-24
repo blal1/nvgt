@@ -172,7 +172,8 @@ class input_form {
 		this.title = title;
 		if (@form != null) @this.main_form = form;
 		else @this.main_form = audio_form();
-		this.setup();
+		this.main_form.reset();
+		this.main_form.create_window(); // Silent, the title and description are spoken when monitor sets up the fields.
 	}
 	bool configure() {
 		if (this.fields.length() <= 0) return false;
