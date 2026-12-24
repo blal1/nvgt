@@ -32,3 +32,26 @@ void test_ini() {
 	assert(retrieved_strings[1] == "how ya doing?");
 	assert(retrieved_strings[2] == "I hope this works!");
 }
+// Values and lists must be the same before saving, after loading, and after saving what was loaded.
+void test_ini_escaping() {
+	string[] values = {"a;b", ";", "C:\\games\\new", "C:\\games\\", "\\\\server\\share", "a\\;b", "a\\,b", "a\\\\:b\\", "12:30, really", "one \\ two", "x=y", "a\\", "plain"};
+	string[] list = {"a;b", "c,d", "e:f", "g\\", "h"};
+	string[] single = {"one, item"};
+	double[] doubles = {1.5, -2};
+	ini test;
+	for (uint i = 0; i < values.length(); i++) test.set_string("", "v" + i, values[i]);
+	test.set_string_list("", "list", list);
+	test.set_string_list("", "single", single);
+	test.set_double_list("", "doubles", doubles);
+	for (int pass = 0; pass < 3; pass++) {
+		for (uint i = 0; i < values.length(); i++) assert(test.get_string("", "v" + i) == values[i], "pass %0 of %1 gave %2".format(pass, values[i], test.get_string("", "v" + i)));
+		assert(join(test.get_string_list("", "list"), "|") == join(list, "|"));
+		assert(join(test.get_string_list("", "single"), "|") == join(single, "|"));
+		assert(test.get_double_list("", "doubles")[1] == -2);
+		string data = test.dump();
+		assert(data.find("v2=C:\\games\\new\r\n") > -1); // Harmless values are not escaped.
+		assert(data.find("v8=12:30, really\r\n") > -1);
+		assert(data.find("list=a\\;b,c\\,d,e\\:f,g\\\\,h\r\n") > -1);
+		assert(test.load_string(data));
+	}
+}
