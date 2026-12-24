@@ -1,0 +1,123 @@
+// AI generated tests for code that is shared between modules, and for the preprocessor.
+int language_host_value = 5;
+shared class language_shared_person {
+	string name;
+	language_shared_person(const string&in name = "nobody") { this.name = name; }
+	string greet() const { return "hi " + name; }
+}
+shared interface language_shared_shape { double area(); }
+shared enum language_shared_color { LSC_RED, LSC_GREEN = 5 }
+shared funcdef int language_shared_function(int);
+shared int language_shared_double(int x) { return x * 2; }
+int language_host_add(int x) { return language_host_value += x; }
+void language_host_throw() { throw("host"); }
+string language_host_name(language_shared_person@ p) { return p.name; }
+dictionary@ language_run_module(const string&in code, string[]@ errors = null, bool bind = true) {
+	script_module@ m = script_get_module("language_modules_test", 2);
+	m.set_access_mask(0xffffffff);
+	m.add_section("test", code);
+	assert(m.build(errors) >= 0, "build failed: " + (errors is null ? "" : join(errors, "\n")));
+	if (bind) m.bind_all_imported_functions();
+	assert(m.reset_globals(errors) >= 0);
+	dictionary@ result = m.get_function_by_name("run").call({}, errors);
+	m.discard();
+	return result;
+}
+void test_language_imports() {
+	language_host_value = 5;
+	string[] errors;
+	string code = "import int language_host_add(int) from \"nvgt_game\"; int run() { return language_host_add(2); }";
+	assert(int(language_run_module(code, errors)["0"]) == 7 and language_host_value == 7);
+	assert(language_run_module(code, errors, false) is null and errors[0].find("Unbound function called") > -1);
+	string s;
+	assert(language_run_module("import void language_host_throw() from \"nvgt_game\"; string run() { try { language_host_throw(); } catch { return get_exception_info(); } return \"\"; }").get("0", s) and s == "host");
+}
+void test_language_shared_entities() {
+	string s;
+	assert(language_run_module("external shared class language_shared_person; import string language_host_name(language_shared_person@) from \"nvgt_game\"; string run() { language_shared_person p(\"Ann\"); return p.greet() + language_host_name(p); }").get("0", s) and s == "hi AnnAnn", s);
+	string code =
+		"external shared interface language_shared_shape; external shared enum language_shared_color; external shared funcdef int language_shared_function(int); external shared int language_shared_double(int x);\n" +
+		"double side = 3;\n" +
+		"class square : language_shared_shape { double area() { return side * side; } }\n" +
+		"language_shared_shape@ run() { language_shared_function@ f = language_shared_double; assert(f(LSC_GREEN) == 10); return square(); }";
+	language_shared_shape@ shape;
+	{
+		dictionary@ result = language_run_module(code);
+		assert(result.get("0", @shape));
+	}
+	garbage_collect();
+	assert(shape.area() == 9); // The object keeps the code and variables of the discarded module alive.
+	@shape = null;
+	garbage_collect();
+	// The same declaration can be repeated in each module, but only the first body is used.
+	assert(int(language_run_module("shared int language_shared_double(int x) { return x * 3; } int run() { return language_shared_double(3); }")["0"]) == 6);
+	language_refused("shared class language_shared_person { int z; }", "doesn't match the declaration in module");
+}
+void test_language_global_variables() {
+	assert(int(language_run_module("int a = b + 1; int b = f(); int f() { return 7; } int run() { return a * 100 + b; }")["0"]) == 807); // The order of the declarations doesn't matter.
+	language_refused("int a = b; int b = a;", "Use of uninitialized global variable");
+	script_module@ m = script_get_module("language_modules_test", 2);
+	m.add_section("test", "int a = f(); int f() { throw(\"global\"); return 1; }");
+	string[] errors;
+	assert(m.build(errors) >= 0 and m.reset_globals(errors) < 0 and errors.length() > 0);
+	m.discard();
+}
+// Runs a program made of the given files, the first of which is the main script, and returns what it prints.
+string language_run_program(const string[]&in files) {
+	string folder = "tmp/language_program";
+	if (!directory_exists(folder)) assert(directory_create(folder));
+	for (uint i = 0; i < files.length(); i++) assert(file_put_contents(folder + "/file" + i + ".nvgt", files[i]));
+	process@ p = run({SCRIPT_EXECUTABLE, folder + "/file0.nvgt"}, PROCESS_CAPTURE);
+	assert(@p != null);
+	p.wait();
+	string output = (p.stdout.read() + p.stderr.read()).replace("\r", "");
+	assert(directory_delete(folder));
+	return output;
+}
+void test_language_conditional_compilation() {
+	string output = language_run_program({
+		"#!/usr/bin/env nvgt\n#pragma console\n#define A\n#include \"file1.nvgt\"\n#if never\ndon't \"compile this\n#endif\nvoid main() {\n" +
+		"#if A\nprint(\"a\");\n#if B\nprint(\"b\");\n#if A\nprint(\"c\");\n#endif\n#endif\n#if_not B\nprint(\"d\");\n#endif\n#endif\n" +
+		"#if include\nprint(\"e\");\n#endif\n#if desktop\nprint(\"f\");\n#endif\nprint(\"#if G\"); included();\n#if FROM_INCLUDED\nprint(\"h\");\n#endif\n}\n",
+		"#define FROM_INCLUDED\nvoid included() {\n#if A\nprint(\"i\");\n#endif\n#if include\nprint(\"j\");\n#endif\n#if_not include\nprint(\"k\");\n#endif\n}"});
+	assert(output == "adf#if Gij", output);
+}
+void test_language_includes() {
+	string output = language_run_program({
+		"#pragma console\n#include \"file1.nvgt\"\n#include \"file[2-9].nvgt\"\nvoid main() { print(one() + two() + three()); }",
+		"#include \"file0.nvgt\"\n#include 'file2.nvgt'\nint one() { return 1; }",
+		"int two() { return 20; }", "int three() { return 300; }"});
+	assert(output == "321", output); // Each file is only included once.
+	output = language_run_program({"#pragma console\n\n#include \"file1.nvgt\"\nvoid main() {}", "// Comment\n#include \"missing.nvgt\""});
+	assert(output.find("file1.nvgt\nline: 2 (0)\nERROR: Failed to include 'missing.nvgt'") > -1 and output.find("file0.nvgt\nline: 3 (0)\nERROR: Failed to include 'file1.nvgt'") > -1, output);
+	output = language_run_program({"#pragma console\n#pragma nonsense\nvoid main() {}"});
+	assert(output.find("file0.nvgt\nline: 2 (0)\nERROR: Invalid #pragma directive: nonsense") > -1, output);
+}
+void test_language_metadata() { // Metadata inside of final classes was once refused.
+	string output = language_run_program({
+		"#pragma console\n[a \"x\"] [b] final class c { [e] c() {} [e] ~c() {} [e] private int v = 1; [e] int[] l = {1, 2}; [q] int w() const { return v; } }\n" +
+		"[a] mixin class m { [k] int x = 2; [l] void f() {} }\nclass d : m {}\n[a] interface i { [z] void f(); }\n[a] enum e { X, Y }\n[a] funcdef void fd();\n[a] int g = 3;\n[a] int gp { get { return 4; } }\n" +
+		"namespace n { [a] int v = 5; [b] class o { [d] int x = 6; } }\n[a[1]] void f(int a, string b = \"x;{\") {}\n[a] void main() { c p; d q; n::o r; print(\"\" + p.w() + q.x + g + gp + n::v + r.x); }"});
+	assert(output == "123456", output);
+}
+void test_language_coroutines() {
+	string output = language_run_program({
+		"#pragma console\nstring result;\n" +
+		"void worker(dictionary@ d) { for (int i = 0; i < 2; i++) { result += string(d[\"name\"]) + i; yield(); } }\n" +
+		"void failing(dictionary@ d) { try { yield(); throw(\"x\"); } catch { result += get_exception_info(); } }\n" +
+		"void main() { create_coroutine(worker, {{\"name\", \"a\"}}); create_coroutine(worker, {{\"name\", \"b\"}}); create_coroutine(failing, null);\n" +
+		"for (int i = 0; i < 4; i++) { result += \".\"; yield(); }\nprint(result); }"});
+	assert(output == ".a0b0.a1b1x..", output);
+}
+void test_language_script_information() {
+	string output = language_run_program({
+		"#pragma console\n#include \"file1.nvgt\"\nvoid main() {\n\tprint(SCRIPT_CURRENT_LINE + \"|\" + SCRIPT_CURRENT_FUNCTION + \"|\" + SCRIPT_COMPILED + \"|\" + ARGS.length() + \"|\");\n\tinfo();\n}",
+		"void info() {\n\tprint(SCRIPT_CURRENT_LINE + \"|\" + SCRIPT_CURRENT_FILE.ends_with(\"file1.nvgt\") + \"|\" + (SCRIPT_MAIN_PATH.find(\"language_program\") > -1));\n}"});
+	assert(output == "4|void main()|false|1|2|true|true", output);
+}
+void test_language_configuration() { // Options that change the language, all of them off by default.
+	string output = language_run_program({
+		"#pragma console\n#pragma config \"scripting.allow_unicode_identifiers=1\"\n#pragma config \"scripting.use_character_literals=1\"\n#pragma config \"scripting.always_impl_default_copy_construct=1\"\n#pragma config \"scripting.disable_foreach=1\"\n" +
+		"class c { int v; c(int v) { this.v = v; } }\nvoid main() { int été = 'a'; int foreach = 2; c a(3); c b(a); a.v = 0; print(\"\" + été + foreach + b.v); }"});
+	assert(output == "9723", output);
+}

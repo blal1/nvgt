@@ -7,4 +7,4 @@ Remove a body from the world and free it.
 * const physics_body_id&in id: the body to operate on, as returned by `create_and_add_body()`.
 
 ## Remarks:
-This is how you delete a body, such as when a crate is destroyed or a monster dies. The id can't be used again afterwards.
+This is how you delete a body, such as when a crate is destroyed or a monster dies. The id can't be used again afterwards. Nothing happens if the body doesn't exist. The body of a physics_character is only removed, as it belongs to the character.

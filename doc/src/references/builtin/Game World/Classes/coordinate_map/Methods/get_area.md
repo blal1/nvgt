@@ -7,7 +7,7 @@ Get the area with the highest priority at a position.
 * float x: the x coordinate of the position.
 * float y: the y coordinate of the position.
 * float z: the z coordinate of the position.
-* int priority = -1: if 0 or more, only areas with a priority lower than this are considered, which finds what is under the top area. A negative value considers every area.
+* int priority = -1: if 0 or more, only areas with a priority lower than this are considered, which finds what is under the top area. Any negative value considers every area, whatever its priority.
 * float d = 0.0: how far around the position to search.
 * coordinate_map_filter_callback@ filter_callback = null: a function with the signature `bool filter(coordinate_map_area@ area)` called for each area found, returning true to include it or false to skip it, or null to include every area.
 * int64 required_flags = 0: only include areas whose flags have all of these bits set.
@@ -18,6 +18,8 @@ coordinate_map_area@: the area, or null if there is none at the position.
 
 ## Remarks:
 This is the usual way to find out what the player is standing on or in.
+
+To find what is under an area whose own priority is negative, use get_areas(), which returns all of them sorted by priority.
 
 ## Example:
 ```NVGT

@@ -176,8 +176,8 @@ Options with an integer:
 * heredoc_trim_mode, default 1: when to remove the blank beginning and end of strings in triple quotes: 0 never, 1 if the string has several lines, 2 always.
 * init_call_stack_size, default 10: the initial size of the call stack of each script context.
 * init_stack_size, default 4096: the initial size in bytes of the stack of each script context.
-* max_call_stack_size, default 0: the maximum size of the call stack of each script context, 0 for no limit.
-* max_nested_calls, default 10000: how many times the engine can call back into the script while an earlier such call is still running, for example a sort callback that sorts again. Beyond that, an exception is thrown. Ordinary calls between script functions aren't counted, see max_call_stack_size for those.
+* max_call_stack_size, default 0: the maximum size of the call stack of each script context, 0 for no limit. With a limit, a function that calls itself forever ends with a stack overflow exception.
+* max_nested_calls, default 10000: how deeply NVGT and the script can call each other in turn, for example a sort callback that sorts with another callback, before a stack overflow exception is thrown. It doesn't limit script functions that call script functions directly: use max_call_stack_size for this.
 * max_stack_size, default 0: the maximum size in bytes of the stack of each script context, 0 for no limit.
 * member_init_mode, default 0: when class members that are given a value in their declaration receive it: 0 after the constructor of the parent class has been called, 1 at the beginning of the constructor.
 * property_accessor_mode, default 3: how `get_` and `set_` functions can be used as properties: 0 not at all, 1 only for those built into NVGT, 2 for script functions as well, 3 for script functions declared with the `property` keyword.
@@ -231,7 +231,7 @@ NVGT compiles a game by attaching the compiled script to a program that has been
 * nc doesn't contain the script compiler, so the game can't compile further scripts while it runs. It's available for desktop platforms and Android.
 * upx is compressed with UPX. It exists only for x64 Windows, and only if whoever built NVGT enabled it.
 
-If the file for a platform isn't in the directory, you can't compile for that platform.
+If the file for a platform isn't in the directory, you can't compile for that platform. The stub must have the same version as the compiler: a program made with a stub of another version shows an error that says so when it starts, and ends with exit code 65.
 
 ### using the legacy sound plugin
 The legacy_sound plugin defines classes with the same names as NVGT's own sound system, so the two can't be used together unless one of them is moved out of the way:

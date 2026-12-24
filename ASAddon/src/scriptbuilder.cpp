@@ -246,6 +246,7 @@ int CScriptBuilder::LoadScriptSection(const char* filename)
 int CScriptBuilder::ProcessScriptSection(const char *script, unsigned int length, const char *sectionname, int lineOffset)
 {
 	vector<string> includes;
+	vector<int> includeLines;
 
 	// Perform a superficial parsing of the script first to store the metadata
 	if( length )
@@ -344,7 +345,7 @@ int CScriptBuilder::ProcessScriptSection(const char *script, unsigned int length
 
 #if AS_PROCESS_METADATA == 1
 		// Skip possible decorators before class and interface declarations
-		if (token == "shared" || token == "abstract" || token == "mixin" || token == "external")
+		if (token == "shared" || token == "abstract" || token == "mixin" || token == "external" || token == "final")
 		{
 			pos += len;
 			continue;
@@ -518,14 +519,14 @@ int CScriptBuilder::ProcessScriptSection(const char *script, unsigned int length
 						size_t p = includefile.find('\n');
 						if (p != string::npos)
 						{
-							// TODO: Show the correct line number for the error
 							string str = "Invalid file name for #include; it contains a line-break: '" + includefile.substr(0, p) + "'";
-							engine->WriteMessage(sectionname, 0, 0, asMSGTYPE_ERROR, str.c_str());
+							engine->WriteMessage(sectionname, LineOfPosition(start) + lineOffset, 0, asMSGTYPE_ERROR, str.c_str());
 						}
 						else
 						{
 							// Store it for later processing
 							includes.push_back(includefile);
+							includeLines.push_back(LineOfPosition(start) + lineOffset);
 
 							// Overwrite the include directive with space characters to avoid compiler error
 							OverwriteCode(start, pos - start);
@@ -543,8 +544,9 @@ int CScriptBuilder::ProcessScriptSection(const char *script, unsigned int length
 					int r = pragmaCallback ? pragmaCallback(pragmaText, *this, pragmaParam) : -1;
 					if (r < 0)
 					{
-						// TODO: Report the correct line number
-						engine->WriteMessage(sectionname, 0, 0, asMSGTYPE_ERROR, "Invalid #pragma directive");
+						size_t end = pragmaText.find_last_not_of(" \t\r");
+						string str = "Invalid #pragma directive:" + pragmaText.substr(0, end == string::npos ? 0 : end + 1);
+						engine->WriteMessage(sectionname, LineOfPosition(start) + lineOffset, 0, asMSGTYPE_ERROR, str.c_str());
 						return r;
 					}
 
@@ -586,7 +588,12 @@ int CScriptBuilder::ProcessScriptSection(const char *script, unsigned int length
 			{
 				int r = includeCallback(includes[n].c_str(), sectionname, this, includeParam);
 				if( r < 0 )
+				{
+					// The callback doesn't know where the directive is. If the file was included by another one, each of them is listed.
+					string str = "Failed to include '" + includes[n] + "'";
+					engine->WriteMessage(sectionname, includeLines[n], 0, asMSGTYPE_ERROR, str.c_str());
 					return r;
+				}
 			}
 		}
 		else
@@ -635,6 +642,8 @@ int CScriptBuilder::Build()
 	{
 		SMetadataDecl *decl = &foundDeclarations[n];
 		module->SetDefaultNamespace(decl->nameSpace.c_str());
+		if( decl->parentClass != "" && module->GetTypeIdByDecl(decl->parentClass.c_str()) < 0 )
+			continue; // A member of a mixin class, which isn't a type
 		if( decl->type == MDT_TYPE )
 		{
 			// Find the type id
@@ -886,12 +895,29 @@ int CScriptBuilder::ExcludeCode(int pos)
 		}
 		else if( modifiedScript[pos] != '\n' )
 		{
+			// Excluded text needn't be valid code, so an apostrophe in it mustn't hide the #endif on a later line
+			if( (modifiedScript[pos] == '\'' || modifiedScript[pos] == '"') && modifiedScript.compare(pos, 3, "\"\"\"") != 0 )
+			{
+				size_t end = modifiedScript.find('\n', pos);
+				if( end != string::npos && end - pos < len )
+					len = asUINT(end - pos);
+			}
 			OverwriteCode(pos, len);
 		}
 		pos += len;
 	}
 
 	return pos;
+}
+
+// Returns the number of the line that contains the character at pos, starting from 1
+int CScriptBuilder::LineOfPosition(int pos) const
+{
+	int line = 1;
+	for( int n = 0; n < pos; n++ )
+		if( modifiedScript[n] == '\n' )
+			line++;
+	return line;
 }
 
 // Overwrite all characters except line breaks with blanks

@@ -12,7 +12,7 @@ Fetch the value from an any object and store it in a variable.
 bool: true if successful, false if the variable supplied is of the wrong type or nothing has been stored.
 
 ## Remarks:
-Numbers and booleans are converted into each other. All other types must match exactly. After a failure, the content of the variable is undefined.
+Whole numbers and numbers with a fraction are converted into each other. A whole number can also be retrieved into a variable of an enum type, since this is how enums are stored. All other types must match exactly. After a failure, the content of the variable is undefined.
 
 ## Example:
 ```NVGT

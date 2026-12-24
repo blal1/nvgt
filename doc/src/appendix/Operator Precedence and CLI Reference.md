@@ -180,7 +180,7 @@ If you start nvgtw on Windows, or the application on a Mac, without telling it w
 * 73: the as.predefined file could not be written.
 * 78: there is a mistake in the options or configuration, for example an unknown option or a script file that doesn't exist.
 
-If the script runs to its end, the exit code is what `int main()` returned, or what was passed to `exit()`, or 0 if `main` returns nothing. A compiled program ends with 65 instead of 70 when an exception isn't handled.
+If the script runs to its end, the exit code is what `int main()` returned, or what was passed to `exit()`, or 0 if `main` returns nothing. A compiled program also ends with 70 when an exception isn't handled, and with 65 if its code could not be loaded, for example because it was compiled with a stub from another version of NVGT.
 
 In a build script:
 

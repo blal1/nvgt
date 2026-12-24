@@ -1,0 +1,65 @@
+// AI generated tests for the exit code and the errors of compiled programs, which are produced and run as child processes.
+string compiled_exit_build(const string&in name, const string&in code) {
+	string dir = "./tmp/compiled_exit_test", script = dir + "/" + name + ".nvgt";
+	if (!directory_exists(dir)) directory_create(dir);
+	assert(file_put_contents(script, "#pragma console\n" + code));
+	file_put_contents(dir + "/" + name + ".properties", "build.windows_bundle = 0\nbuild.linux_bundle = 0\nbuild.mac_bundle = 0\nbuild.shared_library_recopy = false\n");
+	string program = dir + "/" + name;
+	#if windows
+		program += ".exe";
+	#endif
+	if (file_exists(program)) file_delete(program);
+	process@ p = run({SCRIPT_EXECUTABLE, "-c", "-q", script}, PROCESS_CAPTURE);
+	assert(@p != null);
+	string output = p.stdout.read();
+	assert(p.wait() == 0, "failed to compile " + name + ": " + output);
+	assert(file_exists(program), program + " wasn't created");
+	return program;
+}
+void compiled_exit_check(const string&in program, int expected_code, const string&in expected_output, const string&in expected_error = "") {
+	process@ p = run({program}, PROCESS_CAPTURE);
+	assert(@p != null);
+	timer t;
+	while (p.running and t.elapsed < 20000) wait(5);
+	bool stuck = p.running;
+	if (stuck) p.kill();
+	int result = p.wait();
+	string output = p.stdout.read(), error = p.stderr.read();
+	assert(!stuck, program + " never ended");
+	assert(result == expected_code, "%0 returned %1 rather than %2, it printed %3 %4".format(program, result, expected_code, output, error));
+	assert(output == expected_output, "%0 printed %1".format(program, output));
+	if (expected_error.empty()) assert(error.empty(), "%0 printed an error: %1".format(program, error));
+	else assert(error.find(expected_error) > -1, "%0 should have printed an error containing %1, got: %2".format(program, expected_error, error));
+}
+bool compiled_exit_skip() {
+	#if mac
+		return true; // Compiling produces an app bundle.
+	#endif
+	return SCRIPT_COMPILED;
+}
+bool compiled_exit_has_console() { // A compiled program shows its errors in a dialog if it has no console, which would wait for somebody to close it.
+	#if windows
+		return true; // Programs compiled with #pragma console always have one there.
+	#endif
+	return is_console_available();
+}
+void test_compiled_exit_codes() {
+	if (compiled_exit_skip()) return;
+	compiled_exit_check(compiled_exit_build("globals", "class c { ~c() { print(\"destroyed;\"); } }\nclass leaver { leaver() { exit(7); print(\"wrong;\"); } }\nc first; leaver second; c third;\nvoid on_exit() { print(\"wrong;\"); }\nvoid main() { print(\"wrong;\"); }"), 7, "destroyed;");
+	if (!compiled_exit_has_console()) return;
+	string code = """void on_exit() { print("on_exit;"); }
+void bad(dictionary@ args) { throw("oops"); }
+""";
+	compiled_exit_check(compiled_exit_build("uncaught", code + "void main() { throw(\"oops\"); }"), 70, "on_exit;", "oops");
+	compiled_exit_check(compiled_exit_build("thread", code + "void main() { thread t; t.start(bad); t.join(); while (true) wait(5); }"), 70, "on_exit;", "oops");
+}
+void test_compiled_with_other_version() { // Pretend that the stub belongs to another version by editing the text within it.
+	if (compiled_exit_skip() || !compiled_exit_has_console()) return;
+	string program = compiled_exit_build("version", "void main() { print(\"main;\"); }");
+	compiled_exit_check(program, 0, "main;");
+	string data = file_get_contents(program);
+	string other = data.replace(NVGT_VERSION, string("9") * NVGT_VERSION.length());
+	assert(other != data);
+	assert(file_put_contents(program, other));
+	compiled_exit_check(program, 65, "", "compiled with NVGT " + NVGT_VERSION);
+}

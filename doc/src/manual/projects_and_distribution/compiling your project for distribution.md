@@ -134,7 +134,7 @@ If you have switched the bundler off and create the package yourself, copy the l
 archive.dll and plist-2.0.dll in the same directory are used by the compiler and are not needed by games.
 
 ## Checking what is available at startup
-A script can contain a function called `preglobals`, which runs before the global variables are created and before `main`. If it returns false, the program ends. You can use it to check something without which the game can't run, and to tell the player about it.
+A script can contain a function called `preglobals`, which runs before the global variables are created and before `main`. If it returns false or calls `exit`, the program ends. You can use it to check something without which the game can't run, and to tell the player about it.
 
 The properties `SCREEN_READER_AVAILABLE`, `KEYBOARD_AVAILABLE` and `MOUSE_AVAILABLE` tell whether these parts are available.
 

@@ -166,3 +166,100 @@ void test_world_get_closest_point() {
 	assert(world.get_closest_point(body, vector(10.5, 1, 0)) == vector(10.5, 1, 0), "a point inside the body is returned unchanged");
 	assert(world.get_closest_point(physics_body_id(), vector(1, 2, 3)) == vector(1, 2, 3), "an invalid body returns the point");
 }
+physics_body_id add_test_box(physics_world@ world, physics_body_type type = PHYSICS_BODY_DYNAMIC) {
+	return world.create_and_add_body(physics_box_shape_create(vector(0.5, 0.5, 0.5)), vector(0, 0, 5), IDENTITY_QUATERNION, type);
+}
+void update_test_world(physics_world@ world) { for (int i = 0; i < 10; i++) world.update(1.0 / 60); }
+void test_destroy_missing_body() { // Each of these once crashed.
+	physics_world world;
+	world.destroy_body(physics_body_id());
+	world.destroy_body(physics_body_id(7));
+	physics_body_id body = add_test_box(world);
+	world.remove_and_destroy_body(body);
+	world.remove_and_destroy_body(body);
+	assert(world.num_bodies == 0);
+	world.destroy_body(add_test_box(world)); // Without remove_body.
+	assert(world.num_bodies == 0 and world.num_active_bodies == 0);
+	add_test_box(world);
+	update_test_world(world);
+}
+void test_removed_body() {
+	physics_world world;
+	physics_body_id body = add_test_box(world);
+	world.remove_body(body);
+	world.remove_body(body);
+	// Waking up a removed body once crashed the next update.
+	world.activate_body(body);
+	world.add_force(body, vector(1, 0, 0));
+	world.add_force(body, vector(1, 0, 0), vector(1, 1, 1));
+	world.add_torque(body, vector(1, 0, 0));
+	world.add_impulse(body, vector(1, 0, 0));
+	world.add_impulse(body, vector(1, 0, 0), vector(1, 1, 1));
+	world.add_angular_impulse(body, vector(1, 0, 0));
+	assert(!world.apply_buoyancy_impulse(body, vector(0, 0, 10), vector(0, 0, 1), 1, 1, 1, vector(), vector(0, 0, -9), 0.1));
+	assert(world.num_active_bodies == 0);
+	update_test_world(world);
+}
+void test_static_body_motion_type() {
+	physics_world world;
+	physics_body_id body = add_test_box(world, PHYSICS_BODY_STATIC);
+	world.move_kinematic(body, vector(1, 1, 1), IDENTITY_QUATERNION, 0.1); // Once crashed, as did making the body dynamic.
+	update_test_world(world);
+	assert(world.get_position(body) == vector(0, 0, 5));
+	world.set_motion_type(body, PHYSICS_BODY_DYNAMIC);
+	update_test_world(world);
+	assert(world.get_motion_type(body) == PHYSICS_BODY_DYNAMIC and world.get_position(body).z < 5);
+	physics_plane_shape@ ground = physics_plane_shape_create(plane());
+	physics_body_id floor = world.create_and_add_body(ground, vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
+	world.set_motion_type(floor, PHYSICS_BODY_DYNAMIC);
+	world.set_motion_type(floor, PHYSICS_BODY_KINEMATIC);
+	assert(world.get_motion_type(floor) == PHYSICS_BODY_STATIC);
+	world.set_shape(body, ground); // Once gave the body a position that is not a number.
+	update_test_world(world);
+	assert(world.get_position(body).is_finite);
+}
+void test_world_limits() {
+	physics_world world(65536, 65536, 65536); // Updating a world with this many contacts once ended the program.
+	add_test_box(world);
+	update_test_world(world);
+	world.update(1.0 / 60, 0); // Less than one step counts as one.
+	world.update(1.0 / 60, -1);
+	bool caught = false;
+	try {
+		physics_world none(0);
+	} catch { caught = true; }
+	assert(caught);
+}
+int freed_physics_data = 0;
+class physics_data {
+	physics_world@ world;
+	physics_body_id body;
+	~physics_data() {
+		if (world !is null) assert(world.get_user_data(body) is null);
+		freed_physics_data++;
+	}
+}
+void leave_world_with_character() {
+	physics_world world;
+	physics_data data;
+	world.set_user_data(add_test_box(world), any(@data));
+	physics_character@ c = physics_character(world, 1.8, 0.3, vector(0, 0, 0));
+}
+void replace_body_data(physics_world@ world, physics_body_id body) {
+	physics_data data;
+	@data.world = world;
+	data.body = body;
+	world.set_user_data(body, any(@data));
+}
+void test_physics_releases_handles() { // The user data of bodies and the worlds of characters were once never released.
+	freed_physics_data = 0;
+	leave_world_with_character();
+	garbage_collect();
+	assert(freed_physics_data == 1);
+	physics_world world;
+	physics_body_id body = add_test_box(world);
+	replace_body_data(world, body);
+	world.remove_and_destroy_body(body);
+	garbage_collect();
+	assert(freed_physics_data == 2);
+}

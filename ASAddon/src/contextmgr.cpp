@@ -5,6 +5,8 @@
 
 using namespace std;
 
+bool thread_sleep(unsigned int ms); // In NVGT's threading.cpp
+
 // TODO: Should have a pool of free asIScriptContext so that new contexts
 //       won't be allocated every time. The application must not keep
 //       its own references, instead it must tell the context manager
@@ -40,6 +42,12 @@ void ScriptSleep(asUINT milliSeconds)
 
 			// Tell the context manager when the context is to continue execution
 			ctxMgr->SetSleeping(ctx, milliSeconds);
+		}
+		else if( !ctxMgr )
+		{
+			// Not a co-routine, but for example a function running in a thread of its own.
+			// There is nothing else to run here in the meantime, so the thread itself can wait
+			thread_sleep(milliSeconds);
 		}
 	}
 }

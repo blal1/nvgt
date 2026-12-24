@@ -9,6 +9,8 @@ Resizes the array to the specified size, and initializes all resulting new eleme
 ## Remarks:
 If the new size is smaller than the existing number of elements, items are removed from the end of the array. `resize(0)` empties it.
 
+If the constructor of a new item throws an exception, the array remains as it was.
+
 ## Example:
 ```NVGT
 void main() {

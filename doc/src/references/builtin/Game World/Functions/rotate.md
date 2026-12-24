@@ -13,7 +13,7 @@ Rotate a point around another on the x y plane.
 vector@: the rotated point.
 
 ## Remarks:
-Angles between 90 and 91 degrees and between 270 and 271 degrees are treated as if the cosine were 0, and angles between 180 and 181 degrees as if the sine were 0. This makes right angles exact, but moves points rotated by an angle such as 90.5 degrees slightly.
+Angles within a thousandth of a degree of 90, 180 and 270 degrees are treated as exactly that angle, so that right angles give exact results in spite of rounding.
 
 To turn a point given on a map by a compass direction, where angles run clockwise, pass the negative angle.
 

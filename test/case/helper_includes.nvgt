@@ -83,6 +83,69 @@ void test_character_controller_snapping() {
 	c.rotate_right_by(1);
 	assert(c.target_yaw == 1);
 }
+class running_test_controller : basic_character_controller {
+	bool run, allow_friction = true, allow_vertical = true;
+	running_test_controller() { super(); }
+	bool should_run() override { return run; }
+	bool on_friction_applied() override { return allow_friction; }
+	bool on_vertical_movement() override { return allow_vertical; }
+	bool get_running() property { return is_running; }
+	bool get_on_ground() property { return is_grounded; }
+	void go(float seconds) { for (float t = 0; t < seconds; t += 0.01) update(0.01); }
+	float get_speed() property { return sqrt(velocity.x ** 2 + velocity.z ** 2); }
+}
+class manual_running_test_controller : basic_character_controller {
+	manual_running_test_controller() { super(); }
+	void set_running(bool value) { is_running = value; }
+	bool get_running() property { return is_running; }
+}
+void test_character_controller_running() {
+	running_test_controller c;
+	c.run = true;
+	c.move_forward = true;
+	c.go(5); // should_run was once only asked when the character was told to rotate.
+	assert(c.running and c.speed > 9);
+	c.run = false;
+	c.go(0.1);
+	assert(!c.running and c.speed < 3.01);
+	c.run = true;
+	c.toggle_crouch();
+	c.go(0.1);
+	assert(!c.running and c.speed < 1.01);
+	manual_running_test_controller m; // Setting is_running keeps working if should_run is not overridden.
+	m.move_forward = true;
+	m.set_running(true);
+	m.update(0.01);
+	m.rotate_right_by(90);
+	m.update(0.01);
+	assert(m.running);
+}
+void test_character_controller_undo() {
+	running_test_controller c;
+	c.move_forward = true;
+	c.go(1);
+	float speed = c.speed;
+	c.move_forward = false;
+	c.allow_friction = false;
+	c.go(1); // The last step, which stops the character, was once not undone.
+	assert(speed > 1 and abs(c.speed - speed) < 0.001);
+	c.move_forward = true;
+	c.update(0.01);
+	assert(c.speed >= speed); // The speed that friction had taken away was once missing here.
+	running_test_controller j;
+	j.jump = true;
+	j.update(0.01);
+	j.go(0.1);
+	assert(!j.on_ground);
+	j.allow_vertical = false;
+	j.update(0.01); // Undoing the pull of gravity once put a jumping character on the ground in midair.
+	assert(!j.on_ground);
+}
+void test_3d_distance_circle() {
+	assert(get_3d_distance_circle(0, 0, 0, 3, 4, 5) == 12);
+	assert(get_3d_distance_circle(vector(0, 0, 0), vector(3, -4, 5)) == 12); // Once returned the straight distance.
+	assert(get_3d_distance(vector(0, 0, 0), vector(3, 4, 0)) == 5);
+}
 string helper_include_speech;
 void test_menu_and_input_form_intro() {
 	bool prev_use_sr = use_sr;

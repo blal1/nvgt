@@ -204,7 +204,7 @@ The pathfinder doesn't check the corners. If there is a wall to the north and an
 
 You may have noticed the call to `reset()` in the last example. By default, the pathfinder remembers the answers of your callback as well as the paths it has found. If you search again, it doesn't need to ask about the same tiles, which saves a lot of time.
 
-The flip side is that it doesn't notice when something changes. If a door opens or a bridge collapses, call `reset()` so that the pathfinder forgets everything and asks again. Do the same after changing `allow_diagonals` or `search_range`.
+The flip side is that it doesn't notice when something changes. If a door opens or a bridge collapses, call `reset()` so that the pathfinder forgets everything and asks again.
 
 ```NVGT
 bool door_open = false;
@@ -297,7 +297,7 @@ void main() {
 }
 ```
 
-This feature has a limitation in current versions of NVGT. During one search, the callback is only called once for each tile, with the parent from which the tile was reached first, and the answer is then used for every direction. That is fine in a corridor, where a tile can only be reached from one side at a time. In an open area, a tile may be considered blocked from all sides because it was first looked at from the wrong one. If your map has many places where the direction matters, test it thoroughly.
+The callback is asked about every single step, because a tile can have a different answer for each direction. In an open area, this means several times as many calls as with the simple callback. Use this type only if you need the parent.
 
 ## Desperation Factor
 
@@ -350,7 +350,7 @@ void main() {
 }
 ```
 
-The third is the `search_range` property. If it is greater than 0 and the destination is further away than that, `find()` returns an empty path at once. In current versions of NVGT it also returns an empty path if the search has touched any tile beyond the range on its way, even if it found a path in the end. So don't use a value that is just large enough for the path you expect.
+The third is the `search_range` property. If it is greater than 0 and the destination is further away than that, `find()` returns an empty path at once. The distance is measured on each axis separately. The search never leaves this range either, so choose a value that leaves enough room for the detours you want to allow.
 
 Finally, the callback can stop the search by calling the `cancel()` method of the pathfinder. The path is then empty. This lets you set an upper limit for the amount of work, no matter what the map looks like:
 

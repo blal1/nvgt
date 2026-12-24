@@ -34,6 +34,15 @@ Angelscript modules provide the concept of importing a function from one module 
 `import void background_update() from "nvgt_game";`
 and so long as you make one extra function call after building the module with subscripted code in it (`script_module.bind_all_imported_functions()`), the subscripting code can now successfully call the `void background_update()` function even though it is not shared in the nvgt code. The only disadvantage to this system is that it only works for functions! There is no such ability to say, import a class.
 
+If a subscript calls an imported function that isn't bound, the exception "Unbound function called" is thrown. `bind_all_imported_functions` returns a negative number if it couldn't bind all of them, for example because the game has no function with exactly this declaration, so check its result.
+
+### What is different in a subscript
+* The preprocessor doesn't run. Lines such as `#include`, `#pragma` and `#if`, as well as metadata in brackets, are errors. Add each file with `add_section`, and handle special lines yourself before that.
+* Which functions of NVGT a subscript can use depends on the access mask of the module, see set_access_mask.
+* Global variables get their starting values when you call `reset_globals`. If one of them throws an exception, it returns a negative number.
+* If shared code exists in both modules, the declarations of classes and interfaces must be the same. For a shared function, the version that was loaded first is used, even if its body is different.
+* Objects that a subscript created stay usable after the module has been discarded, as long as you hold a handle to them.
+
 This all means that you will certainly need to combine these 2 methods of sharing code to share all of what you desire. For example you need to use the shared code feature to share a class interface with the subscripting code, but then since shared code can't access non-shared code, you need to use an imported function to actually retrieve an instance of that class (such as the player object) from the nvgt code.
 
 ## Full Example
