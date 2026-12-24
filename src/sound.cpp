@@ -1184,11 +1184,10 @@ protected:
 	CScriptHandle shape_handle;
 	mutable audio_spatializer *spatializer;
 	mutex spatialization_params_mutex; // Held while snd is replaced, as the spatializer may already be attached and reading it from the audio thread.
-	bool spatialization_params_valid; // Only used by the audio thread.
 	audio_node_chain* node_chain;
 	audio_node_chain* effects_chain;
 public:
-	mixer_impl(audio_engine *e, bool sound_group = true) : audio_node_impl(nullptr, e), snd(nullptr), shape(nullptr), node_chain(audio_node_chain::create(nullptr, nullptr, e)), effects_chain(nullptr), parent_mixer(nullptr), spatializer(nullptr), spatialization_params_valid(false) {
+	mixer_impl(audio_engine *e, bool sound_group = true) : audio_node_impl(nullptr, e), snd(nullptr), shape(nullptr), node_chain(audio_node_chain::create(nullptr, nullptr, e)), effects_chain(nullptr), parent_mixer(nullptr), spatializer(nullptr) {
 		init_sound();
 		node_chain->set_endpoint(e->get_endpoint());
 		if (!sound_group) return;
@@ -1203,11 +1202,7 @@ public:
 	}
 	~mixer_impl() {
 		stop();
-		unique_lock<mutex> lock(spatialization_params_mutex);
-		if (spatializer) {
-			node_chain->remove_node(spatializer);
-			spatializer->release();
-		}
+		remove_spatializer();
 		if (node_chain)
 			node_chain->release();
 		if (effects_chain)
@@ -1218,6 +1213,13 @@ public:
 		}
 		if (snd)
 			ma_sound_group_uninit(&*snd);
+	}
+	// Once this returns the audio thread no longer calls into this object. That must happen before the destructor of the most derived class ends, as virtual calls made while an object is being destroyed on another thread can go astray. Detaching waits for the audio thread, so no lock it could want may be held here, and until then it must still be able to retrieve parameters or the end of a closing sound would be heard unattenuated.
+	void remove_spatializer() {
+		if (!spatializer) return;
+		node_chain->remove_node(spatializer);
+		spatializer->release();
+		spatializer = nullptr;
 	}
 	audio_spatializer* get_spatializer() const {
 		if (!spatializer) {
@@ -1299,9 +1301,7 @@ public:
 	audio_node_chain* get_internal_node_chain() override { return node_chain; }
 	bool get_spatialization_parameters(audio_spatialization_parameters& params) override {
 		unique_lock<mutex> lock(spatialization_params_mutex, try_to_lock);
-		if (!lock.owns_lock()) return spatialization_params_valid; // The sound is being loaded or closed. Params still holds what was last retrieved, without which the end of a closing sound would be heard unattenuated.
-		spatialization_params_valid = snd && get_spatialization_enabled();
-		if (!spatialization_params_valid) return false;
+		if (!lock.owns_lock() || !snd || !get_spatialization_enabled()) return false; // If locked, the sound is only just being loaded and does not play yet.
 		vector3 listener_pos = get_engine()->get_listener_position(get_listener()), listener_dir = get_direction_to_listener(), pos = get_position_3d();
 		params.listener_x = listener_pos.GetX();
 		params.listener_y = listener_pos.GetY();
@@ -1619,6 +1619,7 @@ public:
 	}
 	~sound_impl() {
 		close();
+		remove_spatializer(); // Close does nothing if no sound is loaded, but the spatializer may exist regardless.
 		ma_fence_uninit(&fence);
 	}
 	inline void release() override {
@@ -1800,13 +1801,7 @@ public:
 		// It's possible that this sound could still be loading in a job thread when we try to destroy it. Unfortunately there isn't a way to cancel this, so we have to just wait.
 		if (!load_completed.test()) ma_fence_wait(&fence);
 		ma_sound_stop(&*snd);
-		if (spatializer) {
-			unique_lock<mutex> lock(spatialization_params_mutex);
-			node_chain->remove_node(spatializer);
-			spatializer->release();
-			spatializer = nullptr;
-			spatialization_params_valid = false;
-		}
+		remove_spatializer();
 		// The job thread may be waiting for data from a stalled network stream, and uninitializing the sound waits for that thread in turn.
 		ma_resource_manager_data_source* source = snd->pResourceManagerDataSource;
 		if (source && (source->flags & MA_RESOURCE_MANAGER_DATA_SOURCE_FLAG_STREAM) && source->backend.stream.isDecoderInitialized) {
