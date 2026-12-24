@@ -8,6 +8,8 @@ The graphics_renderer class provides GPU-accelerated 2D rendering. Every window 
 
 A renderer draws primitives (points, lines, rectangles) and textures onto its window. Drawing operations modify an offscreen buffer; call `present()` to show the result. For the main window, `wait()` and `refresh_window()` do this automatically when something was drawn. Set a color with `set_draw_color()` and call `clear()` to erase the buffer before each frame.
 
+A renderer and its textures stop working when the window is destroyed. Handles to them stay safe to use, but their methods do nothing and return false.
+
 For simple drawing, the methods of the game_window class are more convenient, and they can draw text as well.
 
 For best performance, convert graphics to textures with `create_texture()` and reuse them. Drawing a graphic directly with `render_graphic()` creates a temporary texture each time, which is slower.

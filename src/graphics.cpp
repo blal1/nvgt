@@ -33,7 +33,7 @@ unsigned int graphic::get_blend_mode() const {
 }
 
 bool graphic::get_color_mod(unsigned int& r, unsigned int& g, unsigned int& b) const {
-	Uint8 rv, gv, bv;
+	Uint8 rv = 0, gv = 0, bv = 0;
 	bool ok = SDL_GetSurfaceColorMod(_surface, &rv, &gv, &bv);
 	r = rv; g = gv; b = bv;
 	return ok;
@@ -92,7 +92,7 @@ graphic* create_surface(int width, int height, unsigned int pixel_format) {
 	return s ? new graphic(s) : nullptr;
 }
 
-graphics_texture::graphics_texture(SDL_Texture* texture) : _texture(texture), _refcount(1), _width(0), _height(0) {
+graphics_texture::graphics_texture(SDL_Texture* texture, graphics_renderer* renderer) : _texture(texture), _width(0), _height(0), _renderer(renderer, true), _refcount(1) {
 	if (_texture) {
 		float w, h;
 		SDL_GetTextureSize(_texture, &w, &h);
@@ -102,40 +102,42 @@ graphics_texture::graphics_texture(SDL_Texture* texture) : _texture(texture), _r
 }
 
 graphics_texture::~graphics_texture() {
-	if (_texture) {
-		SDL_DestroyTexture(_texture);
-		_texture = nullptr;
-	}
+	if (get_texture()) SDL_DestroyTexture(_texture);
+	_texture = nullptr;
+}
+
+SDL_Texture* graphics_texture::get_texture() const {
+	return _renderer->is_valid() ? _texture : nullptr;
 }
 
 bool graphics_texture::set_color_mod(unsigned int r, unsigned int g, unsigned int b) {
-	return SDL_SetTextureColorMod(_texture, (Uint8)r, (Uint8)g, (Uint8)b);
+	return SDL_SetTextureColorMod(get_texture(), (Uint8)r, (Uint8)g, (Uint8)b);
 }
 
 bool graphics_texture::get_color_mod(unsigned int& r, unsigned int& g, unsigned int& b) const {
-	Uint8 rv, gv, bv;
-	bool ok = SDL_GetTextureColorMod(_texture, &rv, &gv, &bv);
+	Uint8 rv = 0, gv = 0, bv = 0;
+	bool ok = SDL_GetTextureColorMod(get_texture(), &rv, &gv, &bv);
 	r = rv; g = gv; b = bv;
 	return ok;
 }
 
 bool graphics_texture::set_alpha_mod(unsigned int alpha) {
-	return SDL_SetTextureAlphaMod(_texture, (Uint8)alpha);
+	return SDL_SetTextureAlphaMod(get_texture(), (Uint8)alpha);
 }
 
 unsigned int graphics_texture::get_alpha_mod() const {
 	Uint8 alpha = 255;
-	SDL_GetTextureAlphaMod(_texture, &alpha);
+	SDL_GetTextureAlphaMod(get_texture(), &alpha);
 	return (unsigned int)alpha;
 }
 
 bool graphics_texture::set_blend_mode(unsigned int mode) {
-	return SDL_SetTextureBlendMode(_texture, (SDL_BlendMode)mode);
+	return SDL_SetTextureBlendMode(get_texture(), (SDL_BlendMode)mode);
 }
 
 unsigned int graphics_texture::get_blend_mode() const {
 	SDL_BlendMode mode = SDL_BLENDMODE_NONE;
-	SDL_GetTextureBlendMode(_texture, &mode);
+	SDL_GetTextureBlendMode(get_texture(), &mode);
 	return (unsigned int)mode;
 }
 
@@ -156,8 +158,14 @@ text_font::~text_font() {
 	TTF_Quit();
 }
 
+bool text_font::falls_back_to(const text_font* font) const {
+	if (this == font) return true;
+	for (const text_font* f : _fallback_fonts) if (f->falls_back_to(font)) return true;
+	return false;
+}
+
 bool text_font::add_fallback_font(text_font* font) {
-	if (!_font || !font || !font->_font) return false;
+	if (!_font || !font || !font->_font || font->falls_back_to(this)) return false; // SDL_ttf would search in a circle until the stack is full.
 	if (!TTF_AddFallbackFont(_font, font->_font)) return false;
 	font->duplicate();
 	_fallback_fonts.push_back(font);
@@ -217,7 +225,7 @@ bool text_font::get_string_size(const std::string& text, int& w, int& h) const {
 bool text_font::get_string_size_wrapped(const std::string& text, int wrap_width, int& w, int& h) const {
 	w = h = 0;
 	if (!_font) return false;
-	return TTF_GetStringSizeWrapped(_font, text.c_str(), text.size(), wrap_width, &w, &h);
+	return TTF_GetStringSizeWrapped(_font, text.c_str(), 0, wrap_width, &w, &h); // SDL_ttf never returns from this or the wrapped render functions if there is a null character within the given length, while 0 makes it end there.
 }
 
 bool text_font::measure_string(const std::string& text, int max_width, int& measured_width, int& measured_length) const {
@@ -272,6 +280,10 @@ graphics_renderer::graphics_renderer(game_window* window) : _renderer(nullptr), 
 }
 
 graphics_renderer::~graphics_renderer() {
+	destroy();
+}
+
+void graphics_renderer::destroy() {
 	if (_renderer) {
 		SDL_DestroyRenderer(_renderer);
 		_renderer = nullptr;
@@ -279,7 +291,7 @@ graphics_renderer::~graphics_renderer() {
 }
 
 bool graphics_renderer::get_draw_color(unsigned int& r, unsigned int& g, unsigned int& b, unsigned int& a) const {
-	Uint8 rv, gv, bv, av;
+	Uint8 rv = 0, gv = 0, bv = 0, av = 0;
 	bool ok = SDL_GetRenderDrawColor(_renderer, &rv, &gv, &bv, &av);
 	r = rv; g = gv; b = bv; a = av;
 	return ok;
@@ -353,7 +365,7 @@ bool graphics_renderer::render_graphic_ex(graphic* gfx, float src_x, float src_y
 graphics_texture* graphics_renderer::create_texture(graphic* gfx) {
 	if (!gfx || !gfx->get_surface()) return nullptr;
 	SDL_Texture* tex = SDL_CreateTextureFromSurface(_renderer, gfx->get_surface());
-	return tex ? new graphics_texture(tex) : nullptr;
+	return tex ? new graphics_texture(tex, this) : nullptr;
 }
 
 bool graphics_renderer::render_texture(graphics_texture* tex, float dst_x, float dst_y) {
@@ -398,7 +410,7 @@ bool graphics_renderer::set_logical_presentation(int w, int h, unsigned int mode
 }
 
 bool graphics_renderer::get_logical_presentation(int& w, int& h, unsigned int& mode) const {
-	SDL_RendererLogicalPresentation m;
+	SDL_RendererLogicalPresentation m = SDL_LOGICAL_PRESENTATION_DISABLED;
 	bool ok = SDL_GetRenderLogicalPresentation(_renderer, &w, &h, &m);
 	mode = (unsigned int)m;
 	return ok;
@@ -410,7 +422,7 @@ bool graphics_renderer::set_viewport(int x, int y, int w, int h) {
 }
 
 bool graphics_renderer::get_viewport(int& x, int& y, int& w, int& h) const {
-	SDL_Rect r;
+	SDL_Rect r = {};
 	bool ok = SDL_GetRenderViewport(_renderer, &r);
 	x = r.x; y = r.y; w = r.w; h = r.h;
 	return ok;
@@ -422,7 +434,7 @@ bool graphics_renderer::set_clip_rect(int x, int y, int w, int h) {
 }
 
 bool graphics_renderer::get_clip_rect(int& x, int& y, int& w, int& h) const {
-	SDL_Rect r;
+	SDL_Rect r = {};
 	bool ok = SDL_GetRenderClipRect(_renderer, &r);
 	x = r.x; y = r.y; w = r.w; h = r.h;
 	return ok;

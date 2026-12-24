@@ -10,4 +10,4 @@ Add a font to supply the characters this font doesn't have.
 bool: true on success, false otherwise.
 
 ## Remarks:
-Fallback fonts are tried in the order they were added.
+Fallback fonts are tried in the order they were added. A font can't be its own fallback, whether directly or through another font.
