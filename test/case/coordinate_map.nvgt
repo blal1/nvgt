@@ -19,3 +19,32 @@ void test_coordinate_map() {
 	coordinate_map_area@[]@ areas = m.get_areas(5, 5, 0, 150);
 	assert(areas.length() == 2);  // Should find both grass and water areas
 }
+void test_coordinate_map_overlap() {
+	coordinate_map m;
+	m.add_area(0, 10, 0, 10, 0, 0, 0, null, "high", "", "", 5);
+	m.add_area(0, 10, 0, 10, 0, 0, 0, null, "low", "", "", 1);
+	assert(m.get_areas(5, 5, 0).length() == 2); // The second area was once missed because of its lower priority.
+	assert(m.get_area(5, 5, 0).data1 == "high" and m.get_area(5, 5, 0, 5).data1 == "low");
+	m.add_area(16, 26, 20, 20, 0, 0, 0, null, "edge", "", "", 1);
+	assert(m.get_areas(15.5, 20, 0, 0.5).length() == 1); // Distances below 1 once only looked at the part of the map that the point is in.
+	assert(m.get_areas(15.25, 20, 0, 0.5).length() == 0);
+}
+const double half_turn = 3.14159265358979;
+void test_coordinate_map_rotation() {
+	coordinate_map m;
+	coordinate_map_area@ a = m.add_area(0, 20, 9, 11, 0, 0, half_turn / 2, null, "", "", "", 1);
+	assert(a.is_in_area(10, 2, 0) and !a.is_in_area(2, 10, 0));
+	a.set_rotation(-half_turn / 2); // Negative rotations were once ignored.
+	assert(a.is_in_area(10, 2, 0) and !a.is_in_area(2, 10, 0));
+	assert(m.get_areas(10, 2, 0).length() == 1);
+}
+void test_boxes_intersect() {
+	assert(boxes_intersect(0, 10, 0, 10, 0, 5, 15, 5, 15, 0));
+	assert(boxes_intersect(100, 110, 100, 110, 0, 105, 107, 90, 120, 0));
+	assert(!boxes_intersect(100, 110, 100, 110, 0, 130, 140, 100, 110, 0)); // Distant boxes once counted as overlapping unless they were near the origin.
+	assert(!boxes_intersect(130, 140, 100, 110, 0, 100, 110, 100, 110, 0));
+	assert(!boxes_intersect(100, 110, 100, 110, 0, 111, 120, 111, 120, 0));
+	assert(boxes_intersect(100, 110, 100, 110, half_turn / 4, 111, 120, 104, 106, 0)); // A corner of the rotated box reaches x 112.07.
+	assert(!boxes_intersect(100, 110, 100, 110, half_turn / 4, 109.5, 120, 109.5, 120, 0));
+	assert(boxes_intersect(0, 20, 9, 11, half_turn / 6, 17, 19, 14, 16, 0) and !boxes_intersect(0, 20, 9, 11, half_turn / 6, 17, 19, 4, 6, 0));
+}
