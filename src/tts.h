@@ -23,6 +23,7 @@
 #include <cstdlib>
 #include <angelscript.h>
 #include <scriptarray.h>
+#include "last_error.h"
 #include "sound.h"
 
 class sound;
@@ -68,6 +69,7 @@ public:
 	virtual int get_current_voice() = 0;
 	virtual std::string get_engine_name() = 0;
 	virtual bool refresh() = 0; // Re-query the engine's voice list. Voice indices only change when this is called.
+	virtual last_error get_failure() { return last_error(); } // Why the engine has no voices, if it knows.
 };
 
 class tts_engine_impl : public tts_engine {
@@ -105,7 +107,7 @@ public:
 typedef std::function<std::shared_ptr<tts_engine>()> tts_engine_factory;
 bool tts_engine_register(const std::string &name, tts_engine_factory factory);
 std::vector<std::string> tts_get_engine_names();
-std::shared_ptr<tts_engine> tts_create_engine(const std::string &name);
+std::shared_ptr<tts_engine> tts_create_engine(const std::string &name, last_error* error = nullptr);
 
 struct voice_info {
 	tts_engine *engine;
@@ -120,6 +122,7 @@ class tts_voice {
 	std::vector<voice_info> voices;
 	int current_voice_index;
 	std::string current_language;
+	last_error engine_error; // Why an engine that the script asked for could not be created.
 	typedef std::shared_ptr<sound> soundptr;
 	typedef std::queue<soundptr> sound_queue;
 	sound_queue queue;
@@ -127,6 +130,9 @@ class tts_voice {
 	sound_queue fade_queue;
 	std::atomic_flag speaking;
 	voice_info *get_voice_info(int voice_index);
+	voice_info *require_voice(); // Returns the current voice, or records why there is none.
+	void report_no_voice();
+	bool check_index(int index, size_t count, const char* what);
 	bool rebuild_voice_list(); // Rebuilds voices from the engines' current lists without asking them to re-query.
 	void *speak_to_pcm(const std::string &text, tts_audio_data** datablock); // Returns pointer to trimmed sample.
 	bool schedule(soundptr &s, bool interrupt);

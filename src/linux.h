@@ -42,8 +42,11 @@ class speechd_engine : public tts_engine_impl {
 	std::deque<std::pair<int, size_t>> pending; // The messages that aren't finished, as their ID and size in bytes.
 	int begun_id, finished_id; // The highest IDs so far. Speech Dispatcher numbers its messages in the order in which it receives them.
 	uint64_t last_progress;
+	last_error failure; // The reason of the last thing that didn't work. Only recorded for scripts by the functions that they call, as creating an engine must not fail because of one that nobody asked for.
 	uint64_t next_attempt; // When to try again to connect to Speech Dispatcher.
 	static void on_event(size_t message_id, size_t client_id, int type);
+	bool fail(int code, const std::string& text);
+	bool report(const std::string& reason);
 	bool connect();
 	void disconnect();
 	bool is_connection_lost();
@@ -75,4 +78,5 @@ public:
 	virtual std::string get_voice_language(int index) override;
 	virtual bool set_voice(int voice) override;
 	virtual int get_current_voice() override;
+	virtual last_error get_failure() override { return failure; }
 };

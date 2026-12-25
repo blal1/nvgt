@@ -125,11 +125,16 @@ bool tts_engine_register(const string &name, tts_engine_factory factory) {
 
 vector<string> tts_get_engine_names() { return g_tts_engine_names; }
 
-shared_ptr<tts_engine> tts_create_engine(const string &name) {
+shared_ptr<tts_engine> tts_create_engine(const string &name, last_error* error) {
 	auto it = g_tts_engine_registry.find(name);
-	if (it == g_tts_engine_registry.end()) return nullptr;
+	if (it == g_tts_engine_registry.end()) {
+		if (error) *error = {LAST_ERROR_NOT_FOUND, "there is no speech engine named " + name};
+		return nullptr;
+	}
 	try { return it->second(); }
-	catch (...) { return nullptr; }
+	catch (exception& e) { if (error) *error = describe_exception(e); }
+	catch (...) {}
+	return nullptr;
 }
 
 static void register_builtin_engines() {
@@ -148,7 +153,7 @@ tts_voice::tts_voice(const string &engine_list) : RefCount(1), current_voice_ind
 		for (const string& e : tokens) names.push_back(Poco::trim(e));
 	}
 	for (const string &name : names) {
-		shared_ptr<tts_engine> engine = tts_create_engine(name);
+		shared_ptr<tts_engine> engine = tts_create_engine(name, &engine_error);
 		if (engine) engines.push_back(engine);
 	}
 	rebuild_voice_list(); // Engines enumerate their voices when created, so they don't need a refresh here.
@@ -159,15 +164,43 @@ voice_info *tts_voice::get_voice_info(int voice_index) {
 	if (voice_index < 0 || voice_index >= static_cast<int>(voices.size())) return nullptr;
 	return &voices[voice_index];
 }
-void *tts_voice::speak_to_pcm(const string &text, tts_audio_data** datablock) {
+void tts_voice::report_no_voice() {
+	last_error error = engine_error;
+	for (const auto& engine : engines) {
+		const last_error failure = engine->get_failure();
+		if (failure.code != LAST_ERROR_NONE) error = failure;
+	}
+	if (!current_language.empty()) error = {LAST_ERROR_NOT_FOUND, "there is no voice for the language " + current_language};
+	else if (error.code == LAST_ERROR_NONE) error = {LAST_ERROR_NOT_FOUND, "there is no voice"};
+	set_last_error(error);
+}
+voice_info *tts_voice::require_voice() {
 	voice_info *voice = get_voice_info(current_voice_index);
-	if (!datablock || !voice || voice->engine->get_pcm_generation_state() == PCM_UNSUPPORTED) return nullptr;
+	if (!voice) report_no_voice();
+	return voice;
+}
+bool tts_voice::check_index(int index, size_t count, const char* what) {
+	if (index >= 0 && size_t(index) < count) return true;
+	set_last_error(LAST_ERROR_INVALID_ARGUMENT, string("there is no ") + what + " " + to_string(index));
+	return false;
+}
+void *tts_voice::speak_to_pcm(const string &text, tts_audio_data** datablock) {
+	voice_info *voice = require_voice();
+	if (!datablock || !voice) return nullptr;
+	if (voice->engine->get_pcm_generation_state() == PCM_UNSUPPORTED) {
+		set_last_error(LAST_ERROR_NOT_SUPPORTED, "the speech engine " + voice->engine->get_engine_name() + " can only speak, it doesn't give access to its sound");
+		return nullptr;
+	}
 	*datablock = voice->engine->speak_to_pcm(text);
-	if (!*datablock) return nullptr;
+	if (!*datablock) {
+		if (text.empty()) set_last_error(LAST_ERROR_INVALID_ARGUMENT, "there is no text to speak");
+		else set_last_error(LAST_ERROR_UNKNOWN, voice->engine->get_engine_name() + ": the voice has produced no sound");
+		return nullptr;
+	}
 	return tts_trim(*datablock);
 }
 bool tts_voice::speak(const string &text, bool interrupt) {
-	voice_info *voice = get_voice_info(current_voice_index);
+	voice_info *voice = require_voice();
 	if (!voice) return false;
 	if (voice->engine->get_pcm_generation_state() == PCM_PREFERRED) {
 		tts_audio_data* datablock = nullptr;
@@ -221,7 +254,7 @@ string tts_voice::speak_to_memory(const string &text) {
 	return output;
 }
 bool tts_voice::speak_wait(const string &text, bool interrupt) {
-	voice_info *voice = get_voice_info(current_voice_index);
+	voice_info *voice = require_voice();
 	if (!voice) return false;
 	if (voice->engine->get_pcm_generation_state() == PCM_PREFERRED) {
 		if (!speak(text, interrupt)) return false;
@@ -263,8 +296,7 @@ float tts_voice::get_volume() {
 }
 int tts_voice::get_voice_count() { return voices.size(); }
 string tts_voice::get_voice_name(int index) {
-	voice_info *voice = get_voice_info(index);
-	return voice? voice->name : "";
+	return check_index(index, voices.size(), "voice") ? voices[index].name : "";
 }
 int tts_voice::get_current_voice() { return current_voice_index; }
 void tts_voice::set_rate(float rate) {
@@ -301,7 +333,7 @@ CScriptArray *tts_voice::list_voices() {
 	return array;
 }
 bool tts_voice::set_voice(int voice) {
-	if (voice < 0 || voice >= voices.size()) return false;
+	if (!check_index(voice, voices.size(), "voice")) return false;
 	voice_info *old_voice = get_voice_info(current_voice_index);
 	voice_info *new_voice = get_voice_info(voice);
 	if (!new_voice) return false;
@@ -311,7 +343,11 @@ bool tts_voice::set_voice(int voice) {
 		nvgt_pitch = get_pitch();
 		nvgt_volume = get_volume();
 	}
-	if (!new_voice->engine->set_voice(new_voice->engine_voice_index)) return false; // For example it was uninstalled since the last refresh. The engine keeps its previous voice, so we do too.
+	const unsigned int errors = last_error_count();
+	if (!new_voice->engine->set_voice(new_voice->engine_voice_index)) { // For example it was uninstalled since the last refresh. The engine keeps its previous voice, so we do too.
+		if (last_error_count() == errors) set_last_error(LAST_ERROR_NOT_FOUND, new_voice->name + ": " + new_voice->engine->get_engine_name() + " can't use this voice");
+		return false;
+	}
 	current_voice_index = voice;
 	if (old_voice) {
 		set_rate(nvgt_rate);
@@ -329,7 +365,9 @@ bool tts_voice::get_speaking() {
 bool tts_voice::refresh() {
 	// Engines re-query their voices only here, so that voice indices stay stable between explicit refreshes. The current voice is reselected by name afterward, or replaced if it has gone.
 	for (auto &engine : engines) engine->refresh();
-	return rebuild_voice_list();
+	if (rebuild_voice_list()) return true;
+	report_no_voice();
+	return false;
 }
 bool tts_voice::rebuild_voice_list() {
 	string old_voice_name;
@@ -380,7 +418,7 @@ bool tts_voice::rebuild_voice_list() {
 	return true;
 }
 bool tts_voice::stop() {
-	voice_info *voice = get_voice_info(current_voice_index);
+	voice_info *voice = require_voice();
 	if (!voice) return false;
 	if (voice->engine->get_pcm_generation_state() == PCM_PREFERRED) {
 		unique_lock<mutex> lock(queue_mtx);
@@ -394,17 +432,18 @@ string tts_voice::get_engine_name() {
 }
 int tts_voice::get_engine_count() { return engines.size(); }
 string tts_voice::get_engine_name(int index) {
-	if (index < 0 || index >= engines.size()) return "";
+	if (!check_index(index, engines.size(), "speech engine")) return "";
 	return engines[index]->get_engine_name();
 }
 string tts_voice::get_voice_language(int index) {
-	if (index < 0 || index >= voices.size()) return "";
+	if (!check_index(index, voices.size(), "voice")) return "";
 	return voices[index].language;
 }
 bool tts_voice::set_language(const string& language) {
 	current_language = language;
-	rebuild_voice_list();
-	return !voices.empty();
+	if (rebuild_voice_list()) return true;
+	report_no_voice();
+	return false;
 }
 string tts_voice::get_language() { return current_language; }
 
@@ -418,7 +457,10 @@ bool tts_voice::schedule(soundptr &s, bool interrupt) {
 		speaking.test_and_set();
 		if (queue.size() == 1) s->play();
 		return true;
-	} catch (exception &) { return false; }
+	} catch (exception& e) {
+		set_last_error(e);
+		return false;
+	}
 }
 void tts_voice::clear() {
 	if (!queue.empty() && queue.front()->get_playing()) fade(queue.front());

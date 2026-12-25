@@ -23,6 +23,7 @@
 #include <time.h>
 #include <Poco/File.h>
 #include <Poco/SharedLibrary.h>
+#include <Poco/String.h>
 #include <stdexcept>
 #include <vector>
 #include <SDL3/SDL.h>
@@ -45,7 +46,7 @@ using namespace std;
 static Poco::SharedLibrary g_speechd_lib;
 static bool g_speechd_lib_loaded = false;
 
-static bool load_speechd_library() {
+static bool load_speechd_library(string& error) {
 	if (g_speechd_lib_loaded) return true;
 	try {
 		try {
@@ -61,7 +62,8 @@ static bool load_speechd_library() {
 		if (g_speechd_lib.hasSymbol("spd_send_data")) *(void**)&spd_send_data = g_speechd_lib.getSymbol("spd_send_data"); // Without it, only the default voice and settings can be used.
 		g_speechd_lib_loaded = true;
 		return true;
-	} catch (Poco::Exception&) {
+	} catch (Poco::Exception& e) {
+		error = e.message();
 		return false;
 	}
 }
@@ -86,14 +88,29 @@ speechd_engine::~speechd_engine() {
 	disconnect();
 }
 
+bool speechd_engine::fail(int code, const string& text) {
+	failure = {code, "Speech Dispatcher: " + text};
+	return false;
+}
+
+// Records the reason of a failure for the script. The given one is used if there is no better one.
+bool speechd_engine::report(const string& reason) {
+	if (failure.code == LAST_ERROR_NONE) fail(LAST_ERROR_UNKNOWN, reason);
+	set_last_error(failure);
+	return false;
+}
+
 bool speechd_engine::connect() {
 	next_attempt = SDL_GetTicks() + 10000;
-	if (!load_speechd_library()) return false;
+	string library_error;
+	if (!load_speechd_library(library_error)) return fail(LAST_ERROR_NOT_FOUND, "its library can't be loaded: " + library_error);
 	// A null address makes spd_open2 use (and free) the default one. Its error pointer must not be null: libspeechd stores a message through it on failure without checking, which crashed whenever Speech Dispatcher couldn't be reached.
 	char* error = nullptr;
 	SPDConnection* c = spd_open2("NVGT", nullptr, nullptr, SPD_MODE_THREADED, nullptr, true, &error);
+	const string reason = error ? Poco::trim(string(error)) : "";
 	free(error);
-	if (!c) return false;
+	if (!c) return fail(LAST_ERROR_CONNECTION_FAILED, reason.empty() ? "it can't be reached" : reason);
+	failure = last_error();
 	connection = c;
 	vector<string> id;
 	if (!command("HISTORY GET CLIENT_ID", &id) || id.empty()) return true;
@@ -117,6 +134,7 @@ bool speechd_engine::is_connection_lost() { return !connection || !__atomic_load
 // Connects again if Speech Dispatcher was restarted, and gives it the voice and settings that this object had.
 bool speechd_engine::ensure_connection() {
 	if (!is_connection_lost()) return true;
+	if (connection) fail(LAST_ERROR_CONNECTION_LOST, "the connection is lost");
 	if (voices.empty() || (!connection && SDL_GetTicks() < next_attempt)) return false; // An attempt tries to start the server, which takes too long to do for every text.
 	disconnect();
 	if (!connect()) return false;
@@ -129,12 +147,13 @@ bool speechd_engine::ensure_connection() {
 
 // Sends a command of the SSIP protocol, whose replies consist of lines such as 249-value and end with one such as 249 OK. The functions of libspeechd for these commands crash if the connection is lost, and in version 0.11 the one that lists the voices searches the whole reply again for each of the more than 10000 of eSpeak NG.
 bool speechd_engine::command(const string& text, vector<string>* values) {
-	if (!connection || !spd_send_data) return false;
+	if (!connection) return fail(LAST_ERROR_CONNECTION_LOST, "the connection is lost");
+	if (!spd_send_data) return fail(LAST_ERROR_NOT_SUPPORTED, "its library is too old to choose voices and settings");
 	char* data = spd_send_data((SPDConnection*)connection, (text + "\r\n").c_str(), SPD_WAIT_REPLY);
-	if (!data) return false;
+	if (!data) return fail(LAST_ERROR_CONNECTION_LOST, "it doesn't answer");
 	string reply = data;
 	free(data);
-	if (reply[0] != '1' && reply[0] != '2') return false;
+	if (reply[0] != '1' && reply[0] != '2') return fail(reply[0] == '4' || reply[0] == '5' ? LAST_ERROR_INVALID_ARGUMENT : LAST_ERROR_UNKNOWN, text + ": " + Poco::trim(reply)); // 3 is an error of the server, 4 and 5 are those of the client.
 	for (size_t start = 0, end; values && (end = reply.find("\r\n", start)) != string::npos; start = end + 2)
 		if (end - start >= 4 && reply[start + 3] == '-') values->push_back(reply.substr(start + 4, end - start - 4));
 	return true;
@@ -220,19 +239,25 @@ bool speechd_engine::is_available() { return connection && !voices.empty(); }
 
 bool speechd_engine::refresh() {
 	next_attempt = 0;
-	if (voices.empty() ? !connection && !connect() : !ensure_connection()) return false;
+	if (voices.empty() ? !connection && !connect() : !ensure_connection()) return report("it can't be reached");
 	initialize(true);
 	return true;
 }
 
 bool speechd_engine::speak(const string &text, bool interrupt, bool blocking) {
-	if (text.empty() || !ensure_connection()) return false;
+	if (text.empty()) {
+		set_last_error(LAST_ERROR_INVALID_ARGUMENT, "there is no text to speak");
+		return false;
+	}
+	if (!ensure_connection()) return report("it can't be reached");
+	failure = last_error(); // Settings that weren't accepted don't matter here.
 	if (interrupt) stop();
 	int id = spd_say((SPDConnection*)connection, interrupt ? SPD_IMPORTANT : SPD_MESSAGE, text.c_str());
 	if (id < 0) {
-		if (!is_connection_lost() || !ensure_connection()) return false;
+		if (!is_connection_lost()) return report("it hasn't accepted the text");
+		if (!ensure_connection()) return report("it can't be reached");
 		id = spd_say((SPDConnection*)connection, interrupt ? SPD_IMPORTANT : SPD_MESSAGE, text.c_str());
-		if (id < 0) return false;
+		if (id < 0) return report("it hasn't accepted the text");
 	}
 	if (client_id) {
 		lock_guard<mutex> lock(speech_mutex);
@@ -272,7 +297,10 @@ bool speechd_engine::is_speaking() {
 }
 
 bool speechd_engine::stop() {
-	if (is_connection_lost()) return false;
+	if (is_connection_lost()) {
+		if (connection) fail(LAST_ERROR_CONNECTION_LOST, "the connection is lost");
+		return report("it can't be reached");
+	}
 	spd_cancel((SPDConnection*)connection);
 	spd_stop((SPDConnection*)connection);
 	lock_guard<mutex> lock(speech_mutex);
@@ -295,10 +323,14 @@ string speechd_engine::get_voice_language(int index) { return index >= 0 && inde
 int speechd_engine::get_current_voice() { return current_voice; }
 
 bool speechd_engine::set_voice(int index) {
-	if (index < 0 || index >= voices.size() || !ensure_connection()) return false;
+	if (index < 0 || index >= voices.size()) return false;
+	if (!ensure_connection()) return report("it can't be reached");
 	if (!apply_voice(index)) {
+		const last_error reason = failure;
 		apply_voice(current_voice);
-		return index == 0 && current_voice == 0; // A libspeechd without spd_send_data only has the default voice.
+		if (index == 0 && current_voice == 0) return true; // A libspeechd without spd_send_data only has the default voice.
+		failure = reason;
+		return report("it can't use this voice");
 	}
 	current_voice = index;
 	return true;
@@ -365,6 +397,7 @@ string linux_input_box(const string& title, const string& text, const string& de
 		if (default_value.size() < 2 || default_value[0] != '-' || (default_value[1] >= '0' && default_value[1] <= '9')) args.insert(args.end(), {"--", default_value});
 		exit_code = run_dialog(args, "", output);
 	}
+	if (exit_code < 0) set_last_error(LAST_ERROR_NOT_SUPPORTED, "the dialog can't be shown, as neither zenity nor kdialog works");
 	if (exit_code != 0) return "\xff";
 	if (!output.empty() && output.back() == '\n') output.pop_back(); // Added by the program.
 	return output;
@@ -375,6 +408,7 @@ bool linux_info_box(const string& title, const string& text, const string& value
 	string content = text.empty() ? value : text + "\n\n" + value, output;
 	int exit_code = run_dialog({"zenity", "--text-info", "--title=" + title}, content, output);
 	if (exit_code < 0) exit_code = run_dialog({"kdialog", "--title=" + title, "--textbox=-"}, content, output);
+	if (exit_code < 0) set_last_error(LAST_ERROR_NOT_SUPPORTED, "the dialog can't be shown, as neither zenity nor kdialog works");
 	return exit_code >= 0;
 }
 

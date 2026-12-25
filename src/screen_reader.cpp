@@ -114,8 +114,27 @@ static bool screen_reader_supports(uint64_t feature) {
 }
 
 static bool screen_reader_succeeded(PrismError result) {
-	if (result != PRISM_OK) g_screen_reader_stale = true;
-	return result == PRISM_OK;
+	if (result == PRISM_OK) return true;
+	g_screen_reader_stale = true;
+	int code = LAST_ERROR_UNKNOWN;
+	if (result == PRISM_ERROR_NOT_IMPLEMENTED) code = LAST_ERROR_NOT_SUPPORTED;
+	else if (result == PRISM_ERROR_INVALID_PARAM || result == PRISM_ERROR_INVALID_UTF8 || result == PRISM_ERROR_RANGE_OUT_OF_BOUNDS) code = LAST_ERROR_INVALID_ARGUMENT;
+	else if (result == PRISM_ERROR_BACKEND_NOT_AVAILABLE) code = LAST_ERROR_NOT_FOUND;
+	else if (result == PRISM_ERROR_MEMORY_FAILURE) code = LAST_ERROR_OUT_OF_MEMORY;
+	const char* reason = prism_error_string(result);
+	set_last_error(code, std::string("the screen reader: ") + (reason ? reason : "unknown error"));
+	return false;
+}
+
+// For functions that need a running screen reader, with a feature that not all of them have if it isn't 0.
+static PrismBackend* require_screen_reader(uint64_t feature = 0) {
+	PrismBackend* backend = get_screen_reader();
+	if (!backend) set_last_error(LAST_ERROR_NOT_FOUND, "no screen reader is running");
+	else if (feature && !(prism_backend_get_features(backend) & feature)) {
+		set_last_error(LAST_ERROR_NOT_SUPPORTED, "the screen reader doesn't support this");
+		return nullptr;
+	}
+	return backend;
 }
 
 bool screen_reader_load() {
@@ -153,22 +172,22 @@ bool screen_reader_is_speaking() {
 }
 bool screen_reader_output(const std::string& text, bool interrupt) {
 	Poco::FastMutex::ScopedLock lock(g_screen_reader_mutex);
-	PrismBackend* backend = get_screen_reader();
+	PrismBackend* backend = require_screen_reader();
 	return backend && screen_reader_succeeded(prism_backend_output(backend, text.c_str(), interrupt));
 }
 bool screen_reader_speak(const std::string& text, bool interrupt) {
 	Poco::FastMutex::ScopedLock lock(g_screen_reader_mutex);
-	PrismBackend* backend = get_screen_reader();
+	PrismBackend* backend = require_screen_reader();
 	return backend && screen_reader_succeeded(prism_backend_speak(backend, text.c_str(), interrupt));
 }
 bool screen_reader_braille(const std::string& text) {
 	Poco::FastMutex::ScopedLock lock(g_screen_reader_mutex);
-	if (!screen_reader_supports(PRISM_BACKEND_SUPPORTS_BRAILLE)) return false;
+	if (!require_screen_reader(PRISM_BACKEND_SUPPORTS_BRAILLE)) return false;
 	return screen_reader_succeeded(prism_backend_braille(g_screen_reader, text.c_str()));
 }
 bool screen_reader_silence() {
 	Poco::FastMutex::ScopedLock lock(g_screen_reader_mutex);
-	if (!screen_reader_supports(PRISM_BACKEND_SUPPORTS_STOP)) return false;
+	if (!require_screen_reader(PRISM_BACKEND_SUPPORTS_STOP)) return false;
 	return screen_reader_succeeded(prism_backend_stop(g_screen_reader));
 }
 

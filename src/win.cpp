@@ -226,8 +226,10 @@ bool install_keyhook() {
 		if (!g_process_watcher_running.load())
 			start_process_watcher("jhookldr.exe");
 		return true;
-	} else
+	} else {
+		set_last_system_error(GetLastError(), "the keyboard hook", "it can't be installed");
 		return false;
+	}
 }
 void remove_keyhook() {
 	if (!g_keyhook_handle)
