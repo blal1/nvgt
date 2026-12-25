@@ -56,6 +56,7 @@ class legacy_pack {
 	std::string pack_ident;
 	uint64_t file_offset; // Offset into opened file where pack is contained, used for embedding packs into executables.
 	int RefCount;
+	bool can_modify();
 public:
 	unsigned int next_stream_idx;
 	bool delay_close;

@@ -11,6 +11,7 @@
 */
 
 #include <errno.h>
+#include <cerrno>
 #include <obfuscate.h>
 #include <Poco/FileStream.h>
 #include <Poco/Format.h>
@@ -33,6 +34,38 @@ using namespace std;
 
 // A global property that allows a scripter to set the pack identifier for all subsequently created packs.
 static std::string g_pack_ident = "NVPK";
+static asIScriptEngine* g_pack_script_engine = nullptr;
+
+// These record the reason of a failure for get_last_error and return false. BASS reads sounds from packs on threads of its own, so only call them in what a script calls.
+static bool fail(int code, const string& text) {
+	if (g_pack_script_engine) nvgt_set_last_error(g_pack_script_engine, code, text);
+	return false;
+}
+// For a function of the C library that has just failed.
+static bool fail_file(const string& filename, int fallback = LAST_ERROR_UNKNOWN) {
+	const int error = errno;
+	int code = fallback;
+	#ifdef _WIN32
+	if (_doserrno == ERROR_SHARING_VIOLATION || _doserrno == ERROR_LOCK_VIOLATION) return fail(LAST_ERROR_IN_USE, filename + ": the file is used by another program");
+	#endif
+	switch (error) {
+		case 0: return fail(fallback, filename + (fallback == LAST_ERROR_WRITE ? ": the file can't be written" : ": the file can't be read"));
+		case ENOENT: code = LAST_ERROR_NOT_FOUND; break;
+		case EACCES: case EPERM: case EROFS: code = LAST_ERROR_ACCESS_DENIED; break;
+		case EINVAL: case EISDIR: case ENOTDIR: case ENAMETOOLONG: code = LAST_ERROR_INVALID_PATH; break;
+		case ENOSPC: code = LAST_ERROR_DISK_FULL; break;
+		case ENOMEM: code = LAST_ERROR_OUT_OF_MEMORY; break;
+	}
+	return fail(code, filename + ": " + strerror(error));
+}
+static void clear_file_error() {
+	errno = 0;
+	#ifdef _WIN32
+	_doserrno = 0;
+	#endif
+}
+static bool not_in_pack(const string& filename) { return fail(LAST_ERROR_NOT_FOUND, filename + ": the pack doesn't contain this file"); }
+static bool no_such_stream(unsigned int index) { return fail(LAST_ERROR_INVALID_ARGUMENT, "there is no pack stream " + to_string(index)); }
 
 bool NVGTFileExists(const string& path) {
 	#ifdef _WIN32
@@ -83,7 +116,7 @@ void legacy_pack::Release() {
 
 // Sets the 8 byte header used when loading and saving packs.
 bool legacy_pack::set_pack_identifier(const std::string& ident) {
-	if (ident == "") return false;
+	if (ident == "") return fail(LAST_ERROR_INVALID_ARGUMENT, "the identifier of the pack is empty");
 	pack_ident = ident;
 	if (pack_ident.size() > 8) pack_ident.resize(8);
 	while (pack_ident.size() < 8) pack_ident += '\0';
@@ -95,20 +128,21 @@ bool legacy_pack::open(const string& filename_in, pack_open_mode mode, bool meml
 			if (!close()) return false; // A pack file is already opened and was unable to close, maybe some sounds are actively playing from it.
 		}
 	if (mode <= PACK_OPEN_MODE_NONE || mode >= PACK_OPEN_MODES_TOTAL)
-		return false; // Invalid mode.
+		return fail(LAST_ERROR_INVALID_ARGUMENT, filename_in + ": unknown mode to open the pack"); // Invalid mode.
 	string filename = filename_in;
 	uint64_t pack_size;
 	file_offset = 0;
 	if (find_embedded_pack(filename, file_offset, pack_size) && mode != PACK_OPEN_MODE_READ) {
 		file_offset = 0;
-		return false;
+		return fail(LAST_ERROR_ACCESS_DENIED, filename_in + ": a pack inside the executable can only be read");
 	}
 	if (mode == PACK_OPEN_MODE_APPEND && !NVGTFileExists(filename))
 		mode = PACK_OPEN_MODE_CREATE;
 	if (mode == PACK_OPEN_MODE_CREATE) {
+		clear_file_error();
 		fptr = fopen(filename.c_str(), "wb");
 		if (fptr == NULL)
-			return false;
+			return fail_file(filename_in);
 		pack_header h;
 		memset(&h, 0, sizeof(pack_header));
 		memcpy(&h, &pack_ident[0], 8);
@@ -118,9 +152,10 @@ bool legacy_pack::open(const string& filename_in, pack_open_mode mode, bool meml
 		open_mode = mode;
 		return true;
 	} else if (mode == PACK_OPEN_MODE_APPEND || mode == PACK_OPEN_MODE_READ) {
+		clear_file_error();
 		fptr = fopen(filename.c_str(), mode == PACK_OPEN_MODE_APPEND ? "rb+" : "rb");
 		if (!fptr)
-			return false;
+			return fail_file(filename_in);
 		unsigned int total_size = 0;
 		#ifdef _WIN32
 		total_size = filelength(fileno(fptr));
@@ -137,7 +172,7 @@ bool legacy_pack::open(const string& filename_in, pack_open_mode mode, bool meml
 		if (!fread(&h, sizeof(pack_header), 1, fptr) || memcmp(h.ident, &pack_ident[0], 8) != 0) {
 			fclose(fptr);
 			fptr = NULL;
-			return false;
+			return fail(LAST_ERROR_INVALID_DATA, filename_in + ": this isn't a pack, or it has another identifier");
 		}
 		for (unsigned int c = 0; c < h.filecount; c++) {
 			pack_item i;
@@ -147,7 +182,7 @@ bool legacy_pack::open(const string& filename_in, pack_open_mode mode, bool meml
 				pack_filenames.clear();
 				fclose(fptr);
 				fptr = NULL;
-				return false;
+				return fail(LAST_ERROR_INVALID_DATA, filename_in + ": the pack is damaged");
 			}
 			string fn(i.namelen, '\0');
 			if ((i.filesize * i.namelen * 2) != i.magic || i.namelen > total_size || i.filesize > total_size || fread(&fn[0], 1, i.namelen, fptr) < i.namelen) {
@@ -155,7 +190,7 @@ bool legacy_pack::open(const string& filename_in, pack_open_mode mode, bool meml
 				pack_filenames.clear();
 				fclose(fptr);
 				fptr = NULL;
-				return false;
+				return fail(LAST_ERROR_INVALID_DATA, filename_in + ": the pack is damaged");
 			}
 			i.offset = ftell(fptr) - file_offset;
 			pack_items[fn] = i;
@@ -192,7 +227,9 @@ bool legacy_pack::close() {
 		memcpy(h.ident, &pack_ident[0], 8);
 		h.filecount = pack_items.size();
 		fseek(fptr, 0, SEEK_SET);
+		clear_file_error();
 		ret = fwrite(&h, sizeof(pack_header), 1, fptr) == 1;
+		if (!ret) fail_file(current_filename, LAST_ERROR_WRITE);
 	} else
 		ret = true;
 	if (fptr)
@@ -211,38 +248,46 @@ bool legacy_pack::close() {
 	return ret;
 }
 
+// Whether files can be added and deleted. A pack that isn't open isn't recorded, as that would replace the reason why it couldn't be opened.
+bool legacy_pack::can_modify() {
+	if (!fptr) return false;
+	if (file_offset > 0 || (open_mode != PACK_OPEN_MODE_APPEND && open_mode != PACK_OPEN_MODE_CREATE)) return fail(LAST_ERROR_INVALID_STATE, current_filename + ": the pack wasn't opened to change it");
+	return true;
+}
+
 // Adds a file from disk to the pack. Returns false if disk filename doesn't exist or can't be read, pack_filename is already an item in the pack and allow_replace is false, or this object is not opened in append/create mode.
 bool legacy_pack::add_file(const string& disk_filename, const string& pack_filename, bool allow_replace) {
-	if (!fptr || file_offset > 0)
-		return false;
-	if (open_mode != PACK_OPEN_MODE_APPEND && open_mode != PACK_OPEN_MODE_CREATE)
+	if (!can_modify())
 		return false;
 	if (!NVGTFileExists(disk_filename))
-		return false;
+		return fail(LAST_ERROR_NOT_FOUND, disk_filename + ": the file doesn't exist");
 	if (file_exists(pack_filename)) {
 		if (allow_replace)
 			delete_file(pack_filename);
 		else
-			return false;
+			return fail(LAST_ERROR_ALREADY_EXISTS, pack_filename + ": the pack already contains this file");
 	}
+	clear_file_error();
 	#ifdef _UNICODE
 	FILE* dptr = _wfopen(disk_filename.c_str(), L"rb");
 	#else
 	FILE* dptr = fopen(disk_filename.c_str(), "rb");
 	#endif
 	if (!dptr)
-		return false;
+		return fail_file(disk_filename);
 	unsigned int cur_pos = ftell(fptr);
 	pack_item i;
 	memset(&i, 0, sizeof(pack_item));
 	i.namelen = pack_filename.size();
 	i.offset = cur_pos + i.namelen + (sizeof(unsigned int) * 3);
 	if (fwrite(&i, sizeof(unsigned int), 3, fptr) < 3) {
+		fail_file(current_filename, LAST_ERROR_WRITE);
 		fseek(fptr, cur_pos, SEEK_SET);
 		fclose(dptr);
 		return false;
 	}
 	if (fwrite(pack_filename.c_str(), sizeof(char), i.namelen, fptr) < i.namelen) {
+		fail_file(current_filename, LAST_ERROR_WRITE);
 		fseek(fptr, cur_pos, SEEK_SET);
 		fclose(dptr);
 		return false;
@@ -263,6 +308,7 @@ bool legacy_pack::add_file(const string& disk_filename, const string& pack_filen
 	fseek(fptr, cur_pos, SEEK_SET);
 	i.magic = i.filesize * i.namelen * 2;
 	if (fwrite(&i, sizeof(unsigned int), 3, fptr) < 3) {
+		fail_file(current_filename, LAST_ERROR_WRITE);
 		fseek(fptr, cur_pos, SEEK_SET);
 		return false;
 	}
@@ -273,13 +319,13 @@ bool legacy_pack::add_file(const string& disk_filename, const string& pack_filen
 }
 
 bool legacy_pack::add_memory(const string& pack_filename, unsigned char* data, unsigned int size, bool allow_replace) {
-	if ((open_mode != PACK_OPEN_MODE_APPEND && open_mode != PACK_OPEN_MODE_CREATE) || !fptr || file_offset > 0)
+	if (!can_modify())
 		return false;
 	if (file_exists(pack_filename)) {
 		if (allow_replace)
 			delete_file(pack_filename);
 		else
-			return false;
+			return fail(LAST_ERROR_ALREADY_EXISTS, pack_filename + ": the pack already contains this file");
 	}
 	unsigned int cur_pos = ftell(fptr);
 	pack_item i;
@@ -289,10 +335,12 @@ bool legacy_pack::add_memory(const string& pack_filename, unsigned char* data, u
 	i.magic = i.filesize * i.namelen * 2;
 	i.offset = cur_pos + i.namelen + (sizeof(unsigned int) * 3);
 	if (fwrite(&i, sizeof(unsigned int), 3, fptr) < 3) {
+		fail_file(current_filename, LAST_ERROR_WRITE);
 		fseek(fptr, cur_pos, SEEK_SET);
 		return false;
 	}
 	if (fwrite(pack_filename.c_str(), sizeof(char), i.namelen, fptr) < i.namelen) {
+		fail_file(current_filename, LAST_ERROR_WRITE);
 		fseek(fptr, cur_pos, SEEK_SET);
 		return false;
 	}
@@ -303,6 +351,7 @@ bool legacy_pack::add_memory(const string& pack_filename, unsigned char* data, u
 		for (unsigned int j = 0; j < bufsize; j++)
 			tmp[j] = pack_char_encrypt(data[p + j], p + j, i.namelen);
 		if (fwrite(tmp, 1, bufsize, fptr) != bufsize) {
+			fail_file(current_filename, LAST_ERROR_WRITE);
 			fseek(fptr, cur_pos, SEEK_SET);
 			return false;
 		}
@@ -319,7 +368,7 @@ bool legacy_pack::add_memory(const string& pack_filename, const string& data, bo
 
 // Deletes a file from the pack if it exists, and returns true on success. This operation is usually highly intensive, and if you must do it over and over again, it's best to just recompile your pack. If this function returns false, and you are sure your arguments are correct, you can consider that your pack file is now probably corrupt. This should only happen if the pack contains invalid headers or incomplete file data in the first place.
 bool legacy_pack::delete_file(const string& pack_filename) {
-	if (open_mode != PACK_OPEN_MODE_APPEND && open_mode != PACK_OPEN_MODE_CREATE || !fptr || file_offset > 0)
+	if (!can_modify())
 		return false;
 	unsigned int idx = 0;
 	for (idx = 0; idx < pack_filenames.size(); idx++) {
@@ -327,7 +376,7 @@ bool legacy_pack::delete_file(const string& pack_filename) {
 			break;
 	}
 	if (idx >= pack_filenames.size())
-		return false;
+		return not_in_pack(pack_filename);
 	unsigned int oldblock = pack_items[pack_filename].namelen + pack_items[pack_filename].filesize + (sizeof(unsigned int) * 3);
 	unsigned int oldnlen = pack_items[pack_filename].namelen;
 	unsigned int oldoff = pack_items[pack_filename].offset;
@@ -345,7 +394,7 @@ bool legacy_pack::delete_file(const string& pack_filename) {
 				bytes_to_read = item.filesize - total_bytesread;
 			unsigned int bytesread = fread(tmp, sizeof(unsigned char), bytes_to_read, fptr);
 			if (bytesread < bytes_to_read)
-				return false; // something went really wrong!
+				return fail(LAST_ERROR_READ, current_filename + ": the pack can't be read, and may now be damaged"); // something went really wrong!
 			fseek(fptr, item.offset + total_bytesread - oldblock, SEEK_SET);
 			fwrite(tmp, sizeof(unsigned char), bytesread, fptr);
 			total_bytesread += bytesread;
@@ -382,8 +431,10 @@ unsigned int legacy_pack::get_file_name(int idx, char* buffer, unsigned int size
 	return size;
 }
 string legacy_pack::get_file_name(int idx) {
-	if (idx < 0 || idx >= pack_filenames.size())
+	if (idx < 0 || idx >= pack_filenames.size()) {
+		if (is_active()) fail(LAST_ERROR_INVALID_ARGUMENT, "the pack has no file " + to_string(idx));
 		return "";
+	}
 	return pack_filenames[idx];
 }
 CScriptArray* legacy_pack::list_files() {
@@ -401,15 +452,15 @@ CScriptArray* legacy_pack::list_files() {
 unsigned int legacy_pack::get_file_size(const string& pack_filename) {
 	if (pack_items.find(pack_filename) != pack_items.end())
 		return pack_items[pack_filename].filesize;
-	else
-		return 0;
+	if (is_active()) not_in_pack(pack_filename);
+	return 0;
 }
 
 unsigned int legacy_pack::get_file_offset(const string& pack_filename) {
 	if (pack_items.find(pack_filename) != pack_items.end())
 		return file_offset + pack_items[pack_filename].offset;
-	else
-		return 0;
+	if (is_active()) not_in_pack(pack_filename);
+	return 0;
 }
 
 unsigned int legacy_pack::read_file(const string& pack_filename, unsigned int offset, unsigned char* buffer, unsigned int size, FILE* reader) {
@@ -443,6 +494,11 @@ std::string legacy_pack::read_file_string(const string& pack_filename, unsigned 
 	int actual_size = read_file(pack_filename, offset, (unsigned char*)&result.front(), size);
 	if (actual_size > -1)
 		result.resize(actual_size);
+	if (actual_size == 0 && size > 0 && is_active()) {
+		if (!file_exists(pack_filename)) not_in_pack(pack_filename);
+		else if (open_mode != PACK_OPEN_MODE_READ) fail(LAST_ERROR_INVALID_STATE, pack_filename + ": the pack wasn't opened to read files");
+		else if (offset < pack_items[pack_filename].filesize) fail(LAST_ERROR_READ, pack_filename + ": the file can't be read from the pack");
+	}
 	return result;
 }
 
@@ -450,10 +506,9 @@ std::string legacy_pack::read_file_string(const string& pack_filename, unsigned 
 bool legacy_pack::raw_seek(int offset) {
 	if (!fptr)
 		return false;
-	if (offset < 0)
-		return fseek(fptr, offset, SEEK_END) == 0;
-	else
-		return fseek(fptr, offset, SEEK_SET) == 0;
+	clear_file_error();
+	if (fseek(fptr, offset, offset < 0 ? SEEK_END : SEEK_SET) == 0) return true;
+	return fail(LAST_ERROR_INVALID_ARGUMENT, current_filename + ": there is no position " + to_string(offset));
 }
 
 // Closes an opened stream, basically freeing it's structure of data.
@@ -473,7 +528,7 @@ bool legacy_pack::stream_close(pack_stream* stream, bool while_reading) {
 }
 bool legacy_pack::stream_close_script(unsigned int idx) {
 	if (pack_streams.find(idx) == pack_streams.end())
-		return false;
+		return no_such_stream(idx);
 	return stream_close(pack_streams[idx]);
 }
 
@@ -505,9 +560,14 @@ pack_stream* legacy_pack::stream_open(const string& pack_filename, unsigned int 
 	return s;
 }
 unsigned int legacy_pack::stream_open_script(const string& pack_filename, unsigned int offset) {
+	clear_file_error();
 	pack_stream* stream = stream_open(pack_filename, offset);
 	if (stream) return stream->stridx;
-	else return 0xffffffff;
+	if (is_active()) {
+		if (file_exists(pack_filename)) fail_file(current_filename);
+		else not_in_pack(pack_filename);
+	}
+	return 0xffffffff;
 }
 
 // Reads bytes from a stream and increments it's offset by the number of bytes read. Returns the number of bytes read on success, 0xffffffff (-1) on failure either do to end of file or invalid stream.
@@ -525,8 +585,10 @@ unsigned int legacy_pack::stream_read(pack_stream* stream, unsigned char* buffer
 	return bytesread;
 }
 unsigned int legacy_pack::stream_read_script(unsigned int idx, unsigned char* buffer, unsigned int size) {
-	if (pack_streams.find(idx) == pack_streams.end())
+	if (pack_streams.find(idx) == pack_streams.end()) {
+		no_such_stream(idx);
 		return 0xffffffff;
+	}
 	return stream_read(pack_streams[idx], buffer, size);
 }
 std::string legacy_pack::stream_read_string(unsigned int idx, unsigned int size) {
@@ -552,12 +614,13 @@ bool legacy_pack::stream_seek(pack_stream* stream, unsigned int offset, int orig
 }
 unsigned int legacy_pack::stream_seek_script(unsigned int idx, unsigned int offset, int origin) {
 	if (pack_streams.find(idx) == pack_streams.end())
-		return false;
-	return stream_seek(pack_streams[idx], offset, origin);
+		return no_such_stream(idx);
+	if (stream_seek(pack_streams[idx], offset, origin)) return true;
+	return fail(LAST_ERROR_INVALID_ARGUMENT, pack_streams[idx]->filename + ": this position is outside of the file");
 }
 
 bool pack_set_global_identifier(const std::string& identifier) {
-	if (identifier == "") return false;
+	if (identifier == "") return fail(LAST_ERROR_INVALID_ARGUMENT, "the identifier of the pack is empty");
 	g_pack_ident = identifier;
 	return true; // Further validation will be performed in legacy_pack::set_pack_identifier.
 }
@@ -568,6 +631,7 @@ legacy_pack* ScriptPack_Factory() {
 
 int g_packmode1 = PACK_OPEN_MODE_NONE, g_packmode2 = PACK_OPEN_MODE_APPEND, g_packmode3 = PACK_OPEN_MODE_CREATE, g_packmode4 = PACK_OPEN_MODE_READ;
 void RegisterScriptLegacyPack(asIScriptEngine* engine) {
+	g_pack_script_engine = engine;
 	// engine->SetDefaultNamespace("legacy");
 	engine->RegisterGlobalProperty(_O("const int PACK_OPEN_MODE_NONE"), &g_packmode1);
 	engine->RegisterGlobalProperty(_O("const int PACK_OPEN_MODE_APPEND"), &g_packmode2);
