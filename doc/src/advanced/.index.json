@@ -6,6 +6,7 @@
 	["Building NVGT for Android.md", "Building NVGT for Android"],
 	["Plugin Creation.md", "Plugin Creation"],
 	["Plugin SDK Reference.md", "Plugin SDK Reference"],
+	["Using NVGT from Other Languages.md", "Using NVGT from Other Languages"],
 	["Debugging Scripts.md", "Debugging Scripts"],
 	["docgen+.md", "Documentation Generator Notes"]
 ]

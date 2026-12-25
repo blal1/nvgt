@@ -27,7 +27,7 @@ Ship the library with your program. A directory called include next to the libra
 ## A first program
 This program in C calls a function of a script:
 
-```
+```c
 #include <stdio.h>
 #include <nvgt_library.h>
 
@@ -89,7 +89,7 @@ nvgt_script_run runs the main function of a complete program, and returns when i
 ## Offering functions to scripts
 Before you load a script, declare the functions that it can call:
 
-```
+```c
 static nvgt_result NVGT_CALL get_score(void* user_data, nvgt_value* arguments, size_t argument_count, nvgt_value* result) {
 	*result = nvgt_int(1000 * arguments[0].as.integer);
 	return NVGT_OK;
@@ -138,7 +138,7 @@ The functions that begin with nvgt_audio, nvgt_mixer and nvgt_sound cover what m
 
 This plays a sound that is 3 units to the left of the listener:
 
-```
+```c
 nvgt_object* sound;
 nvgt_sound_create(engine, NULL, &sound);
 nvgt_sound_load(sound, "door.ogg", NULL);
