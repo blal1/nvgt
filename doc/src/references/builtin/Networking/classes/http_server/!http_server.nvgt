@@ -4,7 +4,7 @@
 	## Remarks:
 		After start(), requests are received in the background. The script fetches them one at a time with get_request(), usually in the game loop, and answers each with respond(). Everything in the script thus runs on its own thread, and nothing needs to be locked.
 		A client waits until its request is answered. If the script takes longer than response_timeout, or lets go of the last handle to a request without an answer, the client receives the status 503.
-		The server is meant for things like a page that shows the state of a game server, a local interface for other programs, a lobby or a test. It doesn't support HTTPS. If it should be reached from the internet, put a web server such as Caddy or nginx in front of it that does, and have the http_server listen on 127.0.0.1.
+		The server is meant for things like a page that shows the state of a game server, a local interface for other programs, a lobby or a test. If it should be reached from the internet, give it a certificate, with which it speaks HTTPS, see the certificate property and tls_certificate. For a site with many visitors, or if other websites run on the same computer, you can instead put a web server such as Caddy or nginx in front of it, which takes care of the certificates, and have the http_server listen on 127.0.0.1.
 		Whatever a request contains comes from the client and can be anything. Never use it as a file name without checking it, and pass text through an escaping function before putting it in HTML. Pages of any website can also send requests to a server on the user's own computer, so protect actions that change something with a secret, for example in a header.
 		The server stops when its last handle is released.
 */

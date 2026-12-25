@@ -749,7 +749,7 @@ The file is written under another name first and then renamed. If the computer l
 
 What this server can't know is whether a score is true. The game runs on the computer of the player, who can send any number, and no secret hidden in the game changes that for long. There are only partial answers: refuse what is impossible, keep the date and address of each entry, and delete by hand what looks wrong. If the scores matter, the game itself must run on the server, as in a multiplayer game.
 
-This program listens on 127.0.0.1. To reach it from the internet, put a web server that does https in front of it, see http_server. In that case every request seems to come from the address of that web server, and the limit of one score every two seconds would apply to everybody together. The project The Harbor shows how to find the real address.
+This program listens on 127.0.0.1. To reach it from the internet, let it listen on 0.0.0.0 and give it a certificate for https, see http_server::certificate. You can also put a web server that does https in front of it. In that case every request seems to come from the address of that web server, and the limit of one score every two seconds would apply to everybody together. The project The Harbor shows how to find the real address.
 
 ### Recipe 10: Sending a score from the game
 ```nvgt

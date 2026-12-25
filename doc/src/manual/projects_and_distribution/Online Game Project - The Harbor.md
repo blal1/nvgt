@@ -1949,7 +1949,7 @@ journalctl -u harbor-world -f
 ```
 
 ### Encryption for the office
-The office listens on 127.0.0.1 only. A web server in front of it takes the encrypted connections. Caddy is a good choice for this, because it gets and renews the certificates by itself. This is the whole `/etc/caddy/Caddyfile`:
+The office listens on 127.0.0.1 only. A web server in front of it takes the encrypted connections. An http_server can also do this alone if you give it a tls_certificate, but then you have to get and renew the certificate yourself. Caddy is a good choice, because it does both by itself, and it can keep some paths away from the internet. This is the whole `/etc/caddy/Caddyfile`:
 
 ```
 harbor.example.com {

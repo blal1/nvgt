@@ -43,6 +43,7 @@
 #include "nvgt.h"
 #include "nvgt_angelscript.h"
 #include "pocostuff.h" // angelscript_refcounted
+#include "tls.h"
 
 using namespace std;
 using namespace Poco;
@@ -209,6 +210,7 @@ class http_server : public RefCountedObject {
 		void run() override {
 			if (!_server.add_connection(socket())) return;
 			try {
+				if (auto* tls = dynamic_cast<tls_socket_impl*>(socket().impl())) tls->handshake(TLS_HANDSHAKE_TIMEOUT, [this] { return _server.get_running(); });
 				socket().setSendTimeout(_params->getTimeout());
 				session s(socket(), _params);
 				bool first = true;
@@ -240,7 +242,11 @@ class http_server : public RefCountedObject {
 		HTTPServerParams::Ptr _params;
 	public:
 		connection_factory(http_server& server, HTTPServerParams::Ptr params) : _server(server), _params(params) {}
-		TCPServerConnection* createConnection(const StreamSocket& socket) override { return new connection(socket, _server, _params); }
+		TCPServerConnection* createConnection(const StreamSocket& socket) override {
+			AutoPtr<tls_certificate> certificate(_server.get_certificate());
+			if (certificate) return new connection(tls_socket(socket, certificate), _server, _params);
+			return new connection(socket, _server, _params);
+		}
 	};
 	mutable mutex _mutex;
 	condition_variable _arrived, _finished;
@@ -250,6 +256,7 @@ class http_server : public RefCountedObject {
 	unique_ptr<ThreadPool> _pool;
 	unique_ptr<TCPServer> _server;
 	SocketAddress _address;
+	AutoPtr<tls_certificate> _certificate;
 	bool _running = false;
 	atomic<int> _response_timeout{30000}, _max_body_size{10 * 1024 * 1024};
 
@@ -364,7 +371,8 @@ public:
 			while (!_connections.empty()) { // Repeated for threads that were just about to wait.
 				for (StreamSocket socket : _connections) {
 					try {
-						socket.shutdown(); // Not close, the thread of the connection still uses it.
+						if (auto* tls = dynamic_cast<tls_socket_impl*>(socket.impl())) tls->abort();
+						else socket.shutdown(); // Not close, the thread of the connection still uses it.
 					} catch (Exception&) {}
 					#ifdef _WIN32
 						CancelIoEx((HANDLE)socket.impl()->sockfd(), nullptr); // On Windows, shutdown doesn't wake a thread that is already receiving.
@@ -383,6 +391,15 @@ public:
 		return _running;
 	}
 	SocketAddress get_address() const { return _address; }
+	void set_certificate(tls_certificate* certificate) {
+		lock_guard<mutex> lock(_mutex);
+		_certificate = AutoPtr<tls_certificate>(certificate, true);
+	}
+	tls_certificate* get_certificate() const {
+		lock_guard<mutex> lock(_mutex);
+		AutoPtr<tls_certificate> certificate = _certificate;
+		return certificate.duplicate();
+	}
 	http_server_request* get_request(const Timespan& timeout) {
 		unique_lock<mutex> lock(_mutex);
 		if (_queue.empty() && timeout.totalMicroseconds() > 0) _arrived.wait_for(lock, chrono::microseconds(timeout.totalMicroseconds()), [this] { return !_queue.empty() || !_running; });
@@ -422,6 +439,8 @@ void RegisterHTTPServer(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("http_server", "void stop()", asMETHOD(http_server, stop), asCALL_THISCALL);
 	engine->RegisterObjectMethod("http_server", "bool get_running() const property", asMETHOD(http_server, get_running), asCALL_THISCALL);
 	engine->RegisterObjectMethod("http_server", "socket_address get_address() const property", asMETHOD(http_server, get_address), asCALL_THISCALL);
+	engine->RegisterObjectMethod("http_server", "void set_certificate(tls_certificate@+ certificate) property", asMETHOD(http_server, set_certificate), asCALL_THISCALL);
+	engine->RegisterObjectMethod("http_server", "tls_certificate@ get_certificate() const property", asMETHOD(http_server, get_certificate), asCALL_THISCALL);
 	engine->RegisterObjectMethod("http_server", "http_server_request@ get_request(const timespan&in timeout = 0)", asMETHOD(http_server, get_request), asCALL_THISCALL);
 	engine->RegisterObjectMethod("http_server", "int get_response_timeout() const property", asMETHOD(http_server, get_response_timeout), asCALL_THISCALL);
 	engine->RegisterObjectMethod("http_server", "void set_response_timeout(int milliseconds) property", asMETHOD(http_server, set_response_timeout), asCALL_THISCALL);

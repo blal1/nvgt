@@ -11,7 +11,7 @@
 		* const spec::ip_address_family family (5): the address family of a socket created without connecting, so that options can be set before calling connect().
 	## Remarks:
 		For networking between the players of a game, the network class is usually a better fit, as it handles connections, reliable and unreliable messages and channels for you.
-		A stream_socket has every method and property of socket, documented there, as well as the ones listed here. It connects to servers with connect(), or straight away when created with an address. To accept connections, use server_socket.
+		A stream_socket has every method and property of socket, documented there, as well as the ones listed here. It connects to servers with connect(), or straight away when created with an address. To accept connections, use server_socket. The connection isn't encrypted unless start_tls() is called.
 		Every method blocks until it completes unless the blocking property is set to false, so receiving in the game loop should be done after checking that data is available with poll() or the available property. An exception is thrown when connecting, sending or receiving fails.
 */
 

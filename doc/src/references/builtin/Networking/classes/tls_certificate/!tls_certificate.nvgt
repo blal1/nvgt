@@ -1,0 +1,55 @@
+/**
+	A certificate with its private key, with which a server proves who it is and encrypts its connections.
+	tls_certificate(const string&in certificate, const string&in private_key = "", const string&in password = "");
+	## Arguments:
+		* const string&in certificate: the path of a file in PEM format, or its contents. The certificate of the server comes first, followed by the ones that lead to a known authority, if there are any.
+		* const string&in private_key = "": the path of the file with the private key in PEM format, or its contents. If this is empty, the key must be in the same file or text as the certificate.
+		* const string&in password = "": the password of the private key, if it is encrypted.
+	## Remarks:
+		Give the object to the certificate property of an http_server or a server_socket. The same one can be used for several servers. It never changes, so to use a renewed certificate, create a new object from the new files and set the property again. This works while the server runs, and connections that are already open aren't disturbed.
+		An exception is thrown if a file can't be read, if the password is missing or wrong, if the private key doesn't belong to the certificate, or if one of them can't be used. An expired certificate doesn't cause one, as its server can still be of use, but clients will refuse to connect. Check the expired property if you want to give a warning.
+		RSA keys and ECDSA keys such as P-256 are supported. A file in PEM format is text with lines such as "-----BEGIN CERTIFICATE-----". If you have a .pfx or .p12 file instead, OpenSSL can convert it: `openssl pkcs12 -in server.pfx -out server.pem -nodes`. The result contains both the certificate and the private key, without a password.
+		Anybody who has the private key can pretend to be your server. Keep it out of your game, your pack files and your source code repository, and let only the server's user account read it. Error messages never contain any part of it.
+		On Windows, the private key is put into the key storage of the user account under a random name while the object is created, because Windows can't use it otherwise, and is deleted again before the constructor returns. Nothing is added to the certificate stores of Windows.
+		### Getting a certificate:
+			For a server on the internet you need a domain name that leads to it. The authority Let's Encrypt then gives out certificates for free, which every system trusts. Its program certbot gets one with `certbot certonly --standalone -d game.example.com`, for which port 80 must be reachable from the internet and unused at that moment. The files are then called fullchain.pem, which is the certificate, and privkey.pem, which is the private key, in the folder /etc/letsencrypt/live/game.example.com. Don't use cert.pem, because it lacks the certificate of the authority in between, without which many clients refuse to connect.
+			These certificates are only valid for some weeks, and certbot renews them in time if it is run regularly, which its installation usually takes care of. The server has to load the new files, as the example shows. By default only the administrator can read them, so either let certbot copy them for the account of your server after each renewal, with its option --deploy-hook, or allow this account to read them.
+			For tests on your own computer you can create a certificate yourself: `openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out certificate.pem -days 365 -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost"`. No client trusts it by itself. In NVGT, make it known with ssl_trust_certificate(), which is much better than turning off ssl_verify_certificates.
+*/
+
+// Example:
+// Run it with the paths of a certificate and its private key as the arguments.
+#pragma console
+void main() {
+	if (ARGS.length() < 3) {
+		println("The paths of a certificate and a private key are needed.");
+		return;
+	}
+	http_server server;
+	timestamp loaded;
+	if (!load_certificate(server, loaded)) return;
+	if (!server.start(socket_address("0.0.0.0", 443))) {
+		println("The port can't be used.");
+		return;
+	}
+	println("The certificate is valid until " + server.certificate.expires.format("%Y-%m-%d"));
+	timer check;
+	while (true) {
+		http_server_request@ r = server.get_request(100 * MILLISECONDS);
+		if (@r != null) r.respond("This was encrypted on the way.");
+		if (check.elapsed < 60000) continue;
+		check.restart();
+		if (file_get_date_modified(ARGS[1]) != loaded) load_certificate(server, loaded); // It was renewed. If this fails, the old one stays in use.
+	}
+}
+bool load_certificate(http_server@ server, timestamp& loaded) {
+	try {
+		timestamp modified = file_get_date_modified(ARGS[1]);
+		@server.certificate = tls_certificate(ARGS[1], ARGS[2]);
+		loaded = modified;
+		return true;
+	} catch {
+		println("The certificate can't be loaded. " + get_exception_info());
+		return false;
+	}
+}

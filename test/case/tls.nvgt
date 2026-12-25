@@ -1,0 +1,261 @@
+// Tests TLS on http_server and server_socket. Everything stays on this computer. The certificates and keys in data/tls exist only for these tests and are valid until 2126. AI-generated.
+const string tls_dir = "data/tls/";
+string tls_url(http_server@ s) { return "https://localhost:" + s.address.port; }
+http_server_request@ tls_next(http_server@ s) {
+	http_server_request@ r = s.get_request(10 * SECONDS);
+	assert(@r != null, "no request arrived");
+	return r;
+}
+tls_certificate@ tls_server_certificate() {
+	ssl_trust_certificate(tls_dir + "authority.pem");
+	return tls_certificate(tls_dir + "server.pem", tls_dir + "server_key.pem");
+}
+void tls_start(http_server@ s) {
+	@s.certificate = tls_server_certificate();
+	assert(s.start(socket_address("127.0.0.1", 0)));
+}
+string tls_error(const string&in certificate, const string&in key = "", const string&in password = "") {
+	try {
+		tls_certificate c(certificate, key, password);
+	} catch {
+		return get_exception_info();
+	}
+	return "";
+}
+
+void test_tls_certificate() {
+	string certificate = tls_dir + "server.pem", key = tls_dir + "server_key.pem";
+	tls_certificate a(certificate, key), b(file_get_contents(certificate), file_get_contents(key)), c(file_get_contents(key) + file_get_contents(certificate)), d(certificate, tls_dir + "server_key_pkcs1.pem"), e(certificate, tls_dir + "server_key_encrypted.pem", "sesame"), f(tls_dir + "self_signed.pem", tls_dir + "self_signed_key.pem");
+	assert(a.expires.year == 2126 and !a.expired and !f.expired);
+	tls_certificate old(tls_dir + "expired.pem", tls_dir + "self_signed_key.pem"); // Allowed, a server with this one still serves clients that don't mind.
+	assert(old.expired and old.expires.year == 2020 and old.expires.month == 2);
+	assert(tls_error("missing.pem", key).find("certificate doesn't exist") > 0 and tls_error(certificate, "missing.pem").find("private key doesn't exist") > 0);
+	assert(tls_error(certificate).find("no private key next to") > 0 and tls_error(key, key).find("no certificate") > 0 and tls_error(certificate, certificate).find("no private key") > 0);
+	assert(tls_error(certificate, tls_dir + "self_signed_key.pem").find("doesn't belong") > 0, tls_error(certificate, tls_dir + "self_signed_key.pem"));
+	assert(tls_error(certificate, tls_dir + "server_key_encrypted.pem").find("password is needed") > 0);
+	assert(tls_error(certificate, tls_dir + "server_key_encrypted.pem", "wrong").find("password of the private key is wrong") > 0);
+	string text = file_get_contents(key), secret = text.substr(100, 40);
+	string[] damaged = {text.substr(28, 400), text.substr(0, 900), text.substr(0, 200) + text.substr(300), "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n"};
+	for (uint i = 0; i < damaged.length(); i++) {
+		string error = tls_error(certificate, damaged[i]);
+		assert(error != "" and error.find(secret) < 0 and error.length() < 200, "" + i + ": " + error);
+		error = tls_error(damaged[i], key); // In the wrong place.
+		assert(error != "" and error.find(secret) < 0 and error.length() < 200, "" + i + ": " + error);
+	}
+}
+void test_tls_verification() {
+	http_server s;
+	@s.certificate = tls_certificate(tls_dir + "self_signed.pem", tls_dir + "self_signed_key.pem");
+	assert(@s.certificate != null and s.start(socket_address("127.0.0.1", 0)));
+	bool before = ssl_verify_certificates;
+	ssl_verify_certificates = true;
+	http c;
+	c.max_retries = 1;
+	c.get(tls_url(s));
+	assert(@s.get_request(500) == null);
+	c.wait();
+	assert(c.status_code == 0, "an unknown certificate was accepted");
+	ssl_trust_certificate(tls_dir + "self_signed.pem");
+	c.get(tls_url(s));
+	tls_next(s).respond("trusted");
+	c.wait();
+	assert(c.status_code == 200 and c.response_body == "trusted");
+	bool failed = false;
+	try {
+		stream_socket other(s.address);
+		other.start_tls("other.invalid"); // The certificate is made out for localhost.
+	} catch { failed = true; }
+	assert(failed, "a certificate was accepted for another name");
+	ssl_trust_certificate(tls_dir + "expired.pem");
+	@s.certificate = tls_certificate(tls_dir + "expired.pem", tls_dir + "self_signed_key.pem"); // Used for new connections without a restart.
+	c.get(tls_url(s));
+	assert(@s.get_request(500) == null);
+	c.wait();
+	assert(c.status_code == 0, "an expired certificate was accepted");
+	@s.certificate = tls_server_certificate();
+	c.get(tls_url(s));
+	tls_next(s).respond("renewed");
+	c.wait();
+	assert(c.response_body == "renewed");
+	bool caught = false;
+	try { ssl_trust_certificate(tls_dir + "server_key.pem"); } catch { caught = true; }
+	assert(caught);
+	ssl_verify_certificates = before;
+}
+void test_tls_http_server() {
+	http_server s;
+	tls_start(s);
+	http c;
+	c.get(tls_url(s) + "/a?b=c");
+	http_server_request@ r = tls_next(s);
+	assert(r.path == "/a" and r.get_parameter("b") == "c" and r.client_address.host.is_loopback);
+	r.respond("hello");
+	c.wait();
+	assert(c.status_code == 200 and c.response_body == "hello");
+	string data = string("0123456789") * 300000;
+	c.post(tls_url(s), data);
+	@r = tls_next(s);
+	assert(r.body == data and r.respond(data + data));
+	c.wait();
+	assert(c.response_body == data + data);
+	s.max_body_size = 10;
+	c.max_retries = 1;
+	c.post(tls_url(s), data);
+	c.wait();
+	assert(c.status_code == 413, "got " + c.status_code);
+	stream_socket keep(s.address); // Several requests on one connection.
+	keep.start_tls("localhost");
+	assert(keep.secure);
+	for (int i = 0; i < 3; i++) {
+		keep.send_bytes("GET /" + i + " HTTP/1.1\r\nHost: x\r\n\r\n");
+		@r = tls_next(s);
+		assert(r.path == "/" + i and r.respond("answer"));
+		string answer;
+		while (!answer.ends_with("answer") and keep.poll(5 * SECONDS, SOCKET_SELECT_READ)) answer += keep.receive_bytes(7);
+		assert(answer.starts_with("HTTP/1.1 200"), answer);
+	}
+}
+void test_tls_http_server_many() {
+	http_server s;
+	@s.certificate = tls_server_certificate();
+	assert(s.start(socket_address("127.0.0.1", 0), 8));
+	http@[] clients;
+	for (int i = 0; i < 24; i++) {
+		http c;
+		c.get(tls_url(s) + "/?i=" + i);
+		clients.insert_last(c);
+	}
+	timer t;
+	int answered = 0;
+	while (answered < 24 and t.elapsed < 20000) {
+		http_server_request@ r = s.get_request(100 * MILLISECONDS);
+		if (@r != null and r.respond(r.get_parameter("i"))) answered++;
+	}
+	for (uint i = 0; i < 24; i++) {
+		clients[i].wait();
+		assert(clients[i].response_body == "" + i, "client " + i + ": " + clients[i].status_code);
+	}
+}
+void test_tls_http_server_bad_clients() {
+	http_server s;
+	tls_start(s);
+	stream_socket plain(s.address), silent(s.address), partial(s.address);
+	plain.send_bytes("GET / HTTP/1.1\r\nHost: x\r\n\r\n");
+	partial.send_bytes("\x16\x03\x01\x01\x00\x01"); // The start of a handshake that never continues.
+	assert(plain.poll(5 * SECONDS, SOCKET_SELECT_READ));
+	string answer;
+	try { answer = plain.receive_bytes(100); } catch {} // The connection may also be reset.
+	assert(answer.find("HTTP") < 0);
+	stream_socket old(s.address); // Only offers TLS 1.0.
+	old.send_bytes(hex_to_string("160301002f0100002b0301" + string("00") * 32 + "000004002f00350100"));
+	assert(old.poll(5 * SECONDS, SOCKET_SELECT_READ));
+	http c;
+	c.get(tls_url(s));
+	tls_next(s).respond("still works");
+	c.wait();
+	assert(c.response_body == "still works");
+	timer t;
+	s.stop();
+	assert(t.elapsed < 4000, "stopping took " + t.elapsed);
+}
+void tls_web_socket_client(uint16 port, string&out result) {
+	https_client session("localhost", port);
+	http_request request(HTTP_GET, "/chat", HTTP_1_1);
+	http_response response;
+	web_socket ws(session, request, response);
+	assert(ws.secure);
+	ws.send_frame("hello");
+	ws.send_frame(string("long ") * 20000);
+	int flags;
+	result = ws.receive_frame(flags);
+	ws.shutdown(WS_NORMAL_CLOSE);
+}
+void test_tls_web_socket() {
+	http_server s;
+	tls_start(s);
+	string result;
+	async<void> client(tls_web_socket_client, s.address.port, result);
+	http_server_request@ r = tls_next(s);
+	assert(r.is_web_socket and r.path == "/chat");
+	web_socket@ ws = r.accept_web_socket();
+	assert(@ws != null and ws.secure);
+	int flags;
+	assert(ws.poll(5 * SECONDS, SOCKET_SELECT_READ) and ws.receive_frame(flags) == "hello");
+	assert(ws.poll(5 * SECONDS, SOCKET_SELECT_READ) and ws.receive_frame(flags) == string("long ") * 20000);
+	assert(!ws.poll(20 * MILLISECONDS, SOCKET_SELECT_READ));
+	s.stop();
+	ws.send_frame("welcome");
+	assert(ws.poll(5 * SECONDS, SOCKET_SELECT_READ));
+	ws.receive_frame(flags);
+	assert(flags & WS_FRAME_OP_BITMASK == WS_FRAME_OP_CLOSE);
+	client.wait();
+	assert(!client.failed, client.exception);
+}
+string tls_echo_client(socket_address address, int number) {
+	stream_socket c(address);
+	c.start_tls("localhost");
+	string data = string("" + number) * 50000, received;
+	c.send_bytes(data);
+	while (received.length() < data.length() and c.poll(10 * SECONDS, SOCKET_SELECT_READ)) {
+		string part = c.receive_bytes(); // What is available.
+		if (part == "") break;
+		received += part;
+	}
+	c.close();
+	return received == data ? "same" : "received " + received.length() + " bytes";
+}
+void test_tls_server_socket() {
+	server_socket server(socket_address("127.0.0.1", 0));
+	assert(@server.certificate == null);
+	@server.certificate = tls_server_certificate();
+	assert(@server.certificate != null and @server.accept() == null);
+	stream_socket silent(server.address), plain(server.address), gone(server.address);
+	plain.send_bytes("hello, I don't know TLS");
+	gone.close();
+	async<string>@[] clients;
+	for (int i = 1; i <= 5; i++) {
+		async<string> c(tls_echo_client, server.address, i);
+		clients.insert_last(c);
+	}
+	stream_socket@[] peers;
+	timer t;
+	int ended = 0;
+	while (ended < 5 and t.elapsed < 20000) {
+		stream_socket@ peer = server.accept(5 * MILLISECONDS);
+		if (@peer != null) {
+			assert(peer.secure and peer.peer_address.host.is_loopback);
+			peers.insert_last(peer);
+		}
+		for (uint i = 0; i < peers.length(); i++) {
+			if (!peers[i].poll(0, SOCKET_SELECT_READ)) continue;
+			string data = peers[i].receive_bytes(3000);
+			if (data != "") {
+				peers[i].send_bytes(data);
+				continue;
+			}
+			peers.remove_at(i--);
+			ended++;
+		}
+	}
+	for (uint i = 0; i < clients.length(); i++) {
+		clients[i].wait();
+		assert(!clients[i].failed, clients[i].exception);
+		assert(clients[i].value == "same", clients[i].value);
+	}
+	assert(ended == 5);
+	assert(plain.poll(5 * SECONDS, SOCKET_SELECT_READ)); // Disconnected.
+	assert(!silent.poll(0, SOCKET_SELECT_READ)); // Still has time.
+	server.close();
+	assert(silent.poll(5 * SECONDS, SOCKET_SELECT_READ));
+}
+const int test_tls_handshake_timeout_level = 3; // Takes as long as the timeout.
+void test_tls_handshake_timeout() {
+	http_server s;
+	tls_start(s);
+	server_socket raw(socket_address("127.0.0.1", 0));
+	@raw.certificate = tls_server_certificate();
+	stream_socket a(s.address), b(raw.address);
+	timer t;
+	assert(@raw.accept(12 * SECONDS) == null);
+	assert(a.poll(0, SOCKET_SELECT_READ) and b.poll(0, SOCKET_SELECT_READ), "a client that never starts its handshake stayed connected");
+}

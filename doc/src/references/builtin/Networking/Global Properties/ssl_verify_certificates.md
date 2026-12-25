@@ -8,7 +8,7 @@ When `true` (the default on Windows, Linux, and macOS), all TLS client connectio
 
 On Android and iOS, where OpenSSL does not ship a standard system CA bundle path, this property defaults to `false`.
 
-Set `ssl_verify_certificates = false;` only temporarily when connecting to local development servers that use self-signed certificates, and avoid disabling verification in production releases.
+To connect to a server of your own that uses a self-signed certificate, make this certificate known with ssl_trust_certificate() rather than setting this property to false. Without verification, anybody between the program and the server can pretend to be the server and read or change everything, so never turn it off in a game that you release.
 
 ## Example:
 ```nvgt

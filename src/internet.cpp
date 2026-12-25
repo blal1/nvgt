@@ -47,6 +47,7 @@
 #include <Poco/Net/ServerSocket.h>
 #include <Poco/Net/SSLException.h>
 #include <Poco/Net/SSLManager.h>
+#include <Poco/Net/SecureStreamSocket.h>
 #include <Poco/Net/WebSocket.h>
 #include <scriptarray.h>
 #include <scriptdictionary.h>
@@ -56,6 +57,7 @@
 #include "nvgt.h"
 #include "nvgt_angelscript.h"
 #include "pocostuff.h" // angelscript_refcounted
+#include "tls.h"
 #include "version.h"
 
 using namespace std;
@@ -184,7 +186,22 @@ template <class T> string socket_receive_bytes(T& sock, int length, int flags) {
 	result.resize(recv_len > 0 ? recv_len : 0); // Negative if a non-blocking socket has nothing to read.
 	return result;
 }
+// With TLS, data can already be decrypted without the system knowing, and receiving it may take in more than was asked for.
+template <class T> bool stream_socket_poll(const T& sock, const Timespan& timeout, int mode) {
+	if (!(mode & Socket::SELECT_READ) || !sock.secure()) return sock.poll(timeout, mode);
+	Timestamp start;
+	Timespan remaining = timeout;
+	for (;;) {
+		if (sock.available() > 0) return true;
+		if (!sock.poll(remaining, mode)) return false;
+		if (sock.available() > 0 || sock.poll(Timespan(0), mode)) return true;
+		remaining = max<Timespan::TimeDiff>(timeout.totalMicroseconds() - start.elapsed(), 0);
+	}
+}
 template <class T> string socket_receive_bytes_buf(T& sock, int flags, const Timespan& timeout) {
+	if constexpr(!std::is_same_v<T, WebSocket>) {
+		if (sock.secure()) return stream_socket_poll(sock, timeout, Socket::SELECT_READ) ? socket_receive_bytes(sock, max(sock.available(), 16384), flags) : ""; // Poco would return what it receives without decrypting it.
+	}
 	Buffer<char> buf(0);
 	sock.receiveBytes(buf, flags, timeout);
 	return string(buf.begin(), buf.end());
@@ -195,8 +212,13 @@ bool server_socket_bind(ServerSocket& sock, const SocketAddress& address, bool r
 	else sock.bind(address, reuse_address);
 	return true;
 }
+class script_server_socket : public ServerSocket {
+public:
+	script_server_socket() : ServerSocket(new tls_server_socket_impl, true) {}
+};
+ServerSocket* server_socket_factory() { return angelscript_refcounted_factory<ServerSocket, const ServerSocket&>(script_server_socket()); }
 ServerSocket* server_socket_listening_factory(const SocketAddress& address, int backlog) {
-	ServerSocket sock;
+	script_server_socket sock;
 	#ifdef _WIN32
 		const bool reuse_address = false; // Windows can always restart a server, there this option would let another program take over the port.
 	#else
@@ -207,8 +229,24 @@ ServerSocket* server_socket_listening_factory(const SocketAddress& address, int 
 	return angelscript_refcounted_factory<ServerSocket, const ServerSocket&>(sock);
 }
 StreamSocket* server_socket_accept(ServerSocket& sock, const Timespan& timeout) {
-	if (!sock.poll(timeout, Socket::SELECT_READ)) return nullptr;
-	return angelscript_refcounted_factory<StreamSocket, const StreamSocket&>(sock.acceptConnection());
+	StreamSocket connection;
+	if (!static_cast<tls_server_socket_impl*>(sock.impl())->accept(timeout, connection)) return nullptr;
+	return angelscript_refcounted_factory<StreamSocket, const StreamSocket&>(connection);
+}
+void server_socket_set_certificate(ServerSocket& sock, tls_certificate* certificate) { static_cast<tls_server_socket_impl*>(sock.impl())->set_certificate(certificate); }
+tls_certificate* server_socket_get_certificate(const ServerSocket& sock) { return static_cast<tls_server_socket_impl*>(sock.impl())->get_certificate(); }
+void stream_socket_start_tls(StreamSocket& sock, const string& host_name) {
+	if (sock.secure()) throw IllegalStateException("The connection already uses TLS");
+	const Timespan timeout = sock.getReceiveTimeout();
+	if (timeout == 0) sock.setReceiveTimeout(Timespan(30, 0)); // Otherwise a server that doesn't answer would block the script forever.
+	try {
+		StreamSocket secure = SecureStreamSocket::attach(sock, host_name, SSLManager::instance().defaultClientContext());
+		secure.setReceiveTimeout(timeout);
+		sock = secure;
+	} catch (Exception&) {
+		sock.close(); // So that a script which ignores the error can't go on without encryption.
+		throw;
+	}
 }
 DatagramSocket* datagram_socket_bound_factory(const SocketAddress& address, bool reuse_address, bool ipv6_only) {
 	DatagramSocket sock(address.family());
@@ -507,7 +545,7 @@ void RegisterIPAddress(asIScriptEngine* engine) {
 }
 template <class T> void RegisterSocket(asIScriptEngine* engine, const std::string& type) {
 	angelscript_refcounted_register<T>(engine, type.c_str());
-	if constexpr(!std::is_same_v<T, WebSocket>) engine->RegisterObjectBehaviour(type.c_str(), asBEHAVE_FACTORY, format("%s@ f()", type).c_str(), asFUNCTION(angelscript_refcounted_factory<T>), asCALL_CDECL);
+	if constexpr(!std::is_same_v<T, WebSocket> && !std::is_same_v<T, ServerSocket>) engine->RegisterObjectBehaviour(type.c_str(), asBEHAVE_FACTORY, format("%s@ f()", type).c_str(), asFUNCTION(angelscript_refcounted_factory<T>), asCALL_CDECL);
 	if (type != "socket") 	engine->RegisterObjectBehaviour(type.c_str(), asBEHAVE_FACTORY, format("%s@ f(const socket&in sock)", type).c_str(), asFUNCTION((angelscript_refcounted_factory<T, const Socket&>)), asCALL_CDECL);
 	engine->RegisterObjectBehaviour(type.c_str(), asBEHAVE_FACTORY, format("%s@ f(const %s&in sock)", type, type).c_str(), asFUNCTION((angelscript_refcounted_factory<T, const T&>)), asCALL_CDECL);
 	if (type != "socket") 	engine->RegisterObjectMethod(type.c_str(), format("%s& opAssign(const socket&in sock)", type).c_str(), asMETHODPR(T, operator=, (const Socket&), T&), asCALL_THISCALL);
@@ -519,7 +557,8 @@ template <class T> void RegisterSocket(asIScriptEngine* engine, const std::strin
 	engine->RegisterObjectMethod(type.c_str(), "bool get_is_datagram() const property", asMETHOD(T, isDatagram), asCALL_THISCALL);
 	engine->RegisterObjectMethod(type.c_str(), "bool get_is_raw() const property", asMETHOD(T, isRaw), asCALL_THISCALL);
 	engine->RegisterObjectMethod(type.c_str(), "void close()", asMETHOD(T, close), asCALL_THISCALL);
-	engine->RegisterObjectMethod(type.c_str(), "bool poll(const timespan&in timeout, int mode) const", asMETHOD(T, poll), asCALL_THISCALL);
+	if constexpr(std::is_same_v<T, StreamSocket> || std::is_same_v<T, WebSocket>) engine->RegisterObjectMethod(type.c_str(), "bool poll(const timespan&in timeout, int mode) const", asFUNCTION(stream_socket_poll<T>), asCALL_CDECL_OBJFIRST);
+	else engine->RegisterObjectMethod(type.c_str(), "bool poll(const timespan&in timeout, int mode) const", asMETHOD(T, poll), asCALL_THISCALL);
 	engine->RegisterObjectMethod(type.c_str(), "int get_available() const property", asMETHOD(T, available), asCALL_THISCALL);
 	engine->RegisterObjectMethod(type.c_str(), "int get_error() const property", asMETHOD(T, getError), asCALL_THISCALL);
 	engine->RegisterObjectMethod(type.c_str(), "void set_send_buffer_size(int size) property", asMETHOD(T, setSendBufferSize), asCALL_THISCALL);
@@ -631,6 +670,9 @@ void RegisterWebSocket(asIScriptEngine* engine) {
 }
 void RegisterServerSocket(asIScriptEngine* engine) {
 	RegisterSocket<ServerSocket>(engine, "server_socket");
+	engine->RegisterObjectBehaviour("server_socket", asBEHAVE_FACTORY, "server_socket@ f()", asFUNCTION(server_socket_factory), asCALL_CDECL);
+	engine->RegisterObjectMethod("server_socket", "void set_certificate(tls_certificate@+ certificate) property", asFUNCTION(server_socket_set_certificate), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("server_socket", "tls_certificate@ get_certificate() const property", asFUNCTION(server_socket_get_certificate), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectBehaviour("server_socket", asBEHAVE_FACTORY, "server_socket@ f(const socket_address&in address, int backlog = 64)", asFUNCTION(server_socket_listening_factory), asCALL_CDECL);
 	engine->RegisterObjectMethod("server_socket", "bool bind(const socket_address&in address, bool reuse_address = false, bool IPv6_only = false)", asFUNCTION(server_socket_bind), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("server_socket", "void listen(int backlog = 64)", asMETHOD(ServerSocket, listen), asCALL_THISCALL);
@@ -1075,8 +1117,8 @@ string url_post(const string& url, const string& data, HTTPResponse* resp) { ret
 class nvgt_certificate_handler : public InvalidCertificateHandler {
 public:
 	nvgt_certificate_handler() : InvalidCertificateHandler(false) {}
-	void onInvalidCertificate(const void*, VerificationErrorArgs& args) override {
-		args.setIgnoreError(!g_ssl_verify_certificates.load(std::memory_order_relaxed));
+	void onInvalidCertificate(const void* sender, VerificationErrorArgs& args) override {
+		args.setIgnoreError(!g_ssl_verify_certificates.load(std::memory_order_relaxed) || tls_is_trusted_by_script(sender, args));
 	}
 };
 static bool get_ssl_verify_certificates() { return g_ssl_verify_certificates.load(std::memory_order_relaxed); }
@@ -1144,6 +1186,8 @@ void RegisterInternet(asIScriptEngine* engine) {
 	RegisterFTPClientSession<FTPClientSession>(engine, "ftp_client");
 	RegisterSocket<Socket>(engine, "socket");
 	RegisterStreamSocket<StreamSocket>(engine, "stream_socket");
+	engine->RegisterObjectMethod("stream_socket", "void start_tls(const string&in host_name)", asFUNCTION(stream_socket_start_tls), asCALL_CDECL_OBJFIRST);
+	RegisterTLS(engine);
 	RegisterServerSocket(engine);
 	RegisterDatagramSocket(engine);
 	RegisterWebSocket(engine);

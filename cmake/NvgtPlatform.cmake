@@ -47,7 +47,7 @@ if(NVGT_TARGET STREQUAL "windows")
 		add_compile_options(/WX)
 	endif()
 	add_link_options(/MANIFEST:NO /NOEXP "$<$<NOT:$<STREQUAL:$<TARGET_PROPERTY:TYPE>,SHARED_LIBRARY>>:/NOIMPLIB>") # CMake expects a DLL's import library to exist, and puts it in the build directory rather than release/lib.
-	set(NVGT_SYSTEM_LIBRARIES Kernel32 User32 imm32 OneCoreUAP dinput8 dxguid gdi32 winspool shell32 iphlpapi ole32 oleaut32 delayimp uuid comdlg32 advapi32 netapi32 winmm version crypt32 bcrypt normaliz wldap32 ws2_32 ntdll secur32)
+	set(NVGT_SYSTEM_LIBRARIES Kernel32 User32 imm32 OneCoreUAP dinput8 dxguid gdi32 winspool shell32 iphlpapi ole32 oleaut32 delayimp uuid comdlg32 advapi32 netapi32 winmm version crypt32 bcrypt ncrypt normaliz wldap32 ws2_32 ntdll secur32)
 else()
 	if(NVGT_TARGET STREQUAL "android")
 		set(optimize -O2)
