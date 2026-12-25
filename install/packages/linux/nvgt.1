@@ -1,0 +1,80 @@
+.TH NVGT 1 "" "NVGT" "User Commands"
+.SH NAME
+nvgt \- run and compile scripts of the NonVisual Gaming Toolkit
+.SH SYNOPSIS
+.B nvgt
+.RI [ options ]
+.I script
+.RB [ \-\-
+.IR "arg1 arg2" " ...]"
+.SH DESCRIPTION
+NVGT is a toolkit for making audio games. Without options it runs a script, which is a text file with the extension .nvgt written in AngelScript. It can also compile a script into a program for several platforms.
+.PP
+Arguments for the script come after \-\-.
+.SH OPTIONS
+.TP
+.BR \-c ", " \-\-compile
+Compile the script in release mode.
+.TP
+.BR \-C ", " \-\-compile\-debug
+Compile the script in debug mode.
+.TP
+.BR \-p ", " \-\-platform =\fIplatform\fR
+The platform to compile for: auto, windows, windows_arm64, linux, linux_arm64, mac, android or ios.
+.TP
+.BR \-q ", " \-\-quiet
+Do not output anything if compiling succeeds.
+.TP
+.BR \-Q ", " \-\-silent
+Do not output anything, not even errors. Only the exit code tells whether compiling succeeded.
+.TP
+.BR \-d ", " \-\-debug
+Run the script with the AngelScript debugger.
+.TP
+.BR \-\-dap [=\fIport\fR]
+Let an editor debug the script using the Debug Adapter Protocol, over the standard input and output or the given port of this computer.
+.TP
+.BR \-w ", " \-\-warnings =\fIlevel\fR
+What to do about warnings: 0 to ignore them, which is the default, 1 to print them, or 2 to treat them as errors.
+.TP
+.BR \-a ", " \-\-asset =\fIpath\fR
+Bundle a file when compiling, like #pragma asset.
+.TP
+.BR \-A ", " \-\-asset\-document =\fIpath\fR
+Bundle a document when compiling, like #pragma document.
+.TP
+.BR \-i ", " \-\-include =\fIscript\fR
+Include another script, like #include.
+.TP
+.BR \-I ", " \-\-include\-directory =\fIdirectory\fR
+Also search this directory for included scripts.
+.TP
+.BR \-s ", " \-\-set =\fIname\fR=\fIvalue\fR
+Set a configuration property.
+.TP
+.BR \-S ", " \-\-settings =\fIpath\fR
+Read configuration properties from a file.
+.TP
+.BR \-P ", " \-\-generate\-predefined [=\fIpath\fR]
+Write an as.predefined file, which editors use to complete code.
+.TP
+.B \-\-callbacks
+Run the script with the functions app_init, app_iterate, app_event and app_quit.
+.TP
+.B \-\-legacy
+Run the script with the main function.
+.TP
+.BR \-V ", " \-\-version
+Print the version.
+.TP
+.BR \-h ", " \-\-help
+Print the options.
+.SH FILES
+.TP
+.I /usr/lib/nvgt
+The program with its include files, plugins and the stubs for each platform.
+.TP
+.I .nvgtrc
+Configuration properties in the format of an ini file, searched in the directory of the script and those above it.
+.SH SEE ALSO
+The documentation is at https://nvgt.dev.

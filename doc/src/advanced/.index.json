@@ -8,5 +8,6 @@
 	["Plugin SDK Reference.md", "Plugin SDK Reference"],
 	["Using NVGT from Other Languages.md", "Using NVGT from Other Languages"],
 	["Debugging Scripts.md", "Debugging Scripts"],
+	["Packaging NVGT for Package Managers.md", "Packaging NVGT for Package Managers"],
 	["docgen+.md", "Documentation Generator Notes"]
 ]

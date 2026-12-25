@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=NVGT
+GenericName=Script Interpreter
+Comment=Run a script of the NonVisual Gaming Toolkit
+Exec=nvgt %f
+Terminal=true
+NoDisplay=true
+MimeType=text/x-nvgt;
+Categories=Development;

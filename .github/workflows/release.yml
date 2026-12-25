@@ -709,6 +709,62 @@ jobs:
       with:
         name: linux_package
         path: 'nvgt_${{env.nvgt_version}}.tar.gz'
+    - name: debian_package
+      # Only an addition: a problem here must not hold back the release.
+      continue-on-error: true
+      env:
+        PACKAGE_MAINTAINER: ${{ vars.PACKAGE_MAINTAINER || format('{0} <{0}@users.noreply.github.com>', github.repository_owner) }}
+      run: python3 install/packages/make_deb.py release --maintainer "$PACKAGE_MAINTAINER" --build-number "$GITHUB_RUN_NUMBER" --output deb
+    - uses: actions/upload-artifact@v7
+      continue-on-error: true
+      with:
+        # The publishing jobs take everything whose name ends with _package.
+        name: linux_deb_package
+        path: 'deb/nvgt_${{env.nvgt_version}}_*.deb'
+        if-no-files-found: warn
+
+  package_managers:
+    # Makes files for winget, Scoop, Homebrew and apt, to be checked and published by hand, see doc/src/advanced/Packaging NVGT for Package Managers.md. Nothing waits for this job, and it can't make the workflow fail.
+    runs-on: ubuntu-latest
+    needs: ["windows_package", "windows_arm64_package", "mac_package", "linux_package"]
+    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+    continue-on-error: true
+    permissions:
+      contents: read
+    steps:
+    - uses: actions/checkout@v5
+    - uses: actions/download-artifact@v8
+      with:
+        pattern: '*_package'
+        path: packages
+    - name: manifests
+      env:
+        REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
+        RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || github.ref_name == 'fallback' && 'fallback' || 'latest' }}
+        PUBLISHER: ${{ vars.PACKAGE_PUBLISHER || github.repository_owner }}
+        WINGET_ID: ${{ vars.WINGET_PACKAGE_ID || format('{0}.NVGT', github.repository_owner) }}
+      run: python3 install/packages/make_manifests.py packages --repository-url "$REPOSITORY_URL" --tag "$RELEASE_TAG" --publisher "$PUBLISHER" --winget-id "$WINGET_ID" --output manifests
+    - uses: actions/upload-artifact@v7
+      with:
+        name: package_manifests
+        path: manifests
+    - name: apt_repository
+      env:
+        APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+        APT_SIGNING_PASSPHRASE: ${{ secrets.APT_SIGNING_PASSPHRASE }}
+        APT_REPOSITORY_URL: ${{ vars.APT_REPOSITORY_URL }}
+        APT_SUITE: ${{ github.ref_type == 'tag' && 'stable' || 'dev' }}
+      run: |
+        if [ -z "$APT_SIGNING_KEY" ] || [ -z "$APT_REPOSITORY_URL" ]; then
+          echo "APT_SIGNING_KEY or APT_REPOSITORY_URL is not set, so no apt repository is made."
+          exit 0
+        fi
+        python3 install/packages/make_apt_repository.py packages/linux_deb_package/*.deb --url "$APT_REPOSITORY_URL" --suite "$APT_SUITE" --output apt
+    - uses: actions/upload-artifact@v7
+      with:
+        name: apt_repository
+        path: apt
+        if-no-files-found: ignore
 
   publish_latest:
     runs-on: ubuntu-latest
