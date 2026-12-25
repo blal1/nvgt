@@ -34,6 +34,7 @@
 #include "apple.h"
 #include "UI.h"
 #include "xplatform.h"
+#include <SDL3/SDL_messagebox.h>
 
 std::string platform_get_font() {
 	for (const char* path : {"/System/Library/Fonts/Supplemental/Arial.ttf", "/Library/Fonts/Arial.ttf", "/System/Library/Fonts/Supplemental/Verdana.ttf", "/System/Library/Fonts/Helvetica.ttc"}) if (Poco::File(path).exists()) return path;
@@ -444,14 +445,83 @@ bool screen_reader_speak(const std::string& text, bool interrupt) { return voice
 bool screen_reader_braille(const std::string& text) { return false; }
 bool screen_reader_silence() { return voice_over_speak("", true); }
 #endif
+std::string apple_button_name(const std::string& name) {
+	@autoreleasepool {
+		#if TARGET_OS_IOS
+		NSBundle* bundle = [NSBundle bundleForClass:[UIApplication class]];
+		#else
+		NSBundle* bundle = [NSBundle bundleForClass:[NSApplication class]];
+		#endif
+		const char* text = [[bundle localizedStringForKey:[NSString stringWithUTF8String:name.c_str()] value:nil table:nil] UTF8String];
+		return text ? text : name;
+	}
+}
+#if !TARGET_OS_IOS
+// The same dialog as that of SDL, except that shortcuts work together with the command key, and that one button can have several keys: a NSButton only has one, so a monitor takes care of the others.
+bool apple_message_box(const std::string& title, const std::string& text, const std::vector<message_box_button>& buttons, unsigned int flags, void* window, int& result) {
+	if (![NSThread isMainThread]) {
+		__block bool shown = false;
+		__block int pressed = -1;
+		dispatch_sync(dispatch_get_main_queue(), ^{ shown = apple_message_box(title, text, buttons, flags, window, pressed); });
+		if (shown) result = pressed;
+		return shown;
+	}
+	if (buttons.empty() || !NSApp) return false; // SDL has its own class for the application, which it can only use if it creates this object.
+	@autoreleasepool {
+		NSString* title_text = [NSString stringWithUTF8String:title.c_str()];
+		NSString* message = [NSString stringWithUTF8String:text.c_str()];
+		if (!title_text || !message) return false; // Not valid UTF-8.
+		const bool reversed = flags & SDL_MESSAGEBOX_BUTTONS_RIGHT_TO_LEFT;
+		NSAlert* alert = [[[NSAlert alloc] init] autorelease];
+		[alert setAlertStyle:flags & SDL_MESSAGEBOX_ERROR ? NSAlertStyleCritical : flags & SDL_MESSAGEBOX_WARNING ? NSAlertStyleWarning : NSAlertStyleInformational];
+		[alert setMessageText:title_text];
+		[alert setInformativeText:message];
+		NSButton* cancel_button = nil;
+		NSMutableDictionary<NSString*, NSButton*>* shortcuts = [NSMutableDictionary dictionary];
+		for (size_t i = 0; i < buttons.size(); i++) {
+			const message_box_button& info = buttons[reversed ? buttons.size() - 1 - i : i];
+			NSString* name = [NSString stringWithUTF8String:message_box_button_text(info.text, 0).c_str()];
+			if (!name) return false;
+			NSButton* button = [alert addButtonWithTitle:name];
+			[button setKeyEquivalent:info.is_default ? @"\r" : info.is_cancel ? @"\033" : @""]; // Without this, the first button would react to return and one with the English name Cancel to escape.
+			if (info.is_cancel && !cancel_button) cancel_button = button;
+			NSString* shortcut = [[NSString stringWithUTF8String:message_box_button_shortcut(info.text).c_str()] lowercaseString];
+			if ([shortcut length] == 0 || shortcuts[shortcut]) continue;
+			shortcuts[shortcut] = button;
+			if (info.is_default || info.is_cancel) continue;
+			[button setKeyEquivalent:shortcut];
+			[button setKeyEquivalentModifierMask:NSEventModifierFlagCommand];
+		}
+		id monitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent*(NSEvent* event) {
+			const NSEventModifierFlags modifiers = [event modifierFlags] & (NSEventModifierFlagCommand | NSEventModifierFlagOption | NSEventModifierFlagControl | NSEventModifierFlagShift);
+			NSButton* button = nil;
+			if (!modifiers && [event keyCode] == 53) button = cancel_button; // Escape
+			else if (modifiers == NSEventModifierFlagCommand) button = shortcuts[[[event charactersIgnoringModifiers] lowercaseString]];
+			if (!button) return event;
+			[button performClick:nil];
+			return nil;
+		}];
+		NSInteger clicked;
+		if (NSWindow* parent = (NSWindow*)window) {
+			[alert beginSheetModalForWindow:parent completionHandler:^(NSModalResponse response) { [NSApp stopModalWithCode:response]; }];
+			clicked = [NSApp runModalForWindow:parent];
+		} else clicked = [alert runModal];
+		if (monitor) [NSEvent removeMonitor:monitor];
+		NSInteger index = clicked - NSAlertFirstButtonReturn;
+		if (index < 0 || index >= (NSInteger)buttons.size()) result = -1;
+		else result = buttons[reversed ? buttons.size() - 1 - index : index].id;
+	}
+	return true;
+}
+#endif
 // The following code was originally taken from https://github.com/hammerspoon/hammerspoon under an MIT license, but has been heavily trimmed/modified for our simpler needs and basically consists of system API calls. It was then run through Claude to create the IOS version.
 #if !TARGET_OS_IOS
-std::string apple_input_box(const std::string& title, const std::string& message, const std::string& default_value, bool secure, bool readonly) {
+std::string apple_input_box(const std::string& title, const std::string& message, const std::string& default_value, const std::string& ok_button, const std::string& cancel_button, bool secure, bool readonly) {
 	NSAlert* alert = [[NSAlert alloc] init];
 	[alert setMessageText:[NSString stringWithUTF8String:title.c_str()]];
 	[alert setInformativeText:[NSString stringWithUTF8String:message.c_str()]];
-	[alert addButtonWithTitle:@"OK"];
-	[alert addButtonWithTitle:@"Cancel"];
+	[alert addButtonWithTitle:[NSString stringWithUTF8String:ok_button.c_str()]];
+	[alert addButtonWithTitle:[NSString stringWithUTF8String:cancel_button.c_str()]];
 	[[alert.buttons objectAtIndex:0] setKeyEquivalent:@"\r"]; // Return
 	[[alert.buttons objectAtIndex:1] setKeyEquivalent:@"\033"]; // Escape
 	NSTextField* input;
@@ -467,7 +537,7 @@ std::string apple_input_box(const std::string& title, const std::string& message
 	return "\xff"; // Either an error or we can't determine what was pressed.
 }
 #else
-std::string apple_input_box(const std::string& title, const std::string& message, const std::string& default_value, bool secure, bool readonly) {
+std::string apple_input_box(const std::string& title, const std::string& message, const std::string& default_value, const std::string& ok_button, const std::string& cancel_button, bool secure, bool readonly) {
 	__block std::string result = "\xff";
 	__block bool done = false;
 	__block UIWindow* alertWindow = nil;
@@ -486,12 +556,12 @@ std::string apple_input_box(const std::string& title, const std::string& message
 			if (sdlWindow) sdlWindow.hidden = NO;
 			done = true;
 		};
-		[alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+		[alert addAction:[UIAlertAction actionWithTitle:[NSString stringWithUTF8String:ok_button.c_str()] style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
 			NSString* text = alert.textFields.firstObject.text;
 			result = text ? [text UTF8String] : "";
 			dismiss();
 		}]];
-		[alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:^(UIAlertAction* action) {
+		[alert addAction:[UIAlertAction actionWithTitle:[NSString stringWithUTF8String:cancel_button.c_str()] style:UIAlertActionStyleCancel handler:^(UIAlertAction* action) {
 			dismiss();
 		}]];
 		// Create a dedicated window isolated from SDL's view hierarchy. Hidden (not key) so SDL retains key status,

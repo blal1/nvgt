@@ -18,10 +18,12 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include "message_box.h"
 #include "tts.h"
 
 bool screen_reader_is_speaking();
 uint64_t linux_idle_ticks();
+bool linux_message_box(const std::string& title, const std::string& text, const std::vector<message_box_button>& buttons, unsigned int flags, int& result); // Returns false if neither zenity nor kdialog can show it.
 std::string linux_input_box(const std::string& title, const std::string& text, const std::string& default_value); // Returns "\xff" if the dialog was canceled or could not be shown.
 bool linux_info_box(const std::string& title, const std::string& text, const std::string& value);
 

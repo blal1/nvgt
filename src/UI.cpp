@@ -51,6 +51,7 @@
 #include <Poco/Format.h>
 #include "input.h"
 #include "last_error.h"
+#include "message_box.h"
 #include "misc_functions.h"
 #include "nvgt_angelscript.h"
 #include "scriptstuff.h"
@@ -63,79 +64,96 @@
 #endif
 #include "anticheat.h"
 
-// In the name of a button, an ampersand before a letter or digit makes this character the shortcut of the button, && is one ampersand and any other ampersand stands for itself, so that "Save & quit" stays as it is. Only the first shortcut counts. Returns the name as it should be shown, or in the syntax of Windows controls if native_shortcuts is true.
-static std::string message_box_button_text(const std::string& label, bool native_shortcuts) {
-	std::string result;
-	bool has_shortcut = false;
-	for (size_t i = 0; i < label.size(); i++) {
-		if (label[i] != '&') {
-			result += label[i];
-			continue;
-		}
-		unsigned char next = i + 1 < label.size() ? label[i + 1] : 0;
-		if (!has_shortcut && (next >= 128 || (next >= '0' && next <= '9') || (next >= 'A' && next <= 'Z') || (next >= 'a' && next <= 'z'))) {
-			has_shortcut = true;
-			if (native_shortcuts) result += '&';
-			continue;
-		}
-		if (next == '&') i++;
-		result += native_shortcuts ? "&&" : "&";
-	}
-	return result;
-}
-#ifdef _WIN32
-// Shows the dialog of Windows itself, with the same preparations as SDL_ShowMessageBox. Returns false if SDL should do it instead, which is also the case when it was told to use another video driver such as dummy.
-static bool native_message_box(const std::string& title, const std::string& text, const std::vector<win_message_box_button>& buttons, unsigned int flags, bool system_names, int& result) {
+// Shows a message box of the system itself, with the same preparations as SDL_ShowMessageBox. Returns false if SDL should do it instead, which is also the case when it was told to use another video driver such as dummy.
+static bool native_message_box(const std::string& title, const std::string& text, const std::vector<message_box_button>& buttons, unsigned int flags, bool system_names, int& result) {
+	#ifndef NVGT_MOBILE
 	const char* driver = SDL_GetCurrentVideoDriver();
 	if (!driver) driver = SDL_GetHint(SDL_HINT_VIDEO_DRIVER);
+	#ifdef _WIN32
 	if (driver && *driver && !strstr(driver, "windows")) return false;
+	#elif defined(__APPLE__)
+	if (driver && *driver && !strstr(driver, "cocoa")) return false;
+	if (SDL_IsMainThread()) InputInit(); // Creates the application object.
+	#else
+	if (driver && *driver && !strstr(driver, "x11") && !strstr(driver, "wayland")) return false;
+	#endif
 	SDL_Window* focused = SDL_GetKeyboardFocus();
 	bool relative_mouse = focused && SDL_GetWindowRelativeMouseMode(focused), cursor_visible = SDL_CursorVisible();
 	if (relative_mouse) SDL_SetWindowRelativeMouseMode(focused, false);
 	if (!cursor_visible) SDL_ShowCursor();
 	SDL_ResetKeyboard();
+	#ifdef _WIN32
 	bool shown = win_message_box(title, text, buttons, flags, system_names, g_window ? g_window->get_native_window() : nullptr, result);
+	#elif defined(__APPLE__)
+	bool shown = apple_message_box(title, text, buttons, flags, g_window ? g_window->get_native_window() : nullptr, result);
+	#else
+	bool shown = linux_message_box(title, text, buttons, flags, result);
+	#endif
 	if (focused) SDL_RaiseWindow(focused);
 	if (!cursor_visible) SDL_HideCursor();
 	if (relative_mouse) SDL_SetWindowRelativeMouseMode(focused, true);
 	return shown;
+	#else
+	return false;
+	#endif
 }
-#endif
-// If system_names is true, the buttons are some of OK, Yes, No and Cancel, and get their names in the user's language where the system provides them.
+// Returns OK, Cancel, Yes, No or Close in the user's language, with an ampersand before the shortcut if the system gives one.
+static std::string system_button_name(const std::string& name) {
+	std::string result;
+	#ifdef _WIN32
+	result = win_button_name(name);
+	#elif defined(__APPLE__)
+	result = apple_button_name(name);
+	#elif defined(__ANDROID__)
+	result = android_button_name(name);
+	#endif
+	// A system also answers in English when it has no translation, or on Apple systems when the bundle of the game doesn't declare the user's language.
+	if (!result.empty() && message_box_button_text(result, 0) != name) return result;
+	std::vector<std::string> languages;
+	SDL_Locale** locales = SDL_GetPreferredLocales(nullptr);
+	for (int i = 0; locales && locales[i]; i++) languages.push_back(std::string(locales[i]->language) + (locales[i]->country ? std::string("-") + locales[i]->country : ""));
+	SDL_free(locales);
+	std::string translated = message_box_translate_button(name, languages);
+	return translated == name && !result.empty() ? result : translated;
+}
+// If system_names is true, the buttons are some of OK, Yes, No and Cancel, and get their names in the user's language.
 static int show_message_box(const std::string& title, const std::string& text, const std::vector<std::string>& buttons, unsigned int mb_flags, bool system_names) {
 	// Start with the buttons.
-	std::vector<SDL_MessageBoxButtonData> sdlbuttons;
-	std::vector<std::string> names;
-	names.reserve(buttons.size()); // SDL's buttons point to these strings.
-	#ifdef _WIN32
-	std::vector<win_message_box_button> native_buttons;
-	#endif
+	std::vector<message_box_button> native_buttons;
 	for (int i = 0; i < buttons.size(); i++) {
 		const std::string& btn = buttons[i];
 		int skip = 0;
-		unsigned int button_flag = 0;
+		message_box_button button = {"", i + 1, false, false};
 		if (!btn.empty() && !btn[0]) continue; // Don't show this button while still increasing button ID, useful for disabling options without modifying result checking code that may contain magic button ID numbers.
 		if (btn.substr(0, 1) == "`") {
-			button_flag |= SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT;
+			button.is_default = true;
 			skip += 1;
 		}
 		if (btn.substr(skip, 1) == "~") {
-			button_flag |= SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT;
+			button.is_cancel = true;
 			skip += 1;
 		}
-		SDL_MessageBoxButtonData& sdlbtn = sdlbuttons.emplace_back();
-		sdlbtn.flags = button_flag;
-		sdlbtn.buttonID = i + 1;
-		sdlbtn.text = names.emplace_back(message_box_button_text(btn.substr(skip), false)).c_str();
-		#ifdef _WIN32
-		native_buttons.push_back({message_box_button_text(btn.substr(skip), true), i + 1, (button_flag & SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT) != 0, (button_flag & SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT) != 0});
-		#endif
+		button.text = message_box_button_text(btn.substr(skip), '&');
+		native_buttons.push_back(button);
 	}
-	int ret;
+	int ret = -1;
 	#ifdef _WIN32
-	if (native_message_box(title, text, native_buttons, mb_flags, system_names, ret)) return ret;
-	if (!(mb_flags & SDL_MESSAGEBOX_BUTTONS_RIGHT_TO_LEFT)) mb_flags |= SDL_MESSAGEBOX_BUTTONS_LEFT_TO_RIGHT; // SDL only has another order by default on Windows.
+	if (native_message_box(title, text, native_buttons, mb_flags, system_names, ret)) return ret; // Uses the buttons of the system, which it recognizes by their English names.
 	#endif
+	if (system_names) {
+		for (message_box_button& button : native_buttons) button.text = system_button_name(button.text);
+		message_box_add_shortcuts(native_buttons);
+	}
+	#ifdef _WIN32
+	if (!(mb_flags & SDL_MESSAGEBOX_BUTTONS_RIGHT_TO_LEFT)) mb_flags |= SDL_MESSAGEBOX_BUTTONS_LEFT_TO_RIGHT; // SDL only has another order by default on Windows.
+	#else
+	if (native_message_box(title, text, native_buttons, mb_flags, system_names, ret)) return ret;
+	#endif
+	std::vector<SDL_MessageBoxButtonData> sdlbuttons;
+	for (message_box_button& button : native_buttons) {
+		button.text = message_box_button_text(button.text, 0);
+		sdlbuttons.push_back({(button.is_default ? SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT : 0) | (button.is_cancel ? SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT : 0), button.id, button.text.c_str()});
+	}
 	SDL_MessageBoxData box = {mb_flags, g_window ? g_window->get_sdl_window() : nullptr, title.c_str(), text.c_str(), int(sdlbuttons.size()), sdlbuttons.data(), NULL};
 	if (!SDL_ShowMessageBox(&box, &ret)) return -1;
 	return ret;
@@ -267,11 +285,13 @@ void next_keyboard_layout() {
 // None of the platform dialogs behind input_box and info_box have any options yet, so flags is only there to match what is registered with scripts.
 std::string input_box(const std::string& title, const std::string& text, const std::string& default_value, uint64_t flags) {
 	#ifdef _WIN32
-	std::wstring titleU, textU, valueU;
+	std::wstring titleU, textU, valueU, okU, cancelU;
 	Poco::UnicodeConverter::convert(title, titleU);
 	Poco::UnicodeConverter::convert(text, textU);
 	Poco::UnicodeConverter::convert(default_value, valueU);
-	InputBoxResult r = InputBox(titleU, textU, valueU);
+	Poco::UnicodeConverter::convert(system_button_name("OK"), okU);
+	Poco::UnicodeConverter::convert(system_button_name("Cancel"), cancelU);
+	InputBoxResult r = InputBox(titleU, textU, valueU, okU, cancelU);
 	if (g_window) g_window->raise();
 	if (r == InputBoxResult::canceled) set_last_error(LAST_ERROR_CANCELED, "the user canceled the dialog");
 	if (r != InputBoxResult::accepted) return "";
@@ -279,7 +299,7 @@ std::string input_box(const std::string& title, const std::string& text, const s
 	Poco::UnicodeConverter::convert(valueU, resultA);
 	return resultA;
 	#elif defined(__APPLE__)
-	std::string r = apple_input_box(title, text, default_value, false, false);
+	std::string r = apple_input_box(title, text, default_value, system_button_name("OK"), system_button_name("Cancel"), false, false);
 	if (g_window) g_window->raise();
 	if (r == "\xff") {
 		set_last_error(LAST_ERROR_CANCELED, "the user canceled the dialog");
@@ -287,7 +307,7 @@ std::string input_box(const std::string& title, const std::string& text, const s
 	}
 	return r;
 	#elif defined(__ANDROID__)
-	return android_input_box(title, text, default_value);
+	return android_input_box(title, text, default_value, system_button_name("OK"), system_button_name("Cancel"));
 	#else
 	std::string r = linux_input_box(title, text, default_value);
 	if (g_window) g_window->raise();
@@ -300,18 +320,19 @@ std::string input_box(const std::string& title, const std::string& text, const s
 }
 bool info_box(const std::string& title, const std::string& text, const std::string& value, uint64_t flags) {
 	#ifdef _WIN32
-	std::wstring titleU, textU, valueU;
+	std::wstring titleU, textU, valueU, closeU;
 	Poco::UnicodeConverter::convert(title, titleU);
 	Poco::UnicodeConverter::convert(text, textU);
 	Poco::UnicodeConverter::convert(value, valueU);
-	bool r = InfoBox(titleU, textU, valueU);
+	Poco::UnicodeConverter::convert(system_button_name("Close"), closeU);
+	bool r = InfoBox(titleU, textU, valueU, closeU);
 	if (g_window) g_window->raise();
 	return r;
 	#elif defined(__APPLE__)
-	apple_input_box(title, text, value, false, false);
+	apple_input_box(title, text, value, system_button_name("OK"), system_button_name("Cancel"), false, false);
 	return true;
 	#elif defined(__ANDROID__)
-	return android_info_box(title, text, value);
+	return android_info_box(title, text, value, system_button_name("Close"));
 	#else
 	bool r = linux_info_box(title, text, value);
 	if (g_window) g_window->raise();

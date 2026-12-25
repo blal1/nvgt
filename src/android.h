@@ -24,8 +24,9 @@ bool android_screen_reader_silence();
 std::vector<std::string> android_get_tts_engine_packages();
 
 // New functions moved from UI.cpp
-std::string android_input_box(const std::string& title, const std::string& text, const std::string& default_value);
-bool android_info_box(const std::string& title, const std::string& text, const std::string& value);
+std::string android_input_box(const std::string& title, const std::string& text, const std::string& default_value, const std::string& ok_button, const std::string& cancel_button);
+bool android_info_box(const std::string& title, const std::string& text, const std::string& value, const std::string& close_button);
+std::string android_button_name(const std::string& name); // The name that the system gives to a button, or an empty string if it is unknown.
 bool android_is_window_active();
 std::string android_get_device_id(); // ANDROID_ID, which differs for each signing key and user, or an empty string.
 

@@ -12,6 +12,8 @@
 
 #pragma once
 #include <string>
+#include <vector>
+#include "message_box.h"
 #include "tts.h"
 class asIScriptEngine;
 class CScriptArray;
@@ -21,7 +23,9 @@ bool voice_over_is_running();
 bool voice_over_speak(const std::string& message, bool interrupt = true);
 void voice_over_window_created(game_window* window);
 void voice_over_speech_shutdown();
-std::string apple_input_box(const std::string& title, const std::string& message, const std::string& default_value = "", bool secure = false, bool readonly = false);
+std::string apple_input_box(const std::string& title, const std::string& message, const std::string& default_value, const std::string& ok_button, const std::string& cancel_button, bool secure = false, bool readonly = false);
+std::string apple_button_name(const std::string& name); // The name that the system gives to a button such as OK or Cancel, or the same name if it is unknown.
+bool apple_message_box(const std::string& title, const std::string& text, const std::vector<message_box_button>& buttons, unsigned int flags, void* window, int& result); // MacOS only. Returns false if it can't be shown.
 std::string apple_get_vendor_id(); // IOS only, the identifierForVendor or an empty string if it isn't available.
 
 // Definition for AVTTSVoice class created by Gruia Chiscop on 6/6/24.

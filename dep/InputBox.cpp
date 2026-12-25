@@ -24,6 +24,8 @@ struct dialog_data {
 	const std::wstring& prompt;
 	std::wstring& text;
 	bool read_only;
+	const std::wstring& ok_button; // Not used if read_only is true.
+	const std::wstring& cancel_button;
 	HFONT font = nullptr;
 };
 
@@ -65,9 +67,9 @@ bool create_controls(HWND dialog, dialog_data& data) {
 	SetWindowTextW(text, data.text.c_str());
 	y += text_height + margin;
 	int x = margin + width - button_width;
-	if (!add_control(dialog, data, L"button", data.read_only ? L"Close" : L"Cancel", WS_TABSTOP | (data.read_only ? BS_DEFPUSHBUTTON : BS_PUSHBUTTON), 0, IDCANCEL, x, y, button_width, button_height)) return false;
+	if (!add_control(dialog, data, L"button", data.cancel_button.c_str(), WS_TABSTOP | (data.read_only ? BS_DEFPUSHBUTTON : BS_PUSHBUTTON), 0, IDCANCEL, x, y, button_width, button_height)) return false;
 	if (!data.read_only) {
-		HWND ok = add_control(dialog, data, L"button", L"OK", WS_TABSTOP | BS_DEFPUSHBUTTON, 0, IDOK, x - button_width - scale(8), y, button_width, button_height);
+		HWND ok = add_control(dialog, data, L"button", data.ok_button.c_str(), WS_TABSTOP | BS_DEFPUSHBUTTON, 0, IDOK, x - button_width - scale(8), y, button_width, button_height);
 		if (!ok) return false;
 		SetWindowPos(ok, text, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); // OK is before cancel.
 	}
@@ -120,19 +122,19 @@ INT_PTR show(dialog_data& data, HWND owner) {
 }
 }
 
-InputBoxResult InputBox(const std::wstring& caption, const std::wstring& prompt, std::wstring& text, HWND owner) {
-	dialog_data data = {caption, prompt, text, false};
+InputBoxResult InputBox(const std::wstring& caption, const std::wstring& prompt, std::wstring& text, const std::wstring& ok_button, const std::wstring& cancel_button, HWND owner) {
+	dialog_data data = {caption, prompt, text, false, ok_button, cancel_button};
 	INT_PTR result = show(data, owner);
 	return result == IDOK ? InputBoxResult::accepted : result == IDCANCEL ? InputBoxResult::canceled : InputBoxResult::failed;
 }
 
-bool InfoBox(const std::wstring& caption, const std::wstring& prompt, const std::wstring& text, HWND owner) {
+bool InfoBox(const std::wstring& caption, const std::wstring& prompt, const std::wstring& text, const std::wstring& close_button, HWND owner) {
 	std::wstring lines; // The control only breaks lines at \r\n.
 	lines.reserve(text.size());
 	for (size_t i = 0; i < text.size(); i++) {
 		if (text[i] == L'\n' && (i == 0 || text[i - 1] != L'\r')) lines += L'\r';
 		lines += text[i];
 	}
-	dialog_data data = {caption, prompt, lines, true};
+	dialog_data data = {caption, prompt, lines, true, close_button, close_button};
 	return show(data, owner) == IDCANCEL;
 }

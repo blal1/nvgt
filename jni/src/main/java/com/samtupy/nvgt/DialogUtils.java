@@ -24,7 +24,14 @@ public final class DialogUtils {
 		return sw.toString();
 	}
 
-	public static CompletableFuture<String> inputBox(Activity activity, String caption, String prompt, String defaultText) {
+	// android.R.string.yes and no are not used because their texts are OK and Cancel.
+	public static String getButtonName(Activity activity, String name) {
+		if (name.equals("OK")) return activity.getString(android.R.string.ok);
+		if (name.equals("Cancel")) return activity.getString(android.R.string.cancel);
+		return "";
+	}
+
+	public static CompletableFuture<String> inputBox(Activity activity, String caption, String prompt, String defaultText, String okButton, String cancelButton) {
 		Objects.requireNonNull(activity, "activity");
 		Objects.requireNonNull(caption, "caption");
 		Objects.requireNonNull(prompt, "prompt");
@@ -40,10 +47,10 @@ public final class DialogUtils {
 				.setMessage(prompt)
 				.setView(edit)
 				.setCancelable(true)
-				.setPositiveButton("OK", (dlg, which) ->
+				.setPositiveButton(okButton, (dlg, which) ->
 					result.complete(edit.getText().toString())
 				)
-				.setNegativeButton("Cancel", (dlg, which) ->
+				.setNegativeButton(cancelButton, (dlg, which) ->
 					result.complete("\u00FF")
 				)
 				.setOnCancelListener(dlg ->
@@ -57,10 +64,10 @@ public final class DialogUtils {
 
 /**
 	 * Displays a modal information dialog with title, prompt, and multi-line text.
-	 * Resolves when the user taps "Close".
+	 * Resolves when the user taps the close button.
 	 */
 
-	public static CompletableFuture<Void> infoBox(Activity activity, String caption, String prompt, String text) {
+	public static CompletableFuture<Void> infoBox(Activity activity, String caption, String prompt, String text, String closeButton) {
 		Objects.requireNonNull(activity, "activity");
 		Objects.requireNonNull(caption, "caption");
 		Objects.requireNonNull(prompt, "prompt");
@@ -85,7 +92,7 @@ public final class DialogUtils {
 				.setTitle(caption)
 				.setView(container)
 				.setCancelable(true)
-				.setPositiveButton("Close", (dlg, which) -> {
+				.setPositiveButton(closeButton, (dlg, which) -> {
 					done.complete(null);
 				})
 				.setOnCancelListener(dlg -> done.complete(null))
@@ -94,17 +101,17 @@ public final class DialogUtils {
 		return done;
 	}
 
-	public static String inputBoxSync(Activity activity, String caption, String prompt, String defaultText) {
+	public static String inputBoxSync(Activity activity, String caption, String prompt, String defaultText, String okButton, String cancelButton) {
 		try {
-			return inputBox(activity, caption, prompt, defaultText).get();
+			return inputBox(activity, caption, prompt, defaultText, okButton, cancelButton).get();
 		} catch (Exception e) {
 			return "\u00FF";
 		}
 	}
 
-	public static void infoBoxSync(Activity activity, String caption, String prompt, String text) {
+	public static void infoBoxSync(Activity activity, String caption, String prompt, String text, String closeButton) {
 		try {
-			infoBox(activity, caption, prompt, text).get();
+			infoBox(activity, caption, prompt, text, closeButton).get();
 		} catch (Exception ignored) { }
 	}
 

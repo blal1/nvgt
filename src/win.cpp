@@ -280,6 +280,14 @@ uint64_t system_running_milliseconds() {
 	return GetTickCount64();
 }
 
+std::string win_button_name(const std::string& name) {
+	int index = name == "OK" ? 0 : name == "Cancel" ? 1 : name == "Yes" ? 5 : name == "No" ? 6 : name == "Close" ? 7 : -1;
+	auto get_string = (const wchar_t*(WINAPI*)(int))GetProcAddress(GetModuleHandleW(L"user32.dll"), "MB_GetString"); // Documented, but in no header.
+	const wchar_t* text = index > -1 && get_string ? get_string(index) : nullptr;
+	std::string result;
+	if (text) Poco::UnicodeConverter::convert(text, result);
+	return result;
+}
 // Only version 6 of the common controls has task dialogs, and a program gets version 5 unless a manifest asks for the newer one. The manifest in nvgt.rc is only activated while a message box is shown, so nothing else in the process changes.
 static HANDLE common_controls_context() {
 	static HANDLE context = []() {
@@ -295,7 +303,7 @@ static HANDLE common_controls_context() {
 	}();
 	return context;
 }
-bool win_message_box(const std::string& title, const std::string& text, const std::vector<win_message_box_button>& buttons, unsigned int flags, bool system_names, HWND owner, int& result) {
+bool win_message_box(const std::string& title, const std::string& text, const std::vector<message_box_button>& buttons, unsigned int flags, bool system_names, HWND owner, int& result) {
 	const int first_id = 100; // Lower numbers are those of the system's buttons.
 	std::wstring title_u, text_u;
 	Poco::UnicodeConverter::convert(title, title_u);
@@ -306,7 +314,7 @@ bool win_message_box(const std::string& title, const std::string& text, const st
 	TASKDIALOGCONFIG config = {};
 	int cancel_result = -1;
 	for (size_t i = 0; i < buttons.size(); i++) {
-		const win_message_box_button& button = buttons[i];
+		const message_box_button& button = buttons[i];
 		int id = first_id + int(i);
 		if (system_names) {
 			if (button.text == "OK") {
@@ -361,7 +369,7 @@ bool win_message_box(const std::string& title, const std::string& text, const st
 	else if (pressed >= first_id && pressed - first_id < int(buttons.size())) result = buttons[pressed - first_id].id;
 	else if (system_names) {
 		const char* name = pressed == IDOK ? "OK" : pressed == IDYES ? "Yes" : "No";
-		for (const win_message_box_button& button : buttons) if (button.text == name) result = button.id;
+		for (const message_box_button& button : buttons) if (button.text == name) result = button.id;
 	}
 	return true;
 }

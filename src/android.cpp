@@ -127,11 +127,27 @@ bool android_screen_reader_silence() {
 	return env->CallStaticBooleanMethod(g_tts_class, g_mid_screen_reader_silence);
 }
 
-std::string android_input_box(const std::string& title, const std::string& text, const std::string& default_value) {
+std::string android_button_name(const std::string& name) {
+	try {
+		android_setup_jni();
+		JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
+		jmethodID mid = env->GetStaticMethodID(g_dialog_utils_class, "getButtonName", "(Landroid/app/Activity;Ljava/lang/String;)Ljava/lang/String;");
+		check_jni_exception(env, "GetStaticMethodID getButtonName");
+		LocalRef<jobject> activity(env, (jobject)SDL_GetAndroidActivity());
+		LocalRef<jstring> jname(env, env->NewStringUTF(name.c_str()));
+		LocalRef<jstring> jresult(env, static_cast<jstring>(env->CallStaticObjectMethod(g_dialog_utils_class, mid, activity.get(), jname.get())));
+		check_jni_exception(env, "CallStaticObjectMethod getButtonName");
+		return from_jstring(env, jresult.get());
+	} catch (std::exception&) {
+		return "";
+	}
+}
+
+std::string android_input_box(const std::string& title, const std::string& text, const std::string& default_value, const std::string& ok_button, const std::string& cancel_button) {
 	android_setup_jni();
 	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
 	
-	jmethodID mid = env->GetStaticMethodID(g_dialog_utils_class, "inputBoxSync", "(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
+	jmethodID mid = env->GetStaticMethodID(g_dialog_utils_class, "inputBoxSync", "(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
 	if (!mid) {
 		check_jni_exception(env, "GetStaticMethodID inputBoxSync");
 		throw JNIException("Unable to find inputBoxSync method");
@@ -141,8 +157,10 @@ std::string android_input_box(const std::string& title, const std::string& text,
 	LocalRef<jstring> caption(env, env->NewStringUTF(title.c_str()));
 	LocalRef<jstring> prompt(env, env->NewStringUTF(text.c_str()));
 	LocalRef<jstring> default_text(env, env->NewStringUTF(default_value.c_str()));
+	LocalRef<jstring> ok(env, env->NewStringUTF(ok_button.c_str()));
+	LocalRef<jstring> cancel(env, env->NewStringUTF(cancel_button.c_str()));
 
-	LocalRef<jstring> jresult(env, static_cast<jstring>(env->CallStaticObjectMethod(g_dialog_utils_class, mid, activity.get(), caption.get(), prompt.get(), default_text.get())));
+	LocalRef<jstring> jresult(env, static_cast<jstring>(env->CallStaticObjectMethod(g_dialog_utils_class, mid, activity.get(), caption.get(), prompt.get(), default_text.get(), ok.get(), cancel.get())));
 	check_jni_exception(env, "CallStaticObjectMethod inputBoxSync");
 	
 	std::string result = from_jstring(env, jresult.get());
@@ -155,11 +173,11 @@ std::string android_input_box(const std::string& title, const std::string& text,
 	return result;
 }
 
-bool android_info_box(const std::string& title, const std::string& text, const std::string& value) {
+bool android_info_box(const std::string& title, const std::string& text, const std::string& value, const std::string& close_button) {
 	android_setup_jni();
 	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
 
-	jmethodID mid = env->GetStaticMethodID(g_dialog_utils_class, "infoBoxSync", "(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
+	jmethodID mid = env->GetStaticMethodID(g_dialog_utils_class, "infoBoxSync", "(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
 	if (!mid) {
 		check_jni_exception(env, "GetStaticMethodID infoBoxSync");
 		throw JNIException("Unable to find infoBoxSync method");
@@ -169,8 +187,9 @@ bool android_info_box(const std::string& title, const std::string& text, const s
 	LocalRef<jstring> caption(env, env->NewStringUTF(title.c_str()));
 	LocalRef<jstring> prompt(env, env->NewStringUTF(text.c_str()));
 	LocalRef<jstring> info(env, env->NewStringUTF(value.c_str()));
+	LocalRef<jstring> close(env, env->NewStringUTF(close_button.c_str()));
 
-	env->CallStaticVoidMethod(g_dialog_utils_class, mid, activity.get(), caption.get(), prompt.get(), info.get());
+	env->CallStaticVoidMethod(g_dialog_utils_class, mid, activity.get(), caption.get(), prompt.get(), info.get(), close.get());
 	check_jni_exception(env, "CallStaticVoidMethod infoBoxSync");
 	return true;
 }

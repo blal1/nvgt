@@ -12,6 +12,7 @@
 
 #if !defined(__ANDROID__) && (defined(__linux__) || defined(__unix__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__) || defined(__DragonFly__))
 #include "linux.h"
+#include "message_box.h"
 #include "tts.h"
 #include "UI.h" // wait
 #include <algorithm>
@@ -312,7 +313,7 @@ void register_native_tts() { tts_engine_register("speechd", []() -> shared_ptr<t
 
 // There is no native dialog api that every Linux desktop shares, so just like SDL does for message boxes, we launch zenity or failing that kdialog. SDL_CreateProcess passes each argument straight to the program with no shell in between, and script provided text is always joined to its option as in --title=text so that it can't be mistaken for another option.
 // Returns the program's exit code, or -1 if it couldn't be started or didn't exit normally.
-static int run_dialog(const vector<string>& args, const string& input, string& output) {
+static int run_dialog(const vector<string>& args, const string& input, string& output, const vector<pair<string, string>>& environment = {}) {
 	vector<const char*> argv;
 	for (const string& arg : args) argv.push_back(arg.c_str());
 	argv.push_back(nullptr);
@@ -321,8 +322,12 @@ static int run_dialog(const vector<string>& args, const string& input, string& o
 	SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, argv.data());
 	SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDIN_NUMBER, input.empty() ? SDL_PROCESS_STDIO_NULL : SDL_PROCESS_STDIO_APP);
 	SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER, SDL_PROCESS_STDIO_APP);
+	SDL_Environment* variables = environment.empty() ? nullptr : SDL_CreateEnvironment(true);
+	for (const auto& variable : environment) if (variables) SDL_SetEnvironmentVariable(variables, variable.first.c_str(), variable.second.c_str(), true);
+	if (variables) SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ENVIRONMENT_POINTER, variables);
 	SDL_Process* process = SDL_CreateProcessWithProperties(props);
 	SDL_DestroyProperties(props);
+	SDL_DestroyEnvironment(variables);
 	if (!process) return -1;
 	// Both pipes are non-blocking, so service them while pumping events to stop the desktop from reporting the game window as unresponsive. The program closes its output when it exits.
 	SDL_IOStream* in = input.empty() ? nullptr : SDL_GetProcessInput(process);
@@ -350,16 +355,6 @@ static int run_dialog(const vector<string>& args, const string& input, string& o
 	return exit_code == 255 ? -1 : exit_code; // Both programs exit with -1 when they reject their arguments or fail to create the dialog.
 }
 
-// Both programs expand backslash escapes in label text, and zenity also treats an underscore as the marker of an access key.
-static string escape_dialog_label(const string& text, bool escape_underscores) {
-	string result;
-	for (char c : text) {
-		if (c == '\\' || (c == '_' && escape_underscores)) result += c;
-		result += c;
-	}
-	return result;
-}
-
 string linux_input_box(const string& title, const string& text, const string& default_value) {
 	string output;
 	int exit_code = run_dialog({"zenity", "--entry", "--title=" + title, "--text=" + escape_dialog_label(text, true), "--entry-text=" + default_value}, "", output);
@@ -381,6 +376,18 @@ bool linux_info_box(const string& title, const string& text, const string& value
 	int exit_code = run_dialog({"zenity", "--text-info", "--title=" + title}, content, output);
 	if (exit_code < 0) exit_code = run_dialog({"kdialog", "--title=" + title, "--textbox=-"}, content, output);
 	return exit_code >= 0;
+}
+
+// SDL's own message boxes also use zenity, but only with buttons that no key is connected to, and without it they are drawn directly on the screen, where Orca can't read them. The buttons of both programs have access keys. GTK is not loaded into this process because it could conflict with the version that a plugin or the tray icons of SDL have loaded.
+bool linux_message_box(const string& title, const string& text, const vector<message_box_button>& buttons, unsigned int flags, int& result) {
+	if (buttons.empty()) return false;
+	for (const char* icon_option : {"--icon-name", "--icon"}) {
+		string output;
+		if (zenity_message_box_result(run_dialog(zenity_message_box_command(title, text, buttons, flags, icon_option), "", output, g_zenity_environment), output, buttons, result)) return true;
+	}
+	vector<string> args = kdialog_message_box_command(title, text, buttons, flags);
+	string output;
+	return !args.empty() && kdialog_message_box_result(run_dialog(args, "", output), output, buttons, result);
 }
 
 uint64_t system_running_milliseconds() {

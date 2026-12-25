@@ -1,4 +1,4 @@
-// AI generated test of message_box, alert and question on Windows. The dialogs are shown by data/message_box.nvgt, where nobody can see them. On other systems they need a screen, so nothing is tested there.
+// AI generated test of message_box, alert, question, input_box and info_box on Windows. The dialogs are shown by data/message_box.nvgt, where nobody can see them. On other systems they need a screen, so nothing is tested there.
 void test_message_box() {
 	if (!system_is_windows) return;
 	process@ p = run({SCRIPT_EXECUTABLE, "data/message_box.nvgt"}, PROCESS_CAPTURE);
@@ -28,6 +28,12 @@ void test_message_box() {
 	};
 	for (uint i = 0; i < expected.length(); i++) assert(text.find(expected[i]) > -1, "expected " + expected[i] + " in\n" + text);
 	assert(text.find("[Yes] [Save & quit]") > -1, text);
+	// The buttons of input_box and info_box have the names that Windows gives to them.
+	string[]@ names = text.split("system: ")[1].split("\n")[0].trim_whitespace().split("|");
+	assert(names.length() == 3 and !names[0].empty() and !names[1].empty() and !names[2].empty(), text);
+	assert(text.find("input enter: " + names[0] + "|" + names[1] + " focus début result 1") > -1, text);
+	assert(text.find("input escape: " + names[0] + "|" + names[1] + " focus début result -12") > -1, text);
+	assert(text.find("info: " + names[2] + " focus début result 1") > -1, text);
 	// SDL's own message box replaces the one of the system when it can't be shown. It has no shortcuts and shows every name as it is.
 	assert(regexp_match(text, "(?s).*sdl: [^\n]*Yes[^\n]*R && D[^\n]*S && T[^\n]* focus Yes result 2.*"), text);
 	// The names of the other buttons depend on the language of the system.

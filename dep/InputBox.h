@@ -16,7 +16,8 @@
 #include <string>
 
 enum class InputBoxResult { accepted, canceled, failed };
+// In the names of the buttons, an ampersand precedes the shortcut.
 // Lets the user edit text, which is only changed if they accept the dialog.
-InputBoxResult InputBox(const std::wstring& caption, const std::wstring& prompt, std::wstring& text, HWND owner = nullptr);
+InputBoxResult InputBox(const std::wstring& caption, const std::wstring& prompt, std::wstring& text, const std::wstring& ok_button, const std::wstring& cancel_button, HWND owner = nullptr);
 // Shows text in a read only field, returns false if the dialog couldn't be shown.
-bool InfoBox(const std::wstring& caption, const std::wstring& prompt, const std::wstring& text, HWND owner = nullptr);
+bool InfoBox(const std::wstring& caption, const std::wstring& prompt, const std::wstring& text, const std::wstring& close_button, HWND owner = nullptr);
