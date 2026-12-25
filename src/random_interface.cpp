@@ -22,6 +22,7 @@
 #include <sstream>
 #include <vector>
 
+#include "last_error.h"
 #include "random.h"
 
 // Wrapper class to make script objects compatible with random_interface
@@ -245,6 +246,10 @@ std::string random_pcg::get_state() const {
 	return ostr.str();
 }
 
+static bool invalid_state() {
+	set_last_error(LAST_ERROR_INVALID_DATA, "this isn't the state of a random number generator of this type");
+	return false;
+}
 bool random_pcg::set_state(const std::string& state) {
 	if (state.empty()) {
 		seed(random_seed());
@@ -257,7 +262,7 @@ bool random_pcg::set_state(const std::string& state) {
 	while (dec.get(c))
 		r.push_back(static_cast<uint8_t>(c));
 	if (r.size() != sizeof(gen.state))
-		return false;
+		return invalid_state();
 	memcpy(&gen.state[0], &r[0], sizeof(gen.state));
 	return true;
 }
@@ -309,7 +314,7 @@ bool random_well::set_state(const std::string& state) {
 	while (dec.get(c))
 		r.push_back(static_cast<uint8_t>(c));
 	if (r.size() != sizeof(gen))
-		return false;
+		return invalid_state();
 	memcpy(&gen, &r[0], sizeof(gen));
 	return true;
 }
@@ -362,7 +367,7 @@ bool random_gamerand::set_state(const std::string& state) {
 	while (dec.get(c))
 		r.push_back(static_cast<uint8_t>(c));
 	if (r.size() != sizeof(gen))
-		return false;
+		return invalid_state();
 	memcpy(&gen, &r[0], sizeof(gen));
 	return true;
 }
@@ -431,7 +436,7 @@ bool random_xorshift::set_state(const std::string& state) {
 	while (dec.get(c))
 		r.push_back(static_cast<uint8_t>(c));
 	if (r.size() != sizeof(gen))
-		return false;
+		return invalid_state();
 	memcpy(&gen, &r[0], sizeof(gen));
 	return true;
 }

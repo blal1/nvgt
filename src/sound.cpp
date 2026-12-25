@@ -215,7 +215,9 @@ bool refresh_audio_devices() {
 		g_sound_script_input_devices = CScriptArray::Create(get_array_type("array<string>"));
 	else
 		g_sound_script_input_devices->Resize(0);
-	return (g_soundsystem_last_error = ma_context_enumerate_devices(&g_sound_context, ma_device_enum_callback, nullptr)) == MA_SUCCESS;
+	if ((g_soundsystem_last_error = ma_context_enumerate_devices(&g_sound_context, ma_device_enum_callback, nullptr)) == MA_SUCCESS) return true;
+	set_last_sound_error(g_soundsystem_last_error, "the sound devices");
+	return false;
 }
 CScriptArray *get_sound_input_devices() {
 	if (!init_soundsystem())
@@ -577,7 +579,9 @@ public:
 			g_soundsystem_last_error = ma_device_init(&g_sound_context, &cfg, old_dev); // Try to at least initialize the default device so as not to leave useless engine.
 			if (g_soundsystem_last_error != MA_SUCCESS) g_soundsystem_last_error = init_null_device(cfg, old_dev);
 		}
-		return (g_soundsystem_last_error = ma_engine_start(&*engine)) == MA_SUCCESS;
+		if ((g_soundsystem_last_error = ma_engine_start(&*engine)) == MA_SUCCESS) return true;
+		set_last_sound_error(g_soundsystem_last_error, "sound device " + std::to_string(device));
+		return false;
 	}
 	bool read(void *buffer, unsigned long long frame_count, unsigned long long *frames_read) override { return engine ? (g_soundsystem_last_error = ma_engine_read_pcm_frames(&*engine, buffer, frame_count, frames_read)) == MA_SUCCESS : false; }
 	CScriptArray *read_script(unsigned long long frame_count) override {
@@ -1021,6 +1025,7 @@ public:
 	}
 	virtual bool open_stream(datastream* ds, unsigned int sample_rate = 0, unsigned int channels = 0) override {
 		if (!ds || !ds->get_istr() || decoder && !close()) {
+			set_last_error(LAST_ERROR_INVALID_ARGUMENT, "a stream that can be read is needed");
 			if (ds) ds->release();
 			return false;
 		}
@@ -1077,6 +1082,7 @@ protected:
 			cfg.resampling.algorithm = ma_resample_algorithm_custom;
 			cfg.resampling.pBackendVTable = &wdl_resampler_backend_vtable;
 			if ((g_soundsystem_last_error = ma_data_converter_init(&cfg, nullptr, &*dc)) != MA_SUCCESS) {
+				set_last_sound_error(g_soundsystem_last_error, "the conversion for the encoder");
 				close();
 				return false;
 			}
@@ -1100,7 +1106,10 @@ public:
 		return open_impl(filename, nullptr, sample_rate, channels, flags);
 	}
 	bool open_stream(datastream* ds, unsigned int sample_rate, unsigned int channels, unsigned int flags) override {
-		if (!ds) return false;
+		if (!ds) {
+			set_last_error(LAST_ERROR_INVALID_ARGUMENT, "no stream was given");
+			return false;
+		}
 		if (get_active()) close();
 		unique_lock<mutex> lock(write_mtx);
 		if (flags & ENCODER_DEFAULTS) flags = (flags & ~ENCODER_DEFAULTS) | get_default_open_flags();
@@ -1238,16 +1247,21 @@ class audio_opus_encoder_impl : public audio_encoder_impl, public virtual audio_
 	static int close_callback(void* user_data) { return 0; }
 protected:
 	bool open_impl(const string& filename, datastream* ds, unsigned int sample_rate, unsigned int channels, unsigned int flags) override {
-		int error;
+		int error = OPE_BAD_ARG; // Remains if there is nothing to write to.
 		comments = ope_comments_create();
 		if (!comments) return false;
+		clear_system_error();
 		if (ds && ds->can_write()) {
 			OpusEncCallbacks callbacks = {write_callback, close_callback};
 			encoder = ope_encoder_create_callbacks(&callbacks, ds->get_ostr(), comments, sample_rate, channels, 0, &error);
 		} else if (!filename.empty()) encoder = ope_encoder_create_file(filename.c_str(), comments, sample_rate, channels, 0, &error);
 		if (!encoder) {
+			const int system_error = get_system_error();
 			ope_comments_destroy(comments);
 			comments = nullptr;
+			const string subject = filename.empty() ? "the stream" : filename;
+			if (error == OPE_CANNOT_OPEN) set_last_system_error(system_error, subject, "the file can't be created", LAST_ERROR_WRITE);
+			else set_last_error(error == OPE_ALLOC_FAIL ? LAST_ERROR_OUT_OF_MEMORY : LAST_ERROR_INVALID_ARGUMENT, subject + ": " + ope_strerror(error));
 			return false;
 		}
 		ope_encoder_ctl(encoder, OPUS_SET_BITRATE(bitrate));
@@ -1280,33 +1294,37 @@ public:
 	audio_opus_encoder_impl(audio_engine* e) : audio_encoder_impl(e), encoder(nullptr), comments(nullptr), bitrate(128000), complexity(10), signal_type(OPUS_AUTO), application(OPUS_APPLICATION_AUDIO), packet_loss_percent(0), vbr(true), cvbr(false), dtx(false) {}
 	~audio_opus_encoder_impl() { close(); }
 	string get_format() const override { return "opus"; }
+	static bool invalid_setting(const string& reason) {
+		set_last_error(LAST_ERROR_INVALID_ARGUMENT, reason);
+		return false;
+	}
 	int get_bitrate() const override { return bitrate; }
 	bool set_bitrate(int new_bitrate) override {
-		if (new_bitrate < 6000 || new_bitrate > 510000) return false;
+		if (new_bitrate < 6000 || new_bitrate > 510000) return invalid_setting("the bitrate must be between 6000 and 510000");
 		bitrate = new_bitrate;
 		return encoder? ope_encoder_ctl(encoder, OPUS_SET_BITRATE(bitrate)) == OPE_OK : true;
 	}
 	int get_complexity() const override { return complexity; }
 	bool set_complexity(int new_complexity) override {
-		if (new_complexity < 0 || new_complexity > 10) return false;
+		if (new_complexity < 0 || new_complexity > 10) return invalid_setting("the complexity must be between 0 and 10");
 		complexity = new_complexity;
 		return encoder? ope_encoder_ctl(encoder, OPUS_SET_COMPLEXITY(complexity)) == OPE_OK : true;
 	}
 	int get_signal_type() const override { return signal_type; }
 	bool set_signal_type(int new_signal_type) override {
-		if (new_signal_type != OPUS_AUTO && new_signal_type != OPUS_SIGNAL_VOICE && new_signal_type != OPUS_SIGNAL_MUSIC) return false;
+		if (new_signal_type != OPUS_AUTO && new_signal_type != OPUS_SIGNAL_VOICE && new_signal_type != OPUS_SIGNAL_MUSIC) return invalid_setting("unknown opus signal type");
 		signal_type = new_signal_type;
 		return encoder? ope_encoder_ctl(encoder, OPUS_SET_SIGNAL(signal_type)) == OPE_OK : true;
 	}
 	int get_application() const override { return application; }
 	bool set_application(int new_application) override {
-		if (new_application != OPUS_APPLICATION_VOIP && new_application != OPUS_APPLICATION_AUDIO && new_application != OPUS_APPLICATION_RESTRICTED_LOWDELAY) return false;
+		if (new_application != OPUS_APPLICATION_VOIP && new_application != OPUS_APPLICATION_AUDIO && new_application != OPUS_APPLICATION_RESTRICTED_LOWDELAY) return invalid_setting("unknown opus application type");
 		application = new_application;
 		return encoder? ope_encoder_ctl(encoder, OPUS_SET_APPLICATION(application)) == OPE_OK : true;
 	}
 	int get_packet_loss_percent() const override { return packet_loss_percent; }
 	bool set_packet_loss_percent(int percent) override {
-		if (percent < 0 || percent > 100) return false;
+		if (percent < 0 || percent > 100) return invalid_setting("the packet loss must be between 0 and 100 percent");
 		packet_loss_percent = percent;
 		return encoder? ope_encoder_ctl(encoder, OPUS_SET_PACKET_LOSS_PERC(packet_loss_percent)) == OPE_OK : true;
 	}

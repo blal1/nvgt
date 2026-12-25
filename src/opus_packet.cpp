@@ -21,6 +21,7 @@
 #include <opus/opus.h>
 #include <miniaudio_wdl_resampler.h>
 #include "nvgt_angelscript.h" // get_array_type
+#include "last_error.h"
 #include "opus_packet.h"
 #include "sound.h" // g_soundsystem_last_error
 
@@ -233,19 +234,21 @@ static CScriptArray* make_float_array(const vector<float>& samples) {
 	if (!samples.empty() && result->GetSize() == samples.size()) memcpy(result->GetBuffer(), samples.data(), samples.size() * sizeof(float));
 	return result;
 }
+// Only for scripts, as voice chats decode in threads that must not wait for memory.
+static void report_invalid_packet() { set_last_error(LAST_ERROR_INVALID_DATA, "this isn't a valid opus packet"); }
 CScriptArray* opus_packet_decoder::decode_script(const string& packet) {
 	vector<float> out;
-	decode(packet, out);
+	if (!decode(packet, out)) report_invalid_packet();
 	return make_float_array(out);
 }
 CScriptArray* opus_packet_decoder::decode_fec_script(const string& next_packet) {
 	vector<float> out;
-	decode_fec(next_packet, out);
+	if (!decode_fec(next_packet, out)) report_invalid_packet();
 	return make_float_array(out);
 }
 CScriptArray* opus_packet_decoder::conceal_script(float duration) {
 	vector<float> out;
-	conceal(duration, out);
+	if (!conceal(duration, out)) set_last_error(LAST_ERROR_INVALID_ARGUMENT, "the duration must be more than 0 and at most 120 milliseconds, or 0 for that of the last packet");
 	return make_float_array(out);
 }
 void opus_packet_decoder::reset() {

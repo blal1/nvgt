@@ -27,6 +27,7 @@
 #include <scripthandle.h>
 
 #include "jolt.h"
+#include "last_error.h"
 #include <Jolt/RegisterTypes.h>
 #include <Jolt/Core/Factory.h>
 #include <Jolt/Core/Memory.h>
@@ -286,12 +287,16 @@ static bool jolt_check_shape_size(std::initializer_list<float> sizes) {
 	}
 	return true;
 }
+static jolt_shape_ref* jolt_shape_failed(const string& reason) {
+	set_last_error(LAST_ERROR_INVALID_ARGUMENT, "the shape can't be created: " + reason);
+	return nullptr;
+}
 static jolt_shape_ref* jolt_sphere_shape_create(float radius, nvgt_physics_material* mat) {
 	if (!jolt_check_shape_size({radius})) return nullptr;
 	SphereShapeSettings settings(radius);
 	if (mat) settings.mMaterial = mat;
 	auto result = settings.Create();
-	if (result.HasError()) return nullptr;
+	if (result.HasError()) return jolt_shape_failed(result.GetError().c_str());
 	return new jolt_shape_ref(result.Get());
 }
 static jolt_shape_ref* jolt_box_shape_create(const Vec3& half_extents, float convex_radius, nvgt_physics_material* mat) {
@@ -299,7 +304,7 @@ static jolt_shape_ref* jolt_box_shape_create(const Vec3& half_extents, float con
 	BoxShapeSettings settings(half_extents, convex_radius);
 	if (mat) settings.mMaterial = mat;
 	auto result = settings.Create();
-	if (result.HasError()) return nullptr;
+	if (result.HasError()) return jolt_shape_failed(result.GetError().c_str());
 	return new jolt_shape_ref(result.Get());
 }
 static jolt_shape_ref* jolt_capsule_shape_create(float half_height, float radius, nvgt_physics_material* mat) {
@@ -307,7 +312,7 @@ static jolt_shape_ref* jolt_capsule_shape_create(float half_height, float radius
 	CapsuleShapeSettings settings(half_height, radius);
 	if (mat) settings.mMaterial = mat;
 	auto result = settings.Create();
-	if (result.HasError()) return nullptr;
+	if (result.HasError()) return jolt_shape_failed(result.GetError().c_str());
 	return new jolt_shape_ref(result.Get());
 }
 static jolt_shape_ref* jolt_cylinder_shape_create(float half_height, float radius, float convex_radius, nvgt_physics_material* mat) {
@@ -315,7 +320,7 @@ static jolt_shape_ref* jolt_cylinder_shape_create(float half_height, float radiu
 	CylinderShapeSettings settings(half_height, radius, convex_radius);
 	if (mat) settings.mMaterial = mat;
 	auto result = settings.Create();
-	if (result.HasError()) return nullptr;
+	if (result.HasError()) return jolt_shape_failed(result.GetError().c_str());
 	return new jolt_shape_ref(result.Get());
 }
 // Jolt substitutes a simpler shape for degenerate tapered shapes (a sphere when one end of a tapered capsule swallows the other, a plain cylinder when a tapered cylinder's radii are equal), so these return null in that case to guarantee that a typed shape handle always refers to the shape class its accessors cast to.
@@ -324,7 +329,8 @@ static jolt_shape_ref* jolt_tapered_capsule_shape_create(float half_height, floa
 	TaperedCapsuleShapeSettings settings(half_height, top_radius, bottom_radius);
 	if (mat) settings.mMaterial = mat;
 	auto result = settings.Create();
-	if (result.HasError() || result.Get()->GetSubType() != EShapeSubType::TaperedCapsule) return nullptr;
+	if (result.HasError()) return jolt_shape_failed(result.GetError().c_str());
+	if (result.Get()->GetSubType() != EShapeSubType::TaperedCapsule) return jolt_shape_failed("one end contains the other");
 	return new jolt_shape_ref(result.Get());
 }
 static jolt_shape_ref* jolt_tapered_cylinder_shape_create(float half_height, float top_radius, float bottom_radius, float convex_radius, nvgt_physics_material* mat) {
@@ -332,7 +338,8 @@ static jolt_shape_ref* jolt_tapered_cylinder_shape_create(float half_height, flo
 	TaperedCylinderShapeSettings settings(half_height, top_radius, bottom_radius, convex_radius);
 	if (mat) settings.mMaterial = mat;
 	auto result = settings.Create();
-	if (result.HasError() || result.Get()->GetSubType() != EShapeSubType::TaperedCylinder) return nullptr;
+	if (result.HasError()) return jolt_shape_failed(result.GetError().c_str());
+	if (result.Get()->GetSubType() != EShapeSubType::TaperedCylinder) return jolt_shape_failed("both ends have the same radius");
 	return new jolt_shape_ref(result.Get());
 }
 static jolt_shape_ref* jolt_plane_shape_create(const Plane& plane, float half_extent, nvgt_physics_material* mat) {
@@ -340,10 +347,10 @@ static jolt_shape_ref* jolt_plane_shape_create(const Plane& plane, float half_ex
 		jolt_exception("the plane is not valid");
 		return nullptr;
 	}
-	if (!(half_extent > 0.0f)) return nullptr;
+	if (!(half_extent > 0.0f)) return jolt_shape_failed("half_extent must be greater than 0");
 	PlaneShapeSettings settings(plane, mat, half_extent);
 	auto result = settings.Create();
-	if (result.HasError()) return nullptr;
+	if (result.HasError()) return jolt_shape_failed(result.GetError().c_str());
 	return new jolt_shape_ref(result.Get());
 }
 static bool jolt_is_in_range(Vec3Arg v, float limit) { return jolt_is_finite(v) && v.Abs().ReduceMax() <= limit; }
@@ -660,9 +667,9 @@ static Vec3* jolt_shape_closest_point(const jolt_shape_ref& s, const Vec3& point
 static bool jolt_shape_is_valid_scale(const jolt_shape_ref& s, const Vec3& scale) { return s.shape->IsValidScale(scale); }
 static Vec3* jolt_shape_make_scale_valid(const jolt_shape_ref& s, const Vec3& scale) { return new_vec3(s.shape->MakeScaleValid(scale)); }
 static jolt_shape_ref* jolt_shape_scaled(const jolt_shape_ref& s, const Vec3& scale) {
-	if (!jolt_is_finite(scale) || ScaleHelpers::IsZeroScale(scale)) return nullptr; // Jolt would make a shape whose bounds are not a number.
+	if (!jolt_is_finite(scale) || ScaleHelpers::IsZeroScale(scale)) return jolt_shape_failed("the scale must not be 0 or invalid"); // Jolt would make a shape whose bounds are not a number.
 	auto result = s.shape->ScaleShape(scale);
-	if (result.HasError()) return nullptr;
+	if (result.HasError()) return jolt_shape_failed(result.GetError().c_str());
 	return new jolt_shape_ref(result.Get());
 }
 
@@ -1600,14 +1607,24 @@ static bool jolt_character_check_mass(float mass) {
 	jolt_exception("the mass of a character must be a positive number");
 	return false;
 }
+static jolt_character* jolt_character_failed(const char* reason) {
+	set_last_error(LAST_ERROR_INVALID_ARGUMENT, string("the character can't be created: ") + reason);
+	return nullptr;
+}
+static jolt_character* jolt_world_is_full() {
+	set_last_error(LAST_ERROR_INVALID_STATE, "the character can't be created: the world already holds as many bodies as it can");
+	return nullptr;
+}
 static jolt_character* jolt_character_create(jolt_physics_world* w, jolt_shape_ref* shape, const Vec3& position, const Quat& rotation, float mass, float friction, uint16_t layer) {
-	if (!w || !shape || shape->shape->MustBeStatic() || w->system.GetNumBodies() >= w->system.GetMaxBodies()) return nullptr; // Jolt crashes when destroying a character for whose body there was no room.
+	if (!w || !shape || shape->shape->MustBeStatic()) return jolt_character_failed("a world and a shape that can move are needed");
+	if (w->system.GetNumBodies() >= w->system.GetMaxBodies()) return jolt_world_is_full(); // Jolt crashes when destroying a character for whose body there was no room.
 	if (!jolt_character_check_mass(mass)) return nullptr;
 	return new jolt_character(w, shape->shape.GetPtr(), jolt_world_up(w), position, rotation, mass, friction, layer);
 }
 static jolt_character* jolt_character_create_capsule(jolt_physics_world* w, float height, float radius, const Vec3& position, float mass, float friction, uint16_t layer) { // A capsule standing on the character's position along its up axis, which is derived from the world's gravity.
 	if (!jolt_check_shape_size({height, radius}) || !jolt_character_check_mass(mass)) return nullptr;
-	if (!w || radius <= 0.0f || height < radius * 2.0f || w->system.GetNumBodies() >= w->system.GetMaxBodies()) return nullptr;
+	if (!w || radius <= 0.0f || height < radius * 2.0f) return jolt_character_failed("a world and a radius above 0 are needed, and the height must be at least twice the radius");
+	if (w->system.GetNumBodies() >= w->system.GetMaxBodies()) return jolt_world_is_full();
 	Vec3 up = jolt_world_up(w);
 	float half_height = height * 0.5f - radius;
 	RefConst<Shape> capsule = half_height > 0.0f ? (const Shape*)new CapsuleShape(half_height, radius) : (const Shape*)new SphereShape(radius);
