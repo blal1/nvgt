@@ -150,3 +150,63 @@ void test_async_argument_conversion() { // Numbers were passed bit for bit whate
 	catch { caught = true; }
 	assert(caught);
 }
+class async_test_counter {
+	int count = 1;
+	void run() { count++; }
+	void call_handle() { async<void> a(async_test_count_handle, this); a.wait(); }
+	void call_reference() { async<void> a(async_test_count_reference, this); a.wait(); }
+	void call_const() { async<void> a(async_test_count_const, this); a.wait(); }
+}
+void async_test_count_handle(async_test_counter@ c) { c.count += 10; }
+void async_test_count_reference(async_test_counter& c) { c.count += 10; }
+void async_test_count_const(const async_test_counter&in c) { assert(c.count == 1); }
+int async_test_constructed = 0;
+class async_test_starts_itself { // Such a class once ran until the program crashed, as each copy of the object made another one.
+	int state = 0;
+	int constructed = ++async_test_constructed;
+	async<void>@ call = async<void>(async_test_load, this);
+}
+void async_test_load(async_test_starts_itself@ c) { c.state = 5; }
+class async_test_copies_itself {
+	async<void> call(async_test_copied, this);
+}
+void async_test_copied(const async_test_copies_itself&in c) {}
+void test_async_object_arguments() {
+	async_test_counter c;
+	c.call_handle();
+	assert(c.count == 11, "handle to this gave " + c.count);
+	c.call_reference();
+	assert(c.count == 21, "reference to this gave " + c.count);
+	async<void> other(async_test_count_reference, c); // Any other object is copied unless a handle to it is given.
+	other.wait();
+	assert(!other.failed and c.count == 21);
+	async<void> shared_object(async_test_count_reference, @c);
+	shared_object.wait();
+	assert(c.count == 31);
+	async<void>@ last; // The call keeps the object alive.
+	{
+		async_test_counter@ temporary = async_test_counter();
+		@last = async<void>(async_test_count_slowly, @temporary);
+	}
+	last.wait();
+	assert(!last.failed, last.exception);
+	c.count = 1;
+	c.call_const();
+	async_test_starts_itself s;
+	s.call.wait();
+	assert(s.state == 5 and async_test_constructed == 1, "constructed " + async_test_constructed);
+	string error;
+	try { async_test_copies_itself e; }
+	catch { error = get_exception_info(); }
+	assert(error.find("async_test_copies_itself") > -1, error);
+	async_test_starts_itself again; // Only the call that went wrong is refused.
+	again.call.wait();
+	assert(again.state == 5);
+}
+void async_test_count_slowly(async_test_counter& c) {
+	thread_sleep(50);
+	async_test_counter@[] others(20);
+	for (uint i = 0; i < 20; i++) @others[i] = async_test_counter();
+	c.count++;
+	assert(c.count == 2);
+}

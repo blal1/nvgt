@@ -204,7 +204,7 @@ class async_result : public RefCountedObject, public Runnable {
 	asIScriptContext* ctx; // The angelscript context used to call the function asynchronously, stored as a property because we need to pass it between functions in this class without arguments.
 	void* delegate_object; // If called with a method delegate, unwrap it and hold a reference to the target object until the call completes so returning value-type objects (like string) works reliably.
 	asITypeInfo* delegate_object_type;
-	std::unordered_map<void*, asITypeInfo*> value_args; // Value typed arguments must be copied before being passed to the destination function on another thread, this is because such arguments reside on the stack and so they would otherwise get destroyed when the async_result::call method unwinds but well before the destination function returns. Store pointers to such copied arguments here so they can be released later.
+	std::vector<std::pair<void*, asITypeInfo*>> value_args; // Value typed arguments must be copied before being passed to the destination function on another thread, this is because such arguments reside on the stack and so they would otherwise get destroyed when the async_result::call method unwinds but well before the destination function returns. Store pointers to such copied arguments here so they can be released later. This also has a reference to each object that was passed through a handle to a parameter that is a reference, which doesn't keep it alive by itself.
 	std::vector<asQWORD> primitive_ref_args; // Storage for primitive arguments of parameters that are references, such as const int&in, which must likewise outlive the call to async_result::call.
 	std::string exception; // Set to an exception string if an exception is thrown from within the async function call.
 public:
@@ -233,6 +233,29 @@ public:
 		if (!ctx) throw NullValueException("Object not initialized");
 		if (thread_is_main()) script_event_wait(progress, -1);
 		else progress.wait(); // This also ends when the program does, as the other thread is aborted.
+	}
+	// Whether an argument is the object whose method makes the call.
+	static bool is_this(asIScriptContext* caller, void* object, asITypeInfo* type) {
+		if (!(type->GetFlags() & asOBJ_SCRIPT_OBJECT)) return false;
+		asUINT level = 0;
+		while (level + 1 < caller->GetCallstackSize() && caller->GetFunction(level) && *caller->GetFunction(level)->GetName() == '$') level++; // The factory of this template is a function of its own.
+		return object == caller->GetThisPointer(level);
+	}
+	// Creating a copy runs the constructors of a script class. If these make another async call that needs a copy as well, this would never end.
+	static void* copy_argument(void* object, asITypeInfo* type, std::string& error) {
+		static thread_local int depth = 0;
+		static thread_local bool too_deep = false;
+		const int max_depth = 50;
+		void* result = nullptr;
+		if (depth >= max_depth) too_deep = true;
+		else {
+			depth++;
+			result = g_script_engine->CreateScriptObjectCopy(object, type);
+			depth--;
+		}
+		if (!result) error = too_deep ? format("Copying an object of type %s for an async call makes another async call that copies one, pass a handle to it instead", std::string(type->GetName())) : "Cannot copy object for argument %u of async function call";
+		if (!depth) too_deep = false;
+		return result;
 	}
 	bool call(asIScriptGeneric* gen, ThreadPool* pool = nullptr) {
 		asIScriptContext* aCtx = asGetActiveContext();
@@ -349,16 +372,23 @@ public:
 			else if (arg_typeid & asTYPEID_MASK_OBJECT && !(arg_type && param_type && (arg_type == param_type || arg_type->DerivesFrom(param_type) || arg_type->Implements(param_type)))) success = asINVALID_TYPE;
 			else if (param_is_primitive_ref) success = convert_primitive(engine, gen->GetArgAddress(i + 2), arg_typeid, &primitive_ref_args[i], param_typeid) ? ctx->SetArgAddress(i, &primitive_ref_args[i]) : asINVALID_TYPE;
 			else if (!(arg_typeid & (asTYPEID_MASK_OBJECT | asTYPEID_OBJHANDLE))) success = !(param_flags & asTM_INOUTREF) && convert_primitive(engine, gen->GetArgAddress(i + 2), arg_typeid, ctx->GetAddressOfArg(i), param_typeid) ? asSUCCESS : asINVALID_TYPE;
-			else if (arg_typeid & asTYPEID_MASK_OBJECT && arg_typeid & asTYPEID_OBJHANDLE) success = ctx->SetArgObject(i, *(void**)gen->GetArgAddress(i + 2));
-			else if (arg_typeid & asTYPEID_MASK_OBJECT) {
-				void* obj = engine->CreateScriptObjectCopy(gen->GetArgAddress(i + 2), arg_type);
+			else if (arg_typeid & asTYPEID_MASK_OBJECT && (arg_typeid & asTYPEID_OBJHANDLE || is_this(aCtx, gen->GetArgAddress(i + 2), arg_type) && (param_typeid & asTYPEID_OBJHANDLE || (param_flags & asTM_INOUTREF) == asTM_INOUTREF && !(param_flags & asTM_CONST)))) {
+				void* obj = arg_typeid & asTYPEID_OBJHANDLE ? *(void**)gen->GetArgAddress(i + 2) : gen->GetArgAddress(i + 2);
+				success = ctx->SetArgObject(i, obj);
+				if (success >= 0 && obj && param_flags & asTM_INOUTREF && !(param_typeid & asTYPEID_OBJHANDLE)) {
+					engine->AddRefScriptObject(obj, arg_type);
+					value_args.emplace_back(obj, arg_type);
+				}
+			} else if (arg_typeid & asTYPEID_MASK_OBJECT) {
+				std::string error;
+				void* obj = copy_argument(gen->GetArgAddress(i + 2), arg_type, error);
 				if (!obj) {
-					aCtx->SetException(format("Cannot copy object for argument %u of async function call", i + 1).c_str());
+					aCtx->SetException(format(error, i + 1).c_str());
 					cleanup_call_error();
 					return false;
 				}
 				success = ctx->SetArgObject(i, obj);
-				if (success >= 0) value_args[obj] = arg_type;
+				if (success >= 0) value_args.emplace_back(obj, arg_type);
 				else engine->ReleaseScriptObject(obj, arg_type);
 			}
 			if (success < 0) {
