@@ -11,7 +11,7 @@ The extension in extra/vscode needs to be tried with screen readers, and could t
 On Windows, `alert()`, `question()` and `message_box()` use the dialogs of the system. Other systems still use SDL's message boxes, where the buttons of `alert()` and `question()` are always English and buttons have no shortcuts. The buttons of `input_box()` and `info_box()` are English on every system.
 
 ### Physics additions
-* Constraints such as hinges, sliders and springs, as well as mesh, height field and compound shapes. These are currently left out of the build on purpose because they add about 500 KB, so consider making them optional.
+* Vehicles, soft bodies, convex hull shapes, and cone, pulley and six-axis constraints are not available yet. They are left out of the executable, so measure their size before adding them.
 
 ### Separate documentation for public and development versions
 Each change to the main branch updates both the latest development build on the releases page and the documentation on the website. The website should offer the docs of the last public version as well instead of showing the development version all the time, which is seriously confusing users of the public builds of the engine.
@@ -48,9 +48,6 @@ Due to lack of experience towards the beginning of this project's development, o
 
 ### Naming of globals
 Along the same line, partly due to initial closed source intentions and also partly do to the use of sample Angelscript code, some of NVGT's global symbols are not named ideally. The best example right now is g_CommandLine vs. g_command_line_args. We need to decide on a scheme and stick to it unless forced by a dependency, and then do a quick symbol renaming session in vscode.
-
-### Rewrite system_fingerprint.cpp
-Currently we are using parts of an apache2 licensed library for system fingerprint generation. Not only is it a bit rough but it also uses several architecture specific assembly instructions at times when we probably don't need any. We should rewrite this to use our own system instead comprised of calls into Poco, SDL and other libraries that can return various bits of system information, or at the very least find a solid tiny dependency that can handle it for us. Legacy functions will still be provided.
 
 ### increased plugin security
 Currently, one can achieve mischief by replacing a game's plugin dll with a hacked or modified version which uses the plugin's access to the underlying Angelscript engine to access sensitive information within a game's loaded bytecode. In the end we cannot prevent this entirely, as it's a given downside when developing a plugin system like this that is still extensible, but what we can do is make it annoying, by adding cryptographic signatures to the plugin dlls loaded by a game which are verified by NVGT. Anyone who is extremely worried about this will need to build NVGT from source with statically linked plugins.

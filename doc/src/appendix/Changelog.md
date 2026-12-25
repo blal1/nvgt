@@ -54,6 +54,8 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
     * The search_range of the pathfinder is a limit per axis, and parent aware callbacks are asked about every step, so they are called more often.
     * get_3d_distance_circle with two vectors returns the sum of the axes like the version with numbers. The should_run callback of a character controller also applies while it is moving.
     * physics_world throws an exception if max_bodies isn't between 1 and 8388608, and planes are refused for characters and dynamic bodies.
+    * On Windows, physics bodies turned in the opposite direction of their angular velocity. They now turn the right way, so remove any minus sign that a script used to make up for this.
+    * physics_shape::local_bounds is always relative to the origin of the shape.
 * Command line and compiling:
     * Errors and warnings are written to stderr rather than stdout, and `--silent` hides them too.
     * An asset from outside the folder of the script is stored under its own name, and a destination outside of the bundle is an error. The `$folder` form keeps its files uncompressed.
@@ -65,6 +67,9 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 * legacy_sound: sound::pitch_lower_limit is 5 with a sound loaded, which is the lowest pitch that was ever accepted.
 
 ### Added
+* Constraints for physics_world, which connect bodies as hinges, sliders, ropes and springs, or hold them together. They can have limits and motors, and break under a force of your choice.
+* Mesh, height field and compound shapes for physics bodies. A physics_transform can also be assigned to another.
+* generate_system_id, which identifies a computer or phone by the identifier of its system or manufacturer. Unlike generate_system_fingerprint, it tells phones of the same model apart and doesn't change when memory is added.
 * script_module::reload, which replaces the code of a module while the game runs and keeps the values of its variables, including objects of classes that changed.
 * script_type and script_object, which inspect classes, create objects, and use properties and methods by their names, along with script_get_type and script_module::get_type_by_name.
 * get_last_error tells why most functions failed, with the codes of the last_error_code enum, and get_last_error_text describes the reason. http objects have error_code and error_text, and plugins can report errors with nvgt_set_last_error.
@@ -121,6 +126,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 * The reference documents every function, class and property of the engine and its includes with the signature it really has, and the licenses of all libraries that NVGT ships are listed.
 
 ### Fixed
+* generate_system_fingerprint and generate_system_fingerprint_legacy1 could crash on a Mac without a readable serial number. Their code was rewritten, and their results are the same as before.
 * Bundling:
     * Compiling could delete or replace the original files of assets, for example those of `#pragma asset "../sounds"`, or files in linked folders.
     * Packages can be created in folders whose names contain any character.
