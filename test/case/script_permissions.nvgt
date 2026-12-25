@@ -224,3 +224,16 @@ void test_script_permissions_masks_are_unchanged() { // Without permissions, onl
 	assert(m.get_permissions() is null and m.build() >= 0 and m.bind_all_imported_functions() >= 0);
 	m.discard();
 }
+void test_script_permissions_sandbox_mask_raw_memory() { // Code that only has the subsystems of the sandbox must not be able to corrupt memory.
+	string[] calls = {"memory_allocate(8)", "memory_allocate_units(8, 1)", "memory_reallocate(0, 8)", "memory_free(0)"};
+	for (uint i = 0; i < calls.length(); i++) {
+		for (uint raw = 0; raw < 2; raw++) {
+			script_module@ m = script_get_module("script_permissions_test", 2);
+			m.set_access_mask(0x205 | raw * 0x80000);
+			m.add_section("test", "void f() { " + calls[i] + "; }");
+			string[] errors;
+			assert((m.build(errors) >= 0) == (raw == 1), calls[i]);
+			m.discard();
+		}
+	}
+}
