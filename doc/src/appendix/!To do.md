@@ -35,7 +35,7 @@ This is a long-term goal, but consider figuring out how to create an apt repo / 
 Games can be compiled for IOS, but this platform has received far less testing than the others. Gestures, motion sensors, `tts_voice`, recording and interruptions such as phone calls need to be tried on real devices. The steps in Releasing for macOS and iOS should be followed once with a real game, a Mac and an iPhone: signing, notarization, the icon, installation and an upload to TestFlight were only tested with replacements for Apple's tools. UIRequiresFullScreen must be replaced before the stub is built with the SDK for IOS 27.
 
 ### Android touchups
-Android support is getting pretty stable, but there are a couple of areas that still need improvement. Sounds bundled as application assets should be playable without embedding a pack file, which needs to be confirmed or finished. The gesture support though functional is still young, and needs more testing and expansion.
+Bundled assets and the gesture includes were only tested on a computer, with a simulated package and simulated fingers. They need to be tried on real devices, also with TalkBack: playing, streaming and seeking in assets, listing directories, and all gestures. Listing assets requires SDL 3.4.8 or newer in the Android development files.
 
 ## Code improvements
 This section specifically lists tasks we wish to perform related to NVGT's c++ code, repository, or other backend. Other than performance, items here should rarely affect application functionality but are instead designed to allow developers to engage in a bit less painful wincing when reading or contributing to NVGT's code.
