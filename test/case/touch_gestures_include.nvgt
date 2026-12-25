@@ -426,3 +426,128 @@ void test_touch_gestures_raw_fingers() {
 	j.set_offset(-0.3, 0);
 	assert(j.x == -1);
 }
+
+class touch_gestures_test_button : touch_button_interface {
+	string log;
+	touch_gestures_test_button(touch_gesture_manager@ m, int key) { super(m, key, 0.5, 1, 0, 1); }
+	void on_press() override { log += "p"; }
+	void on_release() override { log += "r"; }
+	void press_key(int key) override { log += "+" + key; }
+	void release_key(int key) override { log += "-" + key; }
+}
+void test_touch_gestures_button() {
+	touch_gestures_test_screen s;
+	touch_gestures_test_joystick j(s.m);
+	touch_gestures_test_button b(s.m, 5);
+	s.m.add_touch_interface(j);
+	s.m.add_touch_interface(b);
+	s.down(0, 0.2, 0.5); s.move(0, 0.4, 0.5);
+	s.down(1, 0.8, 0.5);
+	assert(b.down and b.log == "+5p"); // At once, and while the stick is in use.
+	b.key = 6;
+	s.move(1, 0.3, 0.5);
+	assert(b.down and j.log == "+2");
+	s.up(1);
+	assert(!b.down and b.log == "+5p-5r");
+	s.up(0);
+	b.log = "";
+	s.down(0, 0.7, 0.5); s.down(1, 0.9, 0.5); s.up(0);
+	assert(b.down and b.log == "+6p"); // Another finger is still on it.
+	s.cancel(1);
+	assert(!b.down and b.log == "+6p-6r");
+	b.log = "";
+	b.release_on_exit = true;
+	s.down(0, 0.7, 0.5); s.move(0, 0.6, 0.5);
+	assert(b.down);
+	s.move(0, 0.4, 0.5);
+	assert(!b.down);
+	s.move(0, 0.7, 0.5); s.up(0);
+	assert(b.log == "+6p-6r");
+	s.down(0, 0.7, 0.5);
+	b.force_release_all();
+	s.up(0);
+	assert(b.log == "+6p-6r+6p-6r");
+}
+
+void test_touch_gestures_removed_interfaces() {
+	touch_gestures_test_screen s;
+	touch_gestures_test_joystick j(s.m);
+	touch_gestures_test_button b(s.m, 5);
+	touch_gestures_test_keyboard k(s.m, {{"long_press1f", 7}, {"single_tap1f", 9}});
+	s.m.add_touch_interface(j);
+	s.m.add_touch_interface(b);
+	s.down(0, 0.2, 0.5); s.move(0, 0.4, 0.5); s.down(1, 0.8, 0.5);
+	touch_interface@[] menu = {k}, game = {j, b};
+	s.m.set_touch_interfaces(menu); // A menu opens while both thumbs are in use.
+	s.up(0); s.up(1);
+	assert(j.log == "+2-2" and !j.active and b.log == "+5p-5r" and !b.down);
+	assert(k.log == ""); // These fingers were never on the menu.
+	s.down(0, 0.5, 0.5); s.pass(520);
+	assert(k.log == "+7");
+	s.m.set_touch_interfaces(game);
+	s.move(0, 0.52, 0.5);
+	assert(k.log == "+7-7"); // Not only when the finger is lifted.
+	s.up(0);
+	s.m.set_touch_interfaces(menu);
+	s.tap(0.5, 0.5); s.pass(20);
+	assert(k.log == "+7-7+9-9", k.log);
+}
+
+// Fingers that do anything at all must never leave a gesture or a key behind.
+class touch_gestures_test_balance {
+	touch_gesture_recognizer@ r;
+	int[] open(10);
+	touch_gestures_test_balance() { @r = touch_gesture_recognizer(touch_gesture_callback(this.receive)); }
+	void receive(touch_gesture@ g) {
+		bool continuous = g.type == touch_gesture_long_press or g.type == touch_gesture_drag or g.type == touch_gesture_pinch or g.type == touch_gesture_rotate;
+		if (!continuous) {
+			assert(g.phase == touch_gesture_ended);
+			return;
+		}
+		if (g.phase == touch_gesture_began) open[g.type]++;
+		assert(open[g.type] == 1, g.name + " in phase " + int(g.phase) + " with " + open[g.type] + " open");
+		if (g.phase == touch_gesture_ended or g.phase == touch_gesture_cancelled) open[g.type]--;
+		assert(g.fingers > 0 and g.x > -0.01 and g.x < 1.01 and g.y > -0.01 and g.y < 1.01);
+	}
+}
+void test_touch_gestures_any_input() {
+	random_pcg rng(20261225);
+	for (uint round = 0; round < 60; round++) {
+		touch_gestures_test_balance t;
+		t.r.set_surface_size(1080, 2340);
+		t.r.eight_way = round % 2 == 0;
+		t.r.immediate_swipes = round % 5 == 0;
+		uint64 now = 1000;
+		bool[] down(4);
+		float[] x(4), y(4);
+		for (uint step = 0; step < 400; step++) {
+			now += rng.range(1, rng.range(0, 9) == 0 ? 700 : 30);
+			int f = rng.range(0, 3), action = rng.range(0, 19);
+			if (!down[f]) {
+				if (action > 4) {
+					t.r.update(now);
+					continue;
+				}
+				x[f] = rng.range(0, 1000) / 1000.0f;
+				y[f] = rng.range(0, 1000) / 1000.0f;
+				down[f] = true;
+				t.r.finger_down(f, x[f], y[f], now);
+			} else if (action == 0 and rng.range(0, 3) == 0) {
+				down[f] = false;
+				t.r.finger_cancel(f, now);
+			} else if (action < 4) {
+				down[f] = false;
+				t.r.finger_up(f, x[f], y[f], now);
+			} else {
+				x[f] = clamp(x[f] + rng.range(-100, 100) / 1000.0f, 0.0f, 1.0f);
+				y[f] = clamp(y[f] + rng.range(-100, 100) / 1000.0f, 0.0f, 1.0f);
+				t.r.finger_move(f, x[f], y[f], now);
+			}
+			t.r.update(now);
+		}
+		for (uint f = 0; f < 4; f++) if (down[f]) t.r.finger_up(f, x[f], y[f], now);
+		t.r.update(now + 1000);
+		assert(!t.r.touching and !t.r.has_pending_taps);
+		for (uint i = 0; i < t.open.length(); i++) assert(t.open[i] == 0, "gesture " + i + " never ended");
+	}
+}

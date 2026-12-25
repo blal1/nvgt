@@ -120,3 +120,155 @@ void test_touch_swipe_leaves_covered_interfaces_alone() {
 	assert(touch_test_swipes(m, above, 0.2));
 	assert(below.current_fingers_in_bounds == 1 and above.current_fingers_in_bounds == 0);
 }
+
+class touch_test_swapper : touch_test_log {
+	touch_interface@ next;
+	touch_test_swapper(touch_gesture_manager@ m) { super(m); }
+	void swap() {
+		touch_interface@[] list;
+		if (@next != null) list.insert_last(next);
+		parent.set_touch_interfaces(list);
+	}
+	void on_swipe(touch_screen_finger@ f, int direction) override {
+		touch_test_log::on_swipe(f, direction);
+		swap();
+	}
+}
+// A gesture often opens a menu with controls of its own, while the finger is still on the screen.
+void test_touch_interfaces_replaced_during_a_gesture() {
+	touch_gesture_manager m;
+	touch_test_swapper game(m);
+	touch_test_log menu(m);
+	@game.next = menu;
+	m.add_touch_interface(game);
+	touch_finger from(1, 0.5, 0.5), to(1, 0.7, 0.5);
+	m.internal_on_down(from);
+	m.internal_on_move(to, 0.2, 0);
+	m.internal_on_up(to);
+	assert(game.log == "right up " and game.current_fingers_in_bounds == 0, game.log);
+	touch_test_tap(m);
+	assert(menu.log.find("tap1") > -1, menu.log);
+	touch_interface@[] list = {game};
+	m.set_touch_interfaces(list);
+	game.log = "";
+	touch_test_tap(m);
+	touch_test_wait(m);
+	assert(game.log.find("tap1") > -1, "taps must still be recognized when the interface comes back");
+}
+void test_touch_interfaces_removed_by_a_callback() {
+	touch_gesture_manager m;
+	touch_test_log below(m);
+	touch_test_swapper above(m);
+	above.allow_passthrough = true;
+	m.add_touch_interface(below);
+	m.add_touch_interface(above);
+	touch_finger from(1, 0.5, 0.5), to(1, 0.7, 0.5);
+	m.internal_on_down(from);
+	m.internal_on_move(to, 0.2, 0); // Used to throw an exception.
+	m.internal_on_up(to);
+	assert(m.interfaces.length() == 0 and below.current_fingers_in_bounds == 0 and above.current_fingers_in_bounds == 0);
+}
+
+class touch_test_blocking : touch_interface {
+	int presses = 0;
+	touch_test_blocking(touch_gesture_manager@ m) { super(m); }
+	void on_long_press(touch_screen_finger@ f, uint fingers) override {
+		presses++;
+		if (presses > 5) return;
+		parent.monitor(); // As a menu that is opened here would do.
+		parent.internal_on_up(touch_finger(1, 0.4, 0.5));
+		parent.internal_on_up(touch_finger(2, 0.6, 0.5));
+	}
+}
+void test_touch_long_press_opens_a_menu() {
+	touch_gesture_manager m;
+	m.long_press_time = 20;
+	touch_test_blocking t(m);
+	m.add_touch_interface(t);
+	m.internal_on_down(touch_finger(1, 0.4, 0.5));
+	m.internal_on_down(touch_finger(2, 0.6, 0.5));
+	wait(40);
+	m.monitor();
+	assert(t.presses <= 2 and t.current_fingers_in_bounds == 0 and m.current_finger_count == 0, "" + t.presses);
+}
+
+void test_touch_keys_of_combined_gestures() {
+	clipboard_get_text();
+	touch_gesture_manager m;
+	touch_keyboard_interface k(m, {{"swipe_right1f", KEY_F20}, {"swipe_right_up1f", KEY_F21}, {"flick_left2f", KEY_F22}, {"swipe_down2f", KEY_F18}, {"flick_left1f", KEY_F23}, {"flick_up2f", KEY_F24}, {"flick_down1f", KEY_F19}});
+	m.add_touch_interface(k);
+	m.internal_on_down(touch_finger(1, 0.2, 0.8));
+	m.internal_on_move(touch_finger(1, 0.5, 0.8), 0.3, 0);
+	m.internal_on_move(touch_finger(1, 0.5, 0.4), 0, -0.4);
+	m.internal_on_up(touch_finger(1, 0.5, 0.4));
+	assert(k.active_pressed_keys.length() == 0); // The key of the first swipe used to stay down.
+	refresh_window();
+	refresh_window();
+	assert(!key_down(KEY_F20) and !key_down(KEY_F21));
+	// With 2 fingers, the gestures for 2 fingers come first.
+	m.internal_on_down(touch_finger(1, 0.8, 0.4));
+	m.internal_on_down(touch_finger(2, 0.8, 0.6));
+	m.internal_on_move(touch_finger(1, 0.4, 0.4), -0.4, 0);
+	assert(k.active_pressed_keys.length() == 1 and k.active_pressed_keys[0] == KEY_F22);
+	m.internal_on_up(touch_finger(1, 0.4, 0.4));
+	m.internal_on_up(touch_finger(2, 0.8, 0.6));
+	m.internal_on_down(touch_finger(1, 0.4, 0.8));
+	m.internal_on_down(touch_finger(2, 0.6, 0.8));
+	m.internal_on_move(touch_finger(1, 0.4, 0.4), 0, -0.4);
+	assert(k.active_pressed_keys.length() == 1 and k.active_pressed_keys[0] == KEY_F24);
+	m.internal_on_up(touch_finger(1, 0.4, 0.4));
+	m.internal_on_up(touch_finger(2, 0.6, 0.8));
+	m.internal_on_down(touch_finger(1, 0.4, 0.2));
+	m.internal_on_down(touch_finger(2, 0.6, 0.2));
+	m.internal_on_move(touch_finger(1, 0.4, 0.6), 0, 0.4);
+	assert(k.active_pressed_keys.length() == 1 and k.active_pressed_keys[0] == KEY_F19); // Nothing else is mapped, so this goes on working.
+	m.internal_on_up(touch_finger(1, 0.4, 0.6));
+	m.internal_on_up(touch_finger(2, 0.6, 0.2));
+	assert(k.active_pressed_keys.length() == 0);
+	refresh_window();
+	refresh_window();
+}
+
+// The events of the engine, as they are fired for a real finger.
+void test_touch_events_reach_the_manager() {
+	touch_gesture_manager m;
+	touch_test_log t(m);
+	t.max_taps = 0;
+	m.add_touch_interface(t);
+	on_touch_finger_down(1, touch_finger(1, 0.5, 0.5)); // Not monitored yet, so this finger belongs to something else.
+	on_touch_finger_up(1, touch_finger(1, 0.5, 0.5));
+	assert(t.log == "");
+	m.monitor();
+	on_touch_finger_down(1, touch_finger(1, 0.2, 0.5));
+	on_touch_finger_move(1, touch_finger(1, 0.6, 0.5), 0.4, 0);
+	on_touch_finger_up(1, touch_finger(1, 0.6, 0.5));
+	on_touch_finger_down(1, touch_finger(2, 0.2, 0.5));
+	on_touch_finger_up(1, touch_finger(2, 0.2, 0.5));
+	assert(t.log == "right up tap1 up ", t.log);
+	on_touch_finger_down(1, touch_finger(3, 0.2, 0.5));
+	wait(300); // The game was busy, but a finger that is known must always be let go of.
+	on_touch_finger_up(1, touch_finger(3, 0.2, 0.5));
+	assert(m.current_finger_count == 0 and t.current_fingers_in_bounds == 0);
+}
+
+class touch_test_tap_opens_menu : touch_interface {
+	touch_test_log@ menu;
+	touch_test_tap_opens_menu(touch_gesture_manager@ m) { super(m); }
+	void on_tap(touch_screen_finger@ f, uint taps, uint fingers) override {
+		if (@menu != null) return;
+		@menu = touch_test_log(parent);
+		menu.max_taps = 0;
+		touch_interface@[] mine = {this}, list = {menu};
+		parent.set_touch_interfaces(list);
+		touch_test_tap(parent); // The menu waits for this before the callback ends, and the system uses the same id again.
+		parent.set_touch_interfaces(mine);
+	}
+}
+void test_touch_tap_during_a_callback() {
+	touch_gesture_manager m;
+	touch_test_tap_opens_menu t(m);
+	m.add_touch_interface(t);
+	touch_test_tap(m);
+	assert(t.menu.log == "tap1 up ", t.menu.log);
+	assert(m.current_finger_count == 0 and t.current_fingers_in_bounds == 0 and t.menu.current_fingers_in_bounds == 0);
+}

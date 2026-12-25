@@ -362,6 +362,12 @@ class touch_keyboard_interface : touch_interface {
 		return this.simulate_mapped_key(base_name + fingers + "f", result_codes);
 	}
 	
+	// For gestures that were once always called 1f, which stays the name for any number of fingers that has no key of its own.
+	bool _trigger_multi_finger_key(string base_name, int[] & out result_codes = void) {
+		if (this.max_fingers_in_sequence > 1 and this.trigger_mapped_key(base_name, this.max_fingers_in_sequence, result_codes)) return true;
+		return this.trigger_mapped_key(base_name, 1, result_codes);
+	}
+
 	void on_swipe(touch_screen_finger@ finger, int direction) {
 		string dirName = get_swipe_name(direction);
 		if (dirName == "") return;
@@ -370,7 +376,7 @@ class touch_keyboard_interface : touch_interface {
 
 		int[] keycodes;
 		if (this.trigger_mapped_key("swipe_" + dirName, f_count, keycodes)) {
-			finger.last_keys_pressed = keycodes;
+			finger.last_keys_pressed.extend(keycodes); // The first direction of a compound swipe has already pressed some.
 			return;
 		}
 		
@@ -385,7 +391,7 @@ class touch_keyboard_interface : touch_interface {
 			
 			if (fallback != "") {
 				if (this.trigger_mapped_key("swipe_" + fallback, f_count, keycodes)) {
-					finger.last_keys_pressed = keycodes;
+					finger.last_keys_pressed.extend(keycodes);
 				}
 			}
 		}
@@ -394,8 +400,8 @@ class touch_keyboard_interface : touch_interface {
 	void on_flick(touch_screen_finger@ finger, int direction, float velocity) {
 		string dirName = get_swipe_name(direction);
 		int[] keycodes;
-		if (this.trigger_mapped_key("flick_" + dirName, 1, keycodes)) {
-			finger.last_keys_pressed = keycodes;
+		if (this._trigger_multi_finger_key("flick_" + dirName, keycodes)) {
+			finger.last_keys_pressed.extend(keycodes);
 		} else {
 			this.on_swipe(finger, direction);
 		}
@@ -409,15 +415,15 @@ class touch_keyboard_interface : touch_interface {
 			dirString += name;
 		}
 		int[] keycodes;
-		if (this.trigger_mapped_key("swipe_" + dirString, 1, keycodes)) {
-			finger.last_keys_pressed = keycodes;
+		if (this._trigger_multi_finger_key("swipe_" + dirString, keycodes)) {
+			finger.last_keys_pressed.extend(keycodes);
 		}
 	}
 	
 	void on_long_press(touch_screen_finger@ finger, uint finger_count) {
 		int[] keycodes;
 		if (this.trigger_mapped_key("long_press", finger_count, keycodes)) {
-			finger.last_keys_pressed = keycodes;
+			finger.last_keys_pressed.extend(keycodes);
 		}
 	}
 
@@ -425,7 +431,7 @@ class touch_keyboard_interface : touch_interface {
 		int[] keycodes;
 		string keyname = get_tap_key_name(tap_count, finger_count);
 		if (!this.simulate_mapped_key(keyname, keycodes)) return;
-		finger.last_keys_pressed = keycodes;
+		finger.last_keys_pressed.extend(keycodes);
 		// If we had to wait to see whether more taps follow, the finger was lifted long ago and nothing else would release the keys.
 		if (finger.is_released) this.on_released_finger(finger);
 	}
@@ -503,11 +509,27 @@ class touch_gesture_manager {
 
 	void clear_touch_interfaces() { this.interfaces.resize(0); }
 
+	// Finds the interfaces that a finger landed on and that were removed since, as when a gesture opens a menu. They must still learn that the finger is gone.
+	private touch_interface@[]@ _get_removed_interfaces(touch_screen_finger@ finger) {
+		touch_interface@[] removed;
+		for (uint i = 0; i < finger.interfaces.length(); i++) {
+			if (this.interfaces.find_by_ref(finger.interfaces[i]) < 0) removed.insert_last(finger.interfaces[i]);
+		}
+		return removed;
+	}
+
+	private void _track_finger_end(touch_screen_finger@ finger) {
+		for (uint i = 0; i < finger.interfaces.length(); i++) finger.interfaces[i]._track_finger_up();
+	}
+
 	void dispatch_release(touch_screen_finger@ finger) {
 		finger.is_released = true;
-		uint len = this.interfaces.length();
-		for (int i = len - 1; i >= 0; i--) {
-			touch_interface@ iface = this.interfaces[i];
+		touch_interface@[]@ removed = this._get_removed_interfaces(finger);
+		finger.interfaces.resize(0);
+		touch_interface@[] list = this.interfaces; // Callbacks may alter the original.
+		for (uint i = 0; i < removed.length(); i++) removed[i].on_released_finger(finger);
+		for (int i = int(list.length()) - 1; i >= 0; i--) {
+			touch_interface@ iface = list[i];
 			bool in_bounds = !iface.coordinated || iface.in_bounds(finger.start_pos.x, finger.start_pos.y);
 			
 			if (in_bounds) {
@@ -521,6 +543,15 @@ class touch_gesture_manager {
 	void dispatch_raw(touch_screen_finger@ finger, touch_finger_phase phase) {
 		if (finger.raw_ended) return; // Already cancelled.
 		finger.raw_ended = phase == touch_finger_phase_up || phase == touch_finger_phase_cancel;
+		touch_interface@[]@ removed = this._get_removed_interfaces(finger);
+		for (uint i = 0; i < removed.length(); i++) {
+			if (!removed[i].raw_only) continue;
+			int index = finger.interfaces.find_by_ref(removed[i]);
+			if (index < 0) continue;
+			finger.interfaces.remove_at(index);
+			removed[i]._track_finger_up();
+			removed[i].on_raw_finger(finger, touch_finger_phase_cancel);
+		}
 		touch_interface@[] targets;
 		for (int i = int(this.interfaces.length()) - 1; i >= 0; i--) {
 			touch_interface@ iface = this.interfaces[i];
@@ -544,6 +575,7 @@ class touch_gesture_manager {
 			touch_interface@ iface = this.interfaces[i];
 			if (!iface.coordinated || iface.in_bounds(new_finger.start_pos.x, new_finger.start_pos.y)) {
 				iface._track_finger_down();
+				new_finger.interfaces.insert_last(iface);
 				if (!iface.allow_passthrough) break;
 			}
 		}
@@ -565,19 +597,10 @@ class touch_gesture_manager {
 				return true;
 			}
 			
-			this.dispatch_release(finger);
-			
-			uint len = this.interfaces.length();
-			for (int i = len - 1; i >= 0; i--) {
-				touch_interface@ iface = this.interfaces[i];
-				if (!iface.coordinated || iface.in_bounds(finger.start_pos.x, finger.start_pos.y)) {
-					iface._track_finger_up();
-					if (!iface.allow_passthrough) break;
-				}
-			}
-			
 			this.finger_map.delete(key);
 			if (this.current_finger_count > 0) this.current_finger_count--;
+			this._track_finger_end(finger);
+			this.dispatch_release(finger);
 			return true;
 		}
 		return false;
@@ -590,12 +613,15 @@ class touch_gesture_manager {
 			touch_screen_finger@ finger;
 			this.finger_map.get(key, @finger);
 			
+			// Forget the finger before any callback, as one that opens a menu may handle the next touch, which can have the same id.
+			this.finger_map.delete(key);
+			if (this.current_finger_count > 0) this.current_finger_count--;
 			finger.current_pos.set(raw_finger.x, raw_finger.y, 0); // The finger may have moved since the last event.
 			this.dispatch_raw(finger, touch_finger_phase_up);
-			uint len = this.interfaces.length();
+			touch_interface@[] list = this.interfaces; // Callbacks may alter the original.
 			
-			for (int i = len - 1; i >= 0; i--) {
-				touch_interface@ iface = this.interfaces[i];
+			for (int i = int(list.length()) - 1; i >= 0; i--) {
+				touch_interface@ iface = list[i];
 				bool in_bounds = !iface.coordinated || iface.in_bounds(finger.start_pos.x, finger.start_pos.y);
 				
 				if (in_bounds) {
@@ -611,15 +637,12 @@ class touch_gesture_manager {
 						}
 					}
 					
-					iface._track_finger_up(); 
-					
 					if (!iface.allow_passthrough) break;
 				}
 			}
 			
+			this._track_finger_end(finger);
 			this.dispatch_release(finger);
-			this.finger_map.delete(key);
-			if (this.current_finger_count > 0) this.current_finger_count--;
 			return true;
 		}
 		return false;
@@ -637,16 +660,6 @@ class touch_gesture_manager {
 			finger.update_position(raw_finger.x, raw_finger.y, raw_finger.pressure);
 			this.dispatch_raw(finger, touch_finger_phase_move);
 			
-			uint len = this.interfaces.length();
-			for (int i = len - 1; i >= 0; i--) {
-				touch_interface@ iface = this.interfaces[i];
-				bool in_bounds = !iface.coordinated || iface.in_bounds(finger.start_pos.x, finger.start_pos.y);
-				if (in_bounds) {
-					// Removed on_touch_drag call here
-					if (!iface.allow_passthrough) break;
-				}
-			}
-
 			float dist_sq_start = (finger.start_pos - finger.current_pos).length_square();
 			if (dist_sq_start > (this.hold_jitter_threshold * this.hold_jitter_threshold)) 
 				finger.is_moving_too_much_for_hold = true;
@@ -673,9 +686,9 @@ class touch_gesture_manager {
 							
 							float velocity = (finger.current_pos - finger.start_pos).length() / time_s;
 							
-							len = this.interfaces.length();
-							for (int i = len - 1; i >= 0; i--) {
-								touch_interface@ iface = this.interfaces[i];
+							touch_interface@[] list = this.interfaces; // Callbacks may alter the original.
+							for (int i = int(list.length()) - 1; i >= 0; i--) {
+								touch_interface@ iface = list[i];
 								bool in_bounds = !iface.coordinated || iface.in_bounds(finger.start_pos.x, finger.start_pos.y);
 								
 								if (in_bounds) {
@@ -705,30 +718,32 @@ class touch_gesture_manager {
 		string[]@ known_keys = this.finger_map.get_keys();
 		for(uint i=0; i<known_keys.length(); i++) {
 			touch_screen_finger@ finger;
-			this.finger_map.get(known_keys[i], @finger);
+			if (!this.finger_map.get(known_keys[i], @finger)) continue; // Lifted while a callback was running.
 			
 			if (!finger.has_swiped && !finger.is_moving_too_much_for_hold) {
 				if (finger.get_active_time() >= this.long_press_time) {
-					uint len = this.interfaces.length();
-					for (int k = len - 1; k >= 0; k--) {
-						touch_interface@ iface = this.interfaces[k];
+					bool first = !finger.is_long_press_triggered;
+					finger.is_long_press_triggered = true; // Before any callback, as one that opens a menu may call us again.
+					touch_interface@[] list = this.interfaces;
+					for (int k = int(list.length()) - 1; k >= 0 && !finger.is_released; k--) {
+						touch_interface@ iface = list[k];
 						if ((!iface.coordinated || iface.in_bounds(finger.start_pos.x, finger.start_pos.y))) {
 							if (iface.raw_only) {
 								if (!iface.allow_passthrough) break;
 								continue;
 							}
 							this._last_input_time = ticks();
-							if (!finger.is_long_press_triggered) {
+							if (first) {
 								uint f_count = (iface.max_fingers_in_sequence > 0) ? iface.max_fingers_in_sequence : 1;
 								iface.on_long_press(finger, f_count);
 							}
 							
+							if (finger.is_released) break;
 							uint f_count_hold = (iface.max_fingers_in_sequence > 0) ? iface.max_fingers_in_sequence : 1;
 							iface.on_hold(finger, f_count_hold);
 							if (!iface.allow_passthrough) break;
 						}
 					}
-					if (!finger.is_long_press_triggered) finger.is_long_press_triggered = true; 
 				}
 			}
 		}
@@ -756,6 +771,7 @@ class touch_screen_finger {
 	bool is_long_press_triggered = false;
 	bool is_released = false;
 	bool raw_ended = false; // No more raw events are sent for this finger.
+	touch_interface@[] interfaces; // Those that this finger landed on, until it is lifted.
 	
 	uint64 creation_time;
 

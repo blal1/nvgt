@@ -1,6 +1,6 @@
 /* touch_gestures.nvgt - complete touch gesture recognition for mobile games, built on top of touch.nvgt.
  * While touch.nvgt looks at each finger separately, the recognizer in this include looks at all fingers in an area as a group. It detects taps, long presses, swipes, compound swipes, circles, drags, pinches, rotations, split taps and anchored swipes, and guarantees that one movement results in one gesture.
- * It also provides an on-screen analog stick and explore by touch, both of which are useful in audio games.
+ * It also provides an on-screen analog stick, buttons and explore by touch, all of which are useful in audio games.
  *
  * NVGT - NonVisual Gaming Toolkit
  * Copyright (c) 2022-2026 Sam Tupy
@@ -864,6 +864,54 @@ class touch_joystick_interface : touch_interface {
 			held.insert_last(wanted[i]);
 			press_key(wanted[i]);
 		}
+	}
+}
+
+/* A button that goes down as soon as a finger lands within its bounds and stays down until the last finger is gone, for example to fire or run while the other thumb is on an analog stick.
+ * A tap would only be known once the finger is lifted, and a long press after a while.
+*/
+class touch_button_interface : touch_interface {
+	int key = 0; // Held while the button is down, 0 for none.
+	bool release_on_exit = false; // Let go if the finger slides out of the bounds, rather than only when it is lifted.
+	private int64[] fingers;
+	private int held = 0;
+
+	touch_button_interface(touch_gesture_manager@ parent, int key = 0, float minx = TOUCH_UNCOORDINATED, float maxx = TOUCH_UNCOORDINATED, float miny = TOUCH_UNCOORDINATED, float maxy = TOUCH_UNCOORDINATED) {
+		super(parent, minx, maxx, miny, maxy);
+		raw_only = true;
+		this.key = key;
+	}
+	bool get_down() const property { return fingers.length() > 0; }
+
+	void on_press() {}
+	void on_release() {}
+	void press_key(int key) { simulate_key_down(key); }
+	void release_key(int key) { simulate_key_up(key); }
+
+	void on_raw_finger(touch_screen_finger@ finger, touch_finger_phase phase) override {
+		if (phase == touch_finger_phase_down) {
+			fingers.insert_last(finger.id);
+			if (fingers.length() > 1) return;
+			held = key; // The property may change before the button is released.
+			if (held != 0) press_key(held);
+			on_press();
+			return;
+		}
+		int index = fingers.find(finger.id);
+		if (index < 0 or phase == touch_finger_phase_move and (!release_on_exit or in_bounds(finger.current_pos.x, finger.current_pos.y))) return;
+		fingers.remove_at(index);
+		if (fingers.length() == 0) release();
+	}
+	private void release() {
+		int k = held;
+		held = 0;
+		if (k != 0) release_key(k);
+		on_release();
+	}
+	void force_release_all() override {
+		if (fingers.length() == 0) return;
+		fingers.resize(0);
+		release();
 	}
 }
 
