@@ -1,0 +1,308 @@
+// A class only needs to implement auto_serializable.
+enum serialize_objects_enum { SERIALIZE_OBJECTS_A = -5, SERIALIZE_OBJECTS_B = 7 }
+class serialize_objects_base : auto_serializable {
+	private int secret = 1;
+	protected string text = "default";
+	int number = 2;
+	void set_hidden(int s, const string&in t) { secret = s; text = t; }
+	string hidden() { return secret + text; }
+}
+class serialize_objects_item : auto_serializable {
+	string name = "nothing";
+	int amount;
+	serialize_objects_item@ next;
+	serialize_objects_item() {}
+	serialize_objects_item(const string&in name, int amount = 0) { this.name = name; this.amount = amount; }
+}
+namespace serialize_objects_space {
+	enum inner_enum { INNER_X, INNER_Y = 3 }
+	class inner : auto_serializable { int v; inner() {} inner(int v) { this.v = v; } }
+	class converted {
+		int v = 1;
+		converted() {}
+		converted(dictionary@ d) { d.get("v", v); }
+		dictionary@ opCast() { return {{"v", v}}; }
+	}
+}
+funcdef void serialize_objects_callback();
+void serialize_objects_nothing() {}
+interface serialize_objects_shape {}
+class serialize_objects_circle : serialize_objects_shape, auto_serializable { double radius = 1; }
+class serialize_objects_plain : serialize_objects_shape { int v = 4; }
+class serialize_objects_converted {
+	int v = 0;
+	serialize_objects_player@ owner;
+	serialize_objects_converted() {}
+	serialize_objects_converted(dictionary@ d) {
+		d.get("v", v);
+		d.get("owner", @owner);
+	}
+	dictionary@ opCast() {
+		dictionary d = {{"v", v}};
+		if (@owner != null) @d["owner"] = owner;
+		return d;
+	}
+}
+class serialize_objects_player : serialize_objects_base {
+	bool alive = false;
+	uint8 small;
+	uint64 big;
+	float f;
+	double g;
+	serialize_objects_enum e;
+	serialize_objects_space::inner_enum e2;
+	vector position;
+	serialize_objects_item weapon;
+	serialize_objects_item[] items;
+	serialize_objects_item@ selected;
+	serialize_objects_item@ none = serialize_objects_item("x");
+	serialize_objects_item@[] handles;
+	int[] numbers = {9, 9, 9, 9};
+	int[][] rows;
+	string[]@ words;
+	string[]@ same_words;
+	dictionary data = {{"old", 1}};
+	json_object@ json;
+	serialize_objects_shape@ shape;
+	serialize_objects_shape@ plain_shape;
+	const serialize_objects_item@ constant;
+	serialize_objects_space::inner[] inners;
+	serialize_objects_converted converted;
+	serialize_objects_converted@ converted_handle;
+	serialize_objects_player@ self;
+	serialize_objects_callback@ callback;
+	timer t;
+	grid<int> unsupported;
+	int after = 3;
+}
+string serialize_objects_make() {
+	serialize_objects_player p;
+	p.set_hidden(42, "hidden");
+	p.number = 11;
+	p.alive = true;
+	p.small = 200;
+	p.big = 18446744073709551615;
+	p.f = 1.5;
+	p.g = -2.25;
+	p.e = SERIALIZE_OBJECTS_A;
+	p.e2 = serialize_objects_space::INNER_Y;
+	p.position = vector(1, 2, 3);
+	p.weapon.name = "sword";
+	for (int i = 0; i < 3; i++) p.items.insert_last(serialize_objects_item("item" + i, i));
+	@p.selected = p.items[1];
+	@p.none = null;
+	p.handles.insert_last(@p.weapon);
+	p.handles.insert_last(null);
+	p.handles.insert_last(@p.selected);
+	p.numbers = {5, 6};
+	p.rows = {{1}, {}, {2, 3}};
+	@p.words = {"a", "b"};
+	@p.same_words = p.words;
+	p.data = {{"n", 5}, {"weapon", @p.weapon}, {"words", @p.words}};
+	json_object j;
+	j["a"] = 1;
+	@p.json = j;
+	serialize_objects_circle c;
+	c.radius = 5;
+	@p.shape = c;
+	@p.plain_shape = serialize_objects_plain();
+	@p.constant = p.items[2];
+	p.inners.insert_last(serialize_objects_space::inner(8));
+	p.converted.v = 20;
+	@p.converted.owner = p;
+	@p.converted_handle = serialize_objects_converted();
+	p.converted_handle.v = 21;
+	@p.self = p;
+	@p.callback = serialize_objects_nothing;
+	p.after = 4;
+	dictionary d;
+	@d["player"] = p;
+	@d["weapon"] = p.weapon;
+	@d["words"] = p.words;
+	d["n"] = 77;
+	d["items"] = p.items;
+	d["enum"] = serialize_objects_space::INNER_Y;
+	return d.serialize();
+}
+void test_serialize_objects() {
+	dictionary@ d = deserialize(serialize_objects_make());
+	assert(d.size() == 6);
+	serialize_objects_player@ p;
+	assert(d.get("player", @p));
+	assert(p.hidden() == "42hidden" and p.number == 11 and p.after == 4);
+	assert(p.alive and p.small == 200 and p.big == 18446744073709551615 and p.f == 1.5 and p.g == -2.25);
+	assert(p.e == SERIALIZE_OBJECTS_A and p.e2 == serialize_objects_space::INNER_Y);
+	assert(p.position == vector(1, 2, 3));
+	assert(p.weapon.name == "sword");
+	assert(p.items.length() == 3 and p.items[2].name == "item2" and p.items[2].amount == 2);
+	assert(@p.selected == @p.items[1]);
+	assert(@p.none == null);
+	assert(p.handles.length() == 3 and @p.handles[0] == @p.weapon and @p.handles[1] == null and @p.handles[2] == @p.items[1]);
+	assert(p.numbers.length() == 2 and p.numbers[1] == 6);
+	assert(p.rows.length() == 3 and p.rows[1].length() == 0 and p.rows[2][1] == 3);
+	assert(p.words.length() == 2 and p.words[1] == "b" and @p.words == @p.same_words);
+	serialize_objects_item@ weapon;
+	string[]@ words;
+	assert(p.data.size() == 3 and p.data.get("weapon", @weapon) and @weapon == @p.weapon and p.data.get("words", @words) and @words == @p.words);
+	assert(d.get("weapon", @weapon) and @weapon == @p.weapon);
+	assert(d.get("words", @words) and @words == @p.words);
+	assert(int(p.json["a"]) == 1);
+	serialize_objects_circle@ circle = cast<serialize_objects_circle>(p.shape);
+	assert(@circle != null and circle.radius == 5);
+	assert(@p.plain_shape == null); // The class doesn't implement auto_serializable.
+	assert(@p.constant == @p.items[2]);
+	assert(p.inners.length() == 1 and p.inners[0].v == 8);
+	assert(p.converted.v == 20 and @p.converted.owner == @p);
+	assert(p.converted_handle.v == 21);
+	assert(@p.self == @p and @p.callback == null);
+	assert(p.unsupported.width() == 0);
+	int n;
+	assert(d.get("n", n) and n == 77);
+	serialize_objects_space::inner_enum e;
+	assert(d.get("enum", e) and e == serialize_objects_space::INNER_Y);
+	serialize_objects_item[]@ items;
+	assert(d.get("items", @items) and items.length() == 3);
+	// Break the cycle.
+	@p.self = null;
+	@p.converted.owner = null;
+}
+void test_serialize_objects_root() {
+	// An array and an object that are copied into the dictionary.
+	serialize_objects_item[] items(3);
+	items[2].name = "last";
+	dictionary d;
+	d.set("items", items);
+	d.set("item", items[2]);
+	serialize_objects_item@ nothing;
+	d.set("nothing", @nothing);
+	d.set("self", @d);
+	serialize_objects_shape@[] shapes = {serialize_objects_circle(), serialize_objects_plain()};
+	d.set("shapes", @shapes);
+	dictionary@ copy = deserialize(d.serialize());
+	assert(!copy.exists("shapes")); // As one of them isn't supported.
+	serialize_objects_item[]@ new_items;
+	assert(copy.get("items", @new_items) and new_items.length() == 3 and new_items[2].name == "last");
+	serialize_objects_item item;
+	assert(copy.get("item", item) and item.name == "last");
+	assert(copy.exists("nothing") and copy.get("nothing", @nothing) and @nothing == null);
+	dictionary@ self;
+	assert(copy.get("self", @self) and @self == @copy);
+	copy.delete("self");
+	d.delete("self");
+	assert(deserialize(copy.serialize()).size() == 3);
+}
+void test_serialize_objects_long_chain() {
+	serialize_objects_item@ first = serialize_objects_item("0");
+	serialize_objects_item@ i = first;
+	for (int n = 1; n < 5000; n++) {
+		@i.next = serialize_objects_item("" + n, n);
+		@i = i.next;
+	}
+	@i.next = first;
+	dictionary d = {{"first", @first}};
+	dictionary@ copy = deserialize(d.serialize());
+	serialize_objects_item@ f;
+	assert(copy.get("first", @f));
+	@i = f;
+	for (int n = 0; n < 5000; n++) {
+		assert(i.amount == n);
+		serialize_objects_item@ next = i.next;
+		@i.next = null;
+		@i = next;
+	}
+	assert(@i == @f);
+	@i = first;
+	while (@i != null) {
+		serialize_objects_item@ next = i.next;
+		@i.next = null;
+		@i = next;
+	}
+}
+// Data without such objects is written as before, and so are classes that have a conversion to a dictionary.
+class serialize_objects_both : auto_serializable {
+	int v = 0;
+	serialize_objects_both() {}
+	serialize_objects_both(dictionary@ d) { d.get("v", v); }
+	dictionary@ opCast() { return {{"v", v}}; }
+}
+void test_serialize_objects_old_format() {
+	serialize_objects_both b;
+	b.v = 5;
+	dictionary d = {{"b", @b}};
+	string expected = "\x0e\x16\x07\x04\0\0\0\0\x01\0\0\0\x01b\x13\x16serialize_objects_both\0\x01\0\0\0\x01v\x08\x05\0\0\0\0\0\0\0";
+	assert(d.serialize() == expected);
+	serialize_objects_both@ copy;
+	assert(deserialize(expected).get("b", @copy) and copy.v == 5);
+	// Such a class can later drop the conversion.
+	string old = expected.replace("both", "item");
+	old = old.replace("\x01v", "\x06" + "amount");
+	serialize_objects_item@ item;
+	assert(deserialize(old).get("b", @item) and item.amount == 5 and item.name == "nothing");
+}
+// Runs code in a module of its own, for different versions of a class.
+dictionary@ serialize_objects_run(const string&in code, const string&in data) {
+	script_module@ m = script_get_module("serialize_objects", 2);
+	m.set_access_mask(0xffffffff);
+	string[] errors;
+	m.add_section("test", code);
+	int r = m.build(errors);
+	assert(r >= 0, join(errors, "\n"));
+	dictionary args = {{"1", data}};
+	dictionary@ result = m.get_function_by_name("run").call(args, errors);
+	assert(@result != null, join(errors, "\n"));
+	return result;
+}
+void test_serialize_objects_versions() {
+	string old_class = "class part : auto_serializable { int a = 1; } class thing : auto_serializable { int count = 5; int removed = 1; float number = 2.75; part p; part@ h = part(); int[] list = {1, 2}; string text = \"a\"; gone g; gone@[] gs = {gone()}; } class gone : auto_serializable { int x = 1; }";
+	string data;
+	serialize_objects_run(old_class + "string run(const string&in data) { thing t; t.p.a = 8; t.h.a = 9; t.list = {3, 4, 5}; dictionary d; @d[\"t\"] = t; @d[\"g\"] = t.g; return d.serialize(); }", "").get("0", data);
+	assert(data.length() > 0);
+	string new_class = "class part : auto_serializable { int a = 1; int b = 2; } class thing : auto_serializable { int added = 6; string text = \"b\"; uint8 count = 1; int number = 0; part@ p; part h; float[] list; part@[] gs; }";
+	string result;
+	serialize_objects_run(new_class + "string run(const string&in data) { dictionary@ d = deserialize(data); thing@ t; d.get(\"t\", @t); return t.added + t.text + t.count + \" \" + t.number + \" \" + t.p.a + t.p.b + t.h.a + \" \" + t.list.length() + t.list[2] + \" \" + t.gs.length() + d.exists(\"g\"); }", data).get("0", result);
+	assert(result == "6a5 2 829 35 0false" or result == "6a5 2 829 35 1false", result);
+	// Neither classes that don't implement the interface nor any others can be created.
+	string evil = "int created = 0; class part { part() { created++; } } class thing { thing() { created++; } } abstract class gone : auto_serializable { gone() { created++; } }";
+	serialize_objects_run(evil + "string run(const string&in data) { dictionary@ d = deserialize(data); return created + \" \" + d.size(); }", data).get("0", result);
+	assert(result == "0 0", result);
+	serialize_objects_run(evil + "string run(const string&in data) { dictionary@ d = deserialize(data); return created + \" \" + d.size(); }", data.replace("\x05thing", "\x05sound").replace("\x04part", "\x04pack").replace("array<gone@>", "array<sound>")).get("0", result);
+	assert(result == "0 0", result);
+	script_get_module("serialize_objects", 0).discard();
+}
+class serialize_objects_failing : auto_serializable {
+	int v = 0;
+	serialize_objects_failing() { if (serialize_objects_fail) throw("no"); }
+}
+bool serialize_objects_fail = false;
+void test_serialize_objects_failing_constructor() {
+	serialize_objects_failing f;
+	dictionary d = {{"f", @f}, {"n", 1}};
+	string data = d.serialize();
+	serialize_objects_fail = true;
+	dictionary@ copy = deserialize(data);
+	serialize_objects_fail = false;
+	assert(copy.size() == 1 and copy.exists("n"));
+}
+void test_serialize_objects_damaged() {
+	string data = serialize_objects_make();
+	int failed = 0;
+	for (uint i = 8; i < data.length(); i++) {
+		try { deserialize(data.substr(0, i)); }
+		catch { failed++; }
+	}
+	assert(failed == int(data.length()) - 8);
+	try {
+		deserialize(data.substr(0, 4) + "\x02" + data.substr(5));
+		assert(false);
+	} catch { assert(get_exception_info().find("newer version") > -1); }
+	random_pcg r(5);
+	for (int i = 0; i < 3000; i++) {
+		string damaged = data;
+		for (int n = r.range(1, 4); n > 0; n--) damaged[r.range(8, int(data.length()) - 1)] = r.next_bool() ? ascii_to_character(r.range(0, 255)) : ascii_to_character(r.range(0, 22));
+		try {
+			dictionary@ d = deserialize(damaged);
+			d.serialize();
+		} catch {}
+	}
+	garbage_collect();
+}

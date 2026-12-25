@@ -66,6 +66,29 @@ static bool convert_number(void* dst, int dst_type, const void* src, int src_typ
 // The class that an object really has, which can derive from the one that is known about it.
 static asITypeInfo* get_actual_type(void* object, asITypeInfo* type) { return object && type && (type->GetFlags() & asOBJ_SCRIPT_OBJECT) ? ((asIScriptObject*)object)->GetObjectType() : type; }
 
+bool script_store_value(void* target, int target_type, void* value, int type_id) {
+	if (is_primitive(target_type)) return is_primitive(type_id) && convert_number(target, target_type, value, type_id);
+	if (is_primitive(type_id)) return false;
+	void* source = !type_id ? nullptr : type_id & asTYPEID_OBJHANDLE ? *(void**)value : value;
+	asITypeInfo* type = g_ScriptEngine->GetTypeInfoById(target_type);
+	asITypeInfo* value_type = g_ScriptEngine->GetTypeInfoById(type_id);
+	if (target_type & asTYPEID_OBJHANDLE) {
+		void* handle = nullptr;
+		if (source) {
+			if (!(type_id & asTYPEID_OBJHANDLE)) return false; // This is a copy that was made for the call.
+			if ((type_id & asTYPEID_HANDLETOCONST) && !(target_type & asTYPEID_HANDLETOCONST)) return false;
+			g_ScriptEngine->RefCastObject(source, value_type, type, &handle);
+			if (!handle) return false;
+		}
+		void* old = *(void**)target;
+		*(void**)target = handle;
+		if (old) g_ScriptEngine->ReleaseScriptObject(old, type);
+		return true;
+	}
+	if (source && source == target) return true;
+	return source && get_actual_type(source, value_type) == type && g_ScriptEngine->AssignScriptObject(target, source, type) >= 0;
+}
+
 class script_object {
 	asIScriptObject* object;
 	int ref_count;
@@ -154,26 +177,7 @@ public:
 	bool set(const std::string& name, void* value, int type_id) {
 		int property_type;
 		void* property = find_property(name, &property_type);
-		if (!property) return false;
-		if (is_primitive(property_type)) return is_primitive(type_id) && convert_number(property, property_type, value, type_id);
-		if (is_primitive(type_id)) return false;
-		void* source = !type_id ? nullptr : type_id & asTYPEID_OBJHANDLE ? *(void**)value : value;
-		asITypeInfo* type = g_ScriptEngine->GetTypeInfoById(property_type);
-		asITypeInfo* value_type = g_ScriptEngine->GetTypeInfoById(type_id);
-		if (property_type & asTYPEID_OBJHANDLE) {
-			void* handle = nullptr;
-			if (source) {
-				if (!(type_id & asTYPEID_OBJHANDLE)) return false; // This is a copy that was made for the call.
-				if ((type_id & asTYPEID_HANDLETOCONST) && !(property_type & asTYPEID_HANDLETOCONST)) return false;
-				g_ScriptEngine->RefCastObject(source, value_type, type, &handle);
-				if (!handle) return false;
-			}
-			void* old = *(void**)property;
-			*(void**)property = handle;
-			if (old) g_ScriptEngine->ReleaseScriptObject(old, type);
-			return true;
-		}
-		return source && get_actual_type(source, value_type) == type && g_ScriptEngine->AssignScriptObject(property, source, type) >= 0;
+		return property && script_store_value(property, property_type, value, type_id);
 	}
 	script_object* get_object(const std::string& name) {
 		int property_type;

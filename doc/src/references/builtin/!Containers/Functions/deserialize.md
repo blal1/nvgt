@@ -12,7 +12,7 @@ dictionary@: a new dictionary. It is empty if the string is empty or wasn't crea
 ## Remarks:
 If the string begins correctly but is damaged or cut off later on, an exception is thrown. Use a try block when you read files that players could have changed or data that was received over a network.
 
-Strings written by older versions of NVGT can still be read. The format of BGT is a different one and isn't supported.
+Strings written by older versions of NVGT can still be read. If the string was written by a newer version, in a format that this one doesn't know, an exception is thrown. The format of BGT is a different one and isn't supported.
 
 The dictionary contains only what serialize was able to store, see there.
 

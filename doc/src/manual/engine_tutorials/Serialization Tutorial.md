@@ -189,7 +189,7 @@ These values can be serialized:
 * Other dictionaries.
 * Arrays of any of these.
 * json_object, json_array and name_value_collection objects.
-* Objects of your own classes, if you prepare them as the next section shows.
+* Objects of your own classes, if you prepare them as the next sections show.
 
 Any other value, such as a sound or a timer, is left out without any error. So if something is missing after loading, begin by checking its type.
 
@@ -221,7 +221,38 @@ void main() {
 
 ## Saving your own classes
 
-A game usually keeps its data in objects. An object can be put in a dictionary and serialized if its class has these two things:
+A game usually keeps its data in objects. The easiest way to save them is to write `: auto_serializable` after the name of the class. Then an object can be put in a dictionary like any other value, and all of its properties are saved.
+
+```NVGT
+class monster : auto_serializable {
+	string name;
+	int health = 10;
+	monster@ target;
+	monster() {}
+	monster(const string&in name, int health) {
+		this.name = name;
+		this.health = health;
+	}
+}
+
+void main() {
+	monster@[] monsters = {monster("wolf", 30), monster("bear", 80)};
+	@monsters[0].target = monsters[1];
+	@monsters[1].target = monsters[0];
+	dictionary data;
+	data["monsters"] = monsters;
+
+	dictionary@ loaded = deserialize(data.serialize());
+	monster@[]@ result;
+	if (loaded.get("monsters", @result)) alert(result[0].name, "attacks the " + result[0].target.name); // The wolf attacks the bear.
+}
+```
+
+As you can see, objects may refer to each other. Properties that can't be saved, such as sounds, keep the value that the constructor gives them. The same is true of properties that you add in a new version of the game, when an old file is loaded. The documentation of auto_serializable has all the details.
+
+## Deciding what is saved
+
+Sometimes you don't want to save every property, or you want to store the data in another form. In this case, leave out auto_serializable and give the class these two things instead:
 
 1. A method declared as `dictionary@ opCast()`, which returns a dictionary with everything that must be saved.
 2. A constructor that takes a `dictionary@`, which does the opposite.
@@ -275,7 +306,7 @@ A few things to know:
 
 * If one of the two parts is missing or has a slightly different declaration, objects of this class are left out like any other value that isn't supported.
 * The type of the array must be the same when you save and when you load. An array of handles, `monster@[]`, can't be read as `monster[]`.
-* Each object is saved separately. If two monsters refer to the same target, each of them will have its own copy of the target after loading. Save an identifier, such as the position of the target in an array, and find the object again after loading.
+* Unlike with auto_serializable, each object is saved separately. If two monsters refer to the same target, each of them will have its own copy of the target after loading. Save an identifier, such as the position of the target in an array, and find the object again after loading.
 * Never make two objects contain each other in their data, for example a room that saves its monsters and a monster that saves its room. Each of them would save the other again and again. NVGT stops at 128 levels, and you obtain a file full of useless copies.
 
 ## New versions of your game

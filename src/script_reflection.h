@@ -15,4 +15,5 @@
 #include <angelscript.h>
 
 void script_module_copy_globals(asIScriptModule* from, asIScriptModule* to); // Gives the variables of a new version of a module the values they have in the old one.
+bool script_store_value(void* target, int target_type, void* value, int type_id); // Assigns a value to a property of an object or an element of an array, which must be of a compatible type. Numbers are converted. The type is 0 for a null handle.
 void RegisterScriptReflection(asIScriptEngine* engine);
