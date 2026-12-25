@@ -499,7 +499,8 @@ public:
 	bool prepare_group(reflection_group* g) { // Creates or recreates a group's effects when the environment's configuration changed.
 		if (g->config.generation == config.generation && g->effect) return true;
 		g->config.generation = 0;
-		g->tail = g->effect_tail = false;
+		g->tail = false;
+		g->silence_needed = 0;
 		api::IContext* ctx = core->context;
 		IPLReflectionEffectSettings effect_settings{(IPLReflectionEffectType)config.type, config.ir_size, config.channels()};
 		IPLAmbisonicsDecodeEffectSettings decode_settings{speaker_layout_for_channels(core->channels), reinterpret_cast<IPLHRTF>(core->hrtf.get()), config.order};
@@ -542,7 +543,8 @@ public:
 		if (placement != g->audio_placement) { // A group moved elsewhere while ringing would play the rest of its old tail through its new place's reflections, so the tail is cut instead.
 			g->audio_placement = placement;
 			if (g->effect) g->effect->reset();
-			g->tail = g->effect_tail = false;
+			g->tail = false;
+			g->silence_needed = 0;
 		}
 		api::ISource* src = g->source.take();
 		if ((send_active || g->tail) && src && prepare_group(g)) {
@@ -552,8 +554,12 @@ public:
 			params.type = (IPLReflectionEffectType)config.type;
 			params.numChannels = config.channels();
 			params.irSize = config.ir_size;
-			IPLAudioEffectState state = send_active ? g->effect->apply(&params, &g->send.b, &ambisonics_buffer.b, mixer.get()) : g->effect->getTail(&ambisonics_buffer.b, mixer.get()); // apply would keep reporting a tail for as long as it's called, so silence counts the tail down through getTail.
-			const bool effect_tail = state == IPL_AUDIOEFFECTSTATE_TAILREMAINING;
+			// The convolution's getTail doesn't move the input it remembers along, so if a sound started while the tail was played that way or after it, the reverb of older sounds would start over. The effect is thus given silence until it has forgotten all input. Only parametric reverb can last longer, and getTail then counts that down, which apply never does. The effect isn't reset instead, as that would also remove its impulse response and leave it silent until the next simulation.
+			if (send_active) g->silence_needed = (config.ir_size + frames - 1) / frames + 1;
+			const bool apply = g->silence_needed > 0;
+			if (!send_active && apply) g->silence_needed--;
+			IPLAudioEffectState state = apply ? g->effect->apply(&params, &g->send.b, &ambisonics_buffer.b, mixer.get()) : g->effect->getTail(&ambisonics_buffer.b, mixer.get());
+			const bool effect_tail = g->silence_needed > 0 || (config.type != reflections_convolution && state == IPL_AUDIOEFFECTSTATE_TAILREMAINING);
 			bool decode_tail = false;
 			if (summing) {
 				for (int c = 0; c < ambisonics_buffer.b.numChannels; c++) for (int i = 0; i < ambisonics_buffer.b.numSamples; i++) summed_buffer.b.data[c][i] += ambisonics_buffer.b.data[c][i];
@@ -561,8 +567,6 @@ public:
 				decode_tail = g->decode->apply(&decode, &ambisonics_buffer.b, &decoded_buffer.b) == IPL_AUDIOEFFECTSTATE_TAILREMAINING;
 				add_decoded(out, frames);
 			}
-			if (!send_active && !effect_tail && g->effect_tail) g->effect->reset(); // Steam Audio's convolution keeps the input it was given after its tail has ended, and would play that again with the group's next input. Only the reflection effect's own tail counts, as the decoder's can outlast it.
-			g->effect_tail = send_active || effect_tail;
 			g->tail = effect_tail || decode_tail;
 		}
 		g->ringing = send_active || g->tail;

@@ -443,12 +443,12 @@ void test_sound_environment_pathing() { // Pathing lets a sound be heard around 
 	assert(with_pathing > 1, "with pathing, the sound should be heard around the wall, energy " + with_pathing);
 	assert(unbaked < 0.001, "pathing needs baked paths, energy " + unbaked);
 }
-const int test_sound_environment_tail_history_level = 3; // Slow, run with -l3.
-void test_sound_environment_tail_history() { // Once a reflection group's tail has ended, the sound it was given before must not play again when it gets input again.
+void sound_environment_test_tail_history(sound_environment_reflection_type type) {
 	audio_engine e(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
 	physics_world@ world = sound_environment_test_room(false);
 	sound_environment env(e);
 	env.use_listener_reverb = false;
+	env.reflection_type = type;
 	env.set_raycaster(world);
 	e.set_listener_position(0, -2, 0, 1.5);
 	sound@ s = env.new_sound();
@@ -462,14 +462,33 @@ void test_sound_environment_tail_history() { // Once a reflection group's tail h
 		wait(1);
 	}
 	assert(src.reflections_simulated);
+	env.simulation_interval = 1000; // Every burst is heard with the same reflections.
+	sound_environment_test_pump(e, env, 20);
+	wait(500);
+	const string name = "reflection type " + int(type) + ", ";
 	double[] tails;
-	for (int i = 0; i < 2; i++) {
+	const float[] volumes = {1, 0.01, 1, 1, 0.01};
+	const int[] pauses = {200, 200, 200, 60, 0}; // The first three are longer than the reflection duration, so the tail ends.
+	double before = 0;
+	for (uint i = 0; i < volumes.length(); i++) {
+		s.volume = volumes[i];
 		s.play();
 		sound_environment_test_energy(e, env, 12);
 		tails.insert_last(sound_environment_test_energy(e, env, 40));
-		sound_environment_test_energy(e, env, 200); // Longer than the reflection duration, so the tail ends.
+		if (pauses[i] == 0) break;
+		sound_environment_test_energy(e, env, pauses[i] - 40);
+		before = sound_environment_test_energy(e, env, 40);
 	}
-	assert(tails[0] > 1 and tails[1] < tails[0] * 1.3, "the second burst should reverberate like the first, rather than with the first burst's reverb again, tail energy " + tails[0] + " then " + tails[1]);
+	assert(tails[0] > 1, name + "a burst should reverberate, tail energy " + tails[0]);
+	assert(tails[1] < tails[0] * 0.01, name + "a quiet burst should not play the reverb of a loud one again, tail energy " + tails[0] + " then " + tails[1]);
+	assert(tails[2] > tails[0] * 0.7 and tails[2] < tails[0] * 1.3, name + "a burst should reverberate like the first, tail energy " + tails[0] + " then " + tails[2]);
+	assert(tails[4] < before, name + "a quiet burst during the tail of a loud one should not start that tail over, energy " + before + " then " + tails[4]);
+}
+const int test_sound_environment_tail_history_level = 3; // Slow, run with -l3.
+void test_sound_environment_tail_history() { // The reverb of a sound must not play again when its reflection group gets input again, during its tail or after it.
+	sound_environment_test_tail_history(SOUND_ENVIRONMENT_REFLECTIONS_CONVOLUTION);
+	sound_environment_test_tail_history(SOUND_ENVIRONMENT_REFLECTIONS_PARAMETRIC);
+	sound_environment_test_tail_history(SOUND_ENVIRONMENT_REFLECTIONS_HYBRID);
 }
 double[]@ sound_environment_test_block_energies(audio_engine@ e, sound_environment@ env, int blocks) { // Paced at about the rate the blocks would play, so that reflections are simulated as often as they would be.
 	double[] energies;

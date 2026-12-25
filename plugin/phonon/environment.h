@@ -97,7 +97,8 @@ struct reflection_group {
 	ipl_ref<api::IReflectionEffect> effect;
 	ipl_ref<api::IAmbisonicsDecodeEffect> decode;
 	ipl_buffer send; // Mono sum of the members' signals this audio pass.
-	bool send_active = false, tail = false, effect_tail = false; // tail includes the decoder's, effect_tail is the reflection effect's alone.
+	bool send_active = false, tail = false;
+	int silence_needed = 0; // How many blocks of silence the effect still has to be given before it has forgotten its input.
 	bool ready(unsigned int runs) const {
 		unsigned int at = ready_at;
 		return at && runs >= at;
