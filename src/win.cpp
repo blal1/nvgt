@@ -16,7 +16,9 @@
 #define NOMINMAX
 #include <windows.h>
 #include <winuser.h>
+#include <commctrl.h>
 #include <windows_process_watcher.h>
+#include <algorithm>
 #include <thread>
 #include <memory>
 #include <atomic>
@@ -27,6 +29,7 @@
 #include <stdexcept>
 #include <Poco/File.h>
 #include <Poco/UnicodeConverter.h>
+#include <SDL3/SDL_messagebox.h>
 #include "win.h"
 
 using namespace std;
@@ -275,6 +278,92 @@ void regained_window_focus_platform() {
 
 unsigned long long system_running_milliseconds() {
 	return GetTickCount64();
+}
+
+// Only version 6 of the common controls has task dialogs, and a program gets version 5 unless a manifest asks for the newer one. The manifest in nvgt.rc is only activated while a message box is shown, so nothing else in the process changes.
+static HANDLE common_controls_context() {
+	static HANDLE context = []() {
+		wchar_t path[MAX_PATH];
+		DWORD length = GetModuleFileNameW(nullptr, path, MAX_PATH);
+		ACTCTXW info = {};
+		info.cbSize = sizeof(info);
+		info.dwFlags = ACTCTX_FLAG_HMODULE_VALID | ACTCTX_FLAG_RESOURCE_NAME_VALID;
+		if (length && length < MAX_PATH) info.lpSource = path;
+		info.lpResourceName = MAKEINTRESOURCEW(2);
+		info.hModule = GetModuleHandleW(nullptr);
+		return CreateActCtxW(&info);
+	}();
+	return context;
+}
+bool win_message_box(const std::string& title, const std::string& text, const std::vector<win_message_box_button>& buttons, unsigned int flags, bool system_names, HWND owner, int& result) {
+	const int first_id = 100; // Lower numbers are those of the system's buttons.
+	std::wstring title_u, text_u;
+	Poco::UnicodeConverter::convert(title, title_u);
+	Poco::UnicodeConverter::convert(text, text_u);
+	if (title_u.empty()) title_u = L" "; // Otherwise the name of the program's file is shown.
+	std::vector<std::wstring> names(buttons.size());
+	std::vector<TASKDIALOG_BUTTON> custom_buttons;
+	TASKDIALOGCONFIG config = {};
+	int cancel_result = -1;
+	for (size_t i = 0; i < buttons.size(); i++) {
+		const win_message_box_button& button = buttons[i];
+		int id = first_id + int(i);
+		if (system_names) {
+			if (button.text == "OK") {
+				id = IDOK;
+				config.dwCommonButtons |= TDCBF_OK_BUTTON;
+			} else if (button.text == "Yes") {
+				id = IDYES;
+				config.dwCommonButtons |= TDCBF_YES_BUTTON;
+			} else if (button.text == "No") {
+				id = IDNO;
+				config.dwCommonButtons |= TDCBF_NO_BUTTON;
+			} else {
+				id = IDCANCEL;
+				config.dwCommonButtons |= TDCBF_CANCEL_BUTTON;
+			}
+		} else {
+			if (button.is_cancel && cancel_result == -1) id = IDCANCEL;
+			Poco::UnicodeConverter::convert(button.text, names[i]);
+			custom_buttons.push_back({id, names[i].c_str()});
+		}
+		if (button.is_cancel && cancel_result == -1) cancel_result = button.id;
+		if (button.is_default && !config.nDefaultButton) config.nDefaultButton = id;
+	}
+	if (flags & SDL_MESSAGEBOX_BUTTONS_RIGHT_TO_LEFT) std::reverse(custom_buttons.begin(), custom_buttons.end());
+	config.cbSize = sizeof(config);
+	config.hwndParent = owner;
+	config.dwFlags = TDF_SIZE_TO_CONTENT | TDF_ALLOW_DIALOG_CANCELLATION; // Escape and alt+f4 close the dialog even if there is no cancel button.
+	config.pszWindowTitle = title_u.c_str();
+	config.pszContent = text_u.c_str();
+	config.pszMainIcon = flags & SDL_MESSAGEBOX_ERROR ? TD_ERROR_ICON : flags & SDL_MESSAGEBOX_WARNING ? TD_WARNING_ICON : flags & SDL_MESSAGEBOX_INFORMATION ? TD_INFORMATION_ICON : nullptr;
+	config.cButtons = UINT(custom_buttons.size());
+	config.pButtons = custom_buttons.data();
+	ULONG_PTR cookie;
+	HANDLE context = common_controls_context();
+	if (context == INVALID_HANDLE_VALUE || !ActivateActCtx(context, &cookie)) return false;
+	int pressed = 0;
+	HRESULT status = E_FAIL;
+	if (HMODULE library = LoadLibraryW(L"comctl32.dll")) {
+		if (auto show = (decltype(&TaskDialogIndirect))GetProcAddress(library, "TaskDialogIndirect")) {
+			// Without this, the dialog of a program that has no window yet is blurry on screens with a high resolution.
+			auto set_dpi_awareness = (decltype(&SetThreadDpiAwarenessContext))GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetThreadDpiAwarenessContext");
+			DPI_AWARENESS_CONTEXT previous = set_dpi_awareness ? set_dpi_awareness(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) : nullptr;
+			status = show(&config, &pressed, nullptr, nullptr);
+			if (previous) set_dpi_awareness(previous);
+		}
+		FreeLibrary(library);
+	}
+	DeactivateActCtx(0, cookie);
+	if (FAILED(status)) return false;
+	result = -1;
+	if (pressed == IDCANCEL) result = cancel_result;
+	else if (pressed >= first_id && pressed - first_id < int(buttons.size())) result = buttons[pressed - first_id].id;
+	else if (system_names) {
+		const char* name = pressed == IDOK ? "OK" : pressed == IDYES ? "Yes" : "No";
+		for (const win_message_box_button& button : buttons) if (button.text == name) result = button.id;
+	}
+	return true;
 }
 
 #endif

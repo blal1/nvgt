@@ -192,6 +192,8 @@ function(nvgt_link_engine target)
 	set_target_properties(${target} PROPERTIES LINKER_LANGUAGE CXX PDB_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/pdb")
 	if(NVGT_TARGET STREQUAL "macos")
 		set_target_properties(${target} PROPERTIES INSTALL_RPATH "@loader_path;@loader_path/lib;@loader_path/../Frameworks")
+	elseif(NVGT_TARGET STREQUAL "windows")
+		target_sources(${target} PRIVATE "${CMAKE_SOURCE_DIR}/src/nvgt.rc")
 	elseif(NVGT_TARGET STREQUAL "linux")
 		set_target_properties(${target} PROPERTIES INSTALL_RPATH "$ORIGIN/.;$ORIGIN/lib" LINK_DEPENDS "${CMAKE_SOURCE_DIR}/build/linux_exports.txt")
 		target_link_options(${target} PRIVATE "-Wl,--dynamic-list=${CMAKE_SOURCE_DIR}/build/linux_exports.txt") # The symbols plugins resolve from the executable, see build/linux_exports.txt.

@@ -7,10 +7,11 @@
 		* bool can_cancel = false: determines if a cancel button is present alongside the other buttons.
 		* uint flags = 0: a combination of flags (see message_box_flags for more information).
 	## Returns:
-		int: 1 for yes, 2 for no, 3 for cancel, or -1 if the dialog couldn't be shown.
+		int: 1 for yes, 2 for no, 3 for cancel, or -1 if the dialog couldn't be shown or if the user closed it in another way.
 	## Remarks:
 		Don't use the result as if it was a bool, because no is not 0. Compare it with the number of the answer you expect, and treat everything else as no when the action can't be undone.
-		The escape key is only connected to a button when there is a cancel button.
+		The escape key is only connected to a button when there is a cancel button. On Windows, it also closes a dialog that has none, and the result is then -1.
+		On Windows, the names of the buttons are in the user's language, and ctrl+c copies the title, the text and the names of the buttons. On other systems, the names of the buttons are always English. For names in the language of your game, use `message_box()`.
 		In BGT, this function returned 0 if it failed.
 		This function must only be called on your application's main thread. Running it on another thread, for example with the async class, can crash the program, particularly on MacOS.
 */

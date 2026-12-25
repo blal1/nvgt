@@ -37,6 +37,7 @@
 #include <SDL3/SDL.h>
 #include <obfuscate.h>
 #include <thread.h>
+#include <cstring>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -61,9 +62,53 @@
 #endif
 #include "anticheat.h"
 
-int message_box(const std::string& title, const std::string& text, const std::vector<std::string>& buttons, unsigned int mb_flags) {
+// In the name of a button, an ampersand before a letter or digit makes this character the shortcut of the button, && is one ampersand and any other ampersand stands for itself, so that "Save & quit" stays as it is. Only the first shortcut counts. Returns the name as it should be shown, or in the syntax of Windows controls if native_shortcuts is true.
+static std::string message_box_button_text(const std::string& label, bool native_shortcuts) {
+	std::string result;
+	bool has_shortcut = false;
+	for (size_t i = 0; i < label.size(); i++) {
+		if (label[i] != '&') {
+			result += label[i];
+			continue;
+		}
+		unsigned char next = i + 1 < label.size() ? label[i + 1] : 0;
+		if (!has_shortcut && (next >= 128 || (next >= '0' && next <= '9') || (next >= 'A' && next <= 'Z') || (next >= 'a' && next <= 'z'))) {
+			has_shortcut = true;
+			if (native_shortcuts) result += '&';
+			continue;
+		}
+		if (next == '&') i++;
+		result += native_shortcuts ? "&&" : "&";
+	}
+	return result;
+}
+#ifdef _WIN32
+// Shows the dialog of Windows itself, with the same preparations as SDL_ShowMessageBox. Returns false if SDL should do it instead, which is also the case when it was told to use another video driver such as dummy.
+static bool native_message_box(const std::string& title, const std::string& text, const std::vector<win_message_box_button>& buttons, unsigned int flags, bool system_names, int& result) {
+	const char* driver = SDL_GetCurrentVideoDriver();
+	if (!driver) driver = SDL_GetHint(SDL_HINT_VIDEO_DRIVER);
+	if (driver && *driver && !strstr(driver, "windows")) return false;
+	SDL_Window* focused = SDL_GetKeyboardFocus();
+	bool relative_mouse = focused && SDL_GetWindowRelativeMouseMode(focused), cursor_visible = SDL_CursorVisible();
+	if (relative_mouse) SDL_SetWindowRelativeMouseMode(focused, false);
+	if (!cursor_visible) SDL_ShowCursor();
+	SDL_ResetKeyboard();
+	bool shown = win_message_box(title, text, buttons, flags, system_names, g_window ? g_window->get_native_window() : nullptr, result);
+	if (focused) SDL_RaiseWindow(focused);
+	if (!cursor_visible) SDL_HideCursor();
+	if (relative_mouse) SDL_SetWindowRelativeMouseMode(focused, true);
+	return shown;
+}
+#endif
+// If system_names is true, the buttons are some of OK, Yes, No and Cancel, and get their names in the user's language where the system provides them.
+static int show_message_box(const std::string& title, const std::string& text, const std::vector<std::string>& buttons, unsigned int mb_flags, bool system_names) {
 	// Start with the buttons.
 	std::vector<SDL_MessageBoxButtonData> sdlbuttons;
+	std::vector<std::string> names;
+	names.reserve(buttons.size()); // SDL's buttons point to these strings.
+	#ifdef _WIN32
+	std::vector<win_message_box_button> native_buttons;
+	#endif
 	for (int i = 0; i < buttons.size(); i++) {
 		const std::string& btn = buttons[i];
 		int skip = 0;
@@ -80,12 +125,22 @@ int message_box(const std::string& title, const std::string& text, const std::ve
 		SDL_MessageBoxButtonData& sdlbtn = sdlbuttons.emplace_back();
 		sdlbtn.flags = button_flag;
 		sdlbtn.buttonID = i + 1;
-		sdlbtn.text = buttons[i].c_str() + skip;
+		sdlbtn.text = names.emplace_back(message_box_button_text(btn.substr(skip), false)).c_str();
+		#ifdef _WIN32
+		native_buttons.push_back({message_box_button_text(btn.substr(skip), true), i + 1, (button_flag & SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT) != 0, (button_flag & SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT) != 0});
+		#endif
 	}
-	SDL_MessageBoxData box = {mb_flags, g_window ? g_window->get_sdl_window() : nullptr, title.c_str(), text.c_str(), int(sdlbuttons.size()), sdlbuttons.data(), NULL};
 	int ret;
+	#ifdef _WIN32
+	if (native_message_box(title, text, native_buttons, mb_flags, system_names, ret)) return ret;
+	if (!(mb_flags & SDL_MESSAGEBOX_BUTTONS_RIGHT_TO_LEFT)) mb_flags |= SDL_MESSAGEBOX_BUTTONS_LEFT_TO_RIGHT; // SDL only has another order by default on Windows.
+	#endif
+	SDL_MessageBoxData box = {mb_flags, g_window ? g_window->get_sdl_window() : nullptr, title.c_str(), text.c_str(), int(sdlbuttons.size()), sdlbuttons.data(), NULL};
 	if (!SDL_ShowMessageBox(&box, &ret)) return -1;
 	return ret;
+}
+int message_box(const std::string& title, const std::string& text, const std::vector<std::string>& buttons, unsigned int mb_flags) {
+	return show_message_box(title, text, buttons, mb_flags, false);
 }
 int message_box_script(const std::string& title, const std::string& text, CScriptArray* buttons, unsigned int flags) {
 	if (!buttons) return -1;
@@ -96,12 +151,12 @@ int message_box_script(const std::string& title, const std::string& text, CScrip
 int alert(const std::string& title, const std::string& text, bool can_cancel, unsigned int flags) {
 	std::vector<std::string> buttons = {can_cancel ? "`OK" : "`~OK"};
 	if (can_cancel) buttons.push_back("~Cancel");
-	return message_box(title, text, buttons, flags);
+	return show_message_box(title, text, buttons, flags, true);
 }
 int question(const std::string& title, const std::string& text, bool can_cancel, unsigned int flags) {
 	std::vector<std::string> buttons = {"`Yes", "No"};
 	if (can_cancel) buttons.push_back("~Cancel");
-	return message_box(title, text, buttons, flags);
+	return show_message_box(title, text, buttons, flags, true);
 }
 void message(const std::string& text, const std::string& header) { // Usually used internally by NVGT's c++ code to print an error or warning to stderr, or to show it in a message box if that's enabled.
 	if (Poco::Util::Application::instance().config().hasOption("application.silent")) return;

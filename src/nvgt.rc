@@ -1,0 +1,11 @@
+// Resources of the Windows executable and stubs.
+// The manifest has the number 2 and not 1 so that Windows doesn't apply it to the whole program. win_message_box activates it to get task dialogs.
+2 24
+BEGIN
+	"<?xml version=""1.0"" encoding=""UTF-8"" standalone=""yes""?>"
+	"<assembly xmlns=""urn:schemas-microsoft-com:asm.v1"" manifestVersion=""1.0"">"
+	"<dependency><dependentAssembly>"
+	"<assemblyIdentity type=""win32"" name=""Microsoft.Windows.Common-Controls"" version=""6.0.0.0"" processorArchitecture=""*"" publicKeyToken=""6595b64144ccf1df"" language=""*""/>"
+	"</dependentAssembly></dependency>"
+	"</assembly>"
+END

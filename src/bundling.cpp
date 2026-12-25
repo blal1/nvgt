@@ -967,7 +967,7 @@ class nvgt_compilation_output_android : public nvgt_compilation_output_impl {
 		if (devices.empty()) return 0; // no available devices
 		bool quiet = config.hasOption("application.quiet") || config.hasOption("application.QUIET");
 		vector<string> buttons;
-		for (auto d : devices) buttons.push_back(buttons.empty()? "`"s + d.first : d.first);
+		for (auto d : devices) buttons.push_back((buttons.empty() ? "`" : "") + replace(d.first, "&", "&&")); // The name of a device has no shortcut.
 		buttons.push_back("~skip installation");
 		int result = devices.size() == 1 && (do_install == 2 || quiet) ? 0 : nvgt_compile_message_box("install app", "1 or more Android devices are connected to this computer in debug mode. Would you like to install the generated APK on to one of these devices?", buttons) - 1;
 		if (result < 0 || result >= (int)devices.size()) return 0; // installation skipped

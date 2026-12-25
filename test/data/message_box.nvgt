@@ -1,0 +1,106 @@
+// AI generated program that test/case/message_box.nvgt runs. It shows message boxes in a window station of its own, which has no screen, no sound of the desktop, no keyboard and a separate clipboard, presses their keys and prints what happened. If it can't get such a window station, it ends without showing anything.
+#pragma console
+funcdef int box_opener(const string&in title);
+library user, kernel;
+uint64 desktop, buffer, text_buffer, keyboard;
+int result;
+
+string utf8(uint64 text) {
+	int size = kernel.call("int WideCharToMultiByte(uint, uint, void*, int, void*, int, void*, void*)", 65001, 0, text, -1, text_buffer, 4096, 0, 0);
+	return size > 1 ? string_create_from_pointer(text_buffer, size - 1) : "";
+}
+string window_text(uint64 window) {
+	kernel.call("void RtlZeroMemory(void*, uint64)", buffer, 1024);
+	user.call("int64 SendMessageTimeoutW(void*, uint, uint64, uint64, uint, uint, void*)", window, 13, 500, buffer, 2, 5000, 0); // WM_GETTEXT
+	return utf8(buffer);
+}
+void list_buttons(uint64 parent, string[]@ list) {
+	for (uint64 child = user.call("void* GetWindow(void*, uint)", parent, 5); child != 0; child = user.call("void* GetWindow(void*, uint)", child, 2)) {
+		user.call("int GetClassNameW(void*, uint64, int)", child, buffer, 100);
+		if (utf8(buffer) == "Button") list.insert_last(window_text(child));
+		list_buttons(child, list);
+	}
+}
+void open_box(dictionary@ args) {
+	if (int(user.call("int SetThreadDesktop(uint64)", desktop)) == 0) return;
+	user.call("int SetKeyboardState(uint64)", keyboard);
+	box_opener@ opener;
+	args.get("opener", @opener);
+	result = opener(string(args["title"]));
+}
+void test_box(const string&in title, box_opener@ opener, uint message, uint key) {
+	result = -100;
+	thread t;
+	t.start(open_box, {{"opener", @opener}, {"title", title}});
+	uint64 window = 0;
+	string[] buttons;
+	timer elapsed;
+	while (buttons.empty() and elapsed.elapsed < 20000 and result == -100) {
+		sleep(50);
+		window = user.call("void* FindWindowW(wchar*, wchar*)", "#32770", title);
+		if (window == 0) continue;
+		sleep(200); // Until the dialog has its focus. One that couldn't be created exists for a moment too, without buttons.
+		if (int(user.call("int IsWindow(uint64)", window)) != 0) list_buttons(window, buttons);
+	}
+	if (buttons.empty()) {
+		println(title + ": no window, result " + result);
+		return;
+	}
+	uint thread_id = user.call("uint GetWindowThreadProcessId(uint64, uint64)", window, 0);
+	memory_writer info(buffer, 72); // GUITHREADINFO
+	info.write_uint(72);
+	user.call("int GetGUIThreadInfo(uint, uint64)", thread_id, buffer);
+	memory_reader reader(buffer + 16, 8);
+	uint64 focus = reader.read_uint64();
+	string focused = focus != 0 and focus != window ? window_text(focus) : "";
+	user.call("int PostMessageW(uint64, uint, uint64, uint64)", focus != 0 ? focus : window, message, key, message == 0x100 ? 1 : 0x20000001);
+	bool closed = t.join(key == 67 ? 500 : 10000);
+	string copied;
+	if (key == 67 and int(user.call("int OpenClipboard(uint64)", 0)) != 0) {
+		uint64 handle = user.call("void* GetClipboardData(uint)", 13);
+		if (handle != 0) copied = " copied " + utf8(uint64(kernel.call("void* GlobalLock(uint64)", handle))).escape();
+		user.call("int CloseClipboard()");
+	}
+	if (!closed) {
+		user.call("int PostMessageW(uint64, uint, uint64, uint64)", window, 16, 0, 0); // WM_CLOSE
+		if (!t.join(10000)) exit(4);
+	}
+	println(title + ": " + join(buttons, "|") + " focus " + focused + " result " + result + copied);
+}
+void observe(dictionary@ args) {
+	if (int(user.call("int SetThreadDesktop(uint64)", desktop)) == 0) exit(3);
+	const uint down = 0x100, alt = 0x104, enter = 13, escape = 27; // WM_KEYDOWN and WM_SYSKEYDOWN
+	test_box("enter", function(title) { return message_box(title, "text", {"&Easy", "`Nor&mal", "Save & &quit", "~Rock && &roll"}); }, down, enter);
+	test_box("escape", function(title) { return message_box(title, "text", {"&Easy", "`Nor&mal", "Save & &quit", "~Rock && &roll"}); }, down, escape);
+	test_box("shortcut", function(title) { return message_box(title, "text", {"&Easy", "`Nor&mal", "Save & &quit", "~Rock && &roll"}); }, alt, 81);
+	test_box("plain", function(title) { return message_box(title, "text", {"A & B", "C&", "&", "&a &b", "&é"}); }, down, enter);
+	test_box("no cancel", function(title) { return message_box(title, "text", {"a", "b"}); }, down, escape);
+	test_box("two keys", function(title) { return message_box(title, "text", {"a", "`~b"}); }, down, escape);
+	test_box("reversed", function(title) { return message_box(title, "text", {"a", "`b", "~c"}, MESSAGE_BOX_BUTTONS_RIGHT_TO_LEFT); }, down, enter);
+	test_box("skipped", function(title) { return message_box(title, "text", {"a", string("\0", 1) + "b", "`c"}); }, down, enter);
+	test_box("sdl", function(title) { return message_box(title, "text", {"", "`&Yes", "R && D", "S & T"}); }, down, enter); // Task dialogs refuse a button without a name.
+	test_box("alert enter", function(title) { return alert(title, "text"); }, down, enter);
+	test_box("alert escape", function(title) { return alert(title, "text"); }, down, escape);
+	test_box("alert cancel", function(title) { return alert(title, "text", true); }, down, escape);
+	test_box("question enter", function(title) { return question(title, "text"); }, down, enter);
+	test_box("question escape", function(title) { return question(title, "text"); }, down, escape);
+	test_box("question cancel", function(title) { return question(title, "text", true); }, down, escape);
+	memory_writer held(keyboard, 256); // From here on, the control key is held.
+	for (uint i = 0; i < 256; i++) held.write_uint8(i == 17 or i == 162 ? 128 : 0);
+	test_box("copy", function(title) { return message_box(title, "line 1\nline é\xff", {"`&Yes", "Save & quit"}); }, down, 67);
+	exit(0);
+}
+void main() {
+	buffer = memory_allocate_units(1, 4096);
+	text_buffer = memory_allocate_units(1, 4096);
+	keyboard = memory_allocate_units(1, 256);
+	kernel.load("kernel32.dll");
+	user.load("user32.dll");
+	uint64 station = user.call("void* CreateWindowStationW(uint64, uint, uint, uint64)", 0, 0, 0x37f, 0);
+	if (station == 0 or int(user.call("int SetProcessWindowStation(uint64)", station)) == 0) exit(3);
+	desktop = user.call("void* CreateDesktopW(wchar*, uint64, uint64, uint, uint, uint64)", "message boxes", 0, 0, 0, 0x1ff, 0);
+	if (desktop == 0) exit(3);
+	thread t;
+	t.start(observe);
+	t.join();
+}

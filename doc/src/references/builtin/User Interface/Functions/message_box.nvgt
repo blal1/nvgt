@@ -7,12 +7,17 @@
 		* string[]@ buttons: a string array of button names, see remarks for more info.
 		* uint flags = 0: a combination of flags (see message_box_flags for more information).
 	## Returns:
-		int: the number of the button that was pressed according to its position in the buttons array, where the first button is 1, or -1 if the message box couldn't be shown.
+		int: the number of the button that was pressed according to its position in the buttons array, where the first button is 1, or -1 if the message box couldn't be shown or if the user closed it without a cancel button.
 	## Remarks:
 		A special character at the beginning of a button's name connects the button to a key:
 		* A grave character (`) makes this the default button, which is pressed with the enter key.
 		* A tilde character (~) makes this the cancel button, which is pressed with the escape key.
 		If one button should do both, put the grave character first and the tilde second. These characters are not shown to the user.
+		An ampersand (&) before a letter or a digit makes this character the shortcut of the button. On Windows, "&Save" is pressed with alt+s. Other systems have no such shortcuts, so the ampersand is only removed there. It comes after the grave and tilde characters, as in "`&Save".
+		To show an ampersand, write it twice, as in "Rock && roll". An ampersand that is followed by a space or that ends the name, as in "Save & quit", is also shown. Only the first shortcut in a name counts.
+		If no button is the default one, the first button has the focus on Windows.
+		On Windows, ctrl+c copies the title, the text and the names of the buttons.
+		The names are shown as you give them, so translate them if your game exists in several languages. `alert()` and `question()` use the names of the system on Windows.
 		To get the name of the chosen button from the array, remember to subtract 1 from the result.
 		For the most common questions, `alert()` and `question()` are simpler.
 		This function must only be called on your application's main thread. Running it on another thread, for example with the async class, can crash the program, particularly on MacOS.
@@ -20,7 +25,7 @@
 
 // Example:
 void main() {
-	int choice = message_box("Difficulty", "How difficult should the game be?", {"Easy", "`Normal", "Hard", "~Cancel"});
+	int choice = message_box("Difficulty", "How difficult should the game be?", {"&Easy", "`&Normal", "&Hard", "~Cancel"});
 	if (choice == 1) alert("Difficulty", "You will have 5 lives.");
 	else if (choice == 2) alert("Difficulty", "You will have 3 lives.");
 	else if (choice == 3) alert("Difficulty", "You will have 1 life.");

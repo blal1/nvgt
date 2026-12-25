@@ -1,0 +1,38 @@
+// AI generated test of message_box, alert and question on Windows. The dialogs are shown by data/message_box.nvgt, where nobody can see them. On other systems they need a screen, so nothing is tested there.
+void test_message_box() {
+	if (!system_is_windows) return;
+	process@ p = run({SCRIPT_EXECUTABLE, "data/message_box.nvgt"}, PROCESS_CAPTURE);
+	timer elapsed;
+	string text;
+	while (p.running and elapsed.elapsed < 60000) {
+		text += p.stdout.read();
+		wait(5);
+	}
+	if (p.running) p.kill();
+	int code = p.wait();
+	text += p.stdout.read();
+	if (code == 3) return; // Not allowed to create a window station.
+	assert(code == 0, "exit code " + code + "\n" + text);
+	string[] expected = {
+		"enter: &Easy|Nor&mal|Save && &quit|Rock && &roll focus Nor&mal result 2",
+		"escape: &Easy|Nor&mal|Save && &quit|Rock && &roll focus Nor&mal result 4",
+		"shortcut: &Easy|Nor&mal|Save && &quit|Rock && &roll focus Nor&mal result 3", // Alt+q
+		"plain: A && B|C&&|&&|&a &&b|&é focus A && B result 1",
+		"no cancel: a|b focus a result -1",
+		"two keys: a|b focus b result 2",
+		"reversed: c|b|a focus b result 2",
+		"skipped: a|c focus c result 3",
+		"alert enter: OK focus OK result 1",
+		"alert escape: OK focus OK result 1",
+		"copy: &Yes|Save && quit focus &Yes result -1 copied [Window Title]\\r\\ncopy\\r\\n\\r\\n[Content]\\r\\nline 1\\r\\nline \\u00E9"
+	};
+	for (uint i = 0; i < expected.length(); i++) assert(text.find(expected[i]) > -1, "expected " + expected[i] + " in\n" + text);
+	assert(text.find("[Yes] [Save & quit]") > -1, text);
+	// SDL's own message box replaces the one of the system when it can't be shown. It has no shortcuts and shows every name as it is.
+	assert(regexp_match(text, "(?s).*sdl: [^\n]*Yes[^\n]*R && D[^\n]*S && T[^\n]* focus Yes result 2.*"), text);
+	// The names of the other buttons depend on the language of the system.
+	assert(regexp_match(text, "(?s).*alert cancel: OK\\|[^\n|]+ focus OK result 2.*"), text);
+	assert(regexp_match(text, "(?s).*question enter: ([^\n|]+)\\|[^\n|]+ focus \\1 result 1.*"), text);
+	assert(regexp_match(text, "(?s).*question escape: ([^\n|]+)\\|[^\n|]+ focus \\1 result -1.*"), text);
+	assert(regexp_match(text, "(?s).*question cancel: ([^\n|]+)\\|[^\n|]+\\|[^\n|]+ focus \\1 result 3.*"), text);
+}

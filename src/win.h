@@ -16,6 +16,8 @@
 #define VC_EXTRALEAN
 #include <windows.h>
 #include <sapibridge.h>
+#include <string>
+#include <vector>
 #include "tts.h"
 
 class sapi5_engine : public tts_engine_impl {
@@ -43,6 +45,12 @@ public:
 	virtual int get_current_voice() override;
 };
 
+struct win_message_box_button {
+	std::string text; // An ampersand precedes the shortcut, && is an ampersand.
+	int id;
+	bool is_default, is_cancel;
+};
+bool win_message_box(const std::string& title, const std::string& text, const std::vector<win_message_box_button>& buttons, unsigned int flags, bool system_names, HWND owner, int& result); // Returns false if the dialog can't be shown. The result is the id of a button, or -1 if the dialog was closed without a cancel button.
 bool install_keyhook();
 void uninstall_keyhook();
 void process_keyhook_commands();

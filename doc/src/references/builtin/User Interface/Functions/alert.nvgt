@@ -12,6 +12,7 @@
 		In BGT, this function returned a bool. As both 1 and 2 mean that the dialog was shown, compare the result with 1 to find out whether the user agreed.
 		Your script is paused while the dialog is open, though sounds that are playing continue. A window isn't required, so this function can also be used before `show_window()` or in a program that has no window. Your own window loses focus while the dialog is open, so keys that were held are considered released.
 		The text can contain several lines, separated with \n.
+		On Windows, the names of the buttons are in the user's language, and ctrl+c copies the title, the text and the names of the buttons. On other systems, the names of the buttons are always English.
 		In the middle of a game, speaking a message is usually less disruptive than a dialog. For text that the user might want to read line by line or copy, see `info_box()`.
 		This function must only be called on your application's main thread. Running it on another thread, for example with the async class, can crash the program, particularly on MacOS.
 */
