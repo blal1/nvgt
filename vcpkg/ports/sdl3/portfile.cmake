@@ -7,6 +7,7 @@ vcpkg_from_github(
     PATCHES
         android-fixes.patch
         fix-freebsd.patch
+        fix-background-process-on-apple.patch # Commit 4c60f49b6 of SDL, not in 3.4.20.
 )
 
 string(COMPARE EQUAL "${VCPKG_LIBRARY_LINKAGE}" "static" SDL_STATIC)

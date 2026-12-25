@@ -1,6 +1,7 @@
 void test_process_stdin_close() {
 	process@ p = run({"sort"}, PROCESS_PIPE_STDIN | PROCESS_CAPTURE | PROCESS_BACKGROUND);
 	assert(@p != null, "failed to launch sort process");
+	assert(p.pid > 0, "the process has no id");
 	p.stdin.write("pear\napple\n");
 	p.stdin.close();
 	// Closing stdin a second time and writing afterward must be safe no-ops.

@@ -58,7 +58,8 @@ void test_file_modes() {
 }
 void test_process_read_line() {
 	process@ p = run({"sort"}, PROCESS_PIPE_STDIN | PROCESS_CAPTURE | PROCESS_BACKGROUND);
-	assert(@p != null and p.stdout.read_line() == ""); // Nothing to read yet, which once made every later read_line fail.
+	assert(@p != null and p.pid > 0); // It was 0 on macOS, where wait then never returned.
+	assert(p.stdout.read_line() == ""); // Nothing to read yet, which once made every later read_line fail.
 	p.stdin.write("pear\napple\n");
 	p.stdin.close();
 	p.wait();
