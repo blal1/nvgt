@@ -82,6 +82,9 @@ int script_thread_execute(asIScriptContext* ctx) {
 }
 bool stop_script_threads() {
 	static bool gave_up = false;
+	#ifdef NVGT_LIBRARY
+	gave_up = false; // The process goes on, so the program can try again.
+	#endif
 	if (gave_up) return false;
 	std::unique_lock<std::mutex> l(g_script_threads_mutex);
 	g_script_threads_closing = true;
@@ -110,7 +113,7 @@ bool pause_script_threads(unsigned int ms) {
 }
 void resume_script_threads() {
 	std::lock_guard<std::mutex> l(g_script_threads_mutex);
-	g_script_threads_closing = false;
+	g_script_threads_closing = g_script_threads_abort_nested = false;
 }
 void script_thread_line_callback(asIScriptContext* ctx) {
 	if (g_script_threads_abort_nested.load(std::memory_order_relaxed) && !thread_is_main()) ctx->Abort(); // A function called by the engine can run in a context that isn't known here.
@@ -906,9 +909,10 @@ template <class T> void RegisterMutexType(asIScriptEngine* engine, const std::st
 
 static std::thread::id g_main_thread_id;
 bool thread_is_main() { return std::this_thread::get_id() == g_main_thread_id; }
+void thread_set_main() { g_main_thread_id = std::this_thread::get_id(); }
 
 void RegisterThreading(asIScriptEngine* engine) {
-	g_main_thread_id = std::this_thread::get_id();
+	thread_set_main();
 	engine->RegisterEnum("thread_priority");
 	engine->RegisterEnumValue("thread_priority", "THREAD_PRIORITY_LOWEST", Thread::Priority::PRIO_LOWEST);
 	engine->RegisterEnumValue("thread_priority", "THREAD_PRIORITY_LOW", Thread::Priority::PRIO_LOW);

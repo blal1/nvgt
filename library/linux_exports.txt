@@ -1,0 +1,14 @@
+/* What libnvgt.so exports on Linux: its own functions, and those that plugins need from the engine, see build/linux_exports.txt. */
+{
+	global:
+		nvgt_*;
+		ma_node_*;
+		g_soundsystem_last_error;
+		g_audio_engine;
+		extern "C++" {
+			"init_sound()";
+			"JPH::AssertFailed";
+		};
+	local:
+		*;
+};

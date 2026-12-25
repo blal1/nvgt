@@ -43,6 +43,9 @@ extern std::atomic<ma_result> g_soundsystem_last_error;
 // Add support for a new audio format by plugging in a ma_decoding_backend_vtable.
 bool add_decoder(ma_decoding_backend_vtable *vtable);
 bool init_sound();
+#ifdef NVGT_LIBRARY
+bool init_soundsystem(); // Unlike init_sound, this doesn't create the default audio engine.
+#endif
 void uninit_sound();
 bool refresh_audio_devices();
 void garbage_collect_inline_sounds();
@@ -422,4 +425,5 @@ audio_engine *new_audio_engine(int flags, int sample_rate = 0, int channels = 0)
 mixer *new_mixer(audio_engine *engine);
 sound *new_sound(audio_engine *engine);
 sound* new_global_sound();
+void set_sound_default_engine(audio_engine* engine); // Takes over a reference.
 void RegisterSoundsystem(asIScriptEngine *engine);

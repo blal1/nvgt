@@ -64,6 +64,7 @@
 #include "pack.h"
 #include "pathfinder.h"
 #include "plugin_verification.h"
+#include "embedding.h"
 #include "debug_adapter.h"
 #include "combination.h"
 #include "pocostuff.h"
@@ -382,7 +383,11 @@ int IncludeCallback(const char* filename, const char* sectionname, CScriptBuilde
 		if (includes.size() > 0)
 			return 1; // So that the below failure message won't execute.
 	} catch (Exception &e) {
+		#ifdef NVGT_LIBRARY
+		builder->GetEngine()->WriteMessage(filename, 0, 0, asMSGTYPE_ERROR, e.displayText().c_str());
+		#else
 		message(e.displayText().c_str(), "exception while finding includes");
+		#endif
 	}
 	builder->GetEngine()->WriteMessage(filename, 0, 0, asMSGTYPE_ERROR, Poco::format("unable to locate this include of %s", string(sectionname)).c_str());
 	return -1;
@@ -423,16 +428,25 @@ namespace {
 void report_script_runtime_failure(asIScriptContext* ctx, int r, int& retcode);
 void report_unhandled_exception(const string& exc);
 }
+static bool g_threads_end_program = false; // Whether an exception in a thread still ends the program, which is not the case before the script starts or once functions such as on_exit() are running.
 void uncaught_exception_callback(asIScriptContext* ctx) { // The main function or a coroutine failed to catch an exception, which ends the program.
 	if (g_shutting_down) return;
+	#ifdef NVGT_LIBRARY
+	if (!g_threads_end_program) return library_report_exception(GetExceptionInfo(ctx, true)); // Only this coroutine ends, there is no main function.
+	#endif
 	g_shutting_down = true; // So that callbacks which run while a message is displayed don't start more code.
 	report_script_runtime_failure(ctx, asEXECUTION_EXCEPTION, g_retcode);
 	Exit(g_retcode);
 }
-static bool g_threads_end_program = false; // Whether an exception in a thread still ends the program, which is not the case before the script starts or once functions such as on_exit() are running.
 static std::atomic<bool> g_thread_exception_claimed = false; // Only the first one is reported, others are often a consequence of it.
 static string g_thread_exception; // Belongs to the thread which claimed the above until g_thread_exception_pending is set, then to the main thread.
 bool thread_exception_report(asIScriptContext* ctx) {
+	#ifdef NVGT_LIBRARY
+	if (!g_threads_end_program) {
+		library_report_exception(GetExceptionInfo(ctx, true));
+		return false;
+	}
+	#endif
 	if (g_shutting_down || g_thread_exception_claimed.exchange(true)) return false;
 	g_thread_exception = GetExceptionInfo(ctx, true);
 	if (errors_go_to_console()) { // Do this right away, the main thread may be busy for a while or even waiting for something that this thread will no longer do.
@@ -443,7 +457,18 @@ bool thread_exception_report(asIScriptContext* ctx) {
 }
 void thread_exception_end_program() { g_thread_exception_pending = true; }
 static int g_thread_exit_code = -1; // Belongs to the same thread as the above.
+#ifdef NVGT_LIBRARY
+static thread_local int g_library_call_depth = 0; // How many calls from the program that embeds NVGT this thread is executing.
+static thread_local bool g_library_thread_exit = false; // exit() was called by one of them. The main thread uses g_exit_pending instead.
+static thread_local int g_library_thread_exit_code = 0;
+#endif
 static void thread_exit(int retcode) { // Called for exit() in a thread, the main thread does the rest because only it can use the context manager.
+	#ifdef NVGT_LIBRARY
+	if (g_library_call_depth > 0) {
+		g_library_thread_exit = true;
+		g_library_thread_exit_code = retcode;
+	} else if (g_threads_end_program)
+	#endif
 	if (!g_shutting_down && !g_thread_exception_claimed.exchange(true)) {
 		g_thread_exit_code = retcode;
 		g_thread_exception_pending = true;
@@ -815,7 +840,7 @@ int SaveCompiledScript(asIScriptEngine *engine, unsigned char** output) {
 		return -1;
 	return codestream.get(output);
 }
-#ifndef NVGT_MOBILE
+#if !defined(NVGT_MOBILE) && !defined(NVGT_LIBRARY)
 class CompileExecutableTask : public Runnable {
 	// NVGT shows a status window as compilation is proceeding. That window must be pulled for events on the main thread so it won't hang, but compilation requires a lot of I/O. Thus we run compilation on a worker thread while the main thread pumps the status window and SDL events. Any dialogs shown during compilation (success message, install questions etc.) are dispatched to the main thread via SDL_RunOnMainThread inside nvgt_compilation_output::finalize().
 	string script_file;
@@ -866,7 +891,7 @@ public:
 };
 #endif
 int CompileExecutable(asIScriptEngine *engine, const string &scriptFile) {
-	#ifdef NVGT_MOBILE
+	#if defined(NVGT_MOBILE) || defined(NVGT_LIBRARY)
 	return -1; // Executable compilation is not supported on this platform, no need to compile this.
 	#else
 	if (g_platform == "auto") determine_compile_platform();
@@ -1084,6 +1109,9 @@ bool switch_to_reloaded_script(asIScriptEngine* engine, nvgt_entry_points& ep, i
 }
 
 void report_unhandled_exception(const string& exc) {
+	#ifdef NVGT_LIBRARY
+	return library_report_exception(exc); // Never a dialog or output in somebody else's program.
+	#endif
 	if (errors_go_to_console()) {
 		if (!Util::Application::instance().config().hasOption("application.QUIET")) fprintf(stderr, "unhandled exception\n%s\n", exc.c_str());
 	} else if (question("unhandled exception", exc + "\r\nCopy to clipboard?", false, SDL_MESSAGEBOX_ERROR) == 1) ClipboardSetText(exc);
@@ -1097,9 +1125,13 @@ void report_script_runtime_failure(asIScriptContext* ctx, int r, int& retcode) {
 	} else if (r == asEXECUTION_ABORTED) {
 		retcode = g_retcode;
 	} else {
+		#ifdef NVGT_LIBRARY
+		library_report_exception("script terminated unexpectedly");
+		#else
 		if (console) {
 			if (!silent) fputs("script terminated unexpectedly\n", stderr);
 		} else alert("script terminated", "script terminated unexpectedly");
+		#endif
 		retcode = -1;
 	}
 }
@@ -1637,6 +1669,101 @@ void ExceptionHandlerCallback(asIScriptContext *ctx, void* obj) {
 	debug_adapter_exception(ctx);
 	#endif
 }
+
+#ifdef NVGT_LIBRARY
+int library_execute(asIScriptContext* ctx) {
+	const bool is_main = thread_is_main();
+	if (is_main) g_ctx_mgr->AttachContext(ctx); // So that create_coroutine() and yield() work, library_run_coroutines() continues them.
+	g_library_call_depth++;
+	int r;
+	do r = is_main ? ctx->Execute() : script_thread_execute(ctx);
+	while (r == asEXECUTION_SUSPENDED);
+	g_library_call_depth--;
+	return r;
+}
+int library_call_depth() { return g_library_call_depth; }
+bool library_exit_pending() { return thread_is_main() ? g_exit_pending.load() : g_library_thread_exit; }
+int library_take_exit() {
+	if (!thread_is_main()) {
+		g_library_thread_exit = false;
+		return g_library_thread_exit_code;
+	}
+	g_exit_pending = g_shutting_down = false;
+	return g_retcode;
+}
+bool library_run(asIScriptFunction* func, bool& exited, int& retcode) {
+	g_thread_exception_claimed = g_thread_exception_pending = false;
+	asIScriptContext* ctx = g_ctx_mgr->AddContext(g_script_engine, func, true);
+	if (!ctx) return false;
+	g_threads_end_program = true;
+	g_library_call_depth++;
+	while (g_ctx_mgr->ExecuteScripts())
+		;
+	if (g_thread_exception_pending) end_after_thread_exception(); // As in ExecuteScript.
+	g_library_call_depth--;
+	g_threads_end_program = false;
+	exited = g_exit_pending;
+	if (exited) retcode = library_take_exit();
+	else retcode = ctx->GetState() == asEXECUTION_FINISHED && func->GetReturnTypeId() == asTYPEID_INT32 ? int(ctx->GetReturnDWord()) : 0;
+	g_ctx_mgr->DoneWithContext(ctx);
+	return true;
+}
+int library_run_coroutines() {
+	g_library_call_depth++;
+	const int count = g_ctx_mgr->ExecuteScripts();
+	g_library_call_depth--;
+	return count;
+}
+static int library_pragma_callback(const string& text, CScriptBuilder& builder, void* user) {
+	if (text.find("namespace") == text.find_first_not_of(" \t") && text.find("namespace") != string::npos) return -1; // The engine is configured already.
+	return PragmaCallback(text, builder, nullptr);
+}
+asIScriptModule* library_build(const string& module_name, const string& section_name, const string* code) {
+	asIScriptEngine* engine = g_script_engine;
+	g_pending_plugins.clear();
+	if (g_platform == "auto") determine_compile_platform();
+	CScriptBuilder builder;
+	builder.SetIncludeCallback(IncludeCallback, 0);
+	builder.SetPragmaCallback(library_pragma_callback, 0);
+	if (builder.StartNewModule(engine, module_name.c_str()) < 0) return nullptr;
+	asIScriptModule* mod = builder.GetModule();
+	mod->SetAccessMask(NVGT_SUBSYSTEM_EVERYTHING);
+	try {
+		define_platform_words(builder);
+		bool success = (code ? builder.AddSectionFromMemory(section_name.c_str(), code->c_str(), code->size()) : builder.AddSectionFromFile(section_name.c_str())) >= 0;
+		ConfigureEngineOptions(engine); // The script may have set some with #pragma config.
+		for (size_t i = 0; i < g_pending_plugins.size() && success; i++) {
+			string error = "failed to load plugin";
+			success = load_nvgt_plugin(g_pending_plugins[i], &error);
+			if (!success) engine->WriteMessage(section_name.c_str(), 0, 0, asMSGTYPE_ERROR, error.c_str());
+		}
+		if (success && builder.BuildModule() >= 0) return mod;
+	} catch (exception& e) {
+		engine->WriteMessage(section_name.c_str(), 0, 0, asMSGTYPE_ERROR, describe_exception(e).text.c_str());
+	}
+	mod->Discard();
+	return nullptr;
+}
+void library_begin() {
+	thread_set_main();
+	resume_script_threads();
+	g_initialising_globals = false;
+	if (g_ctx_mgr) return; // ConfigureEngine has just created it.
+	g_ctx_mgr = new CContextMgr();
+	g_ctx_mgr->SetGetTimeCallback(GetTimeCallback);
+	g_ctx_mgr->SetExceptionCallback(uncaught_exception_callback);
+}
+void library_end_coroutines() {
+	g_ctx_mgr->AbortAll();
+	delete g_ctx_mgr;
+	g_ctx_mgr = nullptr;
+}
+void library_release_contexts() {
+	ScopedLock<Mutex> l(g_ctx_pool_mutex);
+	for (asIScriptContext* ctx : g_ctx_pool) ctx->Release();
+	g_ctx_pool.clear();
+}
+#endif
 
 asITypeInfo* get_array_type(const std::string &decl) {
 	static Mutex cache_mutex; // Many functions that return arrays can be called from any thread.

@@ -32,6 +32,7 @@
 #include "nvgt_plugin.h"
 #include "script_permissions.h"
 #include "plugin_verification.h"
+#include "embedding.h"
 #include "sound_nodes.h"
 #include "UI.h"
 #include "xplatform.h"
@@ -39,8 +40,8 @@
 // Helper functions that are shared with plugins.
 void* nvgt_datastream_create(std::ios* stream, const std::string& encoding, int byteorder) { return new datastream(stream, encoding, byteorder); }
 std::ios* nvgt_datastream_get_ios(void* stream) { return reinterpret_cast<datastream*>(stream)->get_iostr(); }
-#if defined(NVGT_STUB) || defined(NVGT_MOBILE)
-// We need a no-op wrapper for nvgt_bundle_shared_library which is only needed on script compilation and thus is not included in stubs or mobile platforms.
+#if defined(NVGT_STUB) || defined(NVGT_MOBILE) || defined(NVGT_LIBRARY)
+// We need a no-op wrapper for nvgt_bundle_shared_library which is only needed on script compilation and thus is not included in stubs, mobile platforms or the library.
 void nvgt_bundle_shared_library(const std::string& libname) {}
 #endif
 #if defined(_WIN32) && defined(_DEBUG)
@@ -113,7 +114,12 @@ bool load_nvgt_plugin(const std::string& name, std::string* errmsg, void* user) 
 			break;
 		}
 		#endif
-		if (!verified) {
+		#ifdef NVGT_LIBRARY
+		for (const std::string& file_name : {dllname, "lib" + dllname}) {
+			if ((obj = library_load_plugin(file_name))) break;
+		}
+		#endif
+		if (!obj && !verified) {
 			obj = SDL_LoadObject(dllname.c_str());
 			if (!obj) load_error = SDL_GetError();
 		}

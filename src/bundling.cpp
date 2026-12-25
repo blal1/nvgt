@@ -16,7 +16,7 @@
 
 // This entire module is only needed assuming that NVGT is not being compiled as a stub, and also assuming that the runner application is not being built on mobile. It's perfectly fine to just not build bundling.cpp at all as long as NVGT_STUB is defined, but lets not error or risk including code in case of inclusion into a stub so that we can laisily feed the build system a wildcard to the src directory.
 #include "xplatform.h"
-#if !defined(NVGT_STUB) && !defined(NVGT_MOBILE)
+#if !defined(NVGT_STUB) && !defined(NVGT_MOBILE) && !defined(NVGT_LIBRARY)
 #include <Poco/BinaryReader.h>
 #include <Poco/BinaryWriter.h>
 #include <Poco/Clock.h>
@@ -1185,9 +1185,9 @@ nvgt_compilation_output* nvgt_init_compilation(const string& input_file, bool au
 	return output;
 }
 
-#elif defined(NVGT_MOBILE)
+#elif defined(NVGT_MOBILE) || defined(NVGT_LIBRARY)
 #include "bundling.h"
 #include "plugin_verification.h"
-void add_game_asset_to_bundle(const std::string& path, int flags) {} // Make this a linkable no-op on mobile.
+void add_game_asset_to_bundle(const std::string& path, int flags) {} // Make this a linkable no-op on mobile and in the library, which don't compile executables.
 std::vector<plugin_library> nvgt_get_plugin_libraries(std::vector<std::string>& warnings) { return {}; }
 #endif // !NVGT_STUB

@@ -660,6 +660,9 @@ public:
 };
 // The module of the game itself, or one with a function on the current call stack, can't be destroyed without pulling the code away under the feet of whatever is executing it.
 static bool script_module_is_running(asIScriptModule* mod) {
+	#ifdef NVGT_LIBRARY
+	if (strncmp(mod->GetName(), "nvgt_game:", 10) == 0) return true; // The program decides when its scripts are released.
+	#endif
 	if (strcmp(mod->GetName(), "nvgt_game") == 0) return true;
 	asIScriptContext* ctx = asGetActiveContext();
 	for (uint32_t i = 0; ctx && i < ctx->GetCallstackSize(); i++) {

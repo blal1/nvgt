@@ -22,9 +22,14 @@ set(NVGT_STATIC_PLUGINS "" CACHE STRING "Plugins to link into NVGT statically as
 option(NVGT_USER "Use the user directory: user/nvgt_config.h, user/static_plugins and user/CMakeLists.txt" ON)
 option(NVGT_COPY_LIBS "Copy the shared libraries NVGT needs at runtime into release/lib" ON)
 option(NVGT_STUB_OBFUSCATION "Obfuscate some Angelscript registration strings in the stubs, which can make them bigger" OFF)
+option(NVGT_LIBRARY "Also build NVGT as a shared library for programs in other languages, see library/nvgt_library.h" OFF)
 option(NVGT_WARNINGS "Enable compiler warnings" OFF)
 option(NVGT_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+if(NVGT_LIBRARY)
+	set(CMAKE_POSITION_INDEPENDENT_CODE ON) # Its static libraries are also linked into a shared one.
+endif()
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake")
 include(NvgtPlatform)
@@ -305,6 +310,10 @@ elseif(NVGT_STUBS AND NOT NVGT_TARGET STREQUAL "android")
 		endforeach()
 		nvgt_publish(${stub} "${NVGT_RELEASE_DIR}/stub" ${upx_file})
 	endforeach()
+endif()
+
+if(NVGT_LIBRARY)
+	add_subdirectory(library)
 endif()
 
 if(NVGT_COPY_LIBS AND NVGT_TARGET MATCHES "^(windows|macos|linux)$")

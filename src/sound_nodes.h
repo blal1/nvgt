@@ -24,7 +24,11 @@ protected:
 	std::vector<audio_node*> output_connections; // Owns a reference to whatever each output bus is currently attached to, so an attached node can't be freed out from under the graph.
 public:
 	audio_node_impl(ma_node_base *node, audio_engine *engine) : audio_node(), node(node), engine(engine), refcount(1) {
+		#ifdef NVGT_LIBRARY
+		if (!(engine ? init_soundsystem() : init_sound())) throw std::runtime_error("sound system was not initialized");
+		#else
 		if (!init_sound()) throw std::runtime_error("sound system was not initialized");
+		#endif
 		if (!engine) this->engine = g_audio_engine;
 		if (dynamic_cast<audio_node_impl*>(this->engine) != this) this->engine->duplicate();
 	}

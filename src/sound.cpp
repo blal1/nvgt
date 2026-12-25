@@ -122,7 +122,21 @@ static ma_result init_null_device(ma_device_config cfg, ma_device* device) {
 	return ma_device_init(&g_null_sound_context, &cfg, device);
 }
 audio_engine *new_default_audio_engine();
+#ifdef NVGT_LIBRARY
+// A program that embeds NVGT may only use audio engines of its own, for example without a device, so the default one is created when something needs it. It can also be created again after uninit_sound().
+static std::recursive_mutex g_init_sound_mutex;
 bool init_sound() {
+	std::lock_guard<std::recursive_mutex> l(g_init_sound_mutex);
+	if (!init_soundsystem()) return false;
+	if (!g_audio_engine) g_audio_engine = new_default_audio_engine();
+	return true;
+}
+bool init_soundsystem() {
+	std::lock_guard<std::recursive_mutex> l(g_init_sound_mutex);
+#else
+static inline bool init_soundsystem() { return init_sound(); }
+bool init_sound() {
+#endif
 	if (g_soundsystem_initialized.test()) return true;
 	#ifdef __linux__
 	// Attempt to silence ALSA's verbose error output on headless servers; libasound may not be present so load it dynamically and ignore failure.
@@ -153,13 +167,21 @@ bool init_sound() {
 	add_decoder(ma_decoding_backend_libopus);
 	g_soundsystem_initialized.test_and_set();
 	refresh_audio_devices();
+	#ifndef NVGT_LIBRARY
 	g_audio_engine = new_default_audio_engine();
+	#endif
 	return true;
 }
+#ifdef NVGT_LIBRARY
+static void uninit_script_audio();
+#endif
 void uninit_sound() {
 	if (!g_soundsystem_initialized.test())
 		return;
 	garbage_collect_inline_sounds();
+	#ifdef NVGT_LIBRARY
+	uninit_script_audio();
+	#endif
 	if (g_audio_engine != nullptr) {
 		g_audio_engine->release();
 		g_audio_engine = nullptr;
@@ -181,7 +203,7 @@ ma_bool32 ma_device_enum_callback(ma_context * /*ctx*/, ma_device_type type, con
 	return MA_TRUE;
 }
 bool refresh_audio_devices() {
-	if (!g_soundsystem_initialized.test() && !init_sound())
+	if (!g_soundsystem_initialized.test() && !init_soundsystem())
 		return false;
 	g_sound_output_devices.clear();
 	g_sound_input_devices.clear();
@@ -196,12 +218,12 @@ bool refresh_audio_devices() {
 	return (g_soundsystem_last_error = ma_context_enumerate_devices(&g_sound_context, ma_device_enum_callback, nullptr)) == MA_SUCCESS;
 }
 CScriptArray *get_sound_input_devices() {
-	if (!init_sound())
+	if (!init_soundsystem())
 		return CScriptArray::Create(get_array_type("array<string>")); // Better to return an empty array instead of null for now.
 	return g_sound_script_input_devices;
 }
 CScriptArray *get_sound_output_devices() {
-	if (!init_sound())
+	if (!init_soundsystem())
 		return CScriptArray::Create(get_array_type("array<string>"));
 	return g_sound_script_output_devices;
 }
@@ -288,6 +310,23 @@ void garbage_collect_inline_sounds() {
 	}
 	for (sound* s : finished) s->release();
 }
+
+#ifdef NVGT_LIBRARY
+static void uninit_script_audio() { // The process goes on without the scripts, so nothing of what they have set or are still playing may remain.
+	std::unordered_set<sound*> sounds;
+	{
+		unique_lock<mutex> lock(g_inlined_sounds_mutex);
+		sounds.swap(g_inlined_sounds);
+	}
+	for (sound* s : sounds) s->release();
+	if (g_audio_mixer) g_audio_mixer->release();
+	g_audio_mixer = nullptr;
+	g_sound_service->set_default_protocol(sound_service::fs_protocol_slot);
+	g_sound_service->set_protocol_directive(g_pack_protocol_slot, nullptr);
+	g_sound_service->set_filter_directive(g_encryption_filter_slot, nullptr);
+	g_sound_service->set_default_filter(sound_service::null_filter_slot);
+}
+#endif
 
 // Sound shapes let mixer/sound::set_position_3d position the sound as though it was more than one tile wide in each direction.
 std::unordered_map<int, sound_shape_setup_callback*> g_sound_shape_setup_callbacks;
@@ -391,7 +430,7 @@ public:
 	engine_flags flags;
 	audio_engine_impl(int flags, int sample_rate, int channels, bool needs_device = true) : audio_node_impl(nullptr, this), engine(nullptr), resource_manager(nullptr), script_data_callback(nullptr), engine_endpoint(nullptr), refcount(1), flags(static_cast<engine_flags>(flags)) {
 		if (channels > MA_MAX_CHANNELS) throw runtime_error(Poco::format("exceeded maximum channel count of %d", MA_MAX_CHANNELS));
-		init_sound();
+		init_soundsystem();
 		engine = std::make_unique<ma_engine>();
 		// We need a self-managed device because at least on Windows, we can't meet low-latency requirements without specific configurations.
 		if ((flags & NO_DEVICE) == 0) {
@@ -950,7 +989,7 @@ class audio_decoder_impl : public audio_data_source_impl, public virtual audio_d
 		return MA_SUCCESS;
 	}
 	ma_decoder_config decoder_config_init(unsigned int sample_rate, unsigned int channels) {
-		init_sound();
+		init_soundsystem();
 		ma_decoder_config cfg = ma_decoder_config_init(ma_format_f32, channels, sample_rate);
 		cfg.resampling.algorithm = ma_resample_algorithm_custom;
 		cfg.resampling.pBackendVTable = &wdl_resampler_backend_vtable;
@@ -1303,7 +1342,7 @@ protected:
 	audio_node_chain* effects_chain;
 public:
 	mixer_impl(audio_engine *e, bool sound_group = true) : audio_node_impl(nullptr, e), snd(nullptr), shape(nullptr), node_chain(audio_node_chain::create(nullptr, nullptr, e)), effects_chain(nullptr), parent_mixer(nullptr), spatializer(nullptr) {
-		init_sound();
+		init_soundsystem();
 		node_chain->set_endpoint(e->get_endpoint());
 		if (!sound_group) return;
 		snd = make_unique<ma_sound>();
@@ -1728,7 +1767,7 @@ public:
 		anc->pAtomicFlag->test_and_set();
 	}
 	sound_impl(audio_engine *e) : paused(false), fade_paused(false), fade_silenced(false), should_autoclose(false), datasource(nullptr), pcm_stream(nullptr), mixer_impl(dynamic_cast <audio_engine_impl*> (e), false), pcm_buffer() {
-		init_sound();
+		init_soundsystem();
 		snd = nullptr;
 		ma_fence_init(&fence);
 		notification_callbacks.cb.onSignal = &async_notification_callback;
@@ -2231,7 +2270,7 @@ bool sound_set_listener_position_vector(const vector3& position, unsigned int li
 }
 // Encryption.
 void set_default_decryption_key(const std::string &key) {
-	if (!init_sound())
+	if (!init_soundsystem())
 		return;
 	g_sound_service->set_filter_directive(g_encryption_filter_slot, std::make_shared < std::string > (key));
 	g_sound_service->set_default_filter(key.empty() ? sound_service::null_filter_slot : g_encryption_filter_slot);
@@ -2239,7 +2278,7 @@ void set_default_decryption_key(const std::string &key) {
 // Set default pack storage for future sounds. Null means go back to local file system.
 // Note: a pack must be marked immutable in order to be used with sound service.
 void set_sound_default_storage(pack_interface *obj) {
-	if (!init_sound())
+	if (!init_soundsystem())
 		return;
 	if (obj == nullptr) {
 		g_sound_service->set_default_protocol(sound_service::fs_protocol_slot);
@@ -2250,7 +2289,7 @@ void set_sound_default_storage(pack_interface *obj) {
 	g_sound_service->set_default_protocol(g_pack_protocol_slot);
 }
 const pack_interface *get_sound_default_storage() {
-	if (!init_sound() || !g_sound_service->is_default_protocol(g_pack_protocol_slot))
+	if (!init_soundsystem() || !g_sound_service->is_default_protocol(g_pack_protocol_slot))
 		return nullptr;
 	std::shared_ptr < const pack_interface > obj = std::static_pointer_cast < const pack_interface>(g_sound_service->get_protocol_directive(g_pack_protocol_slot));
 	if (!obj) return nullptr;

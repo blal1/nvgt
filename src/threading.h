@@ -16,6 +16,7 @@ class asIScriptContext;
 class asIScriptEngine;
 
 bool thread_is_main();
+void thread_set_main(); // Makes the calling thread the main one.
 // Anything that uses the script engine on another thread than the main one must be enclosed in the first 2 functions, so that the engine isn't destroyed under it. The thread that starts another one can call script_thread_begin() on its behalf. It returns false if the program is ending, then the engine must not be used.
 bool script_thread_begin(bool nested = false); // If nested is true, the caller is already between the 2 functions and this always succeeds, so that a thread it starts can finish something.
 void script_thread_end();
