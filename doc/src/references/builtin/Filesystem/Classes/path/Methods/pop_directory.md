@@ -6,6 +6,9 @@ Remove the last directory of the path.
 ## Returns:
 spec::path&: this path, so calls can be chained.
 
+## Remarks:
+An exception is thrown if the path has no directories, so check that its depth is greater than 0 first.
+
 ## Example:
 ```NVGT
 void main() {

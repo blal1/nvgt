@@ -14,6 +14,8 @@ Substitute matches in text with a replacement string.
 int: the number of substitutions made.
 
 ## Remarks:
+If the offset is greater than the length of the text, nothing is replaced.
+
 This method modifies the input string in place. By default, only the first match is replaced. Add RE_GLOBAL to the options to replace all matches.
 
 The replacement string can reference captured groups using $1, $2, etc. Use $0 for the entire match.

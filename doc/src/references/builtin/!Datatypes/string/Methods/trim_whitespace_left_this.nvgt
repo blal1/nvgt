@@ -4,7 +4,7 @@
 	## Returns:
 		string&: a reference to the calling string.
 	## Remarks:
-		Any and all whitespace, including the tab character and new lines, will be removed.
+		Spaces, tabs, line breaks, vertical tabs and form feeds are removed. Unlike `is_whitespace()`, this only looks for the whitespace of ASCII, so characters such as the non-breaking space stay.
 */
 
 // Example:

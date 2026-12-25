@@ -13,6 +13,8 @@ Split text by the regular expression pattern and capture groups.
 string[]@: an array containing the overall match followed by any captured groups, or an empty array if no match.
 
 ## Remarks:
+An exception is thrown if the offset is greater than the length of the text.
+
 Unlike typical split functions that use the pattern as a delimiter, this method returns the matched portions. The first element is the entire match, followed by each captured group in parentheses. This is useful for parsing structured text.
 
 ## Example:

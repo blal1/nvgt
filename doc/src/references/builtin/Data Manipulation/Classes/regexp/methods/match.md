@@ -13,6 +13,8 @@ Determine if a string matches the whole regular expression.
 bool: true if the string matches, false if not.
 
 ## Remarks:
+An exception is thrown if the offset is greater than the length of the text.
+
 Everything from the offset to the end of the string must match, not only a part of it. To know whether the pattern appears somewhere in a text, use extract and check that the result isn't empty, or use the regexp_search function.
 
 ## Example:

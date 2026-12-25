@@ -13,6 +13,8 @@ Extract the first matching substring from text.
 string: the first matching substring, or an empty string if no match is found.
 
 ## Remarks:
+An exception is thrown if the offset is greater than the length of the text.
+
 This method finds the first match of the pattern in the text and returns the matched substring. If the pattern contains capturing groups, only the overall match is returned - use split() to get captured groups.
 
 ## Example:

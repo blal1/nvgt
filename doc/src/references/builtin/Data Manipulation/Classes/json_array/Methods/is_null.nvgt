@@ -4,7 +4,7 @@
 	## Arguments:
 		* uint index: the position of the item.
 	## Returns:
-		bool: true if the value at the specified index is null, false otherwise.
+		bool: true if the value at the specified index is null or the index is out of range, false otherwise.
 */
 
 // Example:

@@ -7,7 +7,7 @@
 		float: The parsed value, or `0` if parsing fails or the value is out of range.
 	## Remarks:
 		* The parser accepts a valid numeric prefix and does not require the entire string to be consumed.
-		* A leading minus sign (-) is supported as a valid prefix, but a leading plus sign (+) is not.
+		* A leading minus sign (-) is supported as a valid prefix, but a leading plus sign (+) is not. Whitespace isn't skipped, so 0 is returned if the text begins with a space. Remove it with `trim_whitespace_left()` if necessary.
 		* A return value of 0 does not distinguish between a failed conversion, an out-of-range value, and a successfully parsed zero.
 		* Due to floating-point precision limitations, some decimal values cannot be represented exactly. The parsed result may differ slightly from the original number.
 */
