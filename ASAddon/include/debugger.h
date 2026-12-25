@@ -49,6 +49,8 @@ public:
 	virtual bool CheckBreakPoint(asIScriptContext *ctx);
 	virtual std::string ToString(void *value, asUINT typeId, int expandMembersLevel, asIScriptEngine *engine);
 
+	virtual std::string EnumToString(const void *value, int typeId, asIScriptEngine *engine);
+
 	// Optionally set the engine pointer in the debugger so it can be retrieved
 	// by callbacks that need it. This will hold a reference to the engine.
 	virtual void SetEngine(asIScriptEngine *engine);

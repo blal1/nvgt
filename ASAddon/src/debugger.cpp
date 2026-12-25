@@ -4,7 +4,7 @@
 #include <sstream>   // stringstream
 #include <stdlib.h>  // atoi
 #include <assert.h>  // assert
-#include <cstring>   // strlen
+#include <cstring>   // strlen, memcpy
 
 using namespace std;
 
@@ -75,24 +75,7 @@ string CDebugger::ToString(void *value, asUINT typeId, int expandMembers, asIScr
 		s << *(double*)value;
 	else if( (typeId & asTYPEID_MASK_OBJECT) == 0 )
 	{
-		// The type is an enum
-		s << *(asUINT*)value;
-
-		// Check if the value matches one of the defined enums
-		if( engine )
-		{
-			asITypeInfo *t = engine->GetTypeInfoById(typeId);
-			for( int n = t->GetEnumValueCount(); n-- > 0; )
-			{
-				asINT64 enumVal;
-				const char *enumName = t->GetEnumValueByIndex(n, &enumVal);
-				if( enumVal == *(asINT64*)value )
-				{
-					s << ", " << enumName;
-					break;
-				}
-			}
-		}
+		s << EnumToString(value, typeId, engine);
 	}
 	else if( typeId & asTYPEID_SCRIPTOBJECT )
 	{
@@ -164,6 +147,39 @@ string CDebugger::ToString(void *value, asUINT typeId, int expandMembers, asIScr
 			s << "{no engine}";
 	}
 
+	return s.str();
+}
+
+string CDebugger::EnumToString(const void *value, int typeId, asIScriptEngine *engine)
+{
+	asITypeInfo *type = engine ? engine->GetTypeInfoById(typeId) : 0;
+	if( type == 0 )
+		return "{no engine}";
+
+	// An enum can be based on any integer type, only read as many bytes as it has
+	const int underlying = type->GetUnderlyingTypeId();
+	const int size = engine->GetSizeOfPrimitiveType(underlying);
+	asQWORD bits = 0;
+	memcpy(&bits, value, size); // Assumes little endian, like all platforms of NVGT
+	const asQWORD mask = size >= 8 ? ~asQWORD(0) : (asQWORD(1) << (size * 8)) - 1;
+
+	stringstream s;
+	if( underlying >= asTYPEID_INT8 && underlying <= asTYPEID_INT64 && size > 0 && (bits >> (size * 8 - 1)) )
+		s << asINT64(bits | ~mask);
+	else
+		s << bits;
+
+	// Check if the value matches one of the defined enums
+	for( asUINT n = type->GetEnumValueCount(); n-- > 0; )
+	{
+		asINT64 enumVal;
+		const char *enumName = type->GetEnumValueByIndex(n, &enumVal);
+		if( (asQWORD(enumVal) & mask) == bits )
+		{
+			s << ", " << enumName;
+			break;
+		}
+	}
 	return s.str();
 }
 
