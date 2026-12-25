@@ -8,7 +8,7 @@ Items in this section generally affect end-users in some way and are not related
 The extension in extra/vscode needs to be tried with screen readers, and could then be published in the Marketplace.
 
 ### Message boxes outside of Windows
-On Windows, `alert()`, `question()` and `message_box()` use the dialogs of the system. Other systems still use SDL's message boxes, where the buttons of `alert()` and `question()` are always English and buttons have no shortcuts. The buttons of `input_box()` and `info_box()` are English on every system.
+The dialogs of macOS, IOS, Linux and Android need a test on real systems with VoiceOver, Orca and TalkBack. On macOS and IOS, `info_box()` shows an editable single-line field with OK and Cancel instead of read-only text with a close button.
 
 ### Physics additions
 * Vehicles, soft bodies, convex hull shapes, and cone, pulley and six-axis constraints are not available yet. They are left out of the executable, so measure their size before adding them.

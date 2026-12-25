@@ -27,6 +27,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
     * The pause and stop methods of music_manager also affect a track that hasn't started yet.
     * The volume, pan, pitch, distances and similar properties of a sound with nothing loaded return the values of a new sound rather than NaN.
 * User interface:
+    * The buttons of alert, question, input_box and info_box are in the user's language on every system.
     * The shortcuts of audio_form and its commands such as control+a follow the keyboard layout of the user. In layouts that can't type a Latin letter, they stay at the position of a US keyboard. audioform_letter_key does the same for your own commands.
     * In the names of the buttons of message_box, an ampersand before a letter or digit now sets a shortcut, such as `&Yes` for alt+y on Windows, and isn't shown. Write `&&` for an ampersand, as in `R&&D`. "Save & quit" is shown as before.
     * On Windows, the buttons of message_box are arranged from left to right unless MESSAGE_BOX_BUTTONS_RIGHT_TO_LEFT is given, and the first one has the focus if there is no default button.
@@ -70,6 +71,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 * legacy_sound: sound::pitch_lower_limit is 5 with a sound loaded, which is the lowest pitch that was ever accepted.
 
 ### Added
+* The buttons of message boxes have shortcuts on macOS, with the command key, and on Linux, with alt. On Linux they are shown by zenity or kdialog, which Orca can read, if one of them is installed.
 * Constraints for physics_world, which connect bodies as hinges, sliders, ropes and springs, or hold them together. They can have limits and motors, and break under a force of your choice.
 * Mesh, height field and compound shapes for physics bodies. A physics_transform can also be assigned to another.
 * generate_system_id, which identifies a computer or phone by the identifier of its system or manufacturer. Unlike generate_system_fingerprint, it tells phones of the same model apart and doesn't change when memory is added.
