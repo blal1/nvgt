@@ -14,7 +14,7 @@ See also `mixer::set_stop_time()`, which stops without a fade.
 ```NVGT
 void main() {
 	sound s;
-	if (!s.load("C:/Windows/media/Ring05.wav")) return;
+	if (!s.load("C:/Windows/media/Ring05.wav")) return; // Comes with Windows, use a sound of your own on other systems.
 	s.play_looped();
 	s.set_stop_time_with_fade(sound_default_engine.time_in_milliseconds + 3000, 1000); // Silent and stopped three seconds from now.
 	while (s.playing) wait(5);

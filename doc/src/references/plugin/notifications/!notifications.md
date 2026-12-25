@@ -7,7 +7,7 @@ To activate it, add the following line to your script:
 
 `#pragma plugin notifications`
 
-The plugin can be loaded on every platform, but notifications are currently only supported on Windows 10 and later. Elsewhere, the `available` property of the `toast_notifier` class is false and its methods fail without doing anything. On Android, see the `android_show_toast` function instead.
+The plugin can be loaded on every platform except iOS, but notifications are currently only supported on Windows 10 and later. Elsewhere, the `available` property of the `toast_notifier` class is false and its methods fail without doing anything. On Android, see the `android_show_toast` function instead.
 
 To show an icon in the system tray, use the `system_tray` class, which is built into NVGT.
 

@@ -14,7 +14,7 @@
 // Example:
 void main() {
 	sound fountain;
-	fountain.load("C:/Windows/media/Ring10.wav");
+	fountain.load("C:/Windows/media/Ring10.wav"); // Comes with Windows, use a sound of your own on other systems.
 	fountain.set_shape(physics_sphere_shape_create(3)); // A round pool that reaches 3 units in each direction, heard from its edge.
 	fountain.set_position_3d(0, 10, 0);
 	fountain.play_looped();

@@ -13,7 +13,7 @@
 // Example:
 void main() {
 	sound s;
-	s.load("C:/Windows/media/ding.wav");
+	s.load("C:/Windows/media/ding.wav"); // Comes with Windows, use a sound of your own on other systems.
 	audio_delay_node echo(sound_default_engine.sample_rate / 4, 0.5); // A quarter of a second between echoes.
 	s.effects_chain.add_node(echo);
 	s.play_wait();

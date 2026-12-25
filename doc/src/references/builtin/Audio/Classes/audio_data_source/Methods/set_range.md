@@ -17,7 +17,7 @@ This lets one file hold several sounds, each played by limiting a source to its 
 ```NVGT
 void main() {
 	audio_decoder part;
-	if (!part.open("C:/Windows/media/tada.wav")) return;
+	if (!part.open("C:/Windows/media/tada.wav")) return; // Comes with Windows, use a sound of your own on other systems.
 	part.set_range(0, part.sample_rate / 2); // Only the first half second exists as far as the sound is concerned.
 	sound s;
 	if (s.open(part)) s.play_wait();

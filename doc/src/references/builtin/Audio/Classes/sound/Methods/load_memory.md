@@ -15,7 +15,7 @@ This is useful for sound files that your game has downloaded, generated or unpac
 ## Example:
 ```NVGT
 void main() {
-	string data = file_get_contents("C:/Windows/media/ding.wav");
+	string data = file_get_contents("C:/Windows/media/ding.wav"); // Comes with Windows, use a sound of your own on other systems.
 	sound s;
 	if (!s.load_memory(data)) {
 		alert("Error", "The data could not be decoded.");

@@ -31,7 +31,7 @@ void main() {
 	// An engine that renders into memory rather than playing.
 	audio_engine engine(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
 	sound@ s = engine.sound();
-	if (!s.load("C:/Windows/media/tada.wav")) return;
+	if (!s.load("C:/Windows/media/tada.wav")) return; // Comes with Windows, use a sound of your own on other systems.
 	while (!s.load_complete) wait(1); // Reading is much faster than playing, so let the file finish decoding.
 	s.play();
 	float[]@ samples = engine.read(44100); // One second of audio, interleaved left and right.

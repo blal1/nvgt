@@ -387,10 +387,10 @@ Compiling your project for distribution explains the process and Toolkit Configu
 
 1. Put your sounds in a pack file, and embed it with `#pragma embed "sounds.dat"`. Open it as `"*sounds.dat"`. This is the way that is known to work.
 2. In the .nvgtrc file of your project, set `product_name` and `product_identifier`, for example com.example.nightorchard. Never change the identifier after the first release.
-3. If you use the microphone, add `android_permissions = android.permission.RECORD_AUDIO`, and in the game ask the player with `android_request_permission` before you record.
+3. If you use the microphone, add `android_permissions = android.permission.RECORD_AUDIO`, and in the game ask the player with `android_request_permission` before you record. For iOS, a sentence that explains the reason must be added to the application before it's signed, or the system ends the game when it opens the microphone.
 4. For Android, install the Android SDK and Java, then run `nvgt -c -p android orchard.nvgt`. The result is an .apk file. With `android_install = 2` it is also installed if exactly one device is connected to the computer.
 5. NVGT signs the .apk file with a key that it creates in your home directory, in the file .nvgt_android.keystore. Keep a copy. Without it, you can't release an update that installs over the old version.
-6. For iOS, `nvgt -c -p ios orchard.nvgt` makes an .ipa file. NVGT doesn't sign it, and an iPhone doesn't accept unsigned applications, so you need Apple's tools and an account as a developer for that. A complete description of this way still has to be written.
+6. For iOS, `nvgt -c -p ios orchard.nvgt` makes an .ipa file. NVGT doesn't sign it, and an iPhone doesn't accept unsigned applications, so you need a Mac with Apple's tools for that. Releasing for macOS and iOS leads through it step by step. Leave out all plugins for iOS, because the application can't load them.
 
 Code that should exist only on one platform can be surrounded with `#if android` and `#endif`.
 

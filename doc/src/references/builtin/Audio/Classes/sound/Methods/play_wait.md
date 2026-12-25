@@ -16,7 +16,7 @@ Looping is turned off first, so this always returns when the sound ends. A sound
 void main() {
 	show_window("Logo");
 	sound logo;
-	if (!logo.load("C:/Windows/media/tada.wav")) return;
+	if (!logo.load("C:/Windows/media/tada.wav")) return; // Comes with Windows, use a sound of your own on other systems.
 	logo.play_wait(); // Nothing else happens until it ends.
 	// The same, but the player can skip it with enter.
 	logo.play();

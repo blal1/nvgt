@@ -5,7 +5,7 @@
 		uint64: the number of milliseconds since a user has last interacted with the machine.
 	## remarks
 		This function can serve as a useful utility to verify whether a user has been away from the keyboard.
-		It is currently integrated for Windows, MacOS and Linux. On Android it always returns 0.
+		It is currently integrated for Windows, MacOS and Linux. On Android it always returns 0, and on iOS the result has no meaning.
 		On Linux the time comes from the login session (logind), which is only marked as idle once the desktop's own idle delay has passed, or after 5 minutes on a text console. The function returns 0 until then and starts counting from that moment, and it always returns 0 on systems without logind.
 */
 

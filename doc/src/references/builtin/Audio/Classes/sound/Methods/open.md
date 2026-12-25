@@ -16,7 +16,7 @@ This lets a sound play from a source that you have set up yourself, for example 
 ```NVGT
 void main() {
 	audio_decoder music;
-	if (!music.open("C:/Windows/media/Ring05.wav")) return;
+	if (!music.open("C:/Windows/media/Ring05.wav")) return; // Comes with Windows, use a sound of your own on other systems.
 	music.set_loop_point(music.sample_rate, music.length_frames); // The first second is only heard once.
 	sound s;
 	if (!s.open(music)) return;

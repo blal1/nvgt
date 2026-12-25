@@ -18,7 +18,7 @@ void main() {
 	freeverb.room_size = 0.8;
 	reverb3d verb(freeverb);
 	sound s;
-	s.load("C:/Windows/media/ding.wav");
+	s.load("C:/Windows/media/ding.wav"); // Comes with Windows, use a sound of your own on other systems.
 	@s.reverb3d = verb;
 	for (int distance = 2; distance <= 30; distance += 7) {
 		s.set_position_3d(0, distance, 0);

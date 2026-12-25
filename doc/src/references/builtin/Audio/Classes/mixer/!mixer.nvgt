@@ -35,7 +35,7 @@ class enemy {
 }
 void main() {
 	enemy guard(vector(5, 3, 0));
-	guard.play_sound("C:/Windows/media/ding.wav");
+	guard.play_sound("C:/Windows/media/ding.wav"); // Comes with Windows, use a sound of your own on other systems.
 	guard.move(vector(-5, 3, 0));
 	guard.play_sound("C:/Windows/media/ding.wav");
 }

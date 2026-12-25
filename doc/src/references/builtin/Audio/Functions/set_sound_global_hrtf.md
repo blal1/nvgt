@@ -25,7 +25,7 @@ The global property `sound_global_hrtf` can be read to check the current state.
 void main() {
 	set_sound_global_hrtf(true); // Before anything is positioned.
 	sound s;
-	if (!s.load("C:/Windows/media/ding.wav")) return;
+	if (!s.load("C:/Windows/media/ding.wav")) return; // Comes with Windows, use a sound of your own on other systems.
 	s.set_position_3d(0, 5, 0); // In front of the listener.
 	s.play_wait();
 	s.set_position_3d(0, -5, 0); // Behind, which basic panning can't tell from the front.

@@ -23,7 +23,7 @@ The built-in http, ftp_client and smtp_client classes cover most of what this pl
 * **Automatic redirects:** Follow HTTP redirects automatically
 
 ## Requirements
-The plugin works on all platforms. A compiled game contains one library, nvgt_curl, which includes libcurl.
+The plugin works on all platforms except iOS, where games can't load plugins. A compiled game contains one library, nvgt_curl, which includes libcurl.
 
 Each request runs in a thread of its own, so the script continues at once and there is nothing to call in your loop. Check `complete` or `in_progress` now and then. Until a request is complete, attempts to change it or to start it again are ignored.
 

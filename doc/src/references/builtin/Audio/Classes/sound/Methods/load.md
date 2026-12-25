@@ -23,7 +23,7 @@ If a pack is used, only the pack is searched, not the disk as well. URLs are not
 ```NVGT
 void main() {
 	sound s;
-	if (!s.load("C:/Windows/media/tada.wav")) {
+	if (!s.load("C:/Windows/media/tada.wav")) { // Comes with Windows, use a sound of your own on other systems.
 		alert("Error", "The sound could not be loaded.");
 		return;
 	}

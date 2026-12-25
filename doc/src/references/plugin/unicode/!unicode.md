@@ -24,7 +24,7 @@ The string class can do much of this already, see its documentation. Converting 
 The plugin also adds the `unicode::general_category` enum.
 
 ## Requirements
-The plugin works on all platforms and has one library, unicode, without further dependencies. Its methods can be called from any thread, and there is nothing to call in a loop.
+The plugin works on all platforms except iOS, where games can't load plugins, and has one library, unicode, without further dependencies. Its methods can be called from any thread, and there is nothing to call in a loop.
 
 The uni_algo library is in the public domain, or under the MIT license if you prefer. The tables of characters in it are made from the data files of the Unicode Consortium, which have a license of their own that requires a notice. It's in the file 3rd_party_licenses.html that comes with NVGT.
 

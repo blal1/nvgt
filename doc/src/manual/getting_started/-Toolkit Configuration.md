@@ -16,7 +16,7 @@ Put a space between arguments, and give the script after them: `nvgt -c -pwindow
 
 * -c, --compile: compile the script in release mode.
 * -C, --compile-debug: compile the script in debug mode.
-* -pplatform, --platform=platform: the platform to compile for: auto (the one you are using, which is the default), windows, windows_arm64, linux, linux_arm64, mac, android or ios.
+* -pplatform, --platform=platform: the platform to compile for: auto (the one you are using, which is the default), windows, windows_arm64, linux, linux_arm64, mac, android or ios. The file for the platform must exist in NVGT's stub directory. See One Game for Every Platform for what each of them needs.
 * -q, --quiet: print nothing when compilation succeeds.
 * -Q, --silent: print nothing about compilation, not even errors, nor the message about an exception that wasn't caught. Meant for automation, where the exit code tells whether it worked.
 * -d, --debug: run the script with the debugger, see Debugging Scripts.

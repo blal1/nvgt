@@ -18,6 +18,6 @@ void main() {
 	vector player(4, 0, 1);
 	vector nearest = world.get_closest_point(wall, player);
 	alert("Wall", "The nearest part of the wall is at " + nearest + ", " + round((nearest - player).length(), 1) + " meters away.");
-	sound_play("C:/Windows/media/ding.wav", nearest); // A ping from the nearest part of the wall.
+	sound_play("C:/Windows/media/ding.wav", nearest); // A ping from the nearest part of the wall. Comes with Windows, use a sound of your own on other systems.
 	wait(1000);
 }

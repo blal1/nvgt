@@ -14,7 +14,7 @@ On a sound that has nothing loaded, this is always 0.
 ```NVGT
 void main() {
 	sound s;
-	if (!s.load("C:/Windows/media/ding.wav")) return;
+	if (!s.load("C:/Windows/media/ding.wav")) return; // Comes with Windows, use a sound of your own on other systems.
 	for (int pan = -100; pan <= 100; pan += 50) {
 		s.pan = pan;
 		s.play_wait();

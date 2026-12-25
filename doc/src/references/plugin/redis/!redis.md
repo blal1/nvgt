@@ -16,7 +16,7 @@ The plugin adds these to the script engine:
 * The `redis_type` enum for identifying Redis value types
 
 ## Requirements
-The plugin has one library and works on all platforms, though it is meant for servers.
+The plugin has one library and works on all platforms except iOS, though it is meant for servers.
 
 The methods of `redis_client` wait for the answer of the server, at most as long as the `timeout` property says. There is nothing to call in a loop. Use one client per thread, because an object isn't protected against use by two threads at once. Only the `blocking_redis_subscriber` works in the background, with its own connection and thread.
 

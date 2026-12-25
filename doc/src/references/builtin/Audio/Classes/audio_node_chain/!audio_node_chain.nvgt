@@ -15,7 +15,7 @@
 // Example:
 void main() {
 	sound s;
-	s.load("C:/Windows/media/ding.wav");
+	s.load("C:/Windows/media/ding.wav"); // Comes with Windows, use a sound of your own on other systems.
 	audio_node_chain@ effects = s.effects_chain; // Every sound has a chain of its own.
 	effects += {audio_high_pass_filter(500, 2), audio_low_pass_filter(3000, 2)}; // Together, a tinny telephone sound.
 	s.play_wait();

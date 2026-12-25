@@ -14,7 +14,7 @@
 // Example:
 void main() {
 	sound s;
-	s.load("C:/Windows/media/ding.wav");
+	s.load("C:/Windows/media/ding.wav"); // Comes with Windows, use a sound of your own on other systems.
 	audio_notch_filter effect(1000, 5);
 	s.effects_chain.add_node(effect);
 	s.play_wait();

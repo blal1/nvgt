@@ -192,7 +192,7 @@ nvgt -c -p android night_ferry.nvgt
 
 * You can compile for another system than your own, but you can't try the result there. Don't publish a version that nobody has started. Ask a tester with this system.
 * A game for Android needs a way to be played without a keyboard. See Making Games for Phones and Touch Screens. It also has to be signed, and you need the same keystore for every update, so make a backup of it.
-* NVGT doesn't sign applications for macOS and iOS. Without a signature, the system warns the players or refuses to start the game, so explain in the manual what to do, or use Apple's tools.
+* NVGT doesn't sign applications for macOS and iOS. Without a signature, the system warns the players or refuses to start the game, so explain in the manual what to do, or use Apple's tools. Releasing for macOS and iOS shows both ways.
 * If you don't want players to see the sounds as files, put them into a pack, see the Pack Files and Security Tutorial. If you want to sell the game, read Registration Keys and Protecting a Game, especially the part about what is really possible.
 
 Now act as if you were a player. Copy the package to another computer without NVGT, or at least to another folder. Extract it, read the manual, start the game, play it, save, close it and start it again. The most common mistake of a first release is a missing sound file, and it is only noticed there.

@@ -11,7 +11,7 @@
 // Example:
 void main() {
 	audio_decoder decoder;
-	if (!decoder.open("C:/Windows/media/ding.wav")) {
+	if (!decoder.open("C:/Windows/media/ding.wav")) { // Comes with Windows, use a sound of your own on other systems.
 		alert("Error", "The file could not be opened.");
 		return;
 	}

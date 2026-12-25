@@ -14,7 +14,7 @@ On a sound that has nothing loaded, this is always full volume.
 ```NVGT
 void main() {
 	sound s;
-	if (!s.load("C:/Windows/media/ding.wav")) return;
+	if (!s.load("C:/Windows/media/ding.wav")) return; // Comes with Windows, use a sound of your own on other systems.
 	for (int volume = 0; volume >= -30; volume -= 6) { // Each time at half the amplitude of the last.
 		s.volume = volume;
 		s.play_wait();

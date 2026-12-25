@@ -12,7 +12,7 @@
 // Example:
 void main() {
 	sound s;
-	s.load("C:/Windows/media/ding.wav");
+	s.load("C:/Windows/media/ding.wav"); // Comes with Windows, use a sound of your own on other systems.
 	audio_freeverb_node reverb;
 	reverb.room_size = 0.9;
 	reverb.dry = 0.5; // The sound only goes through the reverb, so let it be heard directly as well.

@@ -15,7 +15,7 @@
 void main() {
 	show_window("Stereo width");
 	sound s;
-	s.load("C:/Windows/media/Ring05.wav");
+	s.load("C:/Windows/media/Ring05.wav"); // Comes with Windows, use a sound of your own on other systems.
 	audio_stereo_width_node width;
 	s.effects_chain.add_node(width);
 	s.play_looped();

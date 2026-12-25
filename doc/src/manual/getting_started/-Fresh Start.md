@@ -20,7 +20,15 @@ Download the archive for Linux from [nvgt.dev](https://nvgt.dev) and extract it,
 
 Download the version for macOS from [nvgt.dev](https://nvgt.dev) and copy the application to your Applications folder. If macOS blocks it the first time, allow it in the Privacy and Security section of the system settings. When the application is opened without a script, it shows a menu in which you can choose one to run or compile.
 
-To check the installation, open a terminal and type `nvgt --version`. On a Mac, use the NVGT application's menu instead.
+### Android
+
+You can also run scripts on an Android phone or tablet. Download the .apk file from [nvgt.dev](https://nvgt.dev), allow the installation when Android asks, and open a script in the application. This is good for a small test. Files next to the script, such as your sounds and your own includes, usually can't be reached in this way, so for a real game compile an .apk file on a computer, as described in Making Games for Phones and Touch Screens.
+
+There is no version of NVGT itself for iPhones and iPads. Games for them are compiled on a computer, see Releasing for macOS and iOS.
+
+### Checking the installation
+
+Open a terminal and type `nvgt --version`. On a Mac, use the NVGT application's menu instead.
 
 ## Choosing a Code Editor
 

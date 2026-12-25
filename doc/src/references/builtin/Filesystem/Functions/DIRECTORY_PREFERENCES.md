@@ -17,6 +17,7 @@ This function returns a directory suitable for storing user-specific application
 * **macOS:** `~/Library/Application Support/<company>/<app>/`
 * **Linux:** `~/.local/share/<company>/<app>/`
 * **Android:** The app's internal storage directory
+* **iOS:** a directory in the application's own storage, which is deleted together with the application
 
 The directory is created automatically if it doesn't exist. This is another name for the `get_preferences_path()` function, whose page has more advice on choosing the names.
 

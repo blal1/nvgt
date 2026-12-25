@@ -18,7 +18,7 @@ void main() {
 	mixer effects;
 	effects.volume = -12;
 	sound s;
-	if (!s.load("C:/Windows/media/ding.wav")) return;
+	if (!s.load("C:/Windows/media/ding.wav")) return; // Comes with Windows, use a sound of your own on other systems.
 	s.set_mixer(effects);
 	s.play_wait(); // Quieter, because of the mixer.
 	s.set_mixer(null);

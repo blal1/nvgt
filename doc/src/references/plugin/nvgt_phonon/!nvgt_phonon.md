@@ -15,7 +15,7 @@ The plugin adds these to the script engine:
 * the `phonon_binaural_node` class.
 
 ## Requirements
-The plugin works on all platforms. Call `update()` of your `sound_environment` in every pass of your game loop. The simulation and the audio effects run in other threads. If you only select the panner or attenuator, or use a `phonon_binaural_node`, there is nothing to call.
+The plugin works on all platforms except iOS, where games can't load plugins. Call `update()` of your `sound_environment` in every pass of your game loop. The simulation and the audio effects run in other threads. If you only select the panner or attenuator, or use a `phonon_binaural_node`, there is nothing to call.
 
 Steam Audio is under the Apache License 2.0, which allows its use in commercial games. When you distribute a game with this plugin, include the text of that license and the notices of the libraries that Steam Audio contains. They are in the file 3rd_party_licenses.html in the lib directory of NVGT, see the section on crediting open source libraries in the documentation on compiling your project for distribution.
 

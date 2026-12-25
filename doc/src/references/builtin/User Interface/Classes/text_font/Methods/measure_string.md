@@ -18,7 +18,7 @@ This is useful for cutting text off with an ellipsis or wrapping it yourself.
 ## Example:
 ```NVGT
 void main() {
-	text_font font("C:/Windows/Fonts/arial.ttf", 20);
+	text_font font("C:/Windows/Fonts/arial.ttf", 20); // Comes with Windows, use a font of your own on other systems.
 	if (!font.is_valid) return;
 	string text = "This sentence is longer than the space that there is for it.";
 	int width, length;

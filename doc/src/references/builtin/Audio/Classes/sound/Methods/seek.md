@@ -16,7 +16,7 @@ The sound carries on playing from the new position if it was playing. The move i
 ```NVGT
 void main() {
 	sound s;
-	if (!s.load("C:/Windows/media/tada.wav")) return;
+	if (!s.load("C:/Windows/media/tada.wav")) return; // Comes with Windows, use a sound of your own on other systems.
 	s.seek(s.length / 2); // Start from the middle.
 	s.play_wait();
 }

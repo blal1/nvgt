@@ -17,7 +17,7 @@ void main() {
 	show_window("Press H to switch, escape to quit");
 	set_sound_global_hrtf(true);
 	sound s;
-	if (!s.load("C:/Windows/media/Ring05.wav")) return;
+	if (!s.load("C:/Windows/media/Ring05.wav")) return; // Comes with Windows, use a sound of your own on other systems.
 	s.set_position_3d(-5, 5, 0);
 	s.play_looped();
 	bool enabled = true;

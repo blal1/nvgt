@@ -16,7 +16,7 @@ Pausing with a short fade, such as 50 milliseconds, avoids the click that cuttin
 ```NVGT
 void main() {
 	sound music;
-	if (!music.load("C:/Windows/media/Ring05.wav")) return;
+	if (!music.load("C:/Windows/media/Ring05.wav")) return; // Comes with Windows, use a sound of your own on other systems.
 	music.play_looped();
 	wait(2000);
 	music.pause_fade(500);

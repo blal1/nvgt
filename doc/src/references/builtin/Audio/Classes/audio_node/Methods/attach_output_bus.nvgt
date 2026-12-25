@@ -21,7 +21,7 @@ void main() {
 	filter.attach_output_bus(0, reverb, 0); // From the filter to the reverb,
 	reverb.attach_output_bus(0, sound_default_engine.endpoint, 0); // and from the reverb to the speakers.
 	sound s;
-	if (!s.load("C:/Windows/media/ding.wav")) return;
+	if (!s.load("C:/Windows/media/ding.wav")) return; // Comes with Windows, use a sound of your own on other systems.
 	s.internal_node_chain.set_endpoint(filter);
 	s.play_wait();
 	wait(2000); // Let the reverb ring out.

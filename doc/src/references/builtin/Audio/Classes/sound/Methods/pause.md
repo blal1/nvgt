@@ -15,7 +15,7 @@ Pausing a sound that isn't playing also returns true and sets `paused`.
 ```NVGT
 void main() {
 	sound s;
-	if (!s.load("C:/Windows/media/tada.wav")) return;
+	if (!s.load("C:/Windows/media/tada.wav")) return; // Comes with Windows, use a sound of your own on other systems.
 	s.play();
 	wait(500);
 	s.pause();

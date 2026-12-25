@@ -16,7 +16,7 @@
 // Example:
 void main() {
 	sound river;
-	river.load("C:/Windows/media/Ring10.wav");
+	river.load("C:/Windows/media/Ring10.wav"); // Comes with Windows, use a sound of your own on other systems.
 	river.set_shape(sound_aabb_shape(0, 0, 0, 100, 0, 0)); // A river running from y 0 to 100 along x 10.
 	river.set_position_3d(10, 0, 0);
 	river.play_looped();

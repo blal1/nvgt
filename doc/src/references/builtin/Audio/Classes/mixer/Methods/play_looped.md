@@ -13,7 +13,7 @@ Looping only matters to a sound, as a mixer has no end. A sound that is being fe
 ```NVGT
 void main() {
 	sound ambience;
-	if (!ambience.load("C:/Windows/media/Ring05.wav")) return;
+	if (!ambience.load("C:/Windows/media/Ring05.wav")) return; // Comes with Windows, use a sound of your own on other systems.
 	ambience.play_looped();
 	wait(5000);
 	ambience.play(false); // Already playing, and false leaves it looping.

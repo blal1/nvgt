@@ -15,7 +15,7 @@ Setting a velocity doesn't move the mixer, it only changes its pitch as it moves
 ```NVGT
 void main() {
 	sound car;
-	if (!car.load("C:/Windows/media/Ring05.wav")) return;
+	if (!car.load("C:/Windows/media/Ring05.wav")) return; // Comes with Windows, use a sound of your own on other systems.
 	vector position(-40, 3, 0);
 	vector velocity(20, 0, 0); // 20 units per second to the right.
 	car.set_position_3d(position);

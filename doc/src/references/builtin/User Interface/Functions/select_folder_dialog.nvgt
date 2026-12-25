@@ -7,6 +7,7 @@
 		string: The path to a folder or an empty string on failure/cancelation.
 	## Remarks:
 		Be aware that on some platforms, the user might be able to select a directory that does not yet exist.
+		iOS has no such dialog. On Android, the result is an address of the system (content://...) rather than a path, so don't take it apart or add anything to it.
 		This function is blocking, though we plan to add a version of the API in the future that uses a callback function or an event you can wait on if you wish to use this dialog asynchronously.
 		You should only call this function on your application's main thread, which is what happens by default unless you use any of NVGT's threading facilities.
 */

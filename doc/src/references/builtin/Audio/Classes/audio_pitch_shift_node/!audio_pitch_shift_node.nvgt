@@ -15,7 +15,7 @@
 void main() {
 	show_window("Speed without pitch");
 	sound s;
-	s.load("C:/Windows/media/Ring05.wav");
+	s.load("C:/Windows/media/Ring05.wav"); // Comes with Windows, use a sound of your own on other systems.
 	audio_pitch_shift_node shift;
 	s.effects_chain.add_node(shift);
 	s.play_looped();

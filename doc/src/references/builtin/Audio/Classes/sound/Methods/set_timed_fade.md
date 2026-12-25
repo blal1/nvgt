@@ -25,7 +25,7 @@ float db_to_gain(float db) {
 }
 void main() {
 	sound s;
-	if (!s.load("C:/Windows/media/Ring05.wav")) return;
+	if (!s.load("C:/Windows/media/Ring05.wav")) return; // Comes with Windows, use a sound of your own on other systems.
 	s.play_looped();
 	s.set_timed_fade(db_to_gain(0), db_to_gain(-20), 1000, sound_default_engine.time_in_milliseconds + 2000); // In two seconds, take one second to fade down by 20 decibels.
 	wait(4000);

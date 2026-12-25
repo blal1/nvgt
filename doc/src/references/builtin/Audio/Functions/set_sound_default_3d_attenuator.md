@@ -18,7 +18,7 @@ The current default can be read from the `sound_default_3d_attenuator` property.
 void main() {
 	set_sound_default_3d_attenuator(audio_attenuator_hrtf); // Distant sounds are dulled, but still panned simply.
 	sound s;
-	if (!s.load("C:/Windows/media/ding.wav")) return;
+	if (!s.load("C:/Windows/media/ding.wav")) return; // Comes with Windows, use a sound of your own on other systems.
 	for (int distance = 1; distance <= 31; distance += 10) {
 		s.set_position_3d(0, distance, 0);
 		s.play_wait();

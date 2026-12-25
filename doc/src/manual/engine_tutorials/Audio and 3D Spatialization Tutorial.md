@@ -3,8 +3,35 @@
 ## Introduction
 In an audio game, sound is how the player sees. This tutorial starts with playing one sound and ends with positioned sounds, mixers, effects, recording and synthesized sounds, in the order you are likely to need them.
 
-Every program here is complete. Copy it into a file ending in `.nvgt` and run it. The programs use sounds that come with Windows, such as `C:/Windows/media/ding.wav`, so that you can try them without having to find sounds first. On another system, or in your own game, replace these with the paths of your own files. WAV, OGG Vorbis, Opus, MP3 and FLAC files can be played.
+Every program here is complete. Copy it into a file ending in `.nvgt` and run it. The programs use sounds that come with Windows, such as `C:/Windows/media/ding.wav`, so that you can try them without having to find sounds first. In your own game, replace these with the paths of your own files. WAV, OGG Vorbis, Opus, MP3 and FLAC files can be played.
 
+### Sounds for the examples on other systems
+macOS, Linux and phones don't have these files. Save the following script in the directory in which you try the examples, and run it once. It creates simple sounds with the same names. Then remove `C:/Windows/media/` from the paths in an example, so that it loads "ding.wav", for example. This works for the examples in the references too.
+
+```NVGT
+// make_example_sounds.nvgt: creates replacements for the sounds of Windows that the examples use.
+bool make(const string& in name, string[] notes, int ms, int waveform, bool melody) {
+	tone_synth synth;
+	synth.waveform_type = waveform;
+	synth.volume = -14;
+	for (uint i = 0; i < notes.length(); i++) {
+		synth.note_ms(notes[i], ms);
+		if (melody) synth.rest_ms(ms); // Otherwise the next note begins at the same time.
+	}
+	return synth.write_wave_file(name);
+}
+void main() {
+	bool ok = make("ding.wav", {"E6"}, 700, 3, true)
+		and make("chimes.wav", {"G5", "E5", "C5"}, 300, 3, true)
+		and make("chord.wav", {"C5", "E5", "G5"}, 900, 1, false)
+		and make("tada.wav", {"C5", "C5", "G5"}, 250, 1, true)
+		and make("Ring05.wav", {"C4", "E4", "G4", "E4", "C4", "E4", "G4", "E4", "F4", "A4", "C5", "A4", "G4", "B4", "D5", "B4"}, 350, 1, true)
+		and make("Ring10.wav", {"A3", "C4", "E4", "C4", "A3", "C4", "E4", "C4"}, 500, 3, true);
+	alert("Example sounds", ok ? "The files were created next to this script." : "The files could not be written.");
+}
+```
+
+### What you should know
 You should know the basics of the language, such as functions, loops and classes, before you begin. The reference pages for `sound`, `mixer`, `audio_engine` and the other classes named here list everything they can do.
 
 ## Playing one sound

@@ -15,7 +15,7 @@ Share the scripts themselves when others are supposed to read them, for example 
 ## Terms
 * An executable is a program file that the operating system can start directly, such as mygame.exe.
 * A bundle is a package with everything the game needs, including its executable: a .zip file for Windows, a .tar.gz file for Linux, a disk image for macOS, an .apk file for Android and an .ipa file for iOS.
-* A stub is a ready-made program, included with NVGT, to which the compiler attaches your script. There is one for each platform, which is why you can compile for Linux on a Windows computer, for example.
+* A stub is a ready-made program, included with NVGT, to which the compiler attaches your script. There is one for each platform, which is why you can compile for Linux on a Windows computer, for example. If the stub for a platform is missing in NVGT's stub directory, compiling for it fails with a message that names the file. Releases don't contain the one for linux_arm64, and older ones don't contain windows_arm64 either.
 
 ## How to compile
 There are release and debug builds. A release build is the one to give to players. A debug build also contains debugging information from your scripts, so an error message can tell you where the problem is, but it also makes the program easier for others to analyze.
@@ -59,7 +59,7 @@ Relative paths start at the directory of the main script, and the files keep the
 
 **Put the path in quotes.** They are only necessary if the path contains several spaces in a row or something that looks like a comment, but earlier versions of NVGT also needed them for periods, slashes and hyphens.
 
-Load the files in your script with the same relative path, such as "sounds.dat". On desktop systems this works in the compiled game as well, because it changes to the directory with its assets when it starts.
+Load the files in your script with the same relative path, such as "sounds.dat". On desktop systems and iOS this works in the compiled game as well, because it changes to the directory with its assets when it starts. On Android the assets stay inside the package, and playing sounds from there doesn't work on every setup, so embed a pack there.
 
 If you prefer to have the sounds inside of the executable, put them in a pack file and use `#pragma embed "sounds.dat"`. An embedded pack is opened by its file name with an asterisk before it, `"*sounds.dat"`. A lone asterisk opens the pack that was embedded first. See the tutorial about pack files for how to create one.
 
@@ -111,7 +111,7 @@ NVGT doesn't write version information into Windows executables or macOS applica
 Current systems may warn about programs from unknown developers, or refuse to start them.
 
 * Android: every .apk file must be signed. If you don't configure a keystore, NVGT creates one in your home directory, in a file called .nvgt_android.keystore, and uses it for all of your games. Make a backup of it: without it you can't release an update that installs over an earlier version. For a published game, create a keystore of your own with a safe password, and set `android_signature_cert` and `android_signature_password`.
-* macOS and iOS: NVGT doesn't sign applications. Use Apple's tools for it.
+* macOS and iOS: NVGT doesn't sign applications. Use Apple's tools for it, as described step by step in Releasing for macOS and iOS.
 * Windows: signing is optional. If you have a certificate, `prepack_command_windows` can sign the executable before it's packaged.
 
 Compiling for Android requires parts of the Android SDK (aapt2, zipalign, apksigner and the android.jar file of a platform) and Java. The options that begin with android in Toolkit Configuration tell NVGT where to find them. NVGT also looks for the tools in a directory called android-tools inside its own directory.
@@ -119,7 +119,9 @@ Compiling for Android requires parts of the Android SDK (aapt2, zipalign, apksig
 ## Libraries
 NVGT itself needs no other libraries to run a game. Only plugins do. For each `#pragma plugin` line in your scripts, the bundler copies the library of the plugin and those that it depends on. You don't need to list anything.
 
-If you have switched the bundler off and create the package yourself, copy the libraries from the lib directory of NVGT to a directory called lib beside your executable, or directly beside it. For another platform, take them from the directory for that platform, such as lib_linux. These are the names on Windows:
+This isn't possible for iOS. An application there can only use plugins that were linked into the stub when NVGT was built, and the stub in the releases contains none. NVGT doesn't report this: the game compiles, but can't start. Leave the plugin out for iOS with `#if_not ios`.
+
+If you have switched the bundler off and create the package yourself, copy the libraries from the lib directory of NVGT to a directory called lib beside your executable, or directly beside it. For another platform, take them from the directory for that platform, such as lib_linux, lib_mac, lib_windows or lib_android. These are the names on Windows:
 
 * git2nvgt.dll and git2.dll: `#pragma plugin git2nvgt`, access to git repositories.
 * legacy_sound.dll, bass.dll, bassmix.dll and bass_fx.dll: `#pragma plugin legacy_sound`, the sound system of earlier versions of NVGT.

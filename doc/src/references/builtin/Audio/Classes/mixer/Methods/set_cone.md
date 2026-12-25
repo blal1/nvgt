@@ -15,7 +15,7 @@ A cone suits things that send sound in one direction, such as a loudspeaker, a p
 ```NVGT
 void main() {
 	sound speaker;
-	if (!speaker.load("C:/Windows/media/ding.wav")) return;
+	if (!speaker.load("C:/Windows/media/ding.wav")) return; // Comes with Windows, use a sound of your own on other systems.
 	speaker.set_position_3d(0, 5, 0); // In front of the listener.
 	speaker.set_cone(1.57, 3.14, 0.1); // Full volume within a quarter circle, a tenth outside a half circle.
 	speaker.set_direction(0, -1, 0); // Facing the listener.

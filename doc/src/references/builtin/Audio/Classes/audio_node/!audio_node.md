@@ -28,7 +28,7 @@ void main() {
 	audio_low_pass_filter filter(1000, 2); // Remove frequencies above 1000 hertz.
 	filter.attach_output_bus(0, sound_default_engine.endpoint, 0); // The filter's output goes to the speakers.
 	sound first, second;
-	if (!first.load("C:/Windows/media/ding.wav") || !second.load("C:/Windows/media/chimes.wav")) return;
+	if (!first.load("C:/Windows/media/ding.wav") || !second.load("C:/Windows/media/chimes.wav")) return; // Comes with Windows, use a sound of your own on other systems.
 	first.internal_node_chain.set_endpoint(filter); // Both sounds go to the filter's input, where they are mixed.
 	second.internal_node_chain.set_endpoint(filter);
 	first.play();

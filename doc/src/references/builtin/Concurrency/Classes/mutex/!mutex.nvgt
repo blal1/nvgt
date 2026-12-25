@@ -26,7 +26,7 @@ void dinging_thread() {
 }
 
 void main() {
-	snd.load("C:/Windows/media/chord.wav");
+	snd.load("C:/Windows/media/chord.wav"); // Comes with Windows, use a sound of your own on other systems.
 	show_window("mutex example");
 	// Start our function on another thread.
 	async<void>(dinging_thread);

@@ -10,7 +10,7 @@ The time is on the engine's clock, see `audio_engine::time_in_milliseconds` and 
 ```NVGT
 void main() {
 	sound first, second;
-	if (!first.load("C:/Windows/media/ding.wav") || !second.load("C:/Windows/media/chimes.wav")) return;
+	if (!first.load("C:/Windows/media/ding.wav") || !second.load("C:/Windows/media/chimes.wav")) return; // Comes with Windows, use a sound of your own on other systems.
 	uint64 now = sound_default_engine.time_in_milliseconds;
 	first.start_time = now + 500;
 	second.start_time = now + 1000; // Exactly half a second after the first one.

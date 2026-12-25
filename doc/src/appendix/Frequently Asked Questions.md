@@ -11,10 +11,10 @@ No. Fresh Start begins with the installation and a script of three lines, and th
 Yes. A script is a plain text file that you write in any editor, and NVGT itself works from the file explorer or a terminal. The messages of the compiler appear as text that you can read line by line. Fresh Start gives advice on choosing an editor.
 
 ### Which systems do my games run on?
-Windows, macOS, Linux, Android and iOS. The same script runs on all of them. You should still test on each system that you promise to support, since file names, keyboards and screen readers differ.
+Windows, macOS, Linux, Android and iOS. The same script runs on all of them. You should still test on each system that you promise to support, since file names, keyboards and screen readers differ. One Game for Every Platform lists the differences and the minimum versions.
 
 ### Can I compile for Linux or macOS on a Windows computer?
-Yes. NVGT comes with a stub, a ready-made program, for each platform. Choose the platform in the context menu of the script or with the `-p` option, for example `nvgt -c -p linux mygame.nvgt`. Android also requires parts of the Android SDK and Java. Applications for macOS and iOS can be created on other systems, but they must be signed with Apple's tools. See Compiling your project for distribution.
+Yes. NVGT comes with a stub, a ready-made program, for each platform. Choose the platform in the context menu of the script or with the `-p` option, for example `nvgt -c -p linux mygame.nvgt`. Android also requires parts of the Android SDK and Java. Applications for macOS and iOS can be created on other systems, but they must be signed with Apple's tools on a Mac. See Compiling your project for distribution and Releasing for macOS and iOS.
 
 ### May I sell my game?
 Yes. NVGT is free, also for commercial games. Some of the libraries that it contains must be mentioned in your product, and the BASS library, which only the legacy_sound plugin uses, has its own conditions. License Agreement and the section about crediting open source libraries in Compiling your project for distribution have the details.

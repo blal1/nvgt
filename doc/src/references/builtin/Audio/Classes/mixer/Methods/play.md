@@ -21,7 +21,7 @@ This returns straight away while the sound plays. Use `sound::play_wait()` to wa
 void main() {
 	show_window("Press space to fire, escape to quit");
 	sound shot;
-	if (!shot.load("C:/Windows/media/ding.wav")) return;
+	if (!shot.load("C:/Windows/media/ding.wav")) return; // Comes with Windows, use a sound of your own on other systems.
 	while (!key_pressed(KEY_ESCAPE)) {
 		wait(5);
 		if (key_pressed(KEY_SPACE)) {

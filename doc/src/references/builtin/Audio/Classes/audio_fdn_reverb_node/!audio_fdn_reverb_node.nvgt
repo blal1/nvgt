@@ -19,7 +19,7 @@ void main() {
 	hall.hf_rolloff = 0.4; // The highs die away faster than the rest, like a real hall.
 	reverb3d verb(hall);
 	sound s;
-	s.load("C:/Windows/media/ding.wav");
+	s.load("C:/Windows/media/ding.wav"); // Comes with Windows, use a sound of your own on other systems.
 	@s.reverb3d = verb;
 	s.set_position_3d(0, 15, 0);
 	s.play_wait();

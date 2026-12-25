@@ -18,7 +18,7 @@ void main() {
 	recorder.attach_output_bus(0, sound_default_engine.endpoint, 0); // What the recorder receives is still heard.
 	game.internal_node_chain.set_endpoint(recorder); // The mixer now plays into the recorder.
 	sound s;
-	if (!s.load("C:/Windows/media/tada.wav")) return;
+	if (!s.load("C:/Windows/media/tada.wav")) return; // Comes with Windows, use a sound of your own on other systems.
 	s.set_mixer(game);
 	s.play_wait();
 	game.internal_node_chain.set_endpoint(sound_default_engine.endpoint); // Back to how it was.

@@ -33,11 +33,13 @@ A sound in the default engine uses the units you know: `volume` is in decibels f
 * `seek()` also works on sounds that are streamed.
 * `pan` and `volume` don't have to be calculated from the player's position. Use `set_position_3d()`.
 
+The examples about audio use sounds that come with Windows. On other systems, use files of your own, or create replacements with the script at the beginning of the Audio and 3D Spatialization Tutorial.
+
 ## Example:
 ```nvgt
 void main() {
 	sound s;
-	if (!s.load("C:/Windows/media/ding.wav")) {
+	if (!s.load("C:/Windows/media/ding.wav")) { // Comes with Windows, use a sound of your own on other systems.
 		alert("Error", "Could not load sound.");
 		return;
 	}

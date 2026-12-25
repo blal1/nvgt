@@ -18,7 +18,7 @@ Streaming uses very little memory however long the file is, which makes it right
 void main() {
 	show_window("Press space to pause or resume, escape to quit");
 	sound music;
-	if (!music.stream("C:/Windows/media/Ring05.wav")) {
+	if (!music.stream("C:/Windows/media/Ring05.wav")) { // Comes with Windows, use a sound of your own on other systems.
 		alert("Error", "The music could not be opened.");
 		return;
 	}

@@ -19,7 +19,7 @@ Fading a mixer to silence is a smooth way to quiet a whole group of sounds, such
 ```NVGT
 void main() {
 	sound music;
-	if (!music.load("C:/Windows/media/Ring05.wav")) return;
+	if (!music.load("C:/Windows/media/Ring05.wav")) return; // Comes with Windows, use a sound of your own on other systems.
 	music.play_looped();
 	music.set_fade(-100, 0, 2000); // Fade in from silence over two seconds.
 	wait(4000);

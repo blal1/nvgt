@@ -22,7 +22,7 @@ void main() {
 	// Music that becomes quieter while a voice speaks.
 	show_window("Compressor");
 	sound music, voice;
-	music.load("C:/Windows/media/Ring05.wav");
+	music.load("C:/Windows/media/Ring05.wav"); // Comes with Windows, use a sound of your own on other systems.
 	voice.load("C:/Windows/media/tada.wav");
 	audio_compressor_node ducking(-40, 4, 30, 500);
 	ducking.use_sidechain = true;

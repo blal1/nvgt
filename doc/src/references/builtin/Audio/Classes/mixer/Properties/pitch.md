@@ -14,7 +14,7 @@ On a sound that has nothing loaded, this is always the normal pitch.
 ```NVGT
 void main() {
 	sound s;
-	if (!s.load("C:/Windows/media/ding.wav")) return;
+	if (!s.load("C:/Windows/media/ding.wav")) return; // Comes with Windows, use a sound of your own on other systems.
 	for (int semitone = 0; semitone <= 12; semitone++) {
 		s.pitch = 100 * pow(2, semitone / 12.0);
 		s.play_wait();

@@ -20,6 +20,6 @@
 
 // Example:
 void main() {
-	sound_play("C:/Windows/media/ding.wav", vector(5, 0, 0));
+	sound_play("C:/Windows/media/ding.wav", vector(5, 0, 0)); // Comes with Windows, use a sound of your own on other systems.
 	wait(1000);
 }

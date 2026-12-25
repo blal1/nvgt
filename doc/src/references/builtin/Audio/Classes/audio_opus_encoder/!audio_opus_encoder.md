@@ -17,7 +17,7 @@ void main() {
 	// Convert a sound file to Opus.
 	audio_engine engine(AUDIO_ENGINE_NO_DEVICE, 48000, 2); // The encoder takes samples in this format.
 	audio_decoder decoder(engine);
-	if (!decoder.open("C:/Windows/media/tada.wav", null, 48000, 2)) return; // So have the decoder produce it.
+	if (!decoder.open("C:/Windows/media/tada.wav", null, 48000, 2)) return; // So have the decoder produce it. Comes with Windows, use a sound of your own on other systems.
 	audio_opus_encoder encoder(engine);
 	encoder.bitrate = 96000;
 	if (!encoder.open("tada.opus", 48000, 2)) return;
