@@ -1,0 +1,170 @@
+// Tests layered_configuration. AI-generated.
+#include "nvgt_subsystems.nvgt"
+bool lc_fails(const string&in data, const string&in format) {
+	layered_configuration c;
+	c.set("kept", 1);
+	try { c.load_string(data, format); } catch { return c.keys("", true).length() == 1 and c.get_int("kept") == 1; }
+	return false;
+}
+void test_configuration_layers() {
+	layered_configuration c;
+	c.set("audio.volume", 50, CONFIGURATION_DEFAULTS);
+	c.set("audio.muted", false, CONFIGURATION_DEFAULTS);
+	assert(c.get_int("audio.volume", 1) == 50 and c.to_string("ini") == "");
+	c.load_string("[audio]\nvolume=70\ndevice=x", "ini");
+	string[]@ rest = c.load_arguments({"game.exe", "--audio.volume=90", "level1", "--audio.muted", "-v", "--", "--file"});
+	assert(join(rest, ",") == "game.exe,level1,-v,--file");
+	assert(c.get_int("audio.volume") == 90 and c.get_bool("audio.muted") and c.get_string("audio.device") == "x");
+	assert(c.to_string("ini") == "[audio]\ndevice = x\nvolume = 70\n", c.to_string("ini"));
+	assert(join(c.keys(), ",") == "audio" and join(c.keys("audio"), ",") == "device,muted,volume" and join(c.keys("", true), ",") == "audio.device,audio.muted,audio.volume");
+	c.set("audio.volume", 60); // The player changes it while the game runs.
+	assert(c.get_int("audio.volume") == 60);
+	assert(c.remove("audio.volume") and c.get_int("audio.volume") == 50 and !c.remove("audio.volume"));
+	c.clear(CONFIGURATION_DEFAULTS);
+	assert(!c.exists("audio.volume") and c.section_exists("audio") and !c.exists("audio") and !c.section_exists("aud"));
+	assert(c.remove("audio") and c.keys().length() == 0);
+	c.set("a", 1);
+	c.clear();
+	assert(!c.exists("a") and !c.section_exists(""));
+}
+void test_configuration_types() {
+	layered_configuration c;
+	c.load_string("a = 0x1F\nb = 1.5\nc = yes\nd = OFF\ne = abc\nf = 1,5\ng = \"  quoted \"\nh = 99999999999999999999\ni = -12 \nj =\nk = 12abc\nl = nan", "ini");
+	assert(c.get_int("a") == 31 and c.get_int("b") == 1 and c.get_double("b") == 1.5 and c.get_bool("c") and !c.get_bool("d", true));
+	assert(c.get_int("e", 7) == 7 and c.get_double("e", 7) == 7 and c.get_bool("e", true) and !c.get_bool("e", false));
+	assert(c.get_double("f", 9) == 9 and c.get_int("f", 9) == 9 and c.get_string("g") == "  quoted " and c.get_int("h", 3) == 3 and c.get_int("i") == -12);
+	assert(c.exists("j") and c.get_string("j", "x") == "" and c.get_int("j", 4) == 4 and c.get_int("k", 4) == 4 and c.get_double("l", 4) == 4);
+	assert(c.get_string("none", "x") == "x" and c.get_int("none", 2) == 2 and c.get_double("none", 0.5) == 0.5 and c.get_bool("none", true));
+	c.set("n", 0.1);
+	c.set("o", int64(-9007199254740993));
+	c.set("p", true);
+	c.set("q", "5");
+	assert(c.get_double("n") == 0.1 and c.get_int("o") == int64(-9007199254740993) and c.get_bool("p") and c.get_int("q") == 5 and c.get_bool("n"));
+}
+void test_configuration_ini() {
+	layered_configuration c;
+	c.load_string("\xEF\xBB\xBF; comment\r\nname = a=b;c\r\n\r\n[ one two ] ; comment\r\n# comment\r\nkey=1\r\nkey=2\n[players[0]]\rname=x", "ini");
+	assert(join(c.keys("", true), ",") == "name,one two.key,players[0].name", join(c.keys("", true), ","));
+	assert(c.get_string("name") == "a=b;c" and c.get_int("one two.key") == 2);
+	assert(lc_fails("a=1\nnonsense", "ini") and lc_fails("[open", "ini") and lc_fails("=5", "ini") and lc_fails("a=1\n" + string("x") * 2000 + "=1", "ini"));
+}
+void test_configuration_properties() {
+	layered_configuration c;
+	c.load_string("# comment\n! comment\n!include other.properties\na.b = one\\\n   two\\n\\\\\na.c:x \nd\ne = \\ x\\ ", "properties");
+	assert(c.get_string("a.b") == "onetwo\n\\" and c.get_string("a.c") == "x" and c.exists("d") and c.get_string("e") == " x ", c.get_string("a.b"));
+	assert(c.keys("", true).length() == 4);
+	c.load_string("path = ${system.env.PATH} ${a.c}", "properties"); // Never expanded.
+	assert(c.get_string("path") == "${system.env.PATH} ${a.c}");
+}
+void test_configuration_json() {
+	layered_configuration c;
+	c.load_string("{\"a\": {\"b\": 5, \"c\": [1, \"two\", {\"d\": true}], \"e\": null}, \"f\": 0.25, \"g\": \"5\"}", "json");
+	assert(join(c.keys("", true), ",") == "a.b,a.c[0],a.c[1],a.c[2].d,f,g" and join(c.keys("a.c"), ",") == "[0],[1],[2]" and join(c.keys("a.c[2]"), ",") == "d");
+	assert(c.get_int("a.c[0]") == 1 and c.get_string("a.c[1]") == "two" and c.get_bool("a.c[2].d") and c.get_double("f") == 0.25);
+	json_object@ o = parse_json(c.to_string("json"));
+	assert(o.stringify() == "{\"a\":{\"b\":5,\"c\":[1,\"two\",{\"d\":true}]},\"f\":0.25,\"g\":\"5\"}", o.stringify());
+	layered_configuration gap;
+	gap.set("x[2]", 1);
+	@o = parse_json(gap.to_string("json"));
+	assert(o.stringify() == "{\"x\":[null,null,1]}", o.stringify());
+	assert(lc_fails("{\"a\": 1", "json") and lc_fails("[1]", "json") and lc_fails("5", "json") and lc_fails("", "json") and lc_fails(string("{\"a\":") * 100000, "json") and lc_fails(string("{\"a\":") * 600 + "1" + string("}") * 600, "json"));
+}
+void test_configuration_xml() {
+	layered_configuration c;
+	c.load_string("<?xml version=\"1.0\"?><game><window width=\"5\"><title> a &amp; b </title></window><player>x</player><other/><player name=\"y\"><hp>3</hp></player><player>z</player></game>", "xml");
+	assert(join(c.keys("", true), ",") == "other,player[0],player[1].hp,player[1].name,player[2],window.title,window.width", join(c.keys("", true), ","));
+	assert(c.get_string("window.title") == " a & b " and c.get_int("window.width") == 5 and c.get_string("player[0]") == "x" and c.exists("other"));
+	assert(lc_fails("<a><b></a>", "xml") and lc_fails("", "xml") and lc_fails("<a/><b/>", "xml") and lc_fails(string("<a>") * 100000, "xml") and lc_fails(string("<a>") * 5000 + string("</a>") * 5000, "xml"));
+	string bomb = "<!DOCTYPE a [<!ENTITY e0 \"0123456789\">";
+	for (int i = 1; i < 12; i++) bomb += "<!ENTITY e" + i + " \"" + string("&e" + (i - 1) + ";") * 10 + "\">";
+	assert(lc_fails(bomb + "]><a><b>&e11;</b></a>", "xml"));
+	c.clear();
+	file_put_contents("tmp/lc_secret.txt", "secret");
+	try { c.load_string("<!DOCTYPE a [<!ENTITY e SYSTEM \"tmp/lc_secret.txt\">]><a><b>&e;</b></a>", "xml"); } catch {}
+	assert(c.get_string("b").find("secret") < 0);
+	file_delete("tmp/lc_secret.txt");
+}
+void test_configuration_round_trip() {
+	string[] formats = {"ini", "properties", "json", "xml"};
+	string[] texts = {"", " spaces ", "\"quoted\"", "a=b;c#d", "\\n back\\slash", "<&>'\"", "caf\xC3\xA9", "tab\tinside", "${x}", "line\nbreak\r\nand\rmore"};
+	for (uint f = 0; f < formats.length(); f++) {
+		layered_configuration a, b;
+		a.set("top", 5);
+		a.set("s.on", true);
+		a.set("s.half", -0.5);
+		a.set("list[0].x", 1);
+		a.set("list[1].x", 2);
+		for (uint i = 0; i < texts.length(); i++) {
+			if (formats[f] == "ini" and i == 9) continue;
+			a.set("texts.t" + i, texts[i]);
+		}
+		b.load_string(a.to_string(formats[f]), formats[f]);
+		string[]@ keys = a.keys("", true);
+		assert(join(keys, ",") == join(b.keys("", true), ","), formats[f] + ": " + join(b.keys("", true), ","));
+		for (uint i = 0; i < keys.length(); i++) assert(a.get_string(keys[i]) == b.get_string(keys[i]), formats[f] + " " + keys[i] + ": " + b.get_string(keys[i]));
+	}
+}
+bool lc_cannot_save(const string&in key, const string&in value, const string&in format, const string&in other = "") {
+	layered_configuration c;
+	c.set(key, value);
+	if (other != "") c.set(other, 1);
+	try { c.to_string(format); } catch { return true; }
+	return false;
+}
+void test_configuration_cannot_save() {
+	assert(lc_cannot_save("a", "two\nlines", "ini") and lc_cannot_save("a=b", "x", "ini") and lc_cannot_save("[a", "x", "ini") and lc_cannot_save(";a", "x", "ini"));
+	assert(lc_cannot_save("a:b", "x", "properties") and lc_cannot_save("#a", "x", "properties"));
+	assert(lc_cannot_save("a", "x", "json", "a.b") and lc_cannot_save("a[0]", "x", "json", "a.b") and lc_cannot_save("a[4000000000]", "x", "json") and lc_cannot_save("a[65536]", "x", "json") and !lc_cannot_save("a", "x", "ini", "a.b"));
+	assert(lc_cannot_save("a b", "x", "xml") and lc_cannot_save("1", "x", "xml") and lc_cannot_save("a", "\x01", "xml") and lc_cannot_save("a[1]", "x", "xml"));
+	assert(lc_cannot_save("a", "x", "yaml"));
+	bool caught = false;
+	try { lc_cannot_save("", "x", "ini"); } catch { caught = true; }
+	assert(caught);
+}
+void test_configuration_files() {
+	layered_configuration a, b;
+	string name = "tmp/lc_\xC3\xA9";
+	assert(!a.load("tmp/lc_missing.ini") and !a.load("tmp", "ini"));
+	a.set("x.y", "z");
+	assert(a.save(name + ".json") and b.load(name + ".json") and b.get_string("x.y") == "z");
+	a.set("x.y", "new");
+	assert(a.save(name + ".json") and b.load(name + ".json") and b.get_string("x.y") == "new" and !file_exists(name + ".json.tmp"));
+	assert(a.save(name, "ini") and file_get_contents(name) == "[x]\ny = new\n");
+	assert(!a.save("tmp/lc_missing/a.ini"));
+	bool caught = false;
+	try { a.save(name); } catch { caught = true; }
+	assert(caught);
+	file_delete(name);
+	file_delete(name + ".json");
+}
+atomic_int lc_errors;
+void lc_use(layered_configuration@ c, int id) {
+	for (int i = 0; i < 2000; i++) {
+		c.set("t" + id + ".v", i);
+		if (c.get_int("t" + id + ".v", -1) != i) ++lc_errors;
+		if (i % 100 == 0) c.to_string("json");
+	}
+}
+void test_configuration_threads() {
+	layered_configuration c;
+	lc_errors = 0;
+	async<void>@[] threads;
+	for (int i = 0; i < 4; i++) threads.insert_last(async<void>(lc_use, @c, i));
+	for (uint i = 0; i < 4; i++) {
+		threads[i].wait();
+		assert(!threads[i].failed, threads[i].exception);
+	}
+	assert(lc_errors == 0 and c.keys().length() == 4);
+}
+void test_configuration_subsystems() {
+	script_module@ m = script_get_module("lc_sandbox", 2);
+	m.set_access_mask(NVGT_SUBSYSTEM_SCRIPTING_SANDBOX);
+	string[] errors;
+	m.add_section("a", "void f() { layered_configuration c; c.set(\"a\", 1); }");
+	assert(m.build(errors) >= 0);
+	@m = script_get_module("lc_sandbox", 2);
+	m.set_access_mask(NVGT_SUBSYSTEM_SCRIPTING_SANDBOX);
+	m.add_section("a", "void f() { layered_configuration c; c.save(\"a.ini\"); }");
+	assert(m.build(errors) < 0); // No access to files.
+	m.discard();
+}

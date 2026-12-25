@@ -49,6 +49,7 @@
 #include "hash.h"
 #include "input.h"
 #include "internet.h"
+#include "layered_configuration.h"
 #include "library.h"
 #include "map.h"
 #include "misc_functions.h"
@@ -568,6 +569,11 @@ int ConfigureEngine(asIScriptEngine *engine) {
 	RegisterPocostuff(engine);
 	RegisterUUID(engine);
 	engine->EndConfigGroup();
+	engine->SetDefaultAccessMask(NVGT_SUBSYSTEM_DATA);
+	engine->BeginConfigGroup("configuration");
+	RegisterLayeredConfiguration(engine);
+	engine->EndConfigGroup();
+	engine->SetDefaultAccessMask(NVGT_SUBSYSTEM_GENERAL);
 	engine->BeginConfigGroup("subscripting");
 	RegisterScriptstuff(engine);
 	engine->EndConfigGroup();

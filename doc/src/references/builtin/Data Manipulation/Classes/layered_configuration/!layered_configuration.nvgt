@@ -1,0 +1,31 @@
+/**
+	Settings that come from default values, files in several formats and the command line.
+	layered_configuration();
+	## Remarks:
+		Settings are stored in 3 layers, see the configuration_layer enum. To find one, the overrides are searched first, which are usually from the command line, then the settings themselves and last the defaults. Only the settings are saved, so an option on the command line applies until the program ends, and a default that changes in a new version of the game reaches everyone who has not changed that setting.
+		The key of a setting contains the names of its sections separated by dots, such as "audio.music.volume". The values of an array have an index that starts at 0, such as "players[0].name". Keys are case sensitive and can have up to 1000 characters.
+		These are the formats:
+		* ini: `[audio.music]` begins a section and `volume = 5` is a setting. Lines that begin with ; or # are comments. A value in double quotes keeps the spaces around it. Line breaks can't be saved.
+		* properties: one setting such as `audio.music.volume = 5` per line, with # or ! for comments. A backslash at the end of a line continues it on the next, and \n, \r, \t, \f and \\ are special characters. Files can't include others, `!include` is a comment.
+		* json: objects are sections. Numbers and booleans remain what they are when they are saved. A null counts as no value.
+		* xml: elements inside of the first one are sections or settings, and attributes are the same as elements that contain only text. Elements that have the same name become an array.
+		Values are returned exactly as they are written. Something like `${name}` is not replaced, so a file from somebody else can't read environment variables or other settings.
+		Data that isn't valid causes an exception and changes nothing. A value that can't be converted, such as a word where a number is expected, gives the default that was passed to the get method.
+		Comments, the order of the settings, and empty sections and arrays are lost when a file is loaded and saved again.
+		An array in one layer doesn't replace that of another as a whole. The indexes that both have come from the higher layer, the rest from the lower one.
+		The same object can be used on several threads.
+		If you only need to store a few values for the player, the settings.nvgt include is simpler, and the ini.nvgt include works with everything in an ini file in its original order.
+*/
+
+// Example:
+#pragma console
+void main() {
+	layered_configuration config;
+	config.set("audio.volume", 80, CONFIGURATION_DEFAULTS);
+	config.set("player.name", "unnamed", CONFIGURATION_DEFAULTS);
+	config.load_string("[player]\nname = Sam", "ini"); // In a game this would be config.load("game.ini").
+	config.load_arguments({"--audio.volume=50"}); // And here ARGS.
+	println(config.get_string("player.name") + " plays at volume " + config.get_int("audio.volume"));
+	config.set("game.level", 3);
+	print(config.to_string("ini")); // Or config.save("game.ini"). The volume isn't there, as it is only valid this time.
+}
