@@ -1,0 +1,36 @@
+#include "speech.nvgt"
+#pragma console
+// class commented {}
+enum mood {HAPPY = 1, SAD}
+funcdef void callback(int value);
+int lives = 3, score;
+string text = "class wrong { int x; }";
+namespace world {
+	int size = 9;
+	int twice(int n = size) { return n * 2; }
+	namespace deep { bool flag; }
+}
+class thing : base {
+	string name = "rock";
+	private int secret;
+	vector pos(1, 2, 3);
+	thing@ next;
+	thing() {}
+	thing(const string&in name, int weight = 4) { this.name = name; }
+	~thing() {}
+	int heavy(int[]@ a, dictionary@ d) const { return 1; }
+	int width { get const { return 1; } set {} }
+}
+class base { sound@ snd; void play(string file) {} private int hidden; }
+void main() {
+	thing t("a", 2);
+	thing@[] items = {t};
+	auto same = items[0];
+	int a = 1, b = 2;
+	const string fixed = "x";
+	for (uint i = 0; i < items.length(); i++) {}
+	foreach (auto item : items) {
+		/*0*/
+	}
+	return;
+}

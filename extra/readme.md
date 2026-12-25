@@ -6,6 +6,7 @@ It used to be a separate repository, nvgt_extra, which NVGT's repository include
 ## Contents
 * includes: scripts for your own projects, such as spoken dialogs, a logger, maps and a telnet client. They can be used with the #include directive.
 * samples: small scripts that show how to use parts of NVGT, and some complete games.
+* vscode: an extension for Visual Studio Code that runs and debugs scripts and completes names.
 * plugin/integrated: plugins that are built together with NVGT and are included in its releases: curl, git, sqlite and unicode.
 * plugin/external: plugins that don't work with NVGT's build system and are therefore not part of its releases.
 * plugin/dep: dependencies that the plugins use.

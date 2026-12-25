@@ -1,0 +1,50 @@
+{
+	"name": "NVGT",
+	"scopeName": "source.nvgt",
+	"patterns": [{"include": "#preprocessor"}, {"include": "#code"}],
+	"repository": {
+		"code": {"patterns": [{"include": "#comments"}, {"include": "#strings"}, {"include": "#numbers"}, {"include": "#declarations"}, {"include": "#keywords"}, {"include": "#calls"}, {"include": "#operators"}]},
+		"comments": {
+			"patterns": [
+				{"name": "comment.block.nvgt", "begin": "/\\*", "end": "\\*/", "beginCaptures": {"0": {"name": "punctuation.definition.comment.nvgt"}}, "endCaptures": {"0": {"name": "punctuation.definition.comment.nvgt"}}},
+				{"name": "comment.line.double-slash.nvgt", "match": "//.*$"}
+			]
+		},
+		"preprocessor": {
+			"patterns": [
+				{"match": "^\\s*(#include)\\s+(\"[^\"]*\"|'[^']*')?", "captures": {"1": {"name": "keyword.control.directive.include.nvgt"}, "2": {"name": "string.quoted.include.nvgt"}}},
+				{"match": "^\\s*(#pragma)\\s+(\\w+)?(.*)$", "captures": {"1": {"name": "keyword.control.directive.pragma.nvgt"}, "2": {"name": "entity.other.attribute-name.pragma.nvgt"}, "3": {"name": "string.unquoted.pragma.nvgt"}}},
+				{"match": "^\\s*(#(?:if|ifdef|ifndef|elif|else|endif|define)\\b)(.*)$", "captures": {"1": {"name": "keyword.control.directive.conditional.nvgt"}, "2": {"name": "entity.name.function.preprocessor.nvgt"}}},
+				{"name": "comment.line.shebang.nvgt", "match": "\\A#!.*$"}
+			]
+		},
+		"strings": {
+			"patterns": [
+				{"name": "string.quoted.triple.nvgt", "begin": "\"\"\"", "end": "\"\"\""},
+				{"name": "string.quoted.double.nvgt", "begin": "\"", "end": "\"|$", "patterns": [{"include": "#escapes"}]},
+				{"name": "string.quoted.single.nvgt", "begin": "'", "end": "'|$", "patterns": [{"include": "#escapes"}]}
+			]
+		},
+		"escapes": {"name": "constant.character.escape.nvgt", "match": "\\\\(?:x[0-9A-Fa-f]{1,2}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|.)"},
+		"numbers": {"name": "constant.numeric.nvgt", "match": "\\b(?:0[xX][0-9A-Fa-f]+|0[bB][01]+|0[oO][0-7]+|0[dD][0-9]+|[0-9]+(?:\\.[0-9]*)?(?:[eE][+-]?[0-9]+)?[fF]?)\\b"},
+		"declarations": {
+			"patterns": [
+				{"match": "\\b(class|interface|enum|namespace)\\s+(\\w+(?:::\\w+)*)", "captures": {"1": {"name": "storage.type.nvgt"}, "2": {"name": "entity.name.type.nvgt"}}},
+				{"match": "\\b(funcdef|typedef|import)\\b", "name": "storage.type.nvgt"}
+			]
+		},
+		"keywords": {
+			"patterns": [
+				{"name": "keyword.control.nvgt", "match": "\\b(?:if|else|for|foreach|while|do|switch|case|default|break|continue|return|try|catch)\\b"},
+				{"name": "storage.modifier.nvgt", "match": "\\b(?:const|private|protected|final|override|abstract|shared|external|mixin|explicit|property|in|out|inout|delete|using)\\b"},
+				{"name": "storage.type.nvgt", "match": "\\b(?:void|bool|int|int8|int16|int32|int64|uint|uint8|uint16|uint32|uint64|float|double|auto)\\b"},
+				{"name": "support.type.nvgt", "match": "\\b(?:string|array|dictionary)\\b"},
+				{"name": "constant.language.nvgt", "match": "\\b(?:true|false|null)\\b"},
+				{"name": "variable.language.nvgt", "match": "\\b(?:this|super)\\b"},
+				{"name": "keyword.operator.word.nvgt", "match": "\\b(?:and|or|xor|not|is|cast|function)\\b"}
+			]
+		},
+		"calls": {"match": "\\b([A-Za-z_]\\w*)(?=\\s*\\()", "captures": {"1": {"name": "entity.name.function.nvgt"}}},
+		"operators": {"name": "keyword.operator.nvgt", "match": "[-+*/%=<>!&|^~?@]+"}
+	}
+}

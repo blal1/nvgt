@@ -1,0 +1,11 @@
+{
+	"Main function": {"prefix": "main", "body": ["void main() {", "\t$0", "}"], "description": "The function that a script starts with"},
+	"Game window with a loop": {"prefix": "game", "body": ["void main() {", "\tshow_window(\"${1:My game}\");", "\twhile (!key_pressed(KEY_ESCAPE)) {", "\t\twait(5);", "\t\t$0", "\t}", "}"], "description": "Show a window and check the keyboard until escape is pressed"},
+	"Function": {"prefix": "func", "body": ["${1:void} ${2:name}($3) {", "\t$0", "}"], "description": "A function"},
+	"Class": {"prefix": "class", "body": ["class ${1:name} {", "\t$1($2) {", "\t\t$0", "\t}", "}"], "description": "A class with a constructor"},
+	"For loop": {"prefix": "for", "body": ["for (uint ${1:i} = 0; $1 < ${2:items}.length(); $1++) {", "\t$0", "}"], "description": "Go through an array by index"},
+	"For each loop": {"prefix": "foreach", "body": ["foreach (${1:auto} ${2:item} : ${3:items}) {", "\t$0", "}"], "description": "Go through the elements of an array"},
+	"If a key is pressed": {"prefix": "key", "body": ["if (key_pressed(KEY_${1:SPACE})) {", "\t$0", "}"], "description": "Do something when a key is pressed"},
+	"Try and catch": {"prefix": "try", "body": ["try {", "\t$1", "} catch {", "\t${2:println(get_exception_info());}$0", "}"], "description": "Handle an exception"},
+	"Include": {"prefix": "include", "body": ["#include \"${1:speech.nvgt}\""], "description": "Use another script"}
+}

@@ -58,6 +58,8 @@ An extension called AngelScript Language Server (`sashi0034.angel-lsp`) complete
 
 The extension is not part of NVGT, and it can report problems in scripts that NVGT accepts. Other editors can use as.predefined too if they support this language server.
 
+NVGT's repository contains another extension, in the folder extra/vscode. It runs and debugs scripts from the editor, and it has a simpler completion that needs no settings if NVGT is in your PATH. You can use it alone or together with the language server. Its README.md explains the installation, and Debugging Scripts explains the debugger.
+
 ## Your First NVGT Script
 
 ### Example 1: Hello World with an Alert

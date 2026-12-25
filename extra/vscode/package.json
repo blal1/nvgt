@@ -1,0 +1,113 @@
+{
+	"name": "nvgt",
+	"displayName": "NVGT",
+	"description": "Write, run and debug scripts for the NonVisual Gaming Toolkit.",
+	"version": "0.1.0",
+	"publisher": "nvgt",
+	"license": "Zlib",
+	"repository": {"type": "git", "url": "https://github.com/samtupy/nvgt.git", "directory": "extra/vscode"},
+	"engines": {"vscode": "^1.75.0"},
+	"categories": ["Programming Languages", "Debuggers", "Snippets"],
+	"keywords": ["nvgt", "angelscript", "audio games", "accessibility"],
+	"main": "./extension.js",
+	"activationEvents": ["onLanguage:angelscript", "onDebugResolve:nvgt"],
+	"capabilities": {
+		"untrustedWorkspaces": {"supported": false, "description": "Running a script executes code of the folder."},
+		"virtualWorkspaces": false
+	},
+	"scripts": {"test": "node --test"},
+	"contributes": {
+		"languages": [
+			{"id": "nvgt", "aliases": ["NVGT", "nvgt"], "extensions": [".nvgt"], "configuration": "./language-configuration.json"}
+		],
+		"grammars": [
+			{"language": "nvgt", "scopeName": "source.nvgt", "path": "./syntaxes/nvgt.tmLanguage.json"}
+		],
+		"snippets": [
+			{"language": "nvgt", "path": "./snippets/nvgt.json"}
+		],
+		"commands": [
+			{"command": "nvgt.run", "title": "Run script", "category": "NVGT"},
+			{"command": "nvgt.debug", "title": "Debug script", "category": "NVGT"},
+			{"command": "nvgt.updateReference", "title": "Update the list of NVGT's functions and classes", "category": "NVGT"}
+		],
+		"menus": {
+			"commandPalette": [
+				{"command": "nvgt.run", "when": "resourceExtname == .nvgt"},
+				{"command": "nvgt.debug", "when": "resourceExtname == .nvgt"}
+			],
+			"editor/title/run": [
+				{"command": "nvgt.run", "when": "resourceExtname == .nvgt", "group": "navigation@1"},
+				{"command": "nvgt.debug", "when": "resourceExtname == .nvgt", "group": "navigation@2"}
+			]
+		},
+		"configuration": {
+			"title": "NVGT",
+			"properties": {
+				"nvgt.path": {
+					"type": "string",
+					"default": "nvgt",
+					"scope": "machine-overridable",
+					"description": "The command line version of NVGT, such as C:/nvgt/nvgt.exe. The default works if NVGT's folder is in the PATH. On Windows don't choose nvgtw.exe, which can't debug."
+				},
+				"nvgt.arguments": {
+					"type": "array",
+					"items": {"type": "string"},
+					"default": [],
+					"scope": "machine-overridable",
+					"description": "Options for NVGT itself each time a script is run or debugged, such as --warnings=1. Each is a separate item."
+				},
+				"nvgt.completion": {
+					"type": "boolean",
+					"default": true,
+					"description": "Suggest names, show the parameters of functions and describe the word under the cursor. Turn this off if another extension does it."
+				}
+			}
+		},
+		"breakpoints": [{"language": "nvgt"}, {"language": "angelscript"}],
+		"debuggers": [
+			{
+				"type": "nvgt",
+				"label": "NVGT",
+				"languages": ["nvgt", "angelscript"],
+				"configurationAttributes": {
+					"launch": {
+						"required": ["program"],
+						"properties": {
+							"program": {"type": "string", "description": "The path of the script to debug.", "default": "${file}"},
+							"args": {"type": "array", "items": {"type": "string"}, "description": "Arguments for the script, which it finds in ARGS.", "default": []},
+							"stopOnEntry": {"type": "boolean", "description": "Pause at the first statement of the script, after its global variables were created.", "default": false},
+							"nvgtArguments": {"type": "array", "items": {"type": "string"}, "description": "Options for NVGT itself. If not given, those of the setting nvgt.arguments are used.", "default": []}
+						}
+					},
+					"attach": {
+						"required": ["port"],
+						"properties": {
+							"port": {"type": "integer", "minimum": 1, "maximum": 65535, "description": "The port that NVGT was started with, such as 4711 in nvgt --dap=4711 game.nvgt.", "default": 4711}
+						}
+					}
+				},
+				"initialConfigurations": [
+					{"type": "nvgt", "request": "launch", "name": "Debug the current script", "program": "${file}"}
+				],
+				"configurationSnippets": [
+					{"label": "NVGT: Debug a script", "description": "Start a script and debug it.", "body": {"type": "nvgt", "request": "launch", "name": "${1:Debug my game}", "program": "^\"\\${workspaceFolder}/${2:game.nvgt}\""}},
+					{"label": "NVGT: Connect to a script", "description": "Debug a script that was started with the option --dap and a port.", "body": {"type": "nvgt", "request": "attach", "name": "${1:Connect to NVGT}", "port": 4711}}
+				]
+			}
+		],
+		"problemMatchers": [
+			{
+				"name": "nvgt",
+				"label": "NVGT compilation errors",
+				"owner": "nvgt",
+				"fileLocation": "absolute",
+				"pattern": [
+					{"regexp": "^(?:Compilation (?:error|warnings): )?file: (.+?)\\s*$", "file": 1},
+					{"regexp": "^line: (\\d+) \\((\\d+)\\)\\s*$", "line": 1, "column": 2},
+					{"regexp": "^(ERROR|WARNING|INFO): (.*?)\\s*$", "severity": 1, "message": 2}
+				]
+			}
+		]
+	}
+}
