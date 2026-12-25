@@ -146,6 +146,66 @@ void test_script_permissions_with_access_mask() { // Both must allow something.
 	assert(m.set_bytecode(bytecode, stripped) < 0 and m.get_function_count() == 0);
 	m.discard();
 }
+// Compiles code without a limit and loads the bytecode into a module with the given access mask, returning the errors.
+string script_mask_load(const string&in code, uint mask) {
+	string[] errors;
+	script_module@ m = script_get_module("script_mask_source", 2);
+	m.set_access_mask(0xffffffff);
+	m.add_section("test", code);
+	assert(m.build(errors) >= 0, code + "\n" + join(errors, "\n"));
+	string bytecode = m.get_bytecode(false);
+	m.discard();
+	@m = script_get_module("script_mask_test", 2);
+	m.set_access_mask(mask);
+	bool stripped;
+	const int result = m.set_bytecode(bytecode, stripped, errors);
+	assert((result < 0) == (errors.length() > 0) and (result >= 0 or m.get_function_count() + m.get_type_count() + m.get_global_count() == 0), code + "\n" + join(errors, "\n"));
+	m.discard();
+	return join(errors, "\n");
+}
+const uint SCRIPT_MASK_SANDBOX = 0x205; // The same as NVGT_SUBSYSTEM_SCRIPTING_SANDBOX.
+void test_access_mask_for_bytecode() { // The mask only counted for source code.
+	string[][] refused = {{"void f() { file_put_contents(\"a\", \"b\"); }", "file_put_contents"}, {"void f() { file x; }", "file"}, {"void f() { file@[] x; }", "file"}, {"void f() { script_get_module(\"nvgt_game\"); }", "script_get_module"}, {"void f(file@ x) { x.write(\"\"); }", "file::write"},
+		{"class c { void m() { exit(); } }", "exit"}, {"class c { c() { exit(); } }", "exit"}, {"class c { ~c() { exit(); } }", "exit"}, {"int g() { exit(); return 1; } int x = g();", "exit"},
+		{"funcdef void callback(int); callback@ c = exit;", "exit"}, {"funcdef void callback(); void f() { callback@ c = function() { exit(); }; }", "exit"}, {"shared void script_mask_shared() { exit(); }", "exit"}};
+	for (uint i = 0; i < refused.length(); i++) {
+		string errors = script_mask_load(refused[i][0], SCRIPT_MASK_SANDBOX);
+		assert(errors.find("'" + refused[i][1] + "' isn't allowed") > -1, refused[i][0] + "\n" + errors);
+		assert(script_mask_load(refused[i][0], 0xffffffff) == "", refused[i][0]);
+	}
+	// Whatever could be compiled with a mask can also be loaded with it, such as code that uses objects whose type it couldn't name.
+	string[] allowed = {"class c { string s = \"x\"; c@ next; string opAdd(const string&in o) { return s + o; } } dictionary d = {{\"a\", 1}, {\"b\", array<string> = {\"q\"}}}; c[] list(2); c@[][] nested(3); any a(5); string f() { c o; c p = o; nested[0].insert_last(o); return o + \"y\" + int(d[\"a\"]) + \"a b\".split(\" \")[1]; }",
+		"import int g(int) from \"nvgt_game\"; int f() { return g(1); }", "vector v(1, 2, 3); float f() { vector w = v * 2; return (v + w).length(); } string s = string(floor(2.5)) + \"abc\".substr(1); json_object o; datetime t;",
+		"external shared class script_permissions_shared_writer; void f() { script_permissions_shared_writer w; w.write(); }"};
+	for (uint i = 0; i < allowed.length(); i++) {
+		string[] errors;
+		script_module@ m = script_get_module("script_mask_both", 2);
+		m.set_access_mask(SCRIPT_MASK_SANDBOX);
+		m.add_section("test", allowed[i]);
+		assert(m.build(errors) >= 0, allowed[i] + "\n" + join(errors, "\n"));
+		bool stripped;
+		assert(m.set_bytecode(m.get_bytecode(false), stripped, errors) >= 0, allowed[i] + "\n" + join(errors, "\n"));
+		m.discard();
+		assert(script_mask_load(allowed[i], SCRIPT_MASK_SANDBOX) == "", allowed[i]);
+	}
+	// The mask survives a reload.
+	string bytecode;
+	bool stripped;
+	script_module@ m = script_get_module("script_mask_source", 2);
+	m.set_access_mask(0xffffffff);
+	m.add_section("test", "void f() { exit(); }");
+	assert(m.build() >= 0);
+	bytecode = m.get_bytecode(false);
+	m.discard();
+	@m = script_get_module("script_mask_test", 2);
+	m.set_access_mask(SCRIPT_MASK_SANDBOX);
+	m.add_section("test", "void f() {}");
+	assert(m.reload() >= 0 and m.set_bytecode(bytecode, stripped) < 0);
+	m.discard();
+	@m = script_get_module("script_mask_test", 2); // Games that never chose a mask could always load any bytecode.
+	assert(m.set_bytecode(bytecode, stripped) >= 0);
+	m.discard();
+}
 void test_script_permissions_shared_code() {
 	string[] core = {"group:core"};
 	script_permissions_refused(core, "external shared class script_permissions_shared_writer; void f() { script_permissions_shared_writer w; w.write(); }", "file_put_contents");

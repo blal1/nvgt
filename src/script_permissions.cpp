@@ -10,12 +10,13 @@
  * 3. This notice may not be removed or altered from any source distribution.
 */
 
-// The access masks of Angelscript only offer 32 bits, aren't looked at when bytecode is loaded, and can't tell plugins apart. So once the code of a limited module is compiled and before any of it can run, all of its instructions are examined. As these name every function and variable of the engine they use, it doesn't matter by which way the script got there.
+// The access masks of Angelscript only offer 32 bits and can't tell plugins apart. Angelscript also doesn't look at them when bytecode is loaded, which script_permissions_check_mask does instead. So once the code of a limited module is compiled and before any of it can run, all of its instructions are examined. As these name every function and variable of the engine they use, it doesn't matter by which way the script got there.
 
 #include <algorithm>
 #include <cstring>
 #include <map>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -27,6 +28,7 @@
 #include "script_permissions.h"
 
 static const uintptr_t SCRIPT_MODULE_PERMISSIONS_USERDATA = 0x4e565356;
+static const uintptr_t SCRIPT_MODULE_MASK_USERDATA = 0x4e565358; // Not null if a script has chosen the access mask.
 static const uint32_t unsafe_subsystems = NVGT_SUBSYSTEM_SCRIPTING | NVGT_SUBSYSTEM_DLLCALL | NVGT_SUBSYSTEM_RAW_MEMORY; // With any of these, a script could get around every limit.
 static const char* const unsafe_functions[] = {"memory_allocate", "memory_allocate_units", "memory_reallocate", "memory_free"}; // The same, though their access mask says otherwise.
 
@@ -45,6 +47,7 @@ struct script_symbol {
 	std::vector<std::string> names; // Any of these can be used in a rule.
 	std::string group, plugin;
 	asDWORD mask = 0xffffffff;
+	asDWORD compiler_mask = 0xffffffff; // What the compiler looks at, which is only the function itself for a method.
 	bool unsafe = false;
 };
 
@@ -105,7 +108,7 @@ static script_symbol describe_type(asITypeInfo* type) {
 	result.names.push_back(qualified_name(type->GetNamespace(), type->GetName()));
 	result.group = group_name(type->GetConfigGroup(), type->GetAccessMask());
 	result.plugin = find_plugin(g_plugin_types, type);
-	result.mask = type->GetAccessMask();
+	result.mask = result.compiler_mask = type->GetAccessMask();
 	result.unsafe = result.mask != 0xffffffff && (result.mask & unsafe_subsystems);
 	return result;
 }
@@ -143,6 +146,7 @@ static script_symbol describe_function(asIScriptFunction* func) {
 		result.plugin = find_plugin(g_plugin_functions, func->GetId());
 		for (const char* unsafe : unsafe_functions) result.unsafe |= name == unsafe;
 	}
+	if (!type || name[0] != '$') result.compiler_mask = func->GetAccessMask();
 	if (func->GetAccessMask() != 0xffffffff) {
 		result.mask &= func->GetAccessMask();
 		result.unsafe |= (func->GetAccessMask() & unsafe_subsystems) != 0;
@@ -155,6 +159,7 @@ static script_symbol describe_property(uint32_t index, void** address = nullptr)
 	const char* name_space;
 	const char* group;
 	g_script_engine->GetGlobalPropertyByIndex(index, &name, &name_space, nullptr, nullptr, &group, address, &result.mask);
+	result.compiler_mask = result.mask;
 	result.names.push_back(qualified_name(name_space, name));
 	result.group = group_name(group, result.mask);
 	result.plugin = find_plugin(g_plugin_properties, index);
@@ -187,6 +192,7 @@ void script_permissions_clear(asIScriptModule* mod) { delete (script_permissions
 std::vector<std::string> script_permissions_get(asIScriptModule* mod) { return get_permissions(mod) ? get_permissions(mod)->text : std::vector<std::string>(); }
 void script_permissions_copy(asIScriptModule* from, asIScriptModule* to) {
 	script_permissions_clear(to);
+	to->SetUserData(from->GetUserData(SCRIPT_MODULE_MASK_USERDATA), SCRIPT_MODULE_MASK_USERDATA);
 	if (get_permissions(from)) to->SetUserData(new script_permissions(*get_permissions(from)), SCRIPT_MODULE_PERMISSIONS_USERDATA);
 }
 void script_permissions_set(asIScriptModule* mod, const std::vector<std::string>& rules) {
@@ -225,9 +231,23 @@ void script_permissions_set(asIScriptModule* mod, const std::vector<std::string>
 	delete (script_permissions*)mod->SetUserData(new script_permissions(result), SCRIPT_MODULE_PERMISSIONS_USERDATA);
 }
 
+// Whether a function creates an object from another one of the same type, which the compiler does by itself with whatever a function returns.
+static bool is_copy_constructor(asIScriptFunction* func) {
+	int type_id;
+	asITypeInfo* type = get_function_type(func);
+	if (!type || *func->GetName() != '$' || func->GetParam(func->GetParamCount() - 1, &type_id) < 0) return false;
+	const uint32_t count = func->GetParamCount();
+	return (count == 1 || count == 2 && type->GetFlags() & asOBJ_TEMPLATE) && (type_id & ~(asTYPEID_OBJHANDLE | asTYPEID_HANDLETOCONST)) == type->GetTypeId(); // The first parameter of a template is the type itself.
+}
+// Whether a method converts an object to another type, which the compiler uses without looking at the mask of the method.
+static bool is_conversion(asIScriptFunction* func) {
+	const std::string_view name = func->GetName();
+	return func->GetObjectType() && (name == "opConv" || name == "opImplConv" || name == "opCast" || name == "opImplCast");
+}
+
 class script_code_inspector {
 	asIScriptModule* mod;
-	const script_permissions* permissions;
+	const script_permissions* permissions; // Null if only the access mask counts, the result is then the same as if the compiler had checked the code.
 	uint32_t mask;
 	std::unordered_map<void*, uint32_t> properties;
 	std::unordered_map<asIScriptFunction*, std::string> functions; // The name of a function if it is refused, or nothing.
@@ -238,6 +258,7 @@ class script_code_inspector {
 	int error_count;
 
 	bool allows(const script_symbol& symbol) {
+		if (!permissions) return symbol.compiler_mask & mask;
 		if (symbol.unsafe || !(symbol.mask & mask)) return false;
 		bool result = false;
 		for (const script_permission& rule : permissions->rules) {
@@ -259,13 +280,14 @@ class script_code_inspector {
 	}
 	std::string check_function(asIScriptFunction* func) {
 		if (!strcmp(func->GetName(), "$dlgte")) return ""; // Creates a delegate, whose function is checked on its own.
+		if (!permissions && (is_copy_constructor(func) || is_conversion(func))) return "";
 		asITypeInfo* type = get_function_type(func);
 		if (type && *type->GetName() == '$') return ""; // Belongs to all classes of scripts.
 		auto known = functions.find(func);
 		if (known != functions.end()) return known->second;
 		script_symbol symbol = describe_function(func);
 		std::string result = allows(symbol) ? "" : symbol.names.back();
-		for (uint32_t i = 0; type && result.empty() && i < type->GetSubTypeCount(); i++) result = check_type(type->GetSubType(i));
+		for (uint32_t i = 0; type && result.empty() && permissions && i < type->GetSubTypeCount(); i++) result = check_type(type->GetSubType(i)); // The compiler lets a script use an object that it got from a function, even if it couldn't name its type.
 		for (uint32_t i = 0; result.empty() && i < func->GetSubTypeCount(); i++) result = check_type(func->GetSubType(i));
 		return functions[func] = result;
 	}
@@ -310,6 +332,7 @@ class script_code_inspector {
 	}
 	void add_function(asIScriptFunction* func) {
 		if (!func || !seen.insert(func).second) return;
+		if (!permissions && func->GetModule() != mod) return; // The compiler doesn't look into shared code of other modules either.
 		if (func->GetFuncType() == asFUNC_SCRIPT) pending.push_back(func);
 		add_type(func->GetObjectType()); // Which method runs in the end depends on the object.
 	}
@@ -328,14 +351,14 @@ class script_code_inspector {
 					break;
 				case asBC_FuncPtr: used = (asIScriptFunction*)asBC_PTRARG(i); break;
 				case asBC_ALLOC:
-					refused = check_type((asITypeInfo*)asBC_PTRARG(i));
 					if (asBC_INTARG(i + AS_PTR_SIZE)) used = g_script_engine->GetFunctionById(asBC_INTARG(i + AS_PTR_SIZE));
+					if (permissions || !used || !is_copy_constructor(used)) refused = check_type((asITypeInfo*)asBC_PTRARG(i));
 					break;
 				case asBC_OBJTYPE: refused = check_type((asITypeInfo*)asBC_PTRARG(i)); break;
 				case asBC_ADDSi:
-				case asBC_LoadThisR: refused = check_type(g_script_engine->GetTypeInfoById(asBC_INTARG(i))); break;
+				case asBC_LoadThisR: if (permissions) refused = check_type(g_script_engine->GetTypeInfoById(asBC_INTARG(i))); break;
 				case asBC_LoadRObjR:
-				case asBC_LoadVObjR: refused = check_type(g_script_engine->GetTypeInfoById(asBC_INTARG(i + 1))); break;
+				case asBC_LoadVObjR: if (permissions) refused = check_type(g_script_engine->GetTypeInfoById(asBC_INTARG(i + 1))); break;
 				case asBC_PGA:
 				case asBC_PshGPtr:
 				case asBC_LDG:
@@ -387,6 +410,8 @@ std::vector<asIScriptFunction*> script_module_get_code(asIScriptModule* mod) {
 }
 bool script_permissions_check(asIScriptModule* mod) { return !script_permissions_limited(mod) || script_code_inspector(mod).run(script_module_get_code(mod), true); }
 bool script_permissions_check(asIScriptModule* mod, const std::vector<asIScriptFunction*>& functions) { return !script_permissions_limited(mod) || script_code_inspector(mod).run(functions, false); }
+void script_permissions_enforce_mask(asIScriptModule* mod) { mod->SetUserData((void*)1, SCRIPT_MODULE_MASK_USERDATA); }
+bool script_permissions_check_mask(asIScriptModule* mod) { return script_permissions_limited(mod) || !mod->GetUserData(SCRIPT_MODULE_MASK_USERDATA) || script_code_inspector(mod).run(script_module_get_code(mod), false); }
 int script_permissions_bind_imports(asIScriptModule* mod) {
 	const script_permissions* permissions = get_permissions(mod);
 	bool complete = true;

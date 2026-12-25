@@ -12,4 +12,6 @@ Load bytecode saved with get_bytecode() into the module, replacing any code it h
 int: 0 or more on success, or a negative value if the bytecode couldn't be loaded.
 
 ## Remarks:
+If you have called set_access_mask() or set_permissions() on this module, bytecode that uses anything they don't allow is refused, and the module is empty afterwards.
+
 If this fails, `get_last_error()` and `get_last_error_text()` tell you why.

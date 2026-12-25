@@ -693,8 +693,8 @@ struct script_module_section {
 };
 typedef std::vector<script_module_section> script_module_sections;
 // Removes the code from a module if it uses something that isn't allowed, so that nothing can call it.
-static int script_module_check(asIScriptModule* mod, int result) {
-	if (result < 0 || script_permissions_check(mod)) return result;
+static int script_module_check(asIScriptModule* mod, int result, bool compiled) {
+	if (result < 0 || script_permissions_check(mod) && (compiled || script_permissions_check_mask(mod))) return result;
 	script_message_scope messages(script_message_callback, nullptr);
 	set_last_error(LAST_ERROR_ACCESS_DENIED, "the module " + std::string(mod->GetName()) + " uses something that its permissions don't allow");
 	script_module_bytecode_stream nothing;
@@ -764,7 +764,7 @@ class script_module {
 			delete sections;
 		}
 		script_module_imports_cleanup(mod);
-		return script_module_check(mod, mod->Build());
+		return script_module_check(mod, mod->Build(), true);
 	}
 	asIScriptModule* get_mod() { return g_script_engine->GetModule(mod_name.c_str(), asGM_ONLY_IF_EXISTS); }
 	int RefCount;
@@ -869,7 +869,7 @@ public:
 		script_module_imports_cleanup(get_mod());
 		script_module_bytecode_stream b(code);
 		const unsigned int error_count = last_error_count();
-		int ret = fail_code(script_module_check(get_mod(), get_mod()->LoadByteCode(&b, release)), error_count, "the bytecode can't be loaded");
+		int ret = fail_code(script_module_check(get_mod(), get_mod()->LoadByteCode(&b, release), false), error_count, "the bytecode can't be loaded");
 		debug_adapter_modules_changed();
 		messages.end();
 		if (errors)
@@ -994,6 +994,7 @@ public:
 	}
 	uint32_t set_access_mask(uint32_t mask) {
 		if (!get_mod()) return 0;
+		script_permissions_enforce_mask(get_mod());
 		return get_mod()->SetAccessMask(mask);
 	}
 	void set_permissions(CScriptArray* rules) {

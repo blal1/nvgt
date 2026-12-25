@@ -24,12 +24,14 @@ void script_permissions_plugin_begin();
 void script_permissions_plugin_end(const std::string& name);
 
 bool script_permissions_limited(asIScriptModule* mod);
+void script_permissions_enforce_mask(asIScriptModule* mod); // Lets the access mask of a module also count for bytecode, which must be called when a script chooses the mask.
 void script_permissions_set(asIScriptModule* mod, const std::vector<std::string>& rules); // Throws if a rule means nothing.
 void script_permissions_clear(asIScriptModule* mod);
 std::vector<std::string> script_permissions_get(asIScriptModule* mod);
 void script_permissions_copy(asIScriptModule* from, asIScriptModule* to);
 // These write an error for each thing that isn't allowed to the message callback. They always succeed for a module without permissions.
 bool script_permissions_check(asIScriptModule* mod);
+bool script_permissions_check_mask(asIScriptModule* mod); // Whether code that wasn't compiled just now only uses what the access mask allows, or true if the mask was never chosen.
 bool script_permissions_check(asIScriptModule* mod, const std::vector<asIScriptFunction*>& functions);
 std::vector<asIScriptFunction*> script_module_get_code(asIScriptModule* mod); // Includes the functions that initialize global variables, which the module itself doesn't list.
 int script_permissions_bind_imports(asIScriptModule* mod); // Binds all functions that the module imports, or the ones it is allowed to.
