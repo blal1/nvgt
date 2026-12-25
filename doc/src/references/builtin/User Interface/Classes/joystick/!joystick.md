@@ -22,6 +22,9 @@ The results of `button_pressed`, `button_released`, `buttons_pressed` and `butto
 * A stick that nobody touches rarely rests at exactly 32768, so ignore small distances from the center. The example ignores everything up to a quarter of the way.
 * While no gamepad is open, these properties return 0, which looks like a stick held to the upper left. Check `active` first.
 
+### Motion sensors
+Some controllers measure how they are moved and turned. Turn on the accelerometer or gyroscope with `set_motion_sensor_enabled`, then read it with `get_motion`. For the sensors of a phone, see the `motion_sensor` class.
+
 ### Connecting and disconnecting
 If the open gamepad is disconnected, `active` becomes false. A joystick object doesn't open a gamepad that is connected later by itself. Call `set(0)` from time to time while `active` is false, as the example does, to pick it up.
 

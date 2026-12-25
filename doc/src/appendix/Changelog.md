@@ -72,6 +72,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 * physics_world::set_sensor and is_sensor, for areas that report who enters and leaves them without being in the way.
 * physics_world::cast_shape, get_overlapping_bodies and get_bodies_at, which find what is in the way of a shape or inside an area. cast_ray can now ignore a body, such as that of the player.
 * audio_pitch_shift_node, which changes the pitch of audio without its speed, or, together with the pitch of a sound, the speed without the pitch.
+* The motion_sensor class for the accelerometer and gyroscope of phones, and joystick::get_motion for those of gamepads.
 * server_socket, which accepts TCP connections, and datagram_socket, which sends and receives UDP datagrams.
 * http_server, which answers HTTP requests and accepts web sockets from the game loop.
 * `stream_socket::receive_bytes(length)` works without giving the flags.

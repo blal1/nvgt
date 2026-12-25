@@ -25,6 +25,7 @@
 #include "nvgt_angelscript.h"
 #include "events.h"
 #include "input.h"
+#include "jolt.h"
 #include "misc_functions.h"
 #include "nvgt.h"
 #include "UI.h"
@@ -917,6 +918,77 @@ bool joystick::vibrate_triggers(unsigned short left, unsigned short right, int d
 	return SDL_RumbleGamepadTriggers(stick, left, right, duration);
 }
 
+bool joystick::has_motion_sensor(int type) const {
+	return stick && SDL_GamepadHasSensor(stick, (SDL_SensorType)type);
+}
+
+bool joystick::set_motion_sensor_enabled(int type, bool enabled) {
+	return stick && SDL_SetGamepadSensorEnabled(stick, (SDL_SensorType)type, enabled);
+}
+
+bool joystick::is_motion_sensor_enabled(int type) const {
+	return stick && SDL_GamepadSensorEnabled(stick, (SDL_SensorType)type);
+}
+
+vector3* joystick::get_motion(int type) const {
+	float data[3] = {0, 0, 0};
+	if (!is_motion_sensor_enabled(type) || !SDL_GetGamepadSensorData(stick, (SDL_SensorType)type, data, 3)) return new_vec3();
+	return new_vec3(data[0], data[1], data[2]);
+}
+
+// motion_sensor implementation
+static motion_sensor* motion_sensor_factory() {
+	return new motion_sensor();
+}
+
+static motion_sensor* motion_sensor_factory_open(int type) {
+	motion_sensor* s = new motion_sensor();
+	s->open(type);
+	return s;
+}
+
+motion_sensor::~motion_sensor() {
+	close();
+}
+
+bool motion_sensor::open(int type) {
+	close();
+	if (type <= SDL_SENSOR_UNKNOWN) return false;
+	if (!SDL_WasInit(SDL_INIT_SENSOR) && !SDL_InitSubSystem(SDL_INIT_SENSOR)) return false;
+	int count = 0;
+	SDL_SensorID* sensors = SDL_GetSensors(&count);
+	if (!sensors) return false;
+	for (int i = 0; i < count && !sensor; i++) {
+		if (SDL_GetSensorTypeForID(sensors[i]) == type) sensor = SDL_OpenSensor(sensors[i]);
+	}
+	SDL_free(sensors);
+	return sensor != nullptr;
+}
+
+void motion_sensor::close() {
+	if (sensor) SDL_CloseSensor(sensor);
+	sensor = nullptr;
+}
+
+bool motion_sensor::get_active() const {
+	return sensor != nullptr;
+}
+
+std::string motion_sensor::get_name() const {
+	const char* name = sensor ? SDL_GetSensorName(sensor) : nullptr;
+	return name ? name : "";
+}
+
+int motion_sensor::get_type() const {
+	return sensor ? SDL_GetSensorType(sensor) : SDL_SENSOR_INVALID;
+}
+
+vector3* motion_sensor::get_value() const {
+	float data[3] = {0, 0, 0};
+	if (!sensor || !SDL_GetSensorData(sensor, data, 3)) return new_vec3();
+	return new_vec3(data[0], data[1], data[2]);
+}
+
 #ifndef _WIN32
 // Dummy no-op keyhook functions.
 bool install_keyhook() { return false; }
@@ -1029,6 +1101,7 @@ void RegisterInput(asIScriptEngine* engine) {
 	engine->RegisterEnum(_O("joystick_bind_type"));
 	engine->RegisterEnum(_O("joystick_power_state"));
 	engine->RegisterEnum(_O("joystick_control_type"));
+	engine->RegisterEnum(_O("motion_sensor_type"));
 	engine->RegisterGlobalFunction(_O("bool start_text_input()"), asFUNCTION(StartTextInput), asCALL_CDECL);
 	engine->RegisterGlobalFunction(_O("bool stop_text_input()"), asFUNCTION(StopTextInput), asCALL_CDECL);
 	engine->RegisterGlobalFunction(_O("bool text_input_active()"), asFUNCTION(TextInputActive), asCALL_CDECL);
@@ -1390,6 +1463,14 @@ void RegisterInput(asIScriptEngine* engine) {
 	engine->RegisterEnumValue("joystick_control_type", "JOYSTICK_CONTROL_PADDLE3", SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2);
 	engine->RegisterEnumValue("joystick_control_type", "JOYSTICK_CONTROL_PADDLE4", SDL_GAMEPAD_BUTTON_LEFT_PADDLE2);
 	engine->RegisterEnumValue("joystick_control_type", "JOYSTICK_CONTROL_TOUCHPAD", SDL_GAMEPAD_BUTTON_TOUCHPAD);
+	engine->RegisterEnumValue("motion_sensor_type", "MOTION_SENSOR_INVALID", SDL_SENSOR_INVALID);
+	engine->RegisterEnumValue("motion_sensor_type", "MOTION_SENSOR_UNKNOWN", SDL_SENSOR_UNKNOWN);
+	engine->RegisterEnumValue("motion_sensor_type", "MOTION_SENSOR_ACCELEROMETER", SDL_SENSOR_ACCEL);
+	engine->RegisterEnumValue("motion_sensor_type", "MOTION_SENSOR_GYROSCOPE", SDL_SENSOR_GYRO);
+	engine->RegisterEnumValue("motion_sensor_type", "MOTION_SENSOR_ACCELEROMETER_LEFT", SDL_SENSOR_ACCEL_L);
+	engine->RegisterEnumValue("motion_sensor_type", "MOTION_SENSOR_GYROSCOPE_LEFT", SDL_SENSOR_GYRO_L);
+	engine->RegisterEnumValue("motion_sensor_type", "MOTION_SENSOR_ACCELEROMETER_RIGHT", SDL_SENSOR_ACCEL_R);
+	engine->RegisterEnumValue("motion_sensor_type", "MOTION_SENSOR_GYROSCOPE_RIGHT", SDL_SENSOR_GYRO_R);
 	engine->RegisterGlobalFunction(_O("int joystick_count(bool gamepads_only = true)"), asFUNCTION(joystick_count), asCALL_CDECL);
 	// Register joystick_power_info struct
 	engine->RegisterObjectType("joystick_power_info", sizeof(joystick_power_info), asOBJ_VALUE | asOBJ_POD | asOBJ_APP_CLASS_ALLINTS | asGetTypeTraits<joystick_power_info>());
@@ -1482,4 +1563,19 @@ void RegisterInput(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("joystick", "bool set_led(uint8 red, uint8 green, uint8 blue)", asMETHOD(joystick, set_led), asCALL_THISCALL);
 	engine->RegisterObjectMethod("joystick", "bool vibrate(uint16 low_frequency, uint16 high_frequency, int duration)", asMETHOD(joystick, vibrate), asCALL_THISCALL);
 	engine->RegisterObjectMethod("joystick", "bool vibrate_triggers(uint16 left, uint16 right, int duration)", asMETHOD(joystick, vibrate_triggers), asCALL_THISCALL);
+	engine->RegisterObjectMethod("joystick", "bool has_motion_sensor(motion_sensor_type type) const", asMETHOD(joystick, has_motion_sensor), asCALL_THISCALL);
+	engine->RegisterObjectMethod("joystick", "bool set_motion_sensor_enabled(motion_sensor_type type, bool enabled = true)", asMETHOD(joystick, set_motion_sensor_enabled), asCALL_THISCALL);
+	engine->RegisterObjectMethod("joystick", "bool is_motion_sensor_enabled(motion_sensor_type type) const", asMETHOD(joystick, is_motion_sensor_enabled), asCALL_THISCALL);
+	engine->RegisterObjectMethod("joystick", "vector@ get_motion(motion_sensor_type type) const", asMETHOD(joystick, get_motion), asCALL_THISCALL);
+	engine->RegisterObjectType("motion_sensor", 0, asOBJ_REF);
+	engine->RegisterObjectBehaviour("motion_sensor", asBEHAVE_FACTORY, "motion_sensor@ f()", asFUNCTION(motion_sensor_factory), asCALL_CDECL);
+	engine->RegisterObjectBehaviour("motion_sensor", asBEHAVE_FACTORY, "motion_sensor@ f(motion_sensor_type type)", asFUNCTION(motion_sensor_factory_open), asCALL_CDECL);
+	engine->RegisterObjectBehaviour("motion_sensor", asBEHAVE_ADDREF, "void f()", asMETHOD(motion_sensor, duplicate), asCALL_THISCALL);
+	engine->RegisterObjectBehaviour("motion_sensor", asBEHAVE_RELEASE, "void f()", asMETHOD(motion_sensor, release), asCALL_THISCALL);
+	engine->RegisterObjectMethod("motion_sensor", "bool open(motion_sensor_type type)", asMETHOD(motion_sensor, open), asCALL_THISCALL);
+	engine->RegisterObjectMethod("motion_sensor", "void close()", asMETHOD(motion_sensor, close), asCALL_THISCALL);
+	engine->RegisterObjectMethod("motion_sensor", "bool get_active() const property", asMETHOD(motion_sensor, get_active), asCALL_THISCALL);
+	engine->RegisterObjectMethod("motion_sensor", "string get_name() const property", asMETHOD(motion_sensor, get_name), asCALL_THISCALL);
+	engine->RegisterObjectMethod("motion_sensor", "motion_sensor_type get_type() const property", asMETHOD(motion_sensor, get_type), asCALL_THISCALL);
+	engine->RegisterObjectMethod("motion_sensor", "vector@ get_value() const property", asMETHOD(motion_sensor, get_value), asCALL_THISCALL);
 }

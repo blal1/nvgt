@@ -1,0 +1,41 @@
+// Tests for motion_sensor and the motion sensors of gamepads. Machines that run them rarely have any, so this mostly tests what scripts get without one. AI-generated.
+void test_motion_sensor_closed() {
+	motion_sensor s;
+	assert(!s.active);
+	assert(s.name == "");
+	assert(s.type == MOTION_SENSOR_INVALID);
+	assert(s.value == vector(0, 0, 0));
+	s.close();
+	assert(!s.active);
+	assert(!s.open(MOTION_SENSOR_INVALID));
+	assert(!s.open(MOTION_SENSOR_UNKNOWN));
+	assert(!s.open(motion_sensor_type(1000)));
+	assert(!s.active);
+}
+void test_motion_sensor_open() {
+	motion_sensor_type[] types = {MOTION_SENSOR_ACCELEROMETER, MOTION_SENSOR_GYROSCOPE};
+	for (uint i = 0; i < types.length(); i++) {
+		motion_sensor s(types[i]);
+		assert(s.type == (s.active ? types[i] : MOTION_SENSOR_INVALID));
+		bool active = s.active;
+		assert(s.open(types[i]) == active);
+		motion_sensor second(types[i]);
+		assert(second.active == active);
+		second.close();
+		assert(!second.active and second.type == MOTION_SENSOR_INVALID and second.value == vector(0, 0, 0));
+		assert(s.active == active);
+	}
+}
+void test_joystick_motion_sensors() {
+	joystick pad;
+	assert(!pad.has_motion_sensor(MOTION_SENSOR_INVALID));
+	assert(!pad.set_motion_sensor_enabled(MOTION_SENSOR_INVALID));
+	assert(!pad.has_motion_sensor(motion_sensor_type(1000)));
+	pad.set(-1);
+	assert(!pad.active);
+	assert(!pad.has_motion_sensor(MOTION_SENSOR_GYROSCOPE));
+	assert(!pad.set_motion_sensor_enabled(MOTION_SENSOR_GYROSCOPE));
+	assert(!pad.set_motion_sensor_enabled(MOTION_SENSOR_GYROSCOPE, false));
+	assert(!pad.is_motion_sensor_enabled(MOTION_SENSOR_GYROSCOPE));
+	assert(pad.get_motion(MOTION_SENSOR_GYROSCOPE) == vector(0, 0, 0));
+}

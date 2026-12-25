@@ -1,0 +1,36 @@
+/**
+	Reads a motion sensor of the device that the game runs on, such as the accelerometer or gyroscope of a phone.
+	1. motion_sensor();
+	2. motion_sensor(motion_sensor_type type);
+	## Arguments (2):
+		* motion_sensor_type type: the kind of sensor to open, `MOTION_SENSOR_ACCELEROMETER` or `MOTION_SENSOR_GYROSCOPE`.
+	## Remarks:
+		The second constructor opens the sensor right away, the first leaves this to the `open` method. In both cases, check `active` afterwards. Most phones and tablets have both sensors, but most computers have none.
+		This class doesn't give access to the sensors of gamepads. For these, see the `get_motion` method of the `joystick` class.
+		The values are updated in `wait()` and `refresh_window()`, so the game needs a window. What the axes mean is explained in the documentation of the `motion_sensor_type` enum.
+		A sensor uses the battery while it is open. It is closed by the `close` method, or when the object is destroyed.
+		Not everybody can tilt or shake their device, so always offer another way to do the same.
+*/
+// Example:
+void main() {
+	show_window("Tilt the device");
+	motion_sensor accelerometer(MOTION_SENSOR_ACCELEROMETER);
+	if (!accelerometer.active) {
+		alert("Info", "This device has no accelerometer.");
+		return;
+	}
+	screen_reader_output("Hold the device flat and lower its left or right edge. Press escape or the back button to exit.", true);
+	string last_direction = "level";
+	while (!key_pressed(KEY_ESCAPE) and !key_pressed(KEY_AC_BACK)) {
+		wait(5);
+		float x = accelerometer.value.x;
+		string direction = last_direction;
+		// The gap between 1 and 2.5 prevents the direction from changing back and forth.
+		if (x > 2.5) direction = "left";
+		else if (x < -2.5) direction = "right";
+		else if (abs(x) < 1) direction = "level";
+		if (direction == last_direction) continue;
+		last_direction = direction;
+		screen_reader_output(direction, true);
+	}
+}

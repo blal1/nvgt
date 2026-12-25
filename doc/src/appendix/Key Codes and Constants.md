@@ -407,6 +407,17 @@ Face buttons are named after an Xbox controller but identify a position, so `JOY
 * JOYSTICK_POWER_CHARGING (3): plugged in and charging.
 * JOYSTICK_POWER_CHARGED (4): plugged in and fully charged.
 
+## Motion Sensor Types (motion_sensor_type enum)
+
+* MOTION_SENSOR_INVALID (-1): no sensor.
+* MOTION_SENSOR_UNKNOWN (0): a sensor of another kind.
+* MOTION_SENSOR_ACCELEROMETER (1): acceleration including gravity, in meters per second squared.
+* MOTION_SENSOR_GYROSCOPE (2): speed of rotation, in radians per second.
+* MOTION_SENSOR_ACCELEROMETER_LEFT (3): accelerometer of a left Joy-Con or of a Wii nunchuk.
+* MOTION_SENSOR_GYROSCOPE_LEFT (4): gyroscope of a left Joy-Con.
+* MOTION_SENSOR_ACCELEROMETER_RIGHT (5): accelerometer of a right Joy-Con.
+* MOTION_SENSOR_GYROSCOPE_RIGHT (6): gyroscope of a right Joy-Con.
+
 ## Touch Constants
 
 ### Touch Device Types (touch_device_type enum)

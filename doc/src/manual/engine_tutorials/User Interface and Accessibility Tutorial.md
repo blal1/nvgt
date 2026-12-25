@@ -377,6 +377,8 @@ void main() {
 }
 ```
 
+Some gamepads and most phones can also measure how they are tilted and turned. See the `get_motion` method of the `joystick` class for gamepads, and the `motion_sensor` class for phones.
+
 For touch screens, see the documentation of touch.nvgt, which can turn gestures into key presses, and of touch_gestures.nvgt, which recognizes more gestures and offers an analog stick and explore by touch.
 
 ## The menu Class

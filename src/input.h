@@ -18,8 +18,10 @@
 #include <scriptarray.h>
 #include <Poco/RefCountedObject.h>
 #include <SDL3/SDL_power.h>
+#include <SDL3/SDL_sensor.h>
 
 union SDL_Event;
+namespace JPH { class Vec3; }
 extern std::string g_UserInput;
 
 struct joystick_power_info {
@@ -182,9 +184,28 @@ public:
 	bool set_led(unsigned char red, unsigned char green, unsigned char blue);
 	bool vibrate(unsigned short low_frequency, unsigned short high_frequency, int duration);
 	bool vibrate_triggers(unsigned short left, unsigned short right, int duration);
+	bool has_motion_sensor(int type) const;
+	bool set_motion_sensor_enabled(int type, bool enabled);
+	bool is_motion_sensor_enabled(int type) const;
+	JPH::Vec3* get_motion(int type) const;
 
 	// Internal update method
 	void update();
+};
+
+// A sensor of the device that the program runs on, such as a phone. Those of gamepads belong to the joystick class.
+class motion_sensor : public Poco::RefCountedObject {
+	SDL_Sensor* sensor;
+
+public:
+	motion_sensor() : sensor(nullptr) {}
+	~motion_sensor();
+	bool open(int type);
+	void close();
+	bool get_active() const;
+	std::string get_name() const;
+	int get_type() const;
+	JPH::Vec3* get_value() const;
 };
 
 void InputInit();
