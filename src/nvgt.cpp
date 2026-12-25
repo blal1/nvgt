@@ -144,6 +144,9 @@ protected:
 		flush_open_files();
 		cout.flush();
 		fflush(nullptr);
+		#ifdef _WIN32
+		TerminateProcess(GetCurrentProcess(), retcode); // Unlike _Exit, this doesn't wait for a thread that is stuck while it loads a library, and runs no code of the libraries that are loaded.
+		#endif
 		_Exit(retcode);
 	}
 	void setupCommandLineProperty(const vector<string>& argv, int offset = 0) {

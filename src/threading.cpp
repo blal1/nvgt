@@ -118,13 +118,21 @@ void resume_script_threads() {
 void script_thread_line_callback(asIScriptContext* ctx) {
 	if (g_script_threads_abort_nested.load(std::memory_order_relaxed) && !thread_is_main()) ctx->Abort(); // A function called by the engine can run in a context that isn't known here.
 }
+// Calls try_wait with short times until it returns true or ms milliseconds have passed, forever if ms is negative. This lets the main thread end the program when another thread has failed or called exit(), as nothing else may ever end the wait. The calling script is aborted in this case.
+static bool g_main_thread_wait_ended = false; // Whether this was the reason why the last such wait ended.
+template <class F> static bool main_thread_wait(asINT64 ms, F&& try_wait) {
+	const auto start = std::chrono::steady_clock::now();
+	g_main_thread_wait_ended = false;
+	while (true) {
+		const asINT64 remaining = ms < 0 ? -1 : std::max<asINT64>(0, ms - std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count());
+		if (try_wait(long(remaining < 0 || remaining > 50 ? 50 : remaining))) return true;
+		g_main_thread_wait_ended = main_thread_must_end();
+		if (g_main_thread_wait_ended || (remaining >= 0 && remaining <= 50)) return false;
+	}
+}
 // Waits for an event, or forever if ms is negative, but returns when the program ends. The calling script is aborted in this case, so it doesn't matter whether true or false is returned.
 static bool script_event_wait(Event& event, long ms) {
-	if (thread_is_main()) {
-		if (ms >= 0) return event.tryWait(ms);
-		event.wait();
-		return true;
-	}
+	if (thread_is_main()) return main_thread_wait(ms, [&](long step) { return event.tryWait(step); });
 	{
 		std::lock_guard<std::mutex> l(g_script_threads_mutex);
 		if (g_script_threads_closing) return true;
@@ -138,12 +146,14 @@ static bool script_event_wait(Event& event, long ms) {
 	return result;
 }
 static bool script_threads_ending() {
+	if (thread_is_main()) return g_main_thread_wait_ended;
 	std::lock_guard<std::mutex> l(g_script_threads_mutex);
 	return g_script_threads_closing;
 }
 bool script_thread_wait(unsigned int ms) {
 	Event event;
-	return !script_event_wait(event, ms);
+	const bool result = script_event_wait(event, ms);
+	return thread_is_main() ? !g_main_thread_wait_ended : !result;
 }
 
 // Calls func with a null pointer of the c++ type matching a primitive or enum type ID, returning false for any other type.
@@ -211,7 +221,8 @@ public:
 	}
 	void* get_value() {
 		if (!ctx) throw NullValueException("Object not initialized");
-		progress.wait();
+		wait();
+		if (!progress.tryWait(0)) throw Exception("function call aborted");
 		if (exception != "") throw Exception(exception);
 		if ((subtypeid & asTYPEID_MASK_OBJECT) && !(subtypeid & asTYPEID_OBJHANDLE))
 			return *(void**)value;
@@ -220,7 +231,8 @@ public:
 	std::string get_exception() { return progress.tryWait(0) ? exception : ""; }
 	void wait() {
 		if (!ctx) throw NullValueException("Object not initialized");
-		progress.wait();
+		if (thread_is_main()) script_event_wait(progress, -1);
+		else progress.wait(); // This also ends when the program does, as the other thread is aborted.
 	}
 	bool call(asIScriptGeneric* gen, ThreadPool* pool = nullptr) {
 		asIScriptContext* aCtx = asGetActiveContext();
@@ -868,13 +880,30 @@ template <class T> bool mutex_try_lock_ms(T* mutex, unsigned int ms) {
 }
 bool thread_sleep(unsigned int ms) {
 	if (!Thread::current()) {
-		Thread::sleep(ms);
+		if (thread_is_main()) main_thread_wait(ms, [](long step) {
+			Thread::sleep(step);
+			return false;
+		});
+		else Thread::sleep(ms);
 		return true;
 	}
 	return Thread::trySleep(ms);
 }
+void thread_join(Thread* thread) {
+	if (thread_is_main()) main_thread_wait(-1, [&](long step) { return thread->tryJoin(step); });
+	else thread->join();
+}
 bool thread_try_join(Thread* thread, unsigned int ms) {
+	if (thread_is_main()) return main_thread_wait(ms, [&](long step) { return thread->tryJoin(step); });
 	return thread->tryJoin(ms);
+}
+void thread_pool_join_all(ThreadPool* pool) {
+	auto wait_for_pool = [&](long step) {
+		if (pool->used() < 1) return true;
+		Thread::sleep(1);
+		return false;
+	};
+	if (!thread_is_main() || main_thread_wait(-1, wait_for_pool)) pool->joinAll();
 }
 void event_wait(Event* event) {
 	script_event_wait(*event, -1);
@@ -886,7 +915,7 @@ bool event_try_wait(Event* event, unsigned int ms) {
 	return script_event_wait(*event, ms);
 }
 bool async_try_wait(async_result* result, unsigned int ms) {
-	return result->progress.tryWait(ms);
+	return thread_is_main() ? script_event_wait(result->progress, ms) : result->progress.tryWait(ms);
 }
 
 template <class T> void RegisterMutexType(asIScriptEngine* engine, const std::string& type) {
@@ -933,7 +962,7 @@ void RegisterThreading(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod(_O("thread"), _O("thread_priority get_priority() const property"), asMETHOD(Thread, getPriority), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("thread"), _O("void set_name(const string&in name) property"), asMETHOD(Thread, setName), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("thread"), _O("string get_name() const property"), asMETHOD(Thread, getName), asCALL_THISCALL);
-	engine->RegisterObjectMethod(_O("thread"), _O("void join()"), asMETHODPR(Thread, join, (), void), asCALL_THISCALL);
+	engine->RegisterObjectMethod(_O("thread"), _O("void join()"), asFUNCTION(thread_join), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod(_O("thread"), _O("bool join(uint ms)"), asFUNCTION(thread_try_join), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod(_O("thread"), _O("bool get_running() const property"), asMETHOD(Thread, isRunning), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("thread"), _O("void start(thread_callback@ routine, dictionary@ args = null)"), asFUNCTION(thread_begin), asCALL_CDECL_OBJFIRST);
@@ -982,7 +1011,7 @@ void RegisterThreading(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod(_O("thread_pool"), _O("void start(thread_callback@ routine, dictionary@ args, const string&in name)"), asFUNCTIONPR(pooled_thread_begin, (ThreadPool*, asIScriptFunction*, CScriptDictionary*, const std::string&), void), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod(_O("thread_pool"), _O("void start(thread_callback@ routine, dictionary@ args, const string&in name, thread_priority priority)"), asFUNCTIONPR(pooled_thread_begin, (ThreadPool*, asIScriptFunction*, CScriptDictionary*, const std::string&, Thread::Priority), void), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("thread_pool", "void stop_all()", asMETHOD(ThreadPool, stopAll), asCALL_THISCALL);
-	engine->RegisterObjectMethod("thread_pool", "void join_all()", asMETHOD(ThreadPool, joinAll), asCALL_THISCALL);
+	engine->RegisterObjectMethod("thread_pool", "void join_all()", asFUNCTION(thread_pool_join_all), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("thread_pool", "void collect()", asMETHOD(ThreadPool, collect), asCALL_THISCALL);
 	engine->RegisterObjectMethod("thread_pool", "const string& get_name() const property", asMETHOD(ThreadPool, name), asCALL_THISCALL);
 	engine->RegisterGlobalFunction(_O("thread_pool& get_thread_pool_default() property"), asFUNCTION(ThreadPool::defaultPool), asCALL_CDECL);

@@ -654,7 +654,7 @@ void wait(int ms) {
 	thread_id_t current_thread = thread_current_thread_id();
 	if (!(g_window && g_window_thread_id == current_thread) && !(g_tray_count > 0 && g_tray_thread_id == current_thread)) {
 		const uint64_t end = SDL_GetTicksNS() + SDL_MS_TO_NS(ms);
-		if (ms > 50 && !thread_is_main() && !script_thread_wait(ms - 20)) return; // The program is ending.
+		if (ms > 50 && !script_thread_wait(ms - 20)) return; // The program is ending.
 		const uint64_t now = SDL_GetTicksNS();
 		if (ms > 0 && now < end) SDL_DelayPrecise(end - now);
 		return;
@@ -672,6 +672,7 @@ void wait(int ms) {
 			}
 		}
 		SDL_PumpEvents();
+		if (main_thread_must_end()) return;
 	} while (ms > 0 && SDL_GetTicksNS() < deadline);
 	refresh_window();
 }

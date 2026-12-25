@@ -496,6 +496,11 @@ static void end_after_thread_exception() {
 	if (!g_thread_exception.empty()) report_unhandled_exception(g_thread_exception);
 	Exit(g_thread_exit_code);
 }
+bool main_thread_must_end() {
+	if (!g_thread_exception_pending.load(std::memory_order_relaxed)) return false; // Destructors that run after exit() can still wait.
+	end_after_thread_exception();
+	return thread_is_main() && !g_thread_exception_pending;
+}
 uint32_t GetTimeCallback() {
 	return ticks();
 }
@@ -1377,8 +1382,7 @@ int ExecuteScript(asIScriptEngine *engine, const string &scriptFile) {
 			g_dbg->TakeCommands(ctx);
 		}
 		#endif
-		while (g_ctx_mgr->ExecuteScripts())
-			;
+		while (g_ctx_mgr->ExecuteScripts()) main_thread_must_end(); // All coroutines may be sleeping.
 		if (g_thread_exception_pending) end_after_thread_exception(); // The main function may have been waiting for the thread and returned right after that.
 		int r = ctx->GetState();
 		if (g_shutting_down) retcode = g_retcode; // exit() was called or an exception wasn't caught, by the main function or by a coroutine.

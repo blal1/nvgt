@@ -75,6 +75,17 @@ void test_exception_in_thread() {
 	script_exit_check("thread_caught", "void good(dictionary@ args) { try { throw(\"oops\"); } catch { print(\"caught;\"); } }\nint main() { thread t; t.start(good); t.join(); return 4; }", 4, "caught;on_exit;");
 	script_exit_check("async_failed", "int bad() { throw(\"oops\"); return 1; }\nint main() { async<int> r(bad); r.wait(); print(r.failed ? r.exception : \"wrong\"); return 4; }", 4, "oopson_exit;");
 }
+void test_exception_while_main_waits() { // Nothing else might ever end the wait, so the program once went on forever after the error.
+	string code = "void bad(dictionary@ args) { throw(\"oops\"); }\nvoid endless(dictionary@ args) { while (true) wait(5); }\nint slow() { while (true) sleep(5); return 1; }\nthread t; thread_event e;\n";
+	string[] waits = {"wait(100000)", "sleep(100000)", "thread_sleep(100000)", "e.wait()", "e.try_wait(100000)", "thread other; other.start(endless); other.join()", "thread other; other.start(endless); other.join(100000)",
+		"async<int> a(slow); a.wait()", "async<int> a(slow); a.try_wait(100000)", "async<int> a(slow); int x = a.value", "thread_queue<int> q; int x; q.wait_dequeue(x)", "thread_queue<int> q; int x; q.wait_dequeue(x, 100000)", "thread_pool p; p.start(endless); p.join_all()",
+		"create_coroutine(sleeper, null); sleep(100000)"};
+	code += "void sleeper(dictionary@ args) { sleep(100000); }\n";
+	for (uint i = 0; i < waits.length(); i++) script_exit_check("main_waits", code + "void main() { t.start(bad); " + waits[i] + "; print(\"wrong;\"); }", 70, "on_exit;", "oops");
+	script_exit_check("main_waits_exit", code + "void leave(dictionary@ args) { exit(3); }\nvoid main() { t.start(leave); e.wait(); print(\"wrong;\"); }", 3, "on_exit;");
+	script_exit_check("wait_after_exit", code + "class c { ~c() { timer t; wait(100); if (t.elapsed >= 90) print(\"waited;\"); } }\nvoid leave() { c x; exit(3); }\nvoid main() { leave(); }", 3, "waited;on_exit;"); // Such as one that lets a sound fade out.
+	script_exit_check("join_finished", code + "void quick(dictionary@ args) { wait(120); }\nvoid main() { thread other; other.start(quick); other.join(); thread_pool p; p.start(quick); p.join_all(); print(other.running || p.used > 0 ? \"wrong;\" : \"joined;\"); }", 0, "joined;on_exit;");
+}
 void test_exception_in_thread_reported_once() {
 	string script = "tmp/script_exit_test/thread_once.nvgt";
 	assert(file_put_contents(script, "#pragma console\nvoid bad(dictionary@ args) { throw(\"oops\"); }\nvoid main() { thread[] t(8); for (uint i = 0; i < t.length(); i++) t[i].start(bad); while (true) wait(5); }"));
@@ -101,4 +112,8 @@ void test_exit_with_stuck_thread() { // Nothing can be destroyed in this case, b
 	script_exit_check("stuck_thread", "mutex m; file f(\"stuck.txt\", \"wb\");\nvoid locker(dictionary@ args) { m.lock(); }\nvoid main() { f.write(\"saved\"); m.lock(); thread t; t.start(locker); wait(50); exit(5); }", 5, "on_exit;");
 	assert(file_get_contents(saved) == "saved");
 	file_delete(saved);
+	if (PLATFORM != "Windows") return;
+	// The thread keeps what Windows locks while it loads a library, which the normal end of a program waits for.
+	string holder = "void holder(dictionary@ args) { library ntdll, kernel; ntdll.load(\"ntdll.dll\"); kernel.load(\"kernel32.dll\"); uint64 cookie = memory_allocate(64); ntdll.call(\"uint LdrLockLoaderLock(uint, uint64, uint64)\", 0, cookie, cookie + 32); print(\"locked;\"); kernel.call(\"void Sleep(uint)\", uint(-1)); }\n";
+	script_exit_check("stuck_loader", holder + "void main() { thread t; t.start(holder); wait(500); exit(5); }", 5, "locked;on_exit;");
 }
