@@ -773,3 +773,13 @@ jobs:
         checksumGenerateAssets: "false"
         assets: |
           - path: '*_package/nvgt_${{env.nvgt_version}}*'
+
+  update_website:
+    # The documentation of the public version on the website comes from the tag that has just been released.
+    needs: publish_release
+    permissions:
+      contents: read
+    uses: ./.github/workflows/web_update.yml
+    secrets:
+      CIFTP: ${{ secrets.CIFTP }}
+      CIPHP: ${{ secrets.CIPHP }}

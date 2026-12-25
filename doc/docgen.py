@@ -11,7 +11,6 @@ import shutil
 import sys
 
 html_base = "<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<title>{title}</title>\n</head>\n<body>\n{body}\n</body>\n</html>\n"
-liquid_base = "---\nlayout: default.liquid\ntitle: {title}\n---\n\n{body}"
 hhc_base = "<li><object type=\"text/sitemap\"><param name=\"Name\" value=\"{name}\"></object></li>\n"
 hhk_base = "<li><object type=\"text/sitemap\"><param name=\"Name\" value=\"{name}\"><param name=\"Local\" value=\"{path}\"></object></li>\n"
 md_nav_link = "[{text}]({url})"
@@ -271,7 +270,7 @@ def output_documentation_section(tree, path, txt_output_file, hhc_output_file, h
 	md_output_file.write("\n")
 
 def output_html_section(md_path, title):
-	"""Given a path to a completed markdown document, outputs the html version of it mirroring doc/src."""
+	"""Given a path to a completed markdown document, outputs the html version of it mirroring doc/src. Returns the path of the page within the html directory and its body."""
 	with open(md_path, "r", encoding = "utf8") as f:
 		md = f.read()
 	md = md.replace(".md)", ".html)")
@@ -282,26 +281,15 @@ def output_html_section(md_path, title):
 	html_body = mistune.html(md)
 	with open(html_full, "w", encoding = "utf8") as f:
 		f.write(html_base.format(title = title, body = html_body))
-	# The NVGT website is built using cobalt (a tiny static site generator that uses liquid templates), and an html version of the docs are hosted on that website. We want this version of the docs to use the liquid layout that the static site uses, so we simply create very basic .liquid files in the nvgt repo's web directory, if that exists.
-	liquid_rel = os.path.splitext(rel_md)[0] + ".liquid"
-	if os.path.isdir(os.path.join("..", "web", "src", "docs")):
-		liquid_full = os.path.join("..", "web", "src", "docs", liquid_rel)
-		os.makedirs(os.path.dirname(liquid_full), exist_ok = True)
-		with open(liquid_full, "w", encoding = "utf8") as f:
-			f.write(liquid_base.format(title = title, body = html_body.replace("{{", "\\{\\{").replace("}}", "\\}\\}")))
-
+	return html_rel.replace(os.path.sep, "/"), html_body
 
 def main():
-	"""NVGT Documentation Generator."""
+	"""NVGT Documentation Generator. Works on the src directory of the current directory. Returns a list of tuples with the topic path, html path, title and html body of each page, which web/build.py uses to put the documentation on the website."""
 	tree = make_topic_map()
 	# json.dump(tree, open("docgen.json", "w"), indent = 1) # Uncomment if needed for debugging.
 	for out_dir in ("chm", "html", "md"):
 		if os.path.exists(out_dir): shutil.rmtree(out_dir)
 		os.mkdir(out_dir)
-	website_exists = False
-	if os.path.exists(os.path.join("..", "web")):
-		if not os.path.exists(os.path.join("..", "web", "src", "docs")): os.makedirs(os.path.join("..", "web", "src", "docs"))
-		website_exists = True
 	txt_output = open("nvgt.txt", "w", encoding = "UTF8")
 	hhc_output = open("chm/nvgt.hhc", "w")
 	hhc_output.write("<html>\n<head>\n</head>\n<body>\n<ul>\n")
@@ -312,12 +300,14 @@ def main():
 	hhk_output.write("</ul>\n</body>\n</html>\n")
 	txt_output.close()
 	# Close the still open handles to markdown documents and output their html.
+	pages = []
 	for t in tree:
 		if not "markdown" in tree[t]: continue
 		f = tree[t]["markdown"]
 		fn = f.name
 		f.close()
-		output_html_section(fn, tree[t]["name"])
+		html_path, body = output_html_section(fn, tree[t]["name"])
+		pages.append((t, html_path, tree[t]["name"], body))
 	hhc_output.close()
 	hhk_output.close()
 	hhp_output=open(os.path.join("chm", "nvgt.hhp"), "w")
@@ -334,11 +324,7 @@ def main():
 		if os.path.isfile(os.path.join("chm", "nvgt.chm")):
 			if os.path.isfile("nvgt.chm"): os.remove("nvgt.chm")
 			os.rename(os.path.join("chm", "nvgt.chm"), "nvgt.chm")
-			if website_exists: shutil.copy("nvgt.chm", os.path.join("..", "web", "src", "docs"))
-		if website_exists:
-			shutil.make_archive(os.path.join("..", "web", "src", "docs", "nvgt-html"), "zip", "html")
-			shutil.make_archive(os.path.join("..", "web", "src", "docs", "nvgt-markdown"), "zip", "md")
-			shutil.copy("nvgt.txt", os.path.join("..", "web", "src", "docs"))
+	return pages
 
 if __name__ == "__main__":
 	main()

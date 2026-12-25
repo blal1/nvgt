@@ -111,7 +111,7 @@ function echo_github_release($release) {
 
 <h1>Downloads</h1>
 <p>This page contains the latest stable binary releases for NVGT for windows, Mac OS and Linux.</p>
-<p>Starting after version 0.89.1-beta, you can also download binary releases including the absolute latest bleeding edge development version from the project's <a href="https://github.com/samtupy/nvgt/releases">Github releases</a> page.</p>
+<p>Starting after version 0.89.1-beta, you can also download binary releases including the absolute latest bleeding edge development version from the project's <a href="https://github.com/samtupy/nvgt/releases">Github releases</a> page. What is new in that version is described in the <a href="/docs/dev/">documentation of the development version</a>.</p>
 
 <h2>fallback development build</h2>
 <p>NVGT's "fallback" release always tracks a confirmed-stable, relatively recent build of the project, intended as a place to grab a working version if the absolute latest bleeding edge code is temporarily broken or as a way to use newer NVGT features without gambling on the engine's main branch.</p>

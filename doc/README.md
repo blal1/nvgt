@@ -46,3 +46,5 @@ Or with Python directly (requires `mistune`):
 ```bash
 python docgen.py
 ```
+
+The website offers the documentation of the last public version as well as that of the development version. It's built by another script, which uses docgen.py and is explained in [web/README.md](../web/README.md) together with the steps for making a release.

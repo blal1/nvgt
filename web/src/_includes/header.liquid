@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
 {% if page.published_date -%}
@@ -9,6 +9,9 @@
 {{ page.title}}{% if paginator and paginator.index > 1 %} (page {{ paginator.index }}){%endif%} &ndash; {{ site.title }}
 {% endcapture %}
 <title>{{ page_title }}</title>
+{%- endif %}
+{% if page.data.canonical -%}
+<link rel="canonical" href="{{ site.base_url }}{{ page.data.canonical }}">
 {%- endif %}
 <style>
 details summary
@@ -36,6 +39,6 @@ display: inline;
 {% endif %}
 {%- endfor -%}
 </ul>
-</div></nav>
+</nav></div>
 <main><div id="content">
 <div id="content-anchor"></div>

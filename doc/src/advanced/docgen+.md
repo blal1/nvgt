@@ -28,5 +28,7 @@ python docgen.py
 
 It creates the directories md, html and chm and the file nvgt.txt there, replacing those of an earlier run. If the Microsoft HTML help compiler is installed on Windows, it also creates nvgt.chm.
 
+The pages on the website are created by web/build.py, which runs the generator once for the last public version and once for the development version. The file web/README.md explains it.
+
 ## Installing the Microsoft HTML help compiler
 Because of its simple format and easy distribution, we still prefer to generate the NVGT documentation as a .chm file (compressed HTML help). Unfortunately, the link to the html help workshop installer has been broken by Microsoft for a couple of years now. Fortunately, the installer for this program was archived from Microsoft's official website by the wayback machine. Until we get a better link, you should be able to [download it here](http://web.archive.org/web/20200312222543/http://download.microsoft.com/download/0/A/9/0A939EF6-E31C-430F-A3DF-DFAE7960D564/htmlhelp.exe), though it should be noted that only those wishing to rebuild nvgt's documentation from source will need this program.
