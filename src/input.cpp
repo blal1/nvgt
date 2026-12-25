@@ -26,6 +26,7 @@
 #include "events.h"
 #include "input.h"
 #include "jolt.h"
+#include "last_error.h"
 #include "misc_functions.h"
 #include "nvgt.h"
 #include "UI.h"
@@ -226,8 +227,10 @@ std::string GetKeyCharacter(int key, bool command) {
 	return buffer;
 }
 bool SetKeyName(int key, const std::string& name) {
-	if (key < 0 || key >= SDL_SCANCODE_COUNT || name.empty())
+	if (key < 0 || key >= SDL_SCANCODE_COUNT || name.empty()) {
+		set_last_error(LAST_ERROR_INVALID_ARGUMENT, name.empty() ? "the name of the key is empty" : "there is no key " + std::to_string(key));
 		return false;
+	}
 	g_key_names[key] = name;
 	return SDL_SetScancodeName(static_cast<SDL_Scancode>(key), g_key_names[key].c_str());
 }
@@ -902,6 +905,8 @@ bool joystick::set(int index) {
 	int count;
 	SDL_JoystickID* joysticks = SDL_GetGamepads(&count);
 	if (!joysticks || index < 0 || index >= count) {
+		if (joysticks) set_last_error(LAST_ERROR_INVALID_ARGUMENT, "there is no joystick " + std::to_string(index));
+		else set_last_error(LAST_ERROR_UNKNOWN, std::string("the joystick: ") + SDL_GetError());
 		if (joysticks) SDL_free(joysticks);
 		current_index = -1;
 		return false;
@@ -909,6 +914,7 @@ bool joystick::set(int index) {
 	stick = SDL_OpenGamepad(joysticks[index]);
 	SDL_free(joysticks);
 	if (!stick) {
+		set_last_error(LAST_ERROR_UNKNOWN, std::string("the joystick: ") + SDL_GetError());
 		current_index = -1;
 		return false;
 	}
@@ -927,19 +933,24 @@ bool joystick::set(int index) {
 	return true;
 }
 
+static bool report_joystick(bool result) { // For what not every joystick can do.
+	if (!result) set_last_error(LAST_ERROR_NOT_SUPPORTED, std::string("the joystick: ") + SDL_GetError());
+	return result;
+}
+
 bool joystick::set_led(unsigned char red, unsigned char green, unsigned char blue) {
 	if (!stick) return false;
-	return SDL_SetGamepadLED(stick, red, green, blue);
+	return report_joystick(SDL_SetGamepadLED(stick, red, green, blue));
 }
 
 bool joystick::vibrate(uint16_t low_frequency, uint16_t high_frequency, int duration) {
 	if (!stick) return false;
-	return SDL_RumbleGamepad(stick, low_frequency, high_frequency, duration);
+	return report_joystick(SDL_RumbleGamepad(stick, low_frequency, high_frequency, duration));
 }
 
 bool joystick::vibrate_triggers(uint16_t left, uint16_t right, int duration) {
 	if (!stick) return false;
-	return SDL_RumbleGamepadTriggers(stick, left, right, duration);
+	return report_joystick(SDL_RumbleGamepadTriggers(stick, left, right, duration));
 }
 
 bool joystick::has_motion_sensor(int type) const {
@@ -947,7 +958,7 @@ bool joystick::has_motion_sensor(int type) const {
 }
 
 bool joystick::set_motion_sensor_enabled(int type, bool enabled) {
-	return stick && SDL_SetGamepadSensorEnabled(stick, (SDL_SensorType)type, enabled);
+	return stick && report_joystick(SDL_SetGamepadSensorEnabled(stick, (SDL_SensorType)type, enabled));
 }
 
 bool joystick::is_motion_sensor_enabled(int type) const {
@@ -977,15 +988,20 @@ motion_sensor::~motion_sensor() {
 
 bool motion_sensor::open(int type) {
 	close();
-	if (type <= SDL_SENSOR_UNKNOWN) return false;
-	if (!SDL_WasInit(SDL_INIT_SENSOR) && !SDL_InitSubSystem(SDL_INIT_SENSOR)) return false;
+	if (type <= SDL_SENSOR_UNKNOWN) {
+		set_last_error(LAST_ERROR_INVALID_ARGUMENT, "unknown type of motion sensor");
+		return false;
+	}
+	if (!SDL_WasInit(SDL_INIT_SENSOR) && !check_sdl("the motion sensors", [] { return SDL_InitSubSystem(SDL_INIT_SENSOR); })) return false;
 	int count = 0;
-	SDL_SensorID* sensors = SDL_GetSensors(&count);
+	SDL_SensorID* sensors = check_sdl("the motion sensors", [&] { return SDL_GetSensors(&count); });
 	if (!sensors) return false;
+	const unsigned int errors = last_error_count();
 	for (int i = 0; i < count && !sensor; i++) {
-		if (SDL_GetSensorTypeForID(sensors[i]) == type) sensor = SDL_OpenSensor(sensors[i]);
+		if (SDL_GetSensorTypeForID(sensors[i]) == type) sensor = check_sdl("the motion sensor", [&] { return SDL_OpenSensor(sensors[i]); });
 	}
 	SDL_free(sensors);
+	if (!sensor && last_error_count() == errors) set_last_error(LAST_ERROR_NOT_FOUND, "this device has no motion sensor of this type");
 	return sensor != nullptr;
 }
 
@@ -1015,7 +1031,10 @@ vector3* motion_sensor::get_value() const {
 
 #ifndef _WIN32
 // Dummy no-op keyhook functions.
-bool install_keyhook() { return false; }
+bool install_keyhook() {
+	set_last_error(LAST_ERROR_NOT_SUPPORTED, "the keyboard hook only exists on Windows");
+	return false;
+}
 void uninstall_keyhook() {}
 void process_keyhook_commands() {}
 #endif
@@ -1082,11 +1101,11 @@ void touch_finger_construct_params(void* mem, uint64_t id, float x, float y, flo
 }
 
 bool StartTextInput() {
-	return SDL_StartTextInput(g_window ? g_window->get_sdl_window() : nullptr);
+	return check_sdl("the text input", [] { return SDL_StartTextInput(g_window ? g_window->get_sdl_window() : nullptr); });
 }
 
 bool StopTextInput() {
-	return SDL_StopTextInput(g_window ? g_window->get_sdl_window() : nullptr);
+	return check_sdl("the text input", [] { return SDL_StopTextInput(g_window ? g_window->get_sdl_window() : nullptr); });
 }
 
 bool TextInputActive() {

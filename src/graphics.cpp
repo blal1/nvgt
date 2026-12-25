@@ -13,6 +13,7 @@
 #include "graphics.h"
 #include "UI.h"
 #include "asset_files.h"
+#include "last_error.h"
 #include "nvgt_plugin.h"
 #include <memory>
 #include <sstream>
@@ -47,24 +48,44 @@ unsigned int graphic::get_alpha_mod() const {
 	return (unsigned int)alpha;
 }
 
+static graphic* load_from_file(const std::string& file, SDL_Surface* (*loader)(const char*)) {
+	clear_system_error();
+	SDL_Surface* surface = loader(file.c_str());
+	if (surface) return new graphic(surface);
+	set_last_sdl_error(file, LAST_ERROR_INVALID_DATA);
+	return nullptr;
+}
+
 graphic* load_bmp(const std::string& file) {
-	SDL_Surface* s = SDL_LoadBMP(file.c_str());
-	return s ? new graphic(s) : nullptr;
+	return load_from_file(file, SDL_LoadBMP);
 }
 
 static graphic* load_from_pack(const std::string& file, const pack_interface* pack_file, SDL_Surface* (*loader)(SDL_IOStream*, bool)) {
+	if (!pack_file) set_last_error(LAST_ERROR_INVALID_ARGUMENT, file + ": no pack was given");
 	if (!pack_file || !pack_file->get_is_active()) return nullptr;
+	const unsigned int errors = last_error_count();
 	std::unique_ptr<std::istream> stream(pack_file->get_file(file));
-	if (!stream) return nullptr;
+	if (!stream) {
+		if (last_error_count() == errors) set_last_error(LAST_ERROR_NOT_FOUND, file + ": the pack doesn't contain this file");
+		return nullptr;
+	}
 	std::ostringstream buffer;
 	buffer << stream->rdbuf();
-	if (stream->bad()) return nullptr;
+	if (stream->bad()) {
+		if (last_error_count() == errors) set_last_error(LAST_ERROR_READ, file + ": can't be read from the pack");
+		return nullptr;
+	}
 	const std::string data = buffer.str();
-	if (data.empty()) return nullptr;
+	if (data.empty()) {
+		if (last_error_count() == errors) set_last_error(LAST_ERROR_INVALID_DATA, file + ": the file is empty");
+		return nullptr;
+	}
 	SDL_IOStream* io = SDL_IOFromConstMem(data.data(), data.size());
 	if (!io) return nullptr;
 	SDL_Surface* surface = loader(io, true);
-	return surface ? new graphic(surface) : nullptr;
+	if (surface) return new graphic(surface);
+	set_last_error(LAST_ERROR_INVALID_DATA, file + ": " + SDL_GetError());
+	return nullptr;
 }
 
 graphic* load_bmp(const std::string& file, const pack_interface* pack_file) {
@@ -72,8 +93,7 @@ graphic* load_bmp(const std::string& file, const pack_interface* pack_file) {
 }
 
 graphic* load_png(const std::string& file) {
-	SDL_Surface* s = SDL_LoadPNG(file.c_str());
-	return s ? new graphic(s) : nullptr;
+	return load_from_file(file, SDL_LoadPNG);
 }
 
 graphic* load_png(const std::string& file, const pack_interface* pack_file) {
@@ -81,8 +101,7 @@ graphic* load_png(const std::string& file, const pack_interface* pack_file) {
 }
 
 graphic* load_surface(const std::string& file) {
-	SDL_Surface* s = SDL_LoadSurface(file.c_str());
-	return s ? new graphic(s) : nullptr;
+	return load_from_file(file, SDL_LoadSurface);
 }
 
 graphic* load_surface(const std::string& file, const pack_interface* pack_file) {
@@ -91,7 +110,9 @@ graphic* load_surface(const std::string& file, const pack_interface* pack_file) 
 
 graphic* create_surface(int width, int height, unsigned int pixel_format) {
 	SDL_Surface* s = SDL_CreateSurface(width, height, (SDL_PixelFormat)pixel_format);
-	return s ? new graphic(s) : nullptr;
+	if (s) return new graphic(s);
+	set_last_error(LAST_ERROR_INVALID_ARGUMENT, std::string("the graphic: ") + SDL_GetError());
+	return nullptr;
 }
 
 graphics_texture::graphics_texture(SDL_Texture* texture, graphics_renderer* renderer) : _texture(texture), _width(0), _height(0), _renderer(renderer, true), _refcount(1) {
@@ -148,7 +169,9 @@ unsigned int graphics_texture::get_blend_mode() const {
 text_font::text_font(const std::string& name, float size, unsigned int initial_style) : _font(nullptr), _refcount(1) {
 	TTF_Init();
 	const std::string found = get_font_path(name), path = get_sdl_read_path(found);
+	clear_system_error();
 	_font = TTF_OpenFont(path.c_str(), size);
+	if (!_font) set_last_sdl_error(name, LAST_ERROR_INVALID_DATA);
 	if (_font && found != name) select_collection_face(path, name, size);
 	if (_font && initial_style != TTF_STYLE_NORMAL) TTF_SetFontStyle(_font, (TTF_FontStyleFlags)initial_style);
 }

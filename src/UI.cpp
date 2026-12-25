@@ -155,14 +155,17 @@ static int show_message_box(const std::string& title, const std::string& text, c
 		sdlbuttons.push_back({(button.is_default ? SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT : 0) | (button.is_cancel ? SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT : 0), button.id, button.text.c_str()});
 	}
 	SDL_MessageBoxData box = {mb_flags, g_window ? g_window->get_sdl_window() : nullptr, title.c_str(), text.c_str(), int(sdlbuttons.size()), sdlbuttons.data(), NULL};
-	if (!SDL_ShowMessageBox(&box, &ret)) return -1;
+	if (!check_sdl("the message box", [&] { return SDL_ShowMessageBox(&box, &ret); })) return -1;
 	return ret;
 }
 int message_box(const std::string& title, const std::string& text, const std::vector<std::string>& buttons, unsigned int mb_flags) {
 	return show_message_box(title, text, buttons, mb_flags, false);
 }
 int message_box_script(const std::string& title, const std::string& text, CScriptArray* buttons, unsigned int flags) {
-	if (!buttons) return -1;
+	if (!buttons) {
+		set_last_error(LAST_ERROR_INVALID_ARGUMENT, "no buttons were given");
+		return -1;
+	}
 	std::vector<std::string> v_buttons(buttons->GetSize());
 	for (unsigned int i = 0; i < buttons->GetSize(); i++) v_buttons[i] = (*(std::string*)(buttons->At(i)));
 	return message_box(title, text, v_buttons, flags);
@@ -198,12 +201,14 @@ std::string ClipboardGetText() {
 }
 bool ClipboardSetText(const std::string& text) {
 	InputInit();
-	return SDL_SetClipboardText(text.c_str());
+	return check_sdl("the clipboard", [&] { return SDL_SetClipboardText(text.c_str()); });
 }
 bool ClipboardSetRawText(const std::string& text) {
 	#ifdef _WIN32
-	if (!OpenClipboard(nullptr))
+	if (!OpenClipboard(nullptr)) {
+		set_last_system_error(GetLastError(), "the clipboard");
 		return false;
+	}
 	EmptyClipboard();
 	if (text == "") {
 		CloseClipboard();
@@ -211,6 +216,7 @@ bool ClipboardSetRawText(const std::string& text) {
 	}
 	HGLOBAL hMem = GlobalAlloc(GMEM_MOVEABLE, text.size() + 1);
 	if (!hMem) {
+		set_last_system_error(GetLastError(), "the clipboard", "", LAST_ERROR_OUT_OF_MEMORY);
 		CloseClipboard();
 		return false;
 	}
@@ -222,17 +228,23 @@ bool ClipboardSetRawText(const std::string& text) {
 	CloseClipboard();
 	return true;
 	#else
-	return FALSE;
+	set_last_error(LAST_ERROR_NOT_SUPPORTED, "text can only be copied without an encoding on Windows");
+	return false;
 	#endif
 }
 class nvgt_file_dialog_info : public Poco::SynchronizedObject {
 public:
 	std::string data;
+	last_error error;
 };
 void nvgt_file_dialog_callback(void* user, const char* const * files, int filter) {
-	if (!files) alert("Open file error", SDL_GetError()); // This will probably change to silently setting an error string or something.
 	nvgt_file_dialog_info* fdi = reinterpret_cast<nvgt_file_dialog_info*>(user);
-	if (files && *files) fdi->data = *files;
+	if (!files) {
+		const std::string reason = SDL_GetError(); // This can be another thread than that of the script, which records the error once it is told.
+		fdi->error = {LAST_ERROR_UNKNOWN, "the file dialog: " + reason};
+		alert("Open file error", reason);
+	} else if (*files) fdi->data = *files;
+	else fdi->error = {LAST_ERROR_CANCELED, "the user canceled the dialog"};
 	fdi->notify();
 }
 enum simple_file_dialog_type {DIALOG_TYPE_OPEN, DIALOG_TYPE_SAVE, DIALOG_TYPE_FOLDER};
@@ -260,6 +272,7 @@ std::string simple_file_dialog(const std::string& filters, const std::string& de
 	else if (type == DIALOG_TYPE_SAVE) SDL_ShowSaveFileDialog(nvgt_file_dialog_callback, &fdi, parent_window, filter_objects.data(), filter_objects.size() - 1, default_location.empty() ? nullptr : default_location.c_str());
 	else if (type == DIALOG_TYPE_FOLDER) SDL_ShowOpenFolderDialog(nvgt_file_dialog_callback, &fdi, parent_window, default_location.empty() ? nullptr : default_location.c_str(), false);
 	while (!fdi.tryWait(5)) SDL_PumpEvents();
+	if (fdi.error.code != LAST_ERROR_NONE) set_last_error(fdi.error);
 	return fdi.data;
 }
 std::string simple_file_open_dialog(const std::string& filters, const std::string& default_location) {
@@ -294,6 +307,7 @@ std::string input_box(const std::string& title, const std::string& text, const s
 	InputBoxResult r = InputBox(titleU, textU, valueU, okU, cancelU);
 	if (g_window) g_window->raise();
 	if (r == InputBoxResult::canceled) set_last_error(LAST_ERROR_CANCELED, "the user canceled the dialog");
+	else if (r != InputBoxResult::accepted) set_last_system_error(GetLastError(), "the dialog", "it can't be shown");
 	if (r != InputBoxResult::accepted) return "";
 	std::string resultA;
 	Poco::UnicodeConverter::convert(valueU, resultA);
@@ -309,10 +323,11 @@ std::string input_box(const std::string& title, const std::string& text, const s
 	#elif defined(__ANDROID__)
 	return android_input_box(title, text, default_value, system_button_name("OK"), system_button_name("Cancel"));
 	#else
+	const unsigned int errors = last_error_count();
 	std::string r = linux_input_box(title, text, default_value);
 	if (g_window) g_window->raise();
 	if (r == "\xff") {
-		set_last_error(LAST_ERROR_CANCELED, "the user canceled the dialog");
+		if (last_error_count() == errors) set_last_error(LAST_ERROR_CANCELED, "the user canceled the dialog");
 		return "";
 	}
 	return r;
@@ -476,7 +491,7 @@ static thread_id_t g_tray_thread_id = 0; // Tray menus are serviced by the event
 
 static std::vector<SDL_Event> g_post_events; // holds events that should be processed after the next wait() call.
 bool set_application_name(const std::string& name) {
-	return SDL_SetHintWithPriority(SDL_HINT_APP_NAME, name.c_str(), SDL_HINT_OVERRIDE);
+	return check_sdl("the name of the application", [&] { return SDL_SetHintWithPriority(SDL_HINT_APP_NAME, name.c_str(), SDL_HINT_OVERRIDE); });
 }
 game_window* ShowNVGTWindow(const std::string& window_title, unsigned int flags) {
 	if (g_window) {
@@ -490,8 +505,10 @@ game_window* ShowNVGTWindow(const std::string& window_title, unsigned int flags)
 	}
 	InputInit();
 	TTF_Init();
+	clear_system_error();
 	g_window = new game_window(window_title, 640, 640, flags);
 	if (!g_window->get_sdl_window()) {
+		set_last_sdl_error("the window");
 		g_window = nullptr;
 		return nullptr;
 	}
@@ -528,7 +545,7 @@ bool WindowIsHidden() {
 	return g_window && (g_window->get_flags() & SDL_WINDOW_HIDDEN) != 0;
 }
 bool set_window_fullscreen(bool fullscreen) {
-	return g_window && g_window->set_fullscreen(fullscreen);
+	return g_window && check_sdl("the window", [&] { return g_window->set_fullscreen(fullscreen); });
 }
 int get_window_width() {
 	if (!g_window) return 0;
@@ -702,7 +719,9 @@ bool is_console_available() {
 }
 
 bool sdl_set_hint(const std::string& hint, const std::string& value, int priority) {
-	return SDL_SetHintWithPriority(hint.c_str(), value.c_str(), SDL_HintPriority(priority));
+	if (SDL_SetHintWithPriority(hint.c_str(), value.c_str(), SDL_HintPriority(priority))) return true;
+	set_last_error(hint.empty() ? LAST_ERROR_INVALID_ARGUMENT : LAST_ERROR_ACCESS_DENIED, hint + ": the hint was already set with a higher priority or by an environment variable");
+	return false;
 }
 std::string sdl_get_hint(const std::string& hint) {
 	return from_cstr(SDL_GetHint(hint.c_str()));
@@ -750,7 +769,7 @@ system_tray_menu* system_tray_menu_item::get_submenu() {
 	if (_submenu) return _submenu.get();
 	if (!_entry) return nullptr;
 	SDL_TrayMenu* menu = SDL_GetTraySubmenu(_entry);
-	if (!menu) menu = SDL_CreateTraySubmenu(_entry);
+	if (!menu) menu = check_sdl("the menu of the system tray", [&] { return SDL_CreateTraySubmenu(_entry); });
 	if (!menu) return nullptr;
 	_submenu = new system_tray_menu(menu);
 	return _submenu.get();
@@ -759,7 +778,7 @@ system_tray_menu* system_tray_menu_item::get_submenu() {
 // system_tray_menu implementation
 system_tray_menu::system_tray_menu(SDL_TrayMenu* menu) : _menu(menu), _refcount(1) {}
 system_tray_menu_item* system_tray_menu::make_entry(int pos, const char* label, SDL_TrayEntryFlags flags, system_tray_menu_item_type type) {
-	SDL_TrayEntry* entry = _menu ? SDL_InsertTrayEntryAt(_menu, pos, label, flags) : nullptr;
+	SDL_TrayEntry* entry = _menu ? check_sdl("the menu of the system tray", [&] { return SDL_InsertTrayEntryAt(_menu, pos, label, flags); }) : nullptr;
 	if (!entry) return nullptr;
 	system_tray_menu_item* item = new system_tray_menu_item(entry, type);
 	_items.emplace_back(item);
@@ -819,7 +838,7 @@ CScriptArray* system_tray_menu::get_entries() {
 // system_tray implementation
 system_tray::system_tray(const std::string& tooltip, graphic* icon) : _tray(nullptr), _refcount(1) {
 	InputInit(); // SDL_PumpEvents only services trays once the video subsystem is initialized, which otherwise doesn't happen until show_window is called.
-	_tray = SDL_CreateTray(icon ? icon->get_surface() : nullptr, tooltip.empty() ? nullptr : tooltip.c_str());
+	_tray = check_sdl("the system tray", [&] { return SDL_CreateTray(icon ? icon->get_surface() : nullptr, tooltip.empty() ? nullptr : tooltip.c_str()); });
 	if (!_tray) return;
 	if (g_tray_count++ == 0) g_tray_thread_id = thread_current_thread_id();
 }
@@ -835,7 +854,7 @@ system_tray_menu* system_tray::get_menu() {
 	if (_menu) return _menu.get();
 	if (!_tray) return nullptr;
 	SDL_TrayMenu* menu = SDL_GetTrayMenu(_tray);
-	if (!menu) menu = SDL_CreateTrayMenu(_tray);
+	if (!menu) menu = check_sdl("the menu of the system tray", [&] { return SDL_CreateTrayMenu(_tray); });
 	if (!menu) return nullptr;
 	_menu = new system_tray_menu(menu);
 	return _menu.get();
