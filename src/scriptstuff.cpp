@@ -76,7 +76,10 @@ int get_garbage_collect_mode() {
 	return g_gc_mode;
 }
 bool set_garbage_collect_mode(int m) {
-	if (m < 1 || m > 3) return false;
+	if (m < 1 || m > 3) {
+		set_last_error(LAST_ERROR_INVALID_ARGUMENT, "the garbage collection mode must be from 1 to 3");
+		return false;
+	}
 	if (m == 3 && !g_gc_thread) {
 		g_gc_thread = new Poco::Thread;
 		if (!g_gc_thread)
@@ -90,7 +93,10 @@ unsigned int get_garbage_collect_auto_frequency() {
 	return g_gc_auto_frequency;
 }
 bool set_garbage_collect_auto_frequency(unsigned int freq) {
-	if (freq < 2000 || freq > 86400000) return false;
+	if (freq < 2000 || freq > 86400000) {
+		set_last_error(LAST_ERROR_INVALID_ARGUMENT, "the frequency of the garbage collection must be from 2000 to 86400000 milliseconds");
+		return false;
+	}
 	g_gc_auto_frequency = freq;
 	return true;
 }
@@ -392,6 +398,8 @@ static void dictionary_set_value_widened(CScriptDictionary* dict, const std::str
 	}
 }
 CScriptDictionary* script_call(asIScriptFunction* func, asIScriptObject* object, CScriptDictionary* args, CScriptArray* errors, int max_statement_count) {
+	const unsigned int error_count = last_error_count();
+	int failure_code = LAST_ERROR_INVALID_ARGUMENT;
 	std::string failure_reason = "";
 	std::string callstack1 = "";
 	std::string callstack2 = "";
@@ -410,10 +418,12 @@ CScriptDictionary* script_call(asIScriptFunction* func, asIScriptObject* object,
 	asIScriptContext* ctx = (new_context ? g_script_engine->RequestContext() : ACtx);
 	if (!ctx) {
 		failure_reason = "ERROR: Failed to acquire context.";
+		failure_code = LAST_ERROR_UNKNOWN;
 		goto failure;
 	}
 	if (ctx->Prepare(func) < 0) {
 		failure_reason = "ERROR: Failed to prepare context.";
+		failure_code = LAST_ERROR_UNKNOWN;
 		goto failure;
 	}
 	if (object && ctx->SetObject(object) < 0) {
@@ -511,10 +521,13 @@ CScriptDictionary* script_call(asIScriptFunction* func, asIScriptObject* object,
 			int line = ctx->GetExceptionLineNumber(&col, &section);
 			snprintf(msg, 4096, "Exception: %s in %s %s at line %d, %d", exc, section ? section : "(unknown)", decl, line, col);
 			failure_reason = msg;
+			const last_error cause = peek_last_error();
+			failure_code = last_error_count() != error_count && cause.text == exc ? cause.code : LAST_ERROR_UNKNOWN; // The function of NVGT that threw it has given a code.
 		} else if (call_data.max_statement_count > 0 && call_data.current_statement_count > call_data.max_statement_count) {
 			char msg[128];
 			snprintf(msg, 128, "maximum statement count of %d exceeded", call_data.max_statement_count);
 			failure_reason = msg;
+			failure_code = LAST_ERROR_TIMEOUT;
 		}
 		callstack1 = get_call_stack_ctx(ctx);
 		if (ctx != ACtx)
@@ -555,6 +568,7 @@ CScriptDictionary* script_call(asIScriptFunction* func, asIScriptObject* object,
 		errors->Release();
 	return args;
 failure:
+	if (!failure_reason.empty()) set_last_error(failure_code, std::string(func->GetName()) + ": " + (failure_reason.starts_with("ERROR: ") ? failure_reason.substr(7) : failure_reason));
 	if (errors != NULL && failure_reason != "") {
 		errors->InsertLast(&failure_reason);
 		errors->InsertLast(&callstack1);
@@ -593,6 +607,7 @@ bool script_function_retrieve(asIScriptFunction* func, asIScriptFunction** out_f
 		func->AddRef();
 		return true;
 	}
+	set_last_error(LAST_ERROR_INVALID_ARGUMENT, std::string(func->GetName()) + ": the handle is for functions with another signature");
 	return false;
 }
 int script_function_get_line(asIScriptFunction* func) {
@@ -681,6 +696,7 @@ typedef std::vector<script_module_section> script_module_sections;
 static int script_module_check(asIScriptModule* mod, int result) {
 	if (result < 0 || script_permissions_check(mod)) return result;
 	g_script_engine->ClearMessageCallback();
+	set_last_error(LAST_ERROR_ACCESS_DENIED, "the module " + std::string(mod->GetName()) + " uses something that its permissions don't allow");
 	script_module_bytecode_stream nothing;
 	mod->LoadByteCode(&nothing); // Unlike Build, this also works without the compiler. It fails, but only after it has emptied the module.
 	return asERROR;
@@ -714,6 +730,32 @@ void script_module_rebind_imports(const std::string& name, asIScriptModule* mod)
 static void script_module_sections_cleanup(asIScriptModule* mod) { delete (script_module_sections*)mod->GetUserData(SCRIPT_MODULE_SECTIONS_USERDATA); }
 class script_module {
 	std::string mod_name;
+	// Records why something was not done, and returns the same result. The code of Angelscript only counts if it says more than the given one.
+	int fail(int result, int code, const std::string& reason) const {
+		if (result == asNOT_SUPPORTED) code = LAST_ERROR_NOT_SUPPORTED;
+		else if (result == asOUT_OF_MEMORY) code = LAST_ERROR_OUT_OF_MEMORY;
+		else if (result == asBUILD_IN_PROGRESS || result == asMODULE_IS_IN_USE) code = LAST_ERROR_IN_USE;
+		else if (result == asINVALID_DECLARATION) code = LAST_ERROR_INVALID_ARGUMENT;
+		set_last_error(code, "the module " + mod_name + ": " + reason);
+		return result;
+	}
+	// For code that can't be compiled or loaded. If it isn't allowed, script_module_check has already recorded that.
+	int fail_code(int result, unsigned int errors, const std::string& reason) const { return result < 0 && last_error_count() == errors ? fail(result, LAST_ERROR_INVALID_DATA, reason + ", Angelscript error " + std::to_string(result)) : result; }
+	int fail_globals(int result, unsigned int errors) const {
+		if (result >= 0) return result;
+		const last_error cause = peek_last_error(); // The exception of a function of NVGT, or nothing if the script itself is wrong.
+		return fail(result, last_error_count() == errors ? LAST_ERROR_UNKNOWN : cause.code, "the global variables can't be initialized" + (last_error_count() == errors ? "" : ", " + cause.text));
+	}
+	bool check_index(uint32_t index, uint32_t count, const char* what) const {
+		if (index < count) return true;
+		fail(asINVALID_ARG, LAST_ERROR_INVALID_ARGUMENT, std::string("there is no ") + what + " " + std::to_string(index));
+		return false;
+	}
+	template <class T> T* found(T* result, const char* what, const std::string& name) const {
+		if (!result) fail(asERROR, LAST_ERROR_NOT_FOUND, std::string("there is no ") + what + " " + name);
+		return result;
+	}
+	int found_index(int result, const char* what, const std::string& name) const { return result < 0 ? fail(result, LAST_ERROR_NOT_FOUND, std::string("there is no ") + what + " " + name) : result; }
 	// The sections are only given to Angelscript when the module is built, as reload() builds them in another module.
 	static int build_sections(asIScriptModule* source, asIScriptModule* mod) {
 		script_module_sections* sections = (script_module_sections*)source->SetUserData(nullptr, SCRIPT_MODULE_SECTIONS_USERDATA);
@@ -743,7 +785,7 @@ public:
 	int add_section(const std::string& name, const std::string& code, int line_offset = 0) {
 		if (!get_mod())
 			return asNO_MODULE;
-		if (strstr(asGetLibraryOptions(), "AS_NO_COMPILER")) return asNOT_SUPPORTED;
+		if (strstr(asGetLibraryOptions(), "AS_NO_COMPILER")) return fail(asNOT_SUPPORTED, LAST_ERROR_NOT_SUPPORTED, "this version of NVGT can't compile code");
 		script_module_sections* sections = (script_module_sections*)get_mod()->GetUserData(SCRIPT_MODULE_SECTIONS_USERDATA);
 		if (!sections) get_mod()->SetUserData(sections = new script_module_sections, SCRIPT_MODULE_SECTIONS_USERDATA);
 		sections->push_back({name, code, line_offset});
@@ -753,10 +795,11 @@ public:
 		if (!get_mod())
 			return asNO_MODULE;
 		g_script_engine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
+		const unsigned int error_count = last_error_count();
 		int result = build_sections(get_mod(), get_mod());
 		debug_adapter_modules_changed();
 		g_script_engine->ClearMessageCallback();
-		if (result < 0) set_last_error(LAST_ERROR_INVALID_DATA, "the module " + mod_name + " can't be compiled, Angelscript error " + std::to_string(result));
+		fail_code(result, error_count, "it can't be compiled");
 		if (errors)
 			errors->Release();
 		return result;
@@ -771,6 +814,7 @@ public:
 				if (result == asINVALID_ARG) errors->InsertLast(&err);
 				errors->Release();
 			}
+			if (result == asINVALID_ARG && !running) fail(result, LAST_ERROR_INVALID_STATE, "there is no code to load, use add_section first");
 			if (running) throw Poco::IllegalStateException("can't reload a module that is running");
 			return result;
 		}
@@ -781,11 +825,13 @@ public:
 		script_permissions_copy(old, mod);
 		mod->SetUserData(old->GetUserData(SCRIPT_MODULE_STATEMENT_LIMIT_USERDATA), SCRIPT_MODULE_STATEMENT_LIMIT_USERDATA);
 		g_script_engine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
-		result = build_sections(old, mod);
+		const unsigned int error_count = last_error_count();
+		result = fail_code(build_sections(old, mod), error_count, "the new code can't be compiled");
 		if (result >= 0) {
 			script_permissions_bind_imports(mod); // The initial values of variables can depend on them.
 			asIScriptContext* ctx = g_script_engine->RequestContext();
-			result = ctx ? mod->ResetGlobalVars(ctx) : asERROR;
+			const unsigned int init_errors = last_error_count();
+			result = fail_globals(ctx ? mod->ResetGlobalVars(ctx) : asERROR, init_errors);
 			if (ctx) {
 				ctx->Unprepare();
 				g_script_engine->ReturnContext(ctx);
@@ -806,7 +852,11 @@ public:
 	std::string get_bytecode(bool release) {
 		if (!get_mod()) return "";
 		script_module_bytecode_stream b;
-		if (get_mod()->SaveByteCode(&b, release) < 0) return "";
+		const int result = get_mod()->SaveByteCode(&b, release);
+		if (result < 0) {
+			fail(result, LAST_ERROR_INVALID_STATE, "it has no bytecode, as it wasn't built");
+			return "";
+		}
 		return b.get();
 	}
 	int set_bytecode(const std::string& code, bool* release = NULL, CScriptArray* errors = NULL) {
@@ -818,7 +868,8 @@ public:
 		g_script_engine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
 		script_module_imports_cleanup(get_mod());
 		script_module_bytecode_stream b(code);
-		int ret = script_module_check(get_mod(), get_mod()->LoadByteCode(&b, release));
+		const unsigned int error_count = last_error_count();
+		int ret = fail_code(script_module_check(get_mod(), get_mod()->LoadByteCode(&b, release)), error_count, "the bytecode can't be loaded");
 		debug_adapter_modules_changed();
 		g_script_engine->ClearMessageCallback();
 		if (errors)
@@ -840,9 +891,10 @@ public:
 			g_script_engine->ClearMessageCallback();
 			if (errors)
 				errors->Release();
-			return asERROR;
+			return fail(asERROR, LAST_ERROR_UNKNOWN, "failed to acquire context");
 		}
-		int result = get_mod()->ResetGlobalVars(ctx);
+		const unsigned int error_count = last_error_count();
+		int result = fail_globals(get_mod()->ResetGlobalVars(ctx), error_count);
 		g_script_engine->ClearMessageCallback();
 		if (ctx) {
 			ctx->Unprepare();
@@ -855,14 +907,18 @@ public:
 	int bind_all_imported_functions() {
 		if (!get_mod())
 			return asNO_MODULE;
-		return script_permissions_bind_imports(get_mod());
+		const int result = script_permissions_bind_imports(get_mod());
+		return result < 0 ? fail(result, LAST_ERROR_NOT_FOUND, "not all imported functions exist and are allowed") : result;
 	}
 	int bind_imported_function(uint32_t index, asIScriptFunction* func) {
 		if (!get_mod())
 			return asNO_MODULE;
-		if (!func || index >= get_mod()->GetImportedFunctionCount())
+		if (!func)
+			return fail(asNO_FUNCTION, LAST_ERROR_INVALID_ARGUMENT, "no function was given");
+		if (!check_index(index, get_mod()->GetImportedFunctionCount(), "imported function"))
 			return asNO_FUNCTION;
-		return script_module_bind_import(get_mod(), index, func);
+		const int result = script_module_bind_import(get_mod(), index, func);
+		return result < 0 ? fail(result, LAST_ERROR_INVALID_ARGUMENT, std::string(func->GetName()) + " has another signature than the imported function") : result;
 	}
 	asIScriptFunction* compile_function(const std::string& section_name, const std::string& code, CScriptArray* errors, bool add_to_module = false, uint32_t line_offset = 0) {
 		if (!get_mod()) {
@@ -871,14 +927,16 @@ public:
 		}
 		g_script_engine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
 		asIScriptFunction* out_ptr;
+		const unsigned int error_count = last_error_count();
 		int result = get_mod()->CompileFunction(section_name.c_str(), code.c_str(), line_offset, (add_to_module ? asCOMP_ADD_TO_MODULE : 0), &out_ptr);
 		if (result >= 0 && !script_permissions_check(get_mod(), {out_ptr})) {
 			if (add_to_module) get_mod()->RemoveFunction(out_ptr);
 			out_ptr->Release();
-			result = asERROR;
+			result = fail(asERROR, LAST_ERROR_ACCESS_DENIED, "the function uses something that the permissions don't allow");
 		}
 		g_script_engine->ClearMessageCallback();
 		if (result < 0) {
+			fail_code(result, error_count, "the function can't be compiled");
 			if (errors) errors->Release();
 			return NULL;
 		}
@@ -895,6 +953,7 @@ public:
 		uint32_t count = mod->GetGlobalVarCount();
 		std::vector<asIScriptFunction*> known, added;
 		if (script_permissions_limited(mod)) known = script_module_get_code(mod);
+		const unsigned int error_count = last_error_count();
 		int result = mod->CompileGlobalVar(section_name.c_str(), code.c_str(), line_offset);
 		if (result >= 0 && script_permissions_limited(mod)) {
 			for (asIScriptFunction* func : script_module_get_code(mod)) {
@@ -902,12 +961,12 @@ public:
 			}
 			if (!script_permissions_check(mod, added)) {
 				while (mod->GetGlobalVarCount() > count) mod->RemoveGlobalVar(mod->GetGlobalVarCount() - 1);
-				result = asERROR;
+				result = fail(asERROR, LAST_ERROR_ACCESS_DENIED, "the variable uses something that the permissions don't allow");
 			}
 		}
 		g_script_engine->ClearMessageCallback();
 		if (errors) errors->Release();
-		return result;
+		return fail_code(result, error_count, "the variable can't be compiled");
 	}
 	uint32_t get_max_statement_count() {
 		if (!get_mod()) return 0;
@@ -953,18 +1012,18 @@ public:
 	}
 	asIScriptFunction* get_function_by_index(int index) {
 		if (!get_mod()) return NULL;
-		return get_mod()->GetFunctionByIndex(index);
+		return check_index(index, get_mod()->GetFunctionCount(), "function") ? get_mod()->GetFunctionByIndex(index) : NULL;
 	}
 	asIScriptFunction* get_function_by_name(const std::string& name) {
 		if (!get_mod()) return NULL;
-		return get_mod()->GetFunctionByName(name.c_str());
+		return found(get_mod()->GetFunctionByName(name.c_str()), "single function named", name);
 	}
 	asIScriptFunction* get_function_by_decl(const std::string& name) {
 		if (!get_mod()) return NULL;
-		return get_mod()->GetFunctionByDecl(name.c_str());
+		return found(get_mod()->GetFunctionByDecl(name.c_str()), "function", name);
 	}
 	const std::string get_imported_function_decl(uint32_t index) {
-		if (!get_mod() || index >= get_mod()->GetImportedFunctionCount())
+		if (!get_mod() || !check_index(index, get_mod()->GetImportedFunctionCount(), "imported function"))
 			return "";
 		const char* result = get_mod()->GetImportedFunctionDeclaration(index);
 		if (!result) return "";
@@ -973,10 +1032,10 @@ public:
 	int get_imported_function_index(const std::string& decl) {
 		if (!get_mod())
 			return asNO_MODULE;
-		return get_mod()->GetImportedFunctionIndexByDecl(decl.c_str());
+		return found_index(get_mod()->GetImportedFunctionIndexByDecl(decl.c_str()), "imported function", decl);
 	}
 	const std::string get_imported_function_module(uint32_t index) {
-		if (!get_mod() || index >= get_mod()->GetImportedFunctionCount())
+		if (!get_mod() || !check_index(index, get_mod()->GetImportedFunctionCount(), "imported function"))
 			return "";
 		const char* result = get_mod()->GetImportedFunctionSourceModule(index);
 		if (!result) return "";
@@ -985,6 +1044,7 @@ public:
 	CScriptAny* get_global(uint32_t index) {
 		if (!get_mod())
 			return NULL;
+		if (!check_index(index, get_mod()->GetGlobalVarCount(), "global variable")) return NULL;
 		const char* name;
 		int type_id;
 		if (get_mod()->GetGlobalVar(index, &name, NULL, &type_id) < 0)
@@ -1010,6 +1070,7 @@ public:
 	const std::string get_global_decl(uint32_t index) {
 		if (!get_mod())
 			return "";
+		if (!check_index(index, get_mod()->GetGlobalVarCount(), "global variable")) return "";
 		const char* result = get_mod()->GetGlobalVarDeclaration(index);
 		if (!result) return "";
 		return std::string(result);
@@ -1017,16 +1078,17 @@ public:
 	int get_global_index_by_decl(const std::string& decl) {
 		if (!get_mod())
 			return asNO_MODULE;
-		return get_mod()->GetGlobalVarIndexByDecl(decl.c_str());
+		return found_index(get_mod()->GetGlobalVarIndexByDecl(decl.c_str()), "global variable", decl);
 	}
 	int get_global_index_by_name(const std::string& decl) {
 		if (!get_mod())
 			return asNO_MODULE;
-		return get_mod()->GetGlobalVarIndexByName(decl.c_str());
+		return found_index(get_mod()->GetGlobalVarIndexByName(decl.c_str()), "global variable", decl);
 	}
 	const std::string get_global_name(uint32_t index) {
 		if (!get_mod())
 			return "";
+		if (!check_index(index, get_mod()->GetGlobalVarCount(), "global variable")) return "";
 		const char* result;
 		if (get_mod()->GetGlobalVar(index, &result) < 0) return "";
 		if (!result) return "";
@@ -1038,11 +1100,11 @@ public:
 	}
 	asITypeInfo* get_type_by_index(uint32_t index) {
 		if (!get_mod()) return NULL;
-		return get_mod()->GetObjectTypeByIndex(index);
+		return check_index(index, get_mod()->GetObjectTypeCount(), "type") ? get_mod()->GetObjectTypeByIndex(index) : NULL;
 	}
 	asITypeInfo* get_type_by_name(const std::string& name) {
 		if (!get_mod()) return NULL;
-		return get_mod()->GetTypeInfoByName(name.c_str());
+		return found(get_mod()->GetTypeInfoByName(name.c_str()), "type", name);
 	}
 	const std::string get_name() {
 		if (!get_mod())
@@ -1062,7 +1124,10 @@ script_module* script_get_module(const std::string& name, int mode) {
 	if (mode == asGM_ALWAYS_CREATE && existing && script_module_is_running(existing)) throw Poco::IllegalStateException("can't replace a module that is running");
 	bool exists = mode != asGM_ALWAYS_CREATE && existing;
 	asIScriptModule* mod = g_script_engine->GetModule(name.c_str(), (asEGMFlags)mode);
-	if (!mod) return NULL;
+	if (!mod) {
+		set_last_error(LAST_ERROR_NOT_FOUND, "there is no module " + name);
+		return NULL;
+	}
 	return new script_module(mod, exists);
 }
 void RegisterScripting(asIScriptEngine* engine) {

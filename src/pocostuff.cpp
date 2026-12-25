@@ -64,17 +64,26 @@ std::string string_to_hex(const std::string& str) {
 	enc.close();
 	return ostr.str();
 }
+// Returns what comes before the first character that isn't valid.
+static std::string decode_all(std::istream& decoder, size_t expected_size, const char* format) {
+	std::string output;
+	output.reserve(expected_size);
+	char c;
+	while (decoder.get(c))
+		output += c;
+	if (decoder.bad()) set_last_error(LAST_ERROR_INVALID_DATA, std::string("the text isn't valid ") + format); // The decoders throw, which streams turn into this.
+	return output;
+}
+static std::string too_short(const std::string& text) {
+	if (!trim(text).empty()) set_last_error(LAST_ERROR_INVALID_DATA, "the text is too short to be decoded");
+	return "";
+}
 std::string hex_to_string(const std::string& str) {
-	if (str.size() < 2) return "";
+	if (str.size() < 2) return too_short(str);
 	std::istringstream istr(str);
 	istr >> std::noskipws;
 	HexBinaryDecoder dec(istr);
-	std::string output;
-	output.reserve(str.size() / 2);
-	char c;
-	while (dec.get(c))
-		output += c;
-	return output;
+	return decode_all(dec, str.size() / 2, "hexadecimal");
 }
 std::string base64_encode(const std::string& str, int options) {
 	std::ostringstream ostr;
@@ -85,16 +94,11 @@ std::string base64_encode(const std::string& str, int options) {
 	return ostr.str();
 }
 std::string base64_decode(const std::string& str, int options) {
-	if (str.size() < 2) return "";
+	if (str.size() < 2) return too_short(str);
 	std::istringstream istr(str);
 	istr >> std::noskipws;
 	Poco::Base64Decoder dec(istr, options);
-	std::string output;
-	output.reserve(str.size() / 3);
-	char c;
-	while (dec.get(c))
-		output += c;
-	return output;
+	return decode_all(dec, str.size() / 3, "base64");
 }
 std::string base32_encode(const std::string& str) {
 	std::ostringstream ostr;
@@ -104,16 +108,11 @@ std::string base32_encode(const std::string& str) {
 	return ostr.str();
 }
 std::string base32_decode(const std::string& str) {
-	if (str.size() < 2) return "";
+	if (str.size() < 2) return too_short(str);
 	std::istringstream istr(str);
 	istr >> std::noskipws;
 	Base32Decoder dec(istr);
-	std::string output;
-	output.reserve(str.size() / 3);
-	char c;
-	while (dec.get(c))
-		output += c;
-	return output;
+	return decode_all(dec, str.size() / 3, "base32");
 }
 std::string string_recode(const std::string& text, const std::string& in_encoding, const std::string& out_encoding, int* errors) {
 	try {
@@ -149,7 +148,8 @@ bool string_is(std::string* str, const std::string& encoding, bool(x(int))) {
 	TextEncoding* enc = &g_utf8;
 	try {
 		if (encoding != "") enc = &TextEncoding::byName(encoding);
-	} catch (...) {
+	} catch (Poco::Exception& e) {
+		set_last_error(e);
 		return false;
 	}
 	TextIterator it(*str, *enc);
@@ -165,7 +165,8 @@ std::string string_reverse(std::string* str, const std::string& encoding) {
 	TextEncoding* enc = &g_utf8;
 	try {
 		if (encoding != "") enc = &TextEncoding::byName(encoding);
-	} catch (...) {
+	} catch (Poco::Exception& e) {
+		set_last_error(e);
 		return *str;
 	}
 	TextIterator it(*str, *enc);

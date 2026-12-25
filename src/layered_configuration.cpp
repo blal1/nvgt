@@ -37,6 +37,7 @@
 #include <Poco/String.h>
 #include <angelscript.h>
 #include <scriptarray.h>
+#include "last_error.h"
 #include "layered_configuration.h"
 #include "nvgt.h"
 #include "nvgt_angelscript.h"
@@ -448,10 +449,13 @@ public:
 		std::string data;
 		try {
 			FileInputStream file(filename);
-			if (!file.good()) return false;
-			StreamCopier::copyToString(file, data);
-			if (file.bad()) return false;
-		} catch (FileException&) {
+			if (file.good()) StreamCopier::copyToString(file, data);
+			if (file.bad() || data.empty() && file.fail() && !file.eof()) {
+				set_last_error(LAST_ERROR_READ, filename + ": the file can't be read");
+				return false;
+			}
+		} catch (FileException& e) {
+			set_last_error(e, filename);
 			return false;
 		}
 		load_string(data, actual_format, layer);
@@ -499,7 +503,10 @@ public:
 			std::error_code error;
 			{
 				FileOutputStream file(temporary);
-				if (!file.good()) return false;
+				if (!file.good()) {
+					set_last_error(LAST_ERROR_WRITE, temporary + ": the file can't be written");
+					return false;
+				}
 				const auto status = std::filesystem::status(target, error);
 				if (!error && std::filesystem::exists(status)) std::filesystem::permissions(source, status.permissions(), error); // A private file stays private.
 				file.write(data.data(), data.size());
@@ -509,9 +516,13 @@ public:
 			}
 			if (!error) std::filesystem::rename(source, target, error);
 			if (!error) return true;
+			if (error.category() == std::system_category()) set_last_system_error(error.value(), filename, "", LAST_ERROR_WRITE);
+			else set_last_error(LAST_ERROR_WRITE, filename + ": the file can't be written");
 			std::filesystem::remove(source, error);
-		} catch (IOException&) {
-		} catch (std::filesystem::filesystem_error&) {
+		} catch (IOException& e) {
+			set_last_error(e, temporary);
+		} catch (std::filesystem::filesystem_error& e) {
+			set_last_error(e, filename);
 		}
 		return false;
 	}

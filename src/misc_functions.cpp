@@ -162,7 +162,7 @@ public:
 		if (!_proc) return -1;
 		return SDL_GetNumberProperty(SDL_GetProcessProperties(_proc), SDL_PROP_PROCESS_PID_NUMBER, -1);
 	}
-	bool kill(bool force = true) { return _proc && SDL_KillProcess(_proc, force); }
+	bool kill(bool force = true) { return _proc && check_sdl("the process", [&] { return SDL_KillProcess(_proc, force); }); }
 	bool running() const { return _proc && !SDL_WaitProcess(_proc, false, nullptr); }
 	int wait() { int code = -1; if (_proc) SDL_WaitProcess(_proc, true, &code); return code; }
 	std::string read() {
@@ -223,7 +223,10 @@ static process* run_process(const std::vector<std::string>& args, int flags, con
 	for (const auto& a : args) argv.push_back(a.c_str());
 	argv.push_back(nullptr);
 	SDL_PropertiesID props = SDL_CreateProperties();
-	if (!props) return nullptr;
+	if (!props) {
+		set_last_error(LAST_ERROR_UNKNOWN, args[0] + ": " + SDL_GetError());
+		return nullptr;
+	}
 	SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, argv.data());
 	#ifdef _WIN32
 	if (!windows_cmdline.empty()) SDL_SetStringProperty(props, SDL_PROP_PROCESS_CREATE_CMDLINE_STRING, windows_cmdline.c_str());
@@ -253,7 +256,10 @@ process* run(const std::vector<std::string>& args, int flags, const std::string&
 }
 
 static process* run_script(CScriptArray* args, int flags = 0, const std::string& workdir = "") {
-	if (!args) return nullptr;
+	if (!args) {
+		set_last_error(LAST_ERROR_INVALID_ARGUMENT, "no program to run was given");
+		return nullptr;
+	}
 	std::vector<std::string> vargs;
 	vargs.reserve(args->GetSize());
 	for (uint32_t i = 0; i < args->GetSize(); i++) vargs.push_back(*static_cast<std::string*>(args->At(i)));
