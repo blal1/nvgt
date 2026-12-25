@@ -57,6 +57,8 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
     * On Windows, physics bodies turned in the opposite direction of their angular velocity. They now turn the right way, so remove any minus sign that a script used to make up for this.
     * physics_shape::local_bounds is always relative to the origin of the shape.
 * Command line and compiling:
+    * Compiled games verify the libraries of their plugins before loading them, and refuse to start if one was replaced, damaged or is missing. Signing the libraries after compiling is fine, but compile again after any other change to them. Set build.verify_plugins to 0 to turn this off.
+    * Errors about plugins in compiled console programs are printed instead of shown in a message box.
     * Errors and warnings are written to stderr rather than stdout, and `--silent` hides them too.
     * An asset from outside the folder of the script is stored under its own name, and a destination outside of the bundle is an error. The `$folder` form keeps its files uncompressed.
     * A period in the name of a product is kept, so `game 1.2.nvgt` no longer becomes `game 1.zip`.
@@ -126,6 +128,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 * The reference documents every function, class and property of the engine and its includes with the signature it really has, and the licenses of all libraries that NVGT ships are listed.
 
 ### Fixed
+* timespan(seconds, microseconds) could read negative numbers wrongly on Linux and macOS.
 * generate_system_fingerprint and generate_system_fingerprint_legacy1 could crash on a Mac without a readable serial number. Their code was rewritten, and their results are the same as before.
 * Bundling:
     * Compiling could delete or replace the original files of assets, for example those of `#pragma asset "../sounds"`, or files in linked folders.
