@@ -1,13 +1,13 @@
 # learn_game_sounds_menu
 Shows a menu in which the user can listen to the sounds of your game to learn what they mean.
 
-`void learn_game_sounds_menu(const name_value_collection&in sfx, const string&in audio_prefix = "", menu@ m = null, string go_back = "Go back");`
+`void learn_game_sounds_menu(const name_value_collection&in sfx, const string&in audio_prefix = "", menu@ m = null, string go_back = form_text("Go back"));`
 
 ## Arguments:
 * const name_value_collection&in sfx: the sounds. The names are the descriptions to show in the menu, the values are filenames (see remarks).
 * const string&in audio_prefix = "": text to add before every filename, usually a folder.
 * menu@ m = null: a menu to use. It must not contain any items, but you can set its sounds, intro and other options. If this is null, a default one is created.
-* string go_back = "Go back": the text of the last item, which closes the menu.
+* string go_back = form_text("Go back"): the text of the last item, which closes the menu. By default this is "Go back", or its translation if `form_text_translator` is set.
 
 ## Remarks:
 The items appear in the order in which you added them to the collection. Moving to another item stops the current sound. The function returns when the user chooses the last item or presses escape.

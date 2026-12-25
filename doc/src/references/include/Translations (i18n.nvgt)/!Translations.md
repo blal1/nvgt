@@ -54,7 +54,7 @@ Keep `%0`, which is replaced with a value. To find out which texts remain to be 
 * `bool exists(const string&in key) const;` Returns true if there is a text for the key.
 * `string[]@ get_languages() const;` Returns the codes of the loaded languages.
 * `string[]@ get_missing() const;` Returns the keys that were asked for but not found in any language.
-* `bool set_plural_rule(const string&in code, plural_rule@ rule);` Sets the plural rule of a language that is loaded.
+* `bool set_plural_rule(const string&in code, plural_rule@ rule);` Sets the plural rule of a language. Returns false if the language isn't loaded yet or the rule is null.
 
 ### Properties
 * `string language` (read-only): the code of the current language.
@@ -63,7 +63,22 @@ Keep `%0`, which is replaced with a value. To find out which texts remain to be 
 ## Plural rules
 `funcdef string plural_rule(double n);`
 
-A plural rule returns the name of the form for a number. Rules for whole numbers and fractions are built in for Arabic, Armenian, Belarusian, Bosnian, Chinese, Croatian, Czech, French, Hindi, Indonesian, Japanese, Korean, Lithuanian, Polish, Portuguese, Romanian, Russian, Serbian, Slovak, Slovenian, Thai, Ukrainian, Vietnamese and a few others. Every other language uses `one` for 1 and `other` for the rest, as in English, German or Spanish. If that is wrong for your language, write a rule and pass it to `set_plural_rule`.
+A plural rule returns the name of the form for a number, which is never negative. These rules for whole numbers and fractions are included, and each language uses its own automatically:
+
+* `plural_rule_one`: `one` for 1 and `other` for the rest, as in English, German or Spanish. Every language that isn't listed below uses this.
+* `plural_rule_other`: always `other`. Burmese, Chinese, Indonesian, Japanese, Korean, Lao, Malay, Thai and Vietnamese.
+* `plural_rule_below_two`: `one` below 2, so also for 0 and 1.5. Armenian and French.
+* `plural_rule_zero_one`: `one` for 0 and 1. Amharic, Bengali, Gujarati, Hindi, Kannada, Persian, Portuguese and Zulu.
+* `plural_rule_east_slavic`: `one`, `few` and `many`, and `other` for fractions. Belarusian, Russian and Ukrainian.
+* `plural_rule_south_slavic`: `one`, `few` and `other`. Bosnian, Croatian and Serbian.
+* `plural_rule_polish`: `one`, `few` and `many`, and `other` for fractions. Polish.
+* `plural_rule_czech`: `one`, `few` and `other`, and `many` for fractions. Czech and Slovak.
+* `plural_rule_romanian`: `one`, `few` and `other`. Romanian and Moldovan.
+* `plural_rule_lithuanian`: `one`, `few` and `other`, and `many` for fractions. Lithuanian.
+* `plural_rule_slovenian`: `one`, `two`, `few` and `other`. Slovenian.
+* `plural_rule_arabic`: all six forms. Arabic.
+
+If the rule is wrong for your language, pass one of these or a function of your own to `set_plural_rule`, for example `default_translator.set_plural_rule("br", my_rule);`.
 
 ## Remarks
 Language codes are not case sensitive, and `pt_BR` is the same as `pt-BR`.

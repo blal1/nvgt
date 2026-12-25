@@ -45,7 +45,7 @@ void main() {
 * `uint64 delay`: milliseconds to wait before the first change, 0 by default.
 * `int repeats`: how many times to run again after the first time, 0 by default. -1 repeats without end.
 * `bool alternate`: if true, every second run goes backwards. Together with `repeats = -1`, the value swings between start and end.
-* `tween_callback@ on_update`, `tween_callback@ on_finish`: called by `update()`. The last value is always passed to `on_update` before `on_finish` is called.
+* `tween_callback@ on_update`, `tween_callback@ on_finish`: called by `update()`. The signature is `funcdef void tween_callback(tween@ t);`. The last value is always passed to `on_update` before `on_finish` is called.
 * `dictionary user`: free storage for your own data, such as the sound that a callback should change.
 
 ## tween_group
@@ -58,14 +58,20 @@ Updates any number of tweens and forgets those that have finished.
 * `uint size` (read-only): the number of tweens.
 
 ## Easing functions
-An easing function has the form `double name(double t)`, where t is the part of the time that has passed, from 0 to 1. It returns the part of the change that has been made. You can write your own.
+`funcdef double easing_function(double t);`
+
+The argument t is the part of the time that has passed, from 0 to 1. The function returns the part of the change that has been made. You can write your own.
+
+All of the following have this signature, such as `double ease_in_quad(double t);`. The effect of those with `in` is at the start, of those with `out` at the end, and of those with `in_out` at both.
 
 * `ease_linear`: evenly.
-* `ease_in_quad`, `ease_in_cubic`, `ease_in_sine`, `ease_in_expo`: start slowly. Sine is the gentlest, expo the strongest.
-* `ease_in_back`: moves back a little before it starts.
-* `ease_in_elastic`, `ease_in_bounce`: swing or bounce before they start.
-
-Replace `in` with `out` to have the same effect at the end instead. All of them except elastic and bounce also exist with `in_out`, for both.
+* `ease_in_sine`, `ease_out_sine`, `ease_in_out_sine`: start or end slowly, in the gentlest way.
+* `ease_in_quad`, `ease_out_quad`, `ease_in_out_quad`: the same, somewhat stronger.
+* `ease_in_cubic`, `ease_out_cubic`, `ease_in_out_cubic`: stronger again.
+* `ease_in_expo`, `ease_out_expo`, `ease_in_out_expo`: the strongest, with almost no change at first or at the end.
+* `ease_in_back`, `ease_out_back`, `ease_in_out_back`: move back a little before they start, or go a little too far and return.
+* `ease_in_elastic`, `ease_out_elastic`: swing before they start, or around the end.
+* `ease_in_bounce`, `ease_out_bounce`: bounce before they start, or at the end like a ball that falls down.
 
 ## Remarks
 A `sound` can already fade by itself, see `sound::set_fade`. A tween is useful for everything else, for other curves, or if you need to know the present value.

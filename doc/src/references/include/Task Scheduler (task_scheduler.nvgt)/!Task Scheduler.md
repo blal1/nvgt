@@ -24,7 +24,7 @@ void main() {
 * `scheduled_task@ run(task_callback@ callback, uint64 delay = 0);` Runs a function once after a number of milliseconds.
 * `scheduled_task@ repeat(task_callback@ callback, uint64 interval, int times = -1);` Runs a function repeatedly, for the first time after one interval. It has no end if times is -1.
 * `scheduled_task@ when(task_condition@ condition, task_callback@ callback = null);` Asks the condition in every update and runs the function once it has returned true.
-* `bool wait_for(scheduled_task@ task, uint64 timeout = 0);` Calls `wait` and `update` until a task has ended. Returns true if it finished, or false if it was cancelled or the timeout in milliseconds is over, where 0 means none.
+* `bool wait_for(scheduled_task@ task, uint64 timeout = 0);` Calls `wait` and `update` until a task has ended. Returns true if it finished, or false if it was cancelled or the timeout in milliseconds is over, where 0 means none. Don't call it without a timeout while the scheduler is paused, as the task would never end.
 * `void cancel_all();` Cancels all tasks.
 * `void pause();` and `void resume();` stop and continue the time of all tasks, for example while a menu is open.
 
@@ -38,7 +38,7 @@ Tasks are created by the methods of the scheduler.
 ### Methods
 * `scheduled_task@ then(task_callback@ callback, uint64 delay = 0);`
 * `scheduled_task@ then_repeat(task_callback@ callback, uint64 interval, int times = -1);`
-* `scheduled_task@ then_when(task_condition@ condition, task_callback@ callback = null);` These three add a task that starts once this one has finished, and return the new task. If this one has already finished, the new task starts at once.
+* `scheduled_task@ then_when(task_condition@ condition, task_callback@ callback = null);` These three add a task that starts once this one has finished, and return the new task. If this one has already finished, the new task starts at once, and if it was cancelled, so is the new task.
 * `void cancel();` Stops the task. Everything that was to follow it is cancelled too.
 * `void finish();` Ends a repeating task normally, so that the tasks that follow it start.
 

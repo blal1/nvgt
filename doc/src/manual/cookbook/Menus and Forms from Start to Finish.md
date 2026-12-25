@@ -529,7 +529,7 @@ void main() {
 
 * `tr` returns a text by its key. Values are inserted by name, so each language can put them where its grammar wants them. Never join a sentence from pieces.
 * `trn` chooses the right form for a number. English needs two forms, but other languages need up to six, and the class knows their rules. `=0` is an exact number.
-* The includes also say things by themselves, such as "Button" or "Blank". `form_text_translator = tr_ui` sends these through the translator too. Their keys are the English texts in a group called `ui`. If one is missing, it stays in English.
+* The includes also say things by themselves, such as "Button" or "Blank". `@form_text_translator = tr_ui;` sends these through the translator too. Their keys are the English texts in a group called `ui`. If one is missing, it stays in English.
 * `yes_no` takes the words for its two answers as arguments, or you can translate "yes" and "no" in the `ui` group. Its second argument is the menu to use, and null means a new one.
 
 Shortcuts belong to the texts, because "&Password" and "Mot de &passe" need different letters. Within one form, no letter should be used twice.

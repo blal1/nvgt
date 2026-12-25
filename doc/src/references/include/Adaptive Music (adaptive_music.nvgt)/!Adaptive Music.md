@@ -47,27 +47,34 @@ Changes of sections are prepared a fifth of a second in advance and are then exa
 * `void stop(music_timing timing = MUSIC_NOW, uint fade = 500)`: ends the music.
 * `bool pause()` and `bool resume()`: halt everything and continue at the same place. Changes that are due are delayed as well.
 * `void update()`: must be called in the main loop, at least 10 times a second.
-* `bool play_sound(sound@ s, music_timing timing = MUSIC_NEXT_BEAT)`: starts a sound of yours in time with the music, such as a short fanfare when the player finds something.
+* `bool play_sound(sound@ s, music_timing timing = MUSIC_NEXT_BEAT)`: starts a sound of yours in time with the music, such as a short fanfare when the player finds something. Returns false if the sound isn't loaded or belongs to another engine, or if the music is paused.
 * `float intensity`: decides which layers are heard, 0 at first.
 * `music_timing layer_timing`: when layers come in and leave after a change, MUSIC_NEXT_BAR at first.
 * `uint layer_fade`: how long they take to do so, 500 milliseconds at first.
 * `mixer@ output`: the mixer that everything plays through. Use it for the volume and effects. Don't change its pitch, as the beats wouldn't fit any more.
-* `music_beat_callback@ on_beat`: a function that is called on every beat, `void on_beat(adaptive_music@ music, uint bar, uint beat)`. Both numbers start at 1, and the bar starts over when the section repeats.
+* `music_beat_callback@ on_beat`: a function that is called on every beat. The signature is `funcdef void music_beat_callback(adaptive_music@ music, uint bar, uint beat);`. Both numbers start at 1, and the bar starts over when the section repeats.
 * `string current`: the name of the section that plays, or an empty string.
 * `double beat`: the number of beats since the section has started, which continues to grow when it repeats. The part behind the decimal point tells how far the current beat is, which rhythm games can use to judge a key press.
 * `bool playing` and `bool paused`: the state of the music.
 
 ## music_section
+Sections are created by `adaptive_music::add_section()`.
+
 * `music_layer@ add_layer(const string&in name, const string&in filename, float intensity = 0, float volume = FLOAT_MAX)`: loads a file as a layer that is heard when the intensity of the music is at least the given one. Returns null if the file can't be loaded or the name is already used.
 * `music_layer@ add_layer(const string&in name, sound@ source, float intensity = 0, float volume = FLOAT_MAX)`: the same with a sound that you have loaded in the same engine. The sound then belongs to the music.
 * `music_layer@ get_layer(const string&in name)`: returns a layer, or null if there is none with this name.
-* `uint bars`: the length of the section, or 0 to use that of the first layer.
+* `string name`, `double bpm` and `uint beats_per_bar`: the values that were given to `add_section()`.
+* `music_layer@[] layers`: all layers, in the order in which they were added.
+* `uint bars`: the length of the section, or 0 to use that of the first layer, rounded to whole beats.
 * `bool looping`: whether the section repeats, true at first.
 * `string next`: if the section doesn't repeat, the name of the one that follows. If it is empty, the music ends. For an introduction whose last notes are heard on top of what follows, set `bars` to the length without them.
-* `bool ready`: whether all layers are loaded.
+* `bool ready` (read-only): whether all layers are loaded.
+* `double length_in_beats` (read-only): the length of the section in beats, as decided by `bars` or the first layer. A section without layers counts as one bar.
+* `double frames_per_beat` (read-only): the length of a beat in audio frames of the engine, to schedule something of your own with functions such as `sound::set_state_time`.
 
 ## music_layer
+* `string name`: the name that was given to `add_layer()`.
 * `bool enabled`: set this to false to silence the layer whatever the intensity is.
-* `float volume`: how loud the layer is, in the units of the engine, so in decibels from -100 to 0 in the default one.
+* `float volume`: how loud the layer is, in the units of the engine, so in decibels from -100 to 0 in the default one. If you don't pass it to `add_layer()`, it is the full volume.
 * `float intensity`: see `add_layer()`.
 * `sound@ source` and `mixer@ output`: the sound, and a mixer to which effects for only this layer can be added.

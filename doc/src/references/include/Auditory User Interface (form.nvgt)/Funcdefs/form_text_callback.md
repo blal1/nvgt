@@ -10,4 +10,4 @@ Translates a text that a form says by itself.
 string: the text to use.
 
 ## Remarks:
-Assign the function to `form_text_translator`.
+Assign the function to `form_text_translator`. It's called by `form_text`, which replaces `%0` afterwards, so leave it in the text.
