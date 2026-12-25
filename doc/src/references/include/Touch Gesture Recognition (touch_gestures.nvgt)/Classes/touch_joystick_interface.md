@@ -18,7 +18,7 @@ These properties are read only:
 * float strength: how far the stick is from the center, from 0.0 to 1.0.
 * int direction: the direction from the `swipe_touch_directions` enum, or -1 if the stick is centered.
 
-If you remove this interface from its manager while a finger may be on it, call `force_release_all()`, which centers the stick and releases its keys.
+If you remove this interface from its manager while a finger is on it, the stick is centered and its keys are released at the next event of that finger. Call `force_release_all()` to do so at once.
 
 These can be changed:
 * float radius = 0.15: how far the finger must move for full strength, as a fraction of the shortest side of the window.

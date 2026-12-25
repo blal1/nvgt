@@ -1,11 +1,12 @@
 # Touch Gesture Recognition (touch_gestures.nvgt)
-This include extends touch.nvgt with a more precise recognition of gestures. Besides taps and swipes it knows drags, pinches, rotations, circles, swipes from the edge of the screen, and gestures made while another finger is held. It also contains an on-screen joystick and exploring by touch, as in a screen reader.
+This include extends touch.nvgt with a more precise recognition of gestures. Besides taps and swipes it knows drags, pinches, rotations, circles, swipes from the edge of the screen, and gestures made while another finger is held. It also contains an on-screen joystick, buttons and exploring by touch, as in a screen reader.
 
 `#include "touch_gestures.nvgt"`
 
 * `touch_gesture_interface`: receives gestures through methods that you override.
 * `touch_gesture_keyboard_interface`: presses keys when gestures are made.
 * `touch_joystick_interface`: an analog stick under the finger.
+* `touch_button_interface`: a button that is down as long as a finger is on it.
 * `touch_explore_interface`: items on the screen that the user finds by sliding a finger.
 * `touch_gesture`: describes a gesture.
 * `touch_gesture_recognizer`: the detection itself, with its settings.

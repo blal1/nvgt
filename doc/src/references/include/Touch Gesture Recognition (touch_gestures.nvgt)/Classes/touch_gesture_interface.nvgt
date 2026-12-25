@@ -22,7 +22,7 @@
 		void on_raw_finger(touch_screen_finger@ finger, touch_finger_phase phase);
 		The recognizer property can be used to adjust the detection, see touch_gesture_recognizer.
 		Interfaces from this include can be used in the same manager as those from touch.nvgt. Each one tracks its own fingers, so 2 thumbs can be used independently if each has its own area.
-		If you remove an interface from its manager while fingers may be on it and intend to add it again, call its force_release_all method, which cancels the gestures in progress.
+		If you remove an interface from its manager while fingers are on it, its gestures are cancelled at the next event of these fingers. Call its force_release_all method to cancel them at once.
 		If a screen reader such as VoiceOver or TalkBack is active, or for gestures that the system reserves such as swipes from the edges of the screen, the system may handle touches before your game can receive them. Always offer an alternative to edge swipes and to gestures using 3 fingers or more.
 */
 

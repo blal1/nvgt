@@ -17,9 +17,11 @@ The key goes down when the gesture is recognized and up when the finger is lifte
 * Taps: single_tap, double_tap, tripple_tap (with two p's), 4_tap and 5_tap.
 * Swipes: swipe_left, swipe_right, swipe_up and swipe_down.
 * Diagonal swipes: swipe_up_left, swipe_up_right, swipe_down_left and swipe_down_right. They require `touch_enable_8_way_swipes` to be true. If no key is assigned to a diagonal swipe, the nearest of the four main directions is used.
-* Flicks, which are fast swipes: flick_left, flick_right, flick_up and flick_down. The number of fingers is always written as 1f. If no key is assigned to a flick, it counts as a swipe.
-* Compound swipes, with the directions in order: for example swipe_down_right for an L. The number of fingers is always written as 1f. The key goes down and up again when the finger is lifted. Note that the first direction alone also presses the key of the simple swipe.
+* Flicks, which are fast swipes: flick_left, flick_right, flick_up and flick_down. If no key is assigned to a flick, it counts as a swipe.
+* Compound swipes, with the directions in order: for example swipe_down_right for an L. The key goes down and up again when the finger is lifted. Note that the first direction alone also presses the key of the simple swipe.
 * long_press.
+
+If no key is assigned to a flick or compound swipe with several fingers, the one of the same name that ends with 1f is used.
 
 ## Taps with several meanings:
 If you assign keys to both a single tap and a double tap with the same number of fingers, the single tap is only recognized once no second tap has followed for `touch_gesture_manager::tap_max_delay` milliseconds. As the finger has already been lifted by then, its key goes down and right up again. The same goes for a double tap if there is also a triple tap.
