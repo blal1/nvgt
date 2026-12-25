@@ -11,3 +11,5 @@ float[]@: the audio in the packet, with the samples of the channels taking turns
 
 ## Remarks:
 If the packet is not valid the decoder stays as it was, and `SOUNDSYSTEM_LAST_ERROR` is set to `AUDIO_ERROR_STATE_INVALID_DATA`. Treat it as lost in that case.
+
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.

@@ -9,6 +9,9 @@ Get a commit by its id.
 ## Returns:
 git_repository_commit@: the commit, or null if there is none with this id.
 
+## Remarks:
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 #pragma console

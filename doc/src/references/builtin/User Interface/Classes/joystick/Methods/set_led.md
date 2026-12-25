@@ -18,6 +18,8 @@ To find out in advance whether the controller has such a light, check the `has_l
 
 Never use the light as the only way to tell the player something, because many players can't see it.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 void main() {

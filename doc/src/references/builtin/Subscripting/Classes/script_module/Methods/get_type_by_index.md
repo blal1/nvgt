@@ -8,3 +8,6 @@ Get a class or interface of the module by its index.
 
 ## Returns:
 script_type@: the type, or null if the index is out of range.
+
+## Remarks:
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.

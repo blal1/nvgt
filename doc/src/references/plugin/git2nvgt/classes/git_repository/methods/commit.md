@@ -30,6 +30,8 @@ The first line of the message is its summary. Leave an empty line after it if yo
 
 This doesn't check whether anything has changed, so calling it without adding files creates a commit with the same contents as the previous one.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 #pragma console

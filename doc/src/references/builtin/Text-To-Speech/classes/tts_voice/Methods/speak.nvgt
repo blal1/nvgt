@@ -10,6 +10,7 @@
 		This method returns at once, while the text is still being spoken. If interrupt is false and the voice is already speaking, the text is spoken afterwards.
 		An empty text returns false, and don't rely on it to interrupt what is being said. Use `stop()` for that.
 		Changes to the rate, pitch and volume apply to texts that are spoken afterwards, not to the one that is being spoken.
+		If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
 */
 
 // Example:

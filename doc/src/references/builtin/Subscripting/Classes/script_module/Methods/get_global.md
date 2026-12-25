@@ -11,3 +11,5 @@ any@: an any holding the value, or null if the index is out of range.
 
 ## Remarks:
 Integers are given as int64 and floats as double, as an any can't give back narrower numbers, so retrieve them into variables of those types. Objects are given as handles.
+
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.

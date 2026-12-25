@@ -14,6 +14,8 @@ graphic@: the image, or null if the file is missing or isn't a valid BMP image.
 ## Remarks:
 With a pack, null is also returned if the pack is null or hasn't been opened. See `load_surface()` to load an image of any supported type.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 void main() {

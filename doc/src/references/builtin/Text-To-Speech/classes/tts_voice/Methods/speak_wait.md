@@ -15,6 +15,8 @@ This method is a blocking version of `speak()`. It will not return until the spe
 
 On Linux, this depends on the events that Speech Dispatcher sends, see `tts_voice`. The method also returns if the text is canceled, or if the connection to Speech Dispatcher is lost.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```nvgt
 void main() {

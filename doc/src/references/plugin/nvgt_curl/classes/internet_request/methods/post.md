@@ -16,6 +16,8 @@ An empty payload isn't sent as a POST, the request then becomes a GET. If the re
 
 This is a convenience method that sets the URL, payload, and optionally the output path, then starts the request. For JSON APIs, remember to set the `Content-Type` header to `application/json` before calling this method.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```nvgt
 #pragma plugin nvgt_curl

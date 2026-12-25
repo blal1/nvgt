@@ -12,6 +12,8 @@ bool: true on success, false if there is no window or the change failed.
 ## Remarks:
 On some platforms, the change is completed a moment after this function has returned.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 void main() {

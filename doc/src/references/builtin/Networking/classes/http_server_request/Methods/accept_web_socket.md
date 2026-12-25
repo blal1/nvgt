@@ -12,3 +12,5 @@ Check is_web_socket and the path first, and answer with respond() to refuse. If 
 The web_socket belongs to the script, and remains open when the server stops. In the game loop, check with `poll(0, SOCKET_SELECT_READ)` whether something has arrived before calling receive_frame(), which waits otherwise. Answer pings with a pong, and drop the connection when a close frame arrives or an exception is thrown.
 
 Browsers let every website connect to web sockets. If only your own pages should be able to, compare the `Origin` header with their address before accepting.
+
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.

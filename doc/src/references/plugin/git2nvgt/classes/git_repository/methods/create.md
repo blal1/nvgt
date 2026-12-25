@@ -12,6 +12,8 @@ int: 0 on success, or a negative error code. If this object has a repository ope
 ## Remarks:
 If the directory has files in it already, they are kept, but you still need to add them. If it is a repository already, that one is opened and nothing is lost.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 #pragma console

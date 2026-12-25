@@ -14,6 +14,8 @@ The text must be exactly what `get_voice_language()` returns for the voices, inc
 
 The indices of the voices change to match the shorter list, and another voice is selected if the current one is not part of it. If no voice matches, the list is empty and nothing can be spoken until you call this method again, so check the return value.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 void main() {

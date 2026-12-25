@@ -29,6 +29,8 @@ To move backward, pass a negative offset converted to uint, such as `uint(-10)`.
 
 Close each stream when you are done with it.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 #pragma namespace sound new_audio

@@ -18,6 +18,8 @@ If a previous request has completed, calling `perform()` again repeats it, after
 
 If you created the `internet_request` with `autoperform = false`, you must call this method to start the request.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```nvgt
 #pragma plugin nvgt_curl

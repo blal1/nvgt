@@ -16,6 +16,8 @@ physics_tapered_cylinder_shape@: the new shape, or null if it could not be creat
 ## Remarks:
 Like a cylinder, it stands along the y axis of the shape. Use it for shapes such as buckets, lamp shades and traffic cones.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 void main() {

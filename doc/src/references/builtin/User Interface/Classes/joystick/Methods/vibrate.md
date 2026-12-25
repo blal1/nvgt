@@ -20,6 +20,8 @@ Vibration needs your game to call `wait()` regularly, or it might not stop at th
 
 The `can_vibrate` property tells in advance whether the controller has these motors.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 void main() {

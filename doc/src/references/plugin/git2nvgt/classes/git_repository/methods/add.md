@@ -12,6 +12,8 @@ int: 0 on success, or a negative error code, for example -3 if the file doesn't 
 ## Remarks:
 This works both for new files and for ones that have changed. If you change a file after adding it, add it again. To add many files, use add_all().
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 #pragma console

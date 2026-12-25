@@ -12,6 +12,8 @@ int: 0 on success, or a negative error code.
 ## Remarks:
 The file in the working directory is not deleted, and remains in earlier commits.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 #pragma console

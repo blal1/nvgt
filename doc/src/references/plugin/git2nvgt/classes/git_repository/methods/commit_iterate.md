@@ -20,6 +20,8 @@ Upper and lower case letters are different in the filters. The time filters use 
 
 A repository without commits gives an iterator that finds nothing.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 #pragma console

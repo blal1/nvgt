@@ -15,3 +15,5 @@ script_function@: the compiled function, or null if the code didn't compile.
 
 ## Remarks:
 This is handy for running a line of code typed by a user, such as in a debug console.
+
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.

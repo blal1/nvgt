@@ -12,6 +12,8 @@ git_repository_commit@: the parent, or null if there is none with this index.
 ## Remarks:
 Parent 0 is the previous commit on the same branch. A commit that merged another branch has the last commit of that branch as parent 1.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 #pragma console

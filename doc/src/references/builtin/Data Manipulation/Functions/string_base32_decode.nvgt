@@ -8,6 +8,7 @@
 	## Remarks:
 		If the text was typed by a person, pass it to string_base32_normalize first, which converts it to uppercase and removes the spaces and hyphens.
 		You can learn more about the base32 format [here](https://en.wikipedia.org/wiki/Base32).
+		If the text is invalid, only what comes before the mistake is decoded, and `get_last_error()` returns `LAST_ERROR_INVALID_DATA`.
 */
 
 // Example:

@@ -12,3 +12,5 @@ bool: true on success, false if the gamepad doesn't have this sensor, no gamepad
 
 ## Remarks:
 All sensors are off at first, because they use the battery of the gamepad. Turn on what you need again after every call to `set`, which opens the gamepad anew.
+
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.

@@ -10,3 +10,6 @@ Load bytecode saved with get_bytecode() into the module, replacing any code it h
 
 ## Returns:
 int: 0 or more on success, or a negative value if the bytecode couldn't be loaded.
+
+## Remarks:
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.

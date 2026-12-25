@@ -21,6 +21,8 @@ Never put the password of an email account into a program that you give to other
 
 Note: Many email providers require app-specific passwords or have additional security requirements for SMTP access.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```nvgt
 #pragma plugin nvgt_curl

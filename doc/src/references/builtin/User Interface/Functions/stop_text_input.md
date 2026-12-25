@@ -9,6 +9,8 @@ bool: true if text input was successfully stopped, false otherwise.
 ## Remarks:
 Call this function when you're done accepting text input from the user. On platforms with on-screen keyboards, this will hide the virtual keyboard.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 void main() {

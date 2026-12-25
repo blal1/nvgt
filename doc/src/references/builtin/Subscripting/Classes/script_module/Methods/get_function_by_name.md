@@ -8,3 +8,6 @@ Find a function of the module by its name.
 
 ## Returns:
 script_function@: the function, or null if the module has no function with that name or has several, in which case use get_function_by_decl().
+
+## Remarks:
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.

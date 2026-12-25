@@ -15,6 +15,7 @@
 		* An object that NVGT provides is kept if the variable is a handle. Otherwise it is copied, and if its class doesn't allow this, the variable keeps the new object. So use a handle for a sound that should continue to play.
 		* A shared class or interface can't be changed.
 		* An exception is thrown if the module is running, for example because it called the function of the game that reloads it. This includes the module of the game itself, for which there is script_reload().
+		If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
 */
 
 // Example:

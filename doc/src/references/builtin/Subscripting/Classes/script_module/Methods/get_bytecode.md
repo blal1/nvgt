@@ -11,3 +11,5 @@ string: the bytecode, or an empty string if it couldn't be saved.
 
 ## Remarks:
 Bytecode can only be loaded by a build of NVGT that registers exactly the same functions and types, so it isn't suitable for storing code that must keep working across versions of NVGT.
+
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.

@@ -11,3 +11,5 @@ bool: true on success, false otherwise.
 
 ## Remarks:
 You should not need this. Adding a file to the pack after moving the position damages the pack.
+
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.

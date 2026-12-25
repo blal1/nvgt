@@ -15,3 +15,5 @@ bool: true if the file was read, or false if it can't be opened, for example bec
 Settings that the layer already has remain unless the file contains them too, so several files can be loaded one after the other.
 
 An exception is thrown if the contents aren't valid or the format is unknown. In that case nothing has changed. Use try and catch if players can edit the file.
+
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.

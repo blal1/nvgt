@@ -14,3 +14,5 @@ bool: true if the server runs, false if the address can't be used, for example b
 If the server is already running, it is stopped first.
 
 To use HTTPS, set the certificate property before.
+
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.

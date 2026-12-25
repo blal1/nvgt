@@ -8,3 +8,6 @@ Find the index of an imported function by its declaration.
 
 ## Returns:
 int: the index, or a negative value if the module doesn't import such a function.
+
+## Remarks:
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.

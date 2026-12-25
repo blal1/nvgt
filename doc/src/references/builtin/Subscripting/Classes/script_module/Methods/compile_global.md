@@ -11,3 +11,6 @@ Compile a single global variable and add it to the already built module.
 
 ## Returns:
 int: 0 or more on success, or a negative value if the code didn't compile.
+
+## Remarks:
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.

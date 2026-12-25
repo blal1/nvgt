@@ -14,6 +14,8 @@ The current rate, pitch and volume are applied to the new voice, without their f
 
 If you save the choice of the player, save the name of the voice and look up its index when the game starts. The index of a voice can change when voices are installed or removed.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 void main() {

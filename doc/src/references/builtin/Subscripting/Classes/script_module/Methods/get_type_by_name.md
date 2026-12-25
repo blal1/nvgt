@@ -8,3 +8,6 @@ Get a class, interface or enum of the module by its name.
 
 ## Returns:
 script_type@: the type, or null if the module has none with this name.
+
+## Remarks:
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.

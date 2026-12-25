@@ -11,6 +11,7 @@
 		Integer return values are stored as int64 and floats as double, so retrieve them into variables of those types. Arguments are converted to the parameter types where possible, and handles and objects must be of the parameter's class or derive from it.
 		Calling a script_function directly, as in `func(args)`, does the same as call().
 		Reference parameters of primitive types such as int and float work too. Pass a value for every parameter, including the `&out` ones. After the call, the dictionary holds the new values of the `&out` and `&inout` parameters under the same keys. For example, if parameter 2 is `int&out b`, `result.get("2", value)` gets what the function stored in it.
+		If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
 */
 
 // Example:

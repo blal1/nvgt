@@ -15,6 +15,8 @@ physics_cylinder_shape@: the new shape, or null if it could not be created, such
 ## Remarks:
 Like a capsule, a cylinder stands along the y axis of the shape, so rotate its body to stand it up in a z up world. Cylinders suit barrels, pillars and wheels.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 void main() {

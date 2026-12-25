@@ -14,6 +14,8 @@ graphic@: the new image, or null if the size is negative or the format is PIXELF
 ## Remarks:
 See the graphic class for an example.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 void main() {

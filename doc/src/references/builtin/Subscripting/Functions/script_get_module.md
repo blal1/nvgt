@@ -14,3 +14,5 @@ script_module@: the module, or null if mode is 0 and there is no module with the
 A mode of 2 throws an exception if the existing module is running, such as nvgt_game.
 
 See script_module for an example.
+
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.

@@ -20,6 +20,8 @@ If the connection fails, check the `last_error` property for details. If a passw
 
 The password is sent as that of the default user. To log in as another user of a Redis server with access control lists, connect without a password and then call `execute()` with AUTH, the name and the password.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 #pragma plugin redis

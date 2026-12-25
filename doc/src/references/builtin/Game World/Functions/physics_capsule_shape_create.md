@@ -14,6 +14,8 @@ physics_capsule_shape@: the new shape, or null if it could not be created, such 
 ## Remarks:
 A capsule stands along the y axis of the shape, so to make one stand up in the world, where z is up, give its body a rotation of 90 degrees around the x axis such as `quaternion_from_axis_angle(vector(1, 0, 0), 1.5707964)`. Capsules are a very good approximation of a standing person, since they slide smoothly along walls and up steps.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 void main() {

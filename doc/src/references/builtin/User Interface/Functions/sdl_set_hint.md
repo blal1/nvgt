@@ -16,6 +16,8 @@ SDL is the library NVGT uses for windows and input, and hints are its settings f
 
 Some hints must be set before the window is created to take effect.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 void main() {

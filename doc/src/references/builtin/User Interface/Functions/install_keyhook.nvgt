@@ -10,6 +10,7 @@
 		The function is meant for JAWS only. If players of other screen readers miss a key, choose another key or let them configure it.
 		If the keyhook is already installed, it is uninstalled and then installed again.
 		Installing the hook also sends a release of the insert key to the system, so that insert can't remain stuck.
+		If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
 */
 
 // Example:

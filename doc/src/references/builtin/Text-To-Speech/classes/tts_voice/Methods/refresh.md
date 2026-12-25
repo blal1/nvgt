@@ -11,6 +11,8 @@ A tts_voice object builds its list of voices when it is created, and that list, 
 
 On Linux, it can take a good part of a second to list the voices of Speech Dispatcher, so this happens only for the first tts_voice object. Later ones begin with the same list, or with that of the last refresh.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 void main() {

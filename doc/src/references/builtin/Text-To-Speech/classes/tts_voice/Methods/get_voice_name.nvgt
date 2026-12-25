@@ -7,6 +7,7 @@
 		string: the name of the voice, or an empty string if the index is invalid.
 	## Remarks:
 		Index 0 is normally the fallback voice that is built into NVGT, and the voices of the system follow. The index of the selected voice is in the `voice` property.
+		If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
 */
 
 // Example:

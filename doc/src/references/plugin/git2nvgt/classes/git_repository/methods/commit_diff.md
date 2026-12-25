@@ -27,6 +27,8 @@ The formats are:
 
 The first commit of a repository has no parent to compare it to, so this method can't show what it contains.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 #pragma console

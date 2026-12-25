@@ -14,6 +14,8 @@ The text comes from the speech engine, and its form is not the same for all engi
 
 This method is useful for filtering voices by language when building voice selection interfaces.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```nvgt
 void main() {

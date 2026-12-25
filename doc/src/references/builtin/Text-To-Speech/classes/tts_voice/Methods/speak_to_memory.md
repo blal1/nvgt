@@ -14,6 +14,8 @@ You can save this to disk, send it over a network or load it with the `load_memo
 
 Silence at the beginning and end is removed. This fails if the engine cannot provide its audio, which is the case for the speechd engine on Linux.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 void main() {

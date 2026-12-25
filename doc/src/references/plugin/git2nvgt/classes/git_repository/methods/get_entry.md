@@ -12,6 +12,8 @@ git_repository_entry@: the file, or null if the position is too high.
 ## Remarks:
 The entry is a copy, so it stays usable after the index was changed or the repository was closed, but it doesn't change along with the index. Get it again to see the changes.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 #pragma console

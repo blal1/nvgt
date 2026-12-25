@@ -14,6 +14,8 @@ After restoring a state, the generator produces the same sequence of random numb
 
 The state must have been saved while a generator of the same class was the default one. The string doesn't have to come from the same run of the program, so you can write it to a file.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 void main() {

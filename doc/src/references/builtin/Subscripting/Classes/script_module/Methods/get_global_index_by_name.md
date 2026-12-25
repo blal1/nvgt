@@ -8,3 +8,6 @@ Find the index of a global variable by its name.
 
 ## Returns:
 int: the index of the global, or a negative value if there is none.
+
+## Remarks:
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.

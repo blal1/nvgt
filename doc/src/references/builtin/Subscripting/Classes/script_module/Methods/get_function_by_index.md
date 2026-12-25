@@ -11,3 +11,5 @@ script_function@: the function, or null if the index is out of range.
 
 ## Remarks:
 Together with get_function_count(), this lets every function of the module be listed.
+
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.

@@ -9,3 +9,6 @@ Bind one imported function to a function of your choice.
 
 ## Returns:
 int: 0 or more on success, or a negative value on failure.
+
+## Remarks:
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.

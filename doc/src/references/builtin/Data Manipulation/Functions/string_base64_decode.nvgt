@@ -13,6 +13,7 @@
 			* STRING_BASE64_PADLESS: Allows decoding even if the string does not end with = padding characters.
 			* STRING_BASE64_URL_PADLESS: Both of the above.
 		You can learn more about base64 [here.](https://en.wikipedia.org/wiki/Base64)
+		If the text is invalid, only what comes before the mistake is decoded, and `get_last_error()` returns `LAST_ERROR_INVALID_DATA`.
 */
 
 // example:

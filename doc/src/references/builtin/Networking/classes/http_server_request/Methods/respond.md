@@ -13,3 +13,5 @@ bool: true if the answer is being sent, false if the request was answered alread
 
 ## Remarks:
 The answer is sent in the background, so true doesn't mean that the client received it. The body isn't sent in response to a HEAD request or with the statuses 204 and 304.
+
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.

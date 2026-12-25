@@ -13,3 +13,5 @@ bool: true if the data was successfully added, false otherwise.
 
 ## Remarks:
 This only works while the pack is open in append or create mode.
+
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.

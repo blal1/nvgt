@@ -12,6 +12,8 @@ bool: true if speech was successful, false otherwise.
 ## Remarks:
 This method combines the interrupt behavior of `speak_interrupt()` with the blocking behavior of `speak_wait()`. It will stop any currently playing speech, begin speaking the new text, and block until the new speech completes. This is useful when you need to deliver an urgent message that cannot wait for previous speech to finish.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```nvgt
 void main() {

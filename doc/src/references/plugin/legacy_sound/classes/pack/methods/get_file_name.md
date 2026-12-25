@@ -11,3 +11,5 @@ string: the name of the file if found, or an empty string if not.
 
 ## Remarks:
 The index you pass to this function is the same index you'd use to access an element in the return value from `pack::list_files()`.
+
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.

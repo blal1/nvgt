@@ -7,6 +7,7 @@
 		bool: True on success, or false if the string doesn't hold a state of the right size, in which case the generator is unchanged.
 	## Remarks:
 		Only the size of the state is checked. The random_pcg and random_xorshift classes have states of the same size, so passing one the state of the other succeeds, but doesn't give meaningful results.
+		If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
 */
 
 // Example:

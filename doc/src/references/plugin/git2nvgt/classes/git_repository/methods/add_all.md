@@ -22,6 +22,8 @@ The first version only handles files that are new or have changed in the working
 
 Without a callback, files that were deleted from the working directory stay in the index. Call remove() for each of them.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 #pragma console

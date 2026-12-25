@@ -11,3 +11,5 @@ float[]@: audio to play in place of the lost packet, or an empty array if the du
 
 ## Remarks:
 This hides the loss of a packet or two quite well. When called repeatedly the audio fades to silence.
+
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.

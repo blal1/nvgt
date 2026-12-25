@@ -15,6 +15,8 @@ This changes what `get_key_name()` returns for the key and which name `get_key_c
 
 The custom name remains until the program ends or until you set a different one. The original name isn't kept, so store the result of `get_key_name()` first if you want to restore it.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 void main() {

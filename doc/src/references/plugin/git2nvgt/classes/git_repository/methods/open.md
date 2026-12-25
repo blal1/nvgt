@@ -12,6 +12,8 @@ int: 0 on success, or a negative error code. If this object has a repository ope
 ## Remarks:
 The path must be that of the repository itself. Directories above it are not searched.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 #pragma console

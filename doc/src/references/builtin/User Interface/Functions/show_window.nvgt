@@ -13,6 +13,7 @@
 		This window doesn't do any event processing by itself. As such, you have to create a loop in order to keep it alive, calling wait() or refresh_window() regularly. The window disappears when your script ends.
 		Screen readers speak the title when the window appears. If you want to speak something at the beginning, wait for a moment first, as the example does, or one of the two messages might be cut off.
 		This function must only be called on your application's main thread. Running it on another thread, for example with the async class, can crash the program, particularly on MacOS.
+		If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
 */
 
 // Example:

@@ -8,6 +8,7 @@
 	## Remarks:
 		The shape this is called on is not changed. Unless the scale is 1, the result is usually a shape of type PHYSICS_SHAPE_DECORATED and sub type PHYSICS_SHAPE_SCALED that wraps the original, so it can't be cast to the kind of shape it was made from. A scale that `is_valid_scale()` says the shape can't take is approximated, see `make_scale_valid()`.
 		This makes it easy to use one shape at several sizes, but if a shape of a particular size is all that's needed, creating it at that size is faster to simulate.
+		If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
 */
 
 // Example:

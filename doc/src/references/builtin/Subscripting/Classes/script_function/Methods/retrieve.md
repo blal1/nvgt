@@ -8,3 +8,5 @@ bool: true if the signature of the funcdef matched the function and the handle w
 
 ## Remarks:
 Pass the handle with @, as in `func.retrieve(@my_funcdef_handle)`. Calling through the handle is as fast as calling any other function and needs no dictionaries, which makes it the best way to call a function many times. The return and parameter types must match exactly. See script_module for an example.
+
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.

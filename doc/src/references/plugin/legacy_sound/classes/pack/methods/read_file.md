@@ -14,6 +14,8 @@ string: the data. It is shorter than requested if the file ends earlier, and emp
 ## Remarks:
 The pack must be open in read mode.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 #pragma namespace sound new_audio

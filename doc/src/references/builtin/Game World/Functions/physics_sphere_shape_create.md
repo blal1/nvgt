@@ -13,6 +13,8 @@ physics_sphere_shape@: the new shape, or null if it could not be created, such a
 ## Remarks:
 A sphere is the cheapest shape to simulate and rolls realistically, which makes it good for balls, grenades and other small projectiles.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 void main() {

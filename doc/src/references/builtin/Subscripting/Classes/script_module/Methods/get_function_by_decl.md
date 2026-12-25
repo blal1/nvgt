@@ -11,3 +11,5 @@ script_function@: the function, or null if the module has no function with that 
 
 ## Remarks:
 This is safer than get_function_by_name(), as it also checks the return and parameter types, which must be right for the call to work.
+
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.

@@ -13,6 +13,8 @@ Text input mode processes keyboard input differently than raw key events. While 
 
 Call `stop_text_input()` when you're done accepting text input.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 void main() {

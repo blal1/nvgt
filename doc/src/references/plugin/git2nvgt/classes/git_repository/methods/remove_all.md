@@ -19,3 +19,5 @@ int: 0 on success, or a negative error code.
 The files in the working directory are not deleted.
 
 The first version only handles files that are new or have changed in the working directory since they were last added. With a callback, all files that match the patterns are passed to it, whether or not they have changed. To remove a single file whether or not it has changed, use remove().
+
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
