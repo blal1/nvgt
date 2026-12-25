@@ -10,7 +10,7 @@ This is an enumeration of possible flags to be passed to `message_box()`, `alert
 ## Remarks:
 Combine flags with the | operator. The first three usually decide which icon is shown and which sound the system plays, depending on the platform. Only use one of them at a time.
 
-The buttons are arranged from left to right by default on Windows and MacOS. This is also the order in which the tab key goes through them. On Windows, `alert()` and `question()` always use the order of the system, so the last two flags have no effect on them.
+The buttons are arranged from left to right by default on Windows and MacOS. This is also the order in which the tab key goes through them. On Windows, `alert()` and `question()` always use the order of the system, so the last two flags have no effect on them. On Linux, they never have an effect.
 
 `input_box()` and `info_box()` also have an argument for flags, but these dialogs have no options, so it is ignored.
 

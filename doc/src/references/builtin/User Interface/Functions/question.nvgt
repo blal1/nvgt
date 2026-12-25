@@ -10,8 +10,9 @@
 		int: 1 for yes, 2 for no, 3 for cancel, or -1 if the dialog couldn't be shown or if the user closed it in another way.
 	## Remarks:
 		Don't use the result as if it was a bool, because no is not 0. Compare it with the number of the answer you expect, and treat everything else as no when the action can't be undone.
-		The escape key is only connected to a button when there is a cancel button. On Windows, it also closes a dialog that has none, and the result is then -1.
-		On Windows, the names of the buttons are in the user's language, and ctrl+c copies the title, the text and the names of the buttons. On other systems, the names of the buttons are always English. For names in the language of your game, use `message_box()`.
+		The escape key is only connected to a button when there is a cancel button. On Windows and Linux, it also closes a dialog that has none, and the result is then -1.
+		The names of the buttons are in the user's language. They come from the system if it provides them, otherwise NVGT translates them itself into about 40 languages, and uses English for the others. On Windows, ctrl+c copies the title, the text and the names of the buttons.
+		On Linux, the dialog is shown by zenity or kdialog, which the Orca screen reader can read. If the user has neither of them, SDL draws a simpler one that screen readers can't read. For names in the language of your game, use `message_box()`.
 		In BGT, this function returned 0 if it failed.
 		This function must only be called on your application's main thread. Running it on another thread, for example with the async class, can crash the program, particularly on MacOS.
 */

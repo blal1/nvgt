@@ -11,6 +11,7 @@
 	## Remarks:
 		An empty result can also mean that the user pressed OK without typing anything. If you need to tell the difference, call `get_last_error()` right after this function. It returns -12 if the user canceled.
 		The result is always a string. To ask for a number, check it with `is_digits()` and convert it with `parse_int()`, as the example does.
+		The names of the buttons are in the user's language.
 		This function must only be called on your application's main thread. Running it on another thread, for example with the async class, can crash the program, particularly on MacOS.
 		On Linux, this function requires either zenity or kdialog to be installed on the user's system, zenity being used if both are available. Most desktop environments include one of them.
 */
