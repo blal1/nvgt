@@ -1,0 +1,74 @@
+// Tests that the games in extra/samples work, and that the programs of the online game are the same as in the manual. AI-generated.
+const string samples_folder = "../extra/samples/";
+void test_samples_games() {
+	string[] games = {"card_game", "platformer", "racing_game", "rhythm_game", "text_adventure"};
+	process@[] running;
+	for (uint i = 0; i < games.length(); i++) running.insert_last(run({SCRIPT_EXECUTABLE, samples_folder + games[i] + ".nvgt", "--", "test"}, PROCESS_CAPTURE | PROCESS_STDERR_TO_STDOUT | PROCESS_BACKGROUND));
+	string failed;
+	for (uint i = 0; i < games.length(); i++) {
+		string printed = running[i].read();
+		if (!printed.trim_whitespace().ends_with("All tests passed.")) failed += games[i] + ": " + printed.substr(printed.length() > 1000 ? printed.length() - 1000 : 0) + "\n";
+	}
+	assert(failed.empty(), failed);
+}
+
+const string[] samples_harbor_files = {"harbor.json", "harbor_office.nvgt", "harbor_world.nvgt", "harbor_test.nvgt", "harbor.nvgt"};
+void test_samples_harbor_page() {
+	string page = file_get_contents("../doc/src/manual/projects_and_distribution/Online Game Project - The Harbor.md").replace("\r", "");
+	assert(!page.empty());
+	for (uint i = 0; i < samples_harbor_files.length(); i++) {
+		string program = file_get_contents(samples_folder + "harbor/" + samples_harbor_files[i]).replace("\r", "");
+		assert(!program.empty() and page.find("```" + (i > 0 ? "nvgt" : "") + "\n" + program + "```\n") >= 0, samples_harbor_files[i] + " differs from the manual");
+	}
+	script_module@ client = script_get_module("samples_harbor_client", 1); // The other programs run in the next test, but this one needs a player.
+	client.set_access_mask(0xffffffff);
+	string[] errors;
+	client.add_section("harbor.nvgt", file_get_contents(samples_folder + "harbor/harbor.nvgt"));
+	int result = client.build(errors);
+	client.discard();
+	assert(result >= 0, join(errors, "\n"));
+}
+
+process@ samples_harbor_start(const string&in folder, const string&in program) {
+	return run({SCRIPT_EXECUTABLE, folder + "/" + program + ".nvgt"}, PROCESS_CAPTURE | PROCESS_BACKGROUND);
+}
+// Waits until a server has written into its log that it is open for the given time.
+void samples_harbor_wait(const string&in folder, const string&in kind, int times) {
+	timer t;
+	while (t.elapsed < 10000) {
+		wait(50);
+		string[]@ logs = find_files(folder + "/logs/" + kind + "-*.log");
+		if (logs.length() > 0 and file_get_contents(folder + "/logs/" + logs[0]).count(" is open on port ") >= times) return;
+	}
+	throw("the " + kind + " of the harbor doesn't start");
+}
+
+// Plays through the online game as its manual page describes, which takes half a minute.
+const int test_samples_harbor_level = 3;
+void test_samples_harbor() {
+	string folder = "tmp/harbor";
+	directory_delete(folder, true);
+	assert(directory_create(folder));
+	for (uint i = 1; i < samples_harbor_files.length(); i++) assert(file_copy(samples_folder + "harbor/" + samples_harbor_files[i], folder + "/" + samples_harbor_files[i], true));
+	assert(file_put_contents(folder + "/harbor.json", """{"office_port": 34975, "world_port": 34976, "public": false, "secret": "0123456789abcdef0123456789abcdef", "admins": ["Kim"], "moderators": []}"""));
+	process@ office = samples_harbor_start(folder, "harbor_office"), world = samples_harbor_start(folder, "harbor_world");
+	string first, second;
+	try {
+		samples_harbor_wait(folder, "office", 1);
+		samples_harbor_wait(folder, "world", 1);
+		first = samples_harbor_start(folder, "harbor_test").read();
+		world.wait(); // The test has stopped it.
+		@world = samples_harbor_start(folder, "harbor_world");
+		samples_harbor_wait(folder, "world", 2);
+		second = samples_harbor_start(folder, "harbor_test").read();
+	} catch {
+		first += get_exception_info();
+	}
+	world.kill();
+	office.kill();
+	world.wait();
+	office.wait();
+	directory_delete(folder, true);
+	assert(first.find("50 checks, 0 failed.") >= 0, first);
+	assert(second.find("4 checks, 0 failed.") >= 0, second);
+}
