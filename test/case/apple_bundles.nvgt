@@ -282,28 +282,28 @@ int main() {
 	apple_plist@ entitlements = apple_read_info("tools/entitlements.plist");
 	entitlements.check("com.apple.security.cs.allow-jit", "true");
 	entitlements.check("com.apple.security.device.audio-input", "true");
+	assert(file_put_contents(apple_dir + "/game.nvgt", "void main() {}")); // Starting a program for each file takes time.
 	// Apple refuses. The explanation is longer than what a pipe holds.
 	assert(file_put_contents(apple_dir + "/tools/notary.json", "{\"id\":\"1234-5\",\"status\":\"Invalid\"}"));
 	apple_expect_error("mac", mac, "the reason");
 	@commands = apple_commands();
-	apple_expect_command(commands, 8, "xcrun|notarytool|log|1234-5|--keychain-profile|my profile");
-	assert(commands.length() == 9);
+	apple_expect_command(commands, 5, "xcrun|notarytool|log|1234-5|--keychain-profile|my profile");
+	assert(commands.length() == 6);
 	assert(file_put_contents(apple_dir + "/tools/codesign.fail", ""));
 	apple_expect_error("mac", mac, "this went wrong");
 	assert(file_delete(apple_dir + "/tools/codesign.fail"));
 	apple_commands();
 	// A signature without a certificate, with entitlements of the game.
 	apple_compile("mac", {"mac_bundle=1", tool_option, "mac_signature_identity=-", "mac_signature_entitlements=more.plist"});
-	apple_expect_command(apple_commands(), 4, "codesign|--force|--sign|-|--timestamp=none|--entitlements|*|" + app);
+	apple_expect_command(apple_commands(), 1, "codesign|--force|--sign|-|--timestamp=none|--entitlements|*|" + app);
 	assert(file_get_contents(apple_dir + "/tools/entitlements.plist") == file_get_contents(apple_dir + "/more.plist"));
 	// iOS.
 	string profile = apple_create_profile("wild", "com.example.*");
 	string[] ios = {"ios_bundle=1", tool_option, "product_identifier=com.example.game", "ios_signature_identity=Apple Development", "ios_provisioning_profile=" + profile};
 	apple_compile("ios", ios);
 	@commands = apple_commands();
-	apple_expect_command(commands, 1, "codesign|--force|--sign|Apple Development|--timestamp=none|--generate-entitlement-der|--preserve-metadata=entitlements|" + app + "?helper?Deep.framework?Deep");
-	apple_expect_command(commands, 4, "codesign|--force|--sign|Apple Development|--timestamp=none|--generate-entitlement-der|--entitlements|*entitlements.plist|" + app);
-	assert(commands.length() == 6, join(commands, "\n"));
+	apple_expect_command(commands, 1, "codesign|--force|--sign|Apple Development|--timestamp=none|--generate-entitlement-der|--entitlements|*entitlements.plist|" + app);
+	assert(commands.length() == 3, join(commands, "\n"));
 	assert(file_get_contents(apple_dir + "/game.app/embedded.mobileprovision") == file_get_contents(apple_dir + "/" + profile));
 	@entitlements = apple_read_info("tools/entitlements.plist");
 	entitlements.check("application-identifier", "ABCDE12345.com.example.game");

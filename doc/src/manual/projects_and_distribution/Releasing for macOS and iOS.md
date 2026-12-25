@@ -33,7 +33,7 @@ Embed your sounds with `#pragma embed`. Leave out all plugins for iOS, because t
 
 The icon is a picture that you set with the option `product_icon`, for example `product_icon = icon.png`. NVGT makes all the sizes that macOS and iOS want from this one file. It must be a square .png or .bmp file with at least 1024 by 1024 pixels. On iOS nothing in an icon can be transparent, so such places become white, and the system rounds the corners by itself. Android has its own icon, which this option doesn't change.
 
-If you can't see, ask somebody to describe the result, best on the home screen of a real phone, where it's small.
+If you can't see the picture, ask somebody to describe the result, best on the home screen of a real phone, where it's small.
 
 ### Texts about permissions
 
@@ -45,7 +45,9 @@ microphone_usage = Night Orchard records your voice for the high score list.
 
 Reading `motion_sensor` doesn't need a text according to Apple's documentation, which asks for one for step counters and similar functions. If iOS or the App Store demands it nevertheless, set `ios_motion_usage`.
 
-Then compile:
+### Compiling
+
+Now compile the game:
 
 ```
 nvgt -c -p mac orchard.nvgt
@@ -229,7 +231,7 @@ The file Info.plist in the application describes the game to iOS. NVGT writes wh
 * `ios_devices`: iphone, ipad or both.
 * `ios_orientations`: in which directions the player can hold the device. The names are portrait, portrait_upside_down, landscape_left and landscape_right, and by default all are allowed. Gestures and motion sensors depend on it, so a game that is played in one position should name only this one.
 * `product_icon`: the icon.
-* `microphone_usage` and `ios_motion_usage`: see Texts about permissions, below.
+* `microphone_usage` and `ios_motion_usage`: see Texts about permissions, above.
 
 For everything else, write a file with the additional entries, and set its path with `ios_info_plist`. Its entries replace those of NVGT with the same name. This one says that the game doesn't use encryption that must be reported, and explains why it looks for other players in the local network:
 
