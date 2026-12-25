@@ -130,7 +130,7 @@ It prints "Coins: 2" and then "Assertion violation: price 3, but only 2 coins". 
 Use assertions for your own mistakes, not for what players or the world can do. A missing file, a name that is too long or a lost connection are normal events that need an ordinary `if` and a friendly message. Assertions work in compiled games too, so a false one ends the game for the player.
 
 ### The debugger
-The debugger stops a script wherever you want, shows all variables and executes the code step by step, without adding lines to it. Start it with `nvgt -d mygame.nvgt`. Debugging Scripts explains all of its commands with an example.
+The debugger stops a script wherever you want, shows all variables and executes the code step by step, without adding lines to it. Start it with `nvgt -d mygame.nvgt`. Debugging Scripts explains all of its commands with an example. It also describes how to use the debugger from Visual Studio Code and other editors.
 
 It is the best choice when you don't know which values to print, or when you want to follow how a complicated function takes its decisions. For something that happens rarely, put the breakpoint into a condition of the script: `if (health < 0) debug_break();`. This does nothing when the script isn't being debugged.
 

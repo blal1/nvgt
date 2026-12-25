@@ -1,7 +1,9 @@
 # Debugging Scripts
-NVGT contains a debugger for scripts. It can pause a script at any point, show the values of variables, execute the script one statement at a time and run additional code, all without changing the script itself.
+NVGT contains a debugger for scripts. It can pause a script at any point, show the values of variables, execute the script one statement at a time and run additional code, all without changing the script itself. You can use it in a terminal, or from an editor such as Visual Studio Code.
 
 ## Starting the debugger
+This section and the following ones describe the debugger in the terminal. For the other way see Debugging in an editor below.
+
 Use the command line version of NVGT with the option -d or --debug:
 
 ```
@@ -102,8 +104,49 @@ Start it with `nvgt -d lives.nvgt` and type these commands:
 6. `e void lives = 9;` changes the global variable.
 7. `c` continues. The script prints "Health: 4" and "Lives: 8".
 
+## Debugging in an editor
+NVGT supports the Debug Adapter Protocol, by which many editors control debuggers. You set breakpoints in the script itself, and the editor shows the call stack and the variables in its own views, which a screen reader can read like the rest of the editor.
+
+### Visual Studio Code
+The folder extra/vscode of NVGT's repository contains an extension that does the rest. Its README.md explains how to install it. Then:
+1. Open your script and press F9 on a line to set a breakpoint.
+2. Press F5 to start the script. If you are asked for a debugger, choose NVGT.
+3. When the script pauses, F10 steps over, F11 steps into, shift+F11 steps out and F5 continues. Shift+F5 ends the script.
+4. The Run and Debug view, which ctrl+shift+D opens, contains the variables, the call stack and the breakpoints. In the Debug Console, which ctrl+shift+Y opens, you can type an expression and read what the script prints.
+
+### Other editors
+Configure the editor to start this command as a debug adapter that communicates over stdin and stdout:
+
+```
+nvgt --dap
+```
+
+The editor sends a launch request with these values:
+* program: the path of the script. It can also be given on the command line, after --dap.
+* args: a list of arguments for the script. Optional.
+* stopOnEntry: true to pause at the first statement of the script. Optional.
+
+If the editor connects to a port instead, or if you want to start the game yourself, give a port:
+
+```
+nvgt --dap=4711 mygame.nvgt
+```
+
+NVGT waits until an editor connects to port 4711 and sends an attach request. If the editor disconnects without ending the script, it continues to run and the editor can connect again. With port 0 the system chooses a free one, which NVGT prints. Only programs on the same computer can connect, but any of them can, and it can then execute code. Don't leave such a script running without need.
+
+As with -d, use nvgt.exe on Windows. A compiled game doesn't contain any of this and treats --dap as one of its own arguments.
+
+### What is different in an editor
+* Expressions don't need a type, and they can use local variables and the properties of the current object: `player.health * 2`, `items[0].name`. Variables can also be changed.
+* A breakpoint can have a condition, such as `i == 5`, or a number of hits after which it pauses. It can also be a log point, which prints a message without pausing; expressions in braces are replaced by their values. If a condition can't be evaluated, the script pauses and the output says why.
+* The script pauses when an exception occurs that it doesn't catch. The editor can turn this off, or also pause for exceptions that are caught.
+* All threads pause together. A thread that is busy in a function of NVGT, such as wait, pauses when this function returns.
+* While the script is paused, its window continues to react to the system, but not to the player.
+* An expression in the Watch view or a condition that takes too long is aborted.
+* What the script prints appears in the editor. With `nvgt --dap` without a port, the script can't read from the terminal, because the editor uses stdin.
+
 ## Notes
 * While the debugger waits for a command, the script is completely stopped. A window that it has shown doesn't react during that time, and some screen readers become slow when the focus is in such a window. Switch to the terminal before you pause the script, or set breakpoints that are reached before the window is shown.
 * Timers continue to run while the script is paused, so parts of a game that depend on time may behave differently.
-* The debugger hasn't been tested much with scripts that use several threads, and it has no commands for threads.
+* The debugger in the terminal hasn't been tested much with scripts that use several threads, and it has no commands for threads. An editor can show them.
 * The errors and exceptions of a script are explained in the user manual. Often the call stack in such a message already shows what you need, without the debugger.

@@ -1,0 +1,216 @@
+// AI generated tests which debug a script in the way an editor does, with the Debug Adapter Protocol.
+class debug_adapter_client {
+	process@ child;
+	string received;
+	json_object@[] events;
+	int sequence = 0;
+	string output;
+	debug_adapter_client(string[]@ args) {
+		args.insert_at(0, SCRIPT_EXECUTABLE);
+		@child = run(args, PROCESS_PIPE_STDIN | PROCESS_PIPE_STDOUT | PROCESS_PIPE_STDERR | PROCESS_BACKGROUND);
+		assert(@child != null);
+	}
+	~debug_adapter_client() {
+		if (@child != null and child.running) child.kill(true);
+	}
+	json_object@ receive() {
+		timer t;
+		while (true) {
+			int header = received.find("\r\n\r\n");
+			if (header >= 0) {
+				assert(received.starts_with("Content-Length: "), "unexpected output: " + received);
+				int length = parse_int(received.substr(16, header - 16));
+				if (int(received.length()) >= header + 4 + length) {
+					json_object@ message = parse_json(received.substr(header + 4, length));
+					received.erase(0, header + 4 + length);
+					return message;
+				}
+			}
+			received += child.stdout.read();
+			assert(t.elapsed < 15000, "the debugger doesn't answer");
+			wait(1);
+		}
+		return null;
+	}
+	int send(const string&in command, const string&in arguments = "{}") {
+		sequence++;
+		string message = "{\"seq\":%0,\"type\":\"request\",\"command\":\"%1\",\"arguments\":%2}".format(sequence, command, arguments);
+		child.stdin.write("Content-Length: " + message.length() + "\r\n\r\n" + message);
+		return sequence;
+	}
+	json_object@ response(int request, bool success = true) {
+		while (true) {
+			json_object@ message = receive();
+			if (string(message["type"]) == "event") {
+				if (string(message["event"]) == "output") output += string(message("body.output"));
+				else events.insert_last(message);
+			} else if (int(message["request_seq"]) == request) {
+				assert(bool(message["success"]) == success, message.stringify());
+				return message;
+			}
+		}
+		return null;
+	}
+	json_object@ request(const string&in command, const string&in arguments = "{}", bool success = true) { return response(send(command, arguments), success); }
+	json_object@ event(const string&in name) {
+		while (true) {
+			for (uint i = 0; i < events.length(); i++) {
+				if (string(events[i]["event"]) != name) continue;
+				json_object@ found = events[i];
+				events.remove_at(i);
+				return found;
+			}
+			json_object@ message = receive();
+			assert(string(message["type"]) == "event", message.stringify());
+			if (string(message["event"]) == "output") output += string(message("body.output"));
+			else events.insert_last(message);
+		}
+		return null;
+	}
+	// Waits until the script pauses, and returns the call stack.
+	json_object@ stopped(const string&in reason, const string&in func, int line) {
+		json_object@ e = event("stopped");
+		assert(string(e("body.reason")) == reason, e.stringify());
+		json_object@ stack = request("stackTrace", "{\"threadId\":" + int(e("body.threadId")) + "}");
+		assert(string(stack("body.stackFrames[0].name")) == func and int(stack("body.stackFrames[0].line")) == line, stack.stringify());
+		return stack;
+	}
+	string evaluate(json_object@ stack, const string&in expression, bool success = true) {
+		json_object@ arguments = parse_json("{}");
+		arguments.set("expression", expression);
+		arguments.set("frameId", int(stack("body.stackFrames[0].id")));
+		json_object@ answer = request("evaluate", arguments.stringify(), success);
+		return string(answer(success ? "body.result" : "message"));
+	}
+	string variables(int reference) {
+		json_array@ list = request("variables", "{\"variablesReference\":" + reference + "}")("body.variables");
+		string[] result;
+		for (uint i = 0; i < list.length(); i++) result.insert_last(string(list("[%0].name".format(i))) + "=" + string(list("[%0].value".format(i))));
+		return join(result, "; ");
+	}
+	void finish() {
+		request("disconnect");
+		child.wait();
+	}
+}
+string debug_adapter_script(const string&in name, const string&in code) {
+	if (!directory_exists("tmp")) directory_create("tmp");
+	assert(file_put_contents("tmp/" + name, code));
+	return "{\"program\":\"" + cwdir().replace("\\", "/", true) + "/tmp/" + name + "\"}";
+}
+void test_debug_adapter() {
+	if (SCRIPT_COMPILED) return;
+	string launch = debug_adapter_script("debug_adapter.nvgt", """#pragma console
+enum mood : int8 { HAPPY = 1, SAD = -2 }
+int lives = 3;
+class player {
+	string name = "Ann";
+	int[] items = {4, 5};
+	private int health = 10;
+	int hurt(int amount) {
+		health -= amount;
+		return health;
+	}
+}
+void main() {
+	player p;
+	mood m = SAD;
+	dictionary d = {{"key", "value"}};
+	int left = p.hurt(3);
+	println("left " + left);
+	for (int i = 0; i < 5; i++) {
+		lives += i;
+	}
+	int[] empty;
+	empty[1] = 1;
+}
+""");
+	json_object@ settings = parse_json(launch);
+	string path = settings["program"];
+	debug_adapter_client c({"--dap"});
+	json_object@ r = c.request("initialize", "{\"adapterID\":\"nvgt\"}");
+	assert(bool(r("body.supportsConfigurationDoneRequest")));
+	int launched = c.send("launch", launch);
+	c.event("initialized");
+	@r = c.request("setBreakpoints", "{\"source\":{\"path\":\"%0\"},\"breakpoints\":[{\"line\":17},{\"line\":20,\"condition\":\"i == 3\"},{\"line\":900}]}".format(path));
+	assert(bool(r("body.breakpoints[0].verified")) and int(r("body.breakpoints[0].line")) == 17);
+	assert(!bool(r("body.breakpoints[2].verified")));
+	c.request("setExceptionBreakpoints", "{\"filters\":[\"uncaught\"]}");
+	c.request("configurationDone");
+	c.response(launched);
+	json_object@ stack = c.stopped("breakpoint", "main", 17);
+	assert(string(stack("body.stackFrames[0].source.name")) == "debug_adapter.nvgt");
+	assert(string(c.request("threads")("body.threads[0].name")) == "Main thread");
+	@r = c.request("scopes", "{\"frameId\":" + int(stack("body.stackFrames[0].id")) + "}");
+	int locals = int(r("body.scopes[0].variablesReference"));
+	string listed = c.variables(locals);
+	assert(listed.find("m=-2, SAD") >= 0, listed); // Small and negative enums were once shown with a wrong value.
+	assert(c.variables(int(r("body.scopes[1].variablesReference"))).find("lives=3") >= 0);
+	json_array@ list = c.request("variables", "{\"variablesReference\":" + locals + "}")("body.variables");
+	for (uint i = 0; i < list.length(); i++) {
+		string name = list("[%0].name".format(i));
+		int reference = int(list("[%0].variablesReference".format(i)));
+		if (name == "p") listed = c.variables(reference);
+		if (name == "d") assert(c.variables(reference) == "key=\"value\"");
+	}
+	assert(listed.find("name=\"Ann\"") >= 0 and listed.find("health=10") >= 0 and listed.find("items=2 elements: 4, 5") >= 0, listed);
+	assert(c.evaluate(stack, "p.items[1]") == "5");
+	assert(c.evaluate(stack, "p.name.length() + lives") == "6");
+	assert(c.evaluate(stack, "nothing", false).find("nothing") >= 0);
+	c.request("stepIn", "{\"threadId\":1}");
+	@stack = c.stopped("step", "player::hurt", 9);
+	assert(string(stack("body.stackFrames[1].name")) == "main" and int(stack("body.stackFrames[1].line")) == 17);
+	c.request("next", "{\"threadId\":1}");
+	@stack = c.stopped("step", "player::hurt", 10);
+	assert(c.evaluate(stack, "this.health") == "7" and c.evaluate(stack, "health * amount") == "21");
+	c.request("stepOut", "{\"threadId\":1}");
+	json_object@ e = c.event("stopped");
+	assert(string(e("body.reason")) == "step");
+	c.request("continue", "{\"threadId\":1}");
+	@stack = c.stopped("breakpoint", "main", 20);
+	assert(c.evaluate(stack, "i") == "3" and c.evaluate(stack, "lives") == "6");
+	assert(c.output.find("left 7") >= 0, c.output); // What was printed before a pause must arrive before it.
+	c.request("continue", "{\"threadId\":1}");
+	c.stopped("exception", "main", 23);
+	@r = c.request("exceptionInfo", "{\"threadId\":1}");
+	assert(string(r("body.exceptionId")).find("Index out of bounds") >= 0, r.stringify());
+	c.request("continue", "{\"threadId\":1}");
+	assert(int(c.event("exited")("body.exitCode")) != 0);
+	c.event("terminated");
+	c.finish();
+	file_delete("tmp/debug_adapter.nvgt");
+}
+void test_debug_adapter_pause() {
+	if (SCRIPT_COMPILED) return;
+	string launch = debug_adapter_script("debug_adapter_pause.nvgt", "#pragma console\nint count = 0;\nvoid main() {\n\twhile (true) {\n\t\tcount++;\n\t\twait(1);\n\t}\n}\n");
+	debug_adapter_client c({"--dap"});
+	c.request("initialize");
+	int launched = c.send("launch", launch.replace("}", ",\"stopOnEntry\":true}"));
+	c.event("initialized");
+	c.request("configurationDone");
+	c.response(launched);
+	c.stopped("entry", "main", 4);
+	c.request("continue", "{\"threadId\":1}");
+	wait(50);
+	c.request("pause", "{\"threadId\":1}");
+	json_object@ e = c.event("stopped");
+	assert(string(e("body.reason")) == "pause");
+	json_object@ stack = c.request("stackTrace", "{\"threadId\":1}");
+	string count = c.evaluate(stack, "count");
+	wait(50);
+	assert(count != "0" and c.evaluate(stack, "count") == count);
+	c.finish();
+	file_delete("tmp/debug_adapter_pause.nvgt");
+}
+void test_debug_adapter_failures() {
+	if (SCRIPT_COMPILED) return;
+	string launch = debug_adapter_script("debug_adapter_bad.nvgt", "void main() {\n\tint a = b;\n}\n");
+	debug_adapter_client c({"--dap"});
+	c.request("initialize");
+	json_object@ r = c.request("launch", launch, false);
+	assert(string(r["message"]).find("No matching symbol 'b'") >= 0, r.stringify());
+	assert(int(c.event("exited")("body.exitCode")) == 65);
+	c.event("terminated");
+	c.finish();
+	file_delete("tmp/debug_adapter_bad.nvgt");
+}

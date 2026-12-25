@@ -73,7 +73,7 @@ The same program runs scripts, debugs them and compiles them.
 nvgt [options] script.nvgt [-- arg1 arg2 ...]
 ```
 
-On Windows there are two programs: nvgt.exe is a console application, and nvgtw.exe is the same thing without a console. nvgtw shows errors in a window. Use nvgt in a terminal, in build scripts, and for the `-d` option, which nvgtw refuses.
+On Windows there are two programs: nvgt.exe is a console application, and nvgtw.exe is the same thing without a console. nvgtw shows errors in a window. Use nvgt in a terminal, in build scripts, and for the `-d` and `--dap` options, which nvgtw refuses.
 
 Options can be written in a short form with one dash or a long form with two. The value of a short option may follow it directly or after a space (`-w1` or `-w 1`); that of a long option follows an equals sign (`--warnings=1`). The exception is `-P`, whose value is optional and must be attached.
 
@@ -83,6 +83,7 @@ Options can be written in a short form with one dash or a long form with two. Th
 * `-C`, `--compile-debug`: compile the script in debug mode.
 * `-p platform`, `--platform=platform`: the platform to compile for: auto (the default, meaning the current one), windows, windows_arm64, linux, linux_arm64, mac, android or ios.
 * `-d`, `--debug`: run the script in the debugger. See Debugging Scripts.
+* `--dap`, `--dap=port`: let an editor debug the script, over stdin and stdout or over a port of this computer. See Debugging Scripts.
 * `-w level`, `--warnings=level`: what to do with compiler warnings. 0 ignores them, which is the default, 1 prints them, 2 treats them as errors.
 * `-i script`, `--include=script`: include another script, as `#include` does. Repeatable.
 * `-I directory`, `--include-directory=directory`: also search this directory for included scripts. Repeatable.

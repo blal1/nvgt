@@ -30,6 +30,7 @@
 #include <scriptdictionary.h>
 #include <scripthelper.h>
 #include "datastreams.h"
+#include "debug_adapter.h"
 #include "nvgt.h"
 #include "nvgt_angelscript.h"
 #include "script_reflection.h"
@@ -713,6 +714,7 @@ public:
 			return asNO_MODULE;
 		g_ScriptEngine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
 		int result = build_sections(get_mod(), get_mod());
+		debug_adapter_modules_changed();
 		g_ScriptEngine->ClearMessageCallback();
 		if (errors)
 			errors->Release();
@@ -756,6 +758,7 @@ public:
 		script_module_copy_globals(old, mod);
 		old->Discard();
 		mod->SetName(mod_name.c_str());
+		debug_adapter_modules_changed();
 		return result;
 	}
 	std::string get_bytecode(bool release) {
@@ -773,6 +776,7 @@ public:
 		g_ScriptEngine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
 		script_module_bytecode_stream b(code);
 		int ret = get_mod()->LoadByteCode(&b, release);
+		debug_adapter_modules_changed();
 		g_ScriptEngine->ClearMessageCallback();
 		if (errors)
 			errors->Release();

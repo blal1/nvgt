@@ -31,6 +31,8 @@
 #include <Poco/Util/RegExpValidator.h>
 #include <Poco/Environment.h>
 #include <Poco/File.h>
+#include <Poco/NumberParser.h>
+#include <Poco/String.h>
 #include <Poco/Path.h>
 #include <Poco/UnicodeConverter.h>
 #include <SDL3/SDL.h>
@@ -40,6 +42,7 @@
 #include "nvgt_angelscript.h" // nvgt's angelscript implementation
 #include "as_predefined.h"
 #include "bundling.h"
+#include "debug_adapter.h"
 #include "input.h"
 #include "misc_functions.h" // ChDir
 #include "nvgt.h"
@@ -62,6 +65,7 @@
 using namespace std;
 using namespace Poco;
 using namespace Poco::Util;
+extern string g_scriptMessagesErr, g_scriptMessagesLine0; // nvgt_angelscript.cpp
 
 class nvgt_application : public Poco::Util::Application {
 	enum run_mode {
@@ -74,6 +78,8 @@ class nvgt_application : public Poco::Util::Application {
 	};
 	run_mode mode;
 	std::string predefined_path;
+	bool dap = false; // Whether an editor debugs the script.
+	int dap_port = -1; // stdin and stdout are used if this is negative.
 
 public:
 	nvgt_application() : mode(NVGT_RUN) {
@@ -129,6 +135,9 @@ protected:
 	}
 	// Called with the exit code when the script has ended, returns it if the program can shut down normally.
 	int leave(int retcode) {
+		#ifndef NVGT_STUB
+		debug_adapter_end(retcode);
+		#endif
 		if (stop_script_threads()) return retcode;
 		// A thread is stuck in something that doesn't return, and could crash if anything it uses were destroyed now. Only save what has been written so far.
 		flush_open_files();
@@ -157,6 +166,7 @@ protected:
 		options.addOption(Option("quiet", "q", "do not output anything upon successful compilation").binding("application.quiet").group("quiet"));
 		options.addOption(Option("silent", "Q", "do not output anything, not even errors, error status must be determined by process exit code (intended for automation)").binding("application.QUIET").group("quiet"));
 		options.addOption(Option("debug", "d", "run with the Angelscript debugger").binding("application.as_debug"));
+		options.addOption(Option("dap", "", "let an editor debug the script using the Debug Adapter Protocol, over stdin and stdout or by connecting to the given port of this computer", false, "port", false));
 		options.addOption(Option("warnings", "w", "select how script warnings should be handled (0 ignore (default), 1 print, 2 treat as error)", false, "level", true).binding("scripting.compiler_warnings").validator(new IntValidator(0, 2)));
 		options.addOption(Option("asset", "a", "bundle an asset when compiling similar to the #pragma asset directive", false, "path", true).repeatable(true));
 		options.addOption(Option("asset-document", "A", "bundle a document asset when compiling similar to the #pragma document directive", false, "path", true).repeatable(true));
@@ -197,6 +207,10 @@ protected:
 			config().setString("application.silent", ""); // Options in ini files are not case sensitive, so there application.quiet would count as application.QUIET.
 		else if (name == "platform")
 			g_platform = value;
+		else if (name == "dap") {
+			dap = true;
+			if (!value.empty() && (!NumberParser::tryParse(value, dap_port) || dap_port < 0 || dap_port > 65535)) throw InvalidArgumentException("the port for --dap must be a number between 0 and 65535");
+		}
 		else if (name == "generate-predefined") {
 			mode = NVGT_GENERATE_PREDEFINED;
 			predefined_path = value.empty() ? "as.predefined" : value;
@@ -293,6 +307,20 @@ protected:
 		#if defined(__APPLE__) || defined(__ANDROID__)
 		scriptfile = event_requested_file(); // Files opened from external apps on MacOS, IOS, and Android do not use command line arguments.
 		#endif
+		vector<string> script_args = args;
+		if (dap && mode == NVGT_RUN) {
+			if (config().hasOption("application.gui")) {
+				message("please use the command line version of nvgt if you wish to debug a script", "error");
+				return Application::EXIT_CONFIG;
+			}
+			try {
+				if (scriptfile.empty() && !args.empty()) scriptfile = args[0];
+				if (!debug_adapter_start(dap_port, scriptfile, script_args)) return leave(Application::EXIT_USAGE);
+			} catch (Poco::Exception& e) {
+				message(e.displayText(), "error");
+				return Application::EXIT_CONFIG;
+			}
+		} else dap = false;
 		if (scriptfile.empty() && mode == NVGT_GENERATE_PREDEFINED && args.size() > 0) scriptfile = args[0];
 		if (scriptfile.empty() && (mode == NVGT_RUN || mode == NVGT_COMPILE))
 			scriptfile = args.size() > 0 ? args[0] : config().hasOption("application.gui") ? UILauncher()
@@ -344,20 +372,32 @@ protected:
 				config().addWriteable(new IniFileConfiguration(conf_file.toString()), -1);
 		} catch (Poco::Exception &e) {
 			message(e.displayText(), "error");
+			if (dap) {
+				debug_adapter_compilation_failed(e.displayText());
+				debug_adapter_end(Application::EXIT_CONFIG);
+			}
 			return Application::EXIT_CONFIG;
 		}
 		#endif
 		g_scriptpath = Path(scriptfile).makeAbsolute().makeParent().toString();
-		setupCommandLineProperty(args, 1);
+		setupCommandLineProperty(script_args, 1);
 		g_command_line_args->InsertAt(0, (void*)&scriptfile);
 		ConfigureEngineOptions(g_ScriptEngine);
 		if (mode == NVGT_RUN || mode == NVGT_GENERATE_PREDEFINED) {
 			if (CompileScript(g_ScriptEngine, scriptfile.c_str()) < 0) {
+				string errors = g_scriptMessagesErr.empty() ? g_scriptMessagesLine0 : g_scriptMessagesErr;
 				ShowAngelscriptMessages();
+				if (dap) {
+					debug_adapter_compilation_failed("The script contains errors:\n" + trim(errors));
+					debug_adapter_end(Application::EXIT_DATAERR);
+				}
 				return Application::EXIT_DATAERR;
 			}
 			if (mode == NVGT_GENERATE_PREDEFINED) return generatePredefined(); // The script was only compiled to load its plugins.
-			if (config().hasOption("application.as_debug")) {
+			if (dap) {
+				InitializeDebugger(g_ScriptEngine);
+				if (!debug_adapter_configure()) return leave(Application::EXIT_OK);
+			} else if (config().hasOption("application.as_debug")) {
 				if (config().hasOption("application.gui")) {
 					message("please use the command line version of nvgt if you wish to invoque the debugger", "error");
 					return Application::EXIT_CONFIG;

@@ -62,6 +62,7 @@
 #include "nvgt_plugin.h"
 #include "pack.h"
 #include "pathfinder.h"
+#include "debug_adapter.h"
 #include "combination.h"
 #include "pocostuff.h"
 #include "uuid.h"
@@ -308,6 +309,9 @@ void MessageCallback(const asSMessageInfo *msg, void* param) {
 }
 // Whether an error can be printed, otherwise it must be shown in a dialog. A console without a window, which a console program gets when it is started by a service or by another program that captures its output, counts too as nobody might be there to close the dialog.
 static bool errors_go_to_console() {
+	#ifndef NVGT_STUB
+	if (debug_adapter_active()) return true;
+	#endif
 	#ifdef _WIN32
 	if (GetConsoleCP() != 0) return true;
 	#endif
@@ -1217,6 +1221,9 @@ int ExecuteScript(asIScriptEngine *engine, const string &scriptFile) {
 	ShowAngelscriptMessages(); // Display any warnings or extra info if the user has asked for it.
 	g_initialising_globals = false;
 	int retcode = 0;
+	#ifndef NVGT_STUB
+	debug_adapter_main_begin();
+	#endif
 	if (ep.use_callbacks) {
 		nvgt_sdl_callback_state state;
 		state.engine = engine;
@@ -1231,7 +1238,7 @@ int ExecuteScript(asIScriptEngine *engine, const string &scriptFile) {
 		asIScriptFunction *func = ep.main_func;
 		ctx = g_ctxMgr->AddContext(engine, func, true);
 		#ifndef NVGT_STUB
-		if (g_dbg) {
+		if (g_dbg && !debug_adapter_active()) {
 			cout << "Debugging, waiting for commands. Type 'h' for help." << endl;
 			g_dbg->TakeCommands(ctx);
 		}
@@ -1251,6 +1258,9 @@ int ExecuteScript(asIScriptEngine *engine, const string &scriptFile) {
 		}
 		g_ctxMgr->DoneWithContext(ctx);
 	}
+	#ifndef NVGT_STUB
+	debug_adapter_main_end();
+	#endif
 	asIScriptFunction *outfunc = mod->GetFunctionByDecl("void on_exit()");
 	g_exit_pending = g_threads_end_program = false;
 	if (outfunc) {
@@ -1396,13 +1406,15 @@ BOOL WINAPI debugger_ctrlc(DWORD event) {
 }
 #endif
 void InitializeDebugger(asIScriptEngine *engine) {
-	#ifdef _WIN32
-	SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
-	SetConsoleCtrlHandler(debugger_ctrlc, TRUE);
-	;
-	#endif
-	g_dbg = new CDebugger();
-	g_dbg->SetEngine(engine);
+	if (debug_adapter_active()) g_dbg = debug_adapter_create_debugger(engine);
+	else {
+		#ifdef _WIN32
+		SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
+		SetConsoleCtrlHandler(debugger_ctrlc, TRUE);
+		#endif
+		g_dbg = new CDebugger();
+		g_dbg->SetEngine(engine);
+	}
 	g_dbg->RegisterToStringCallback(engine->GetTypeInfoByName("string"), StringToString);
 	g_dbg->RegisterToStringCallback(engine->GetTypeInfoByName("array"), ArrayToString);
 	g_dbg->RegisterToStringCallback(engine->GetTypeInfoByName("dictionary"), DictionaryToString);
@@ -1412,7 +1424,7 @@ void InitializeDebugger(asIScriptEngine *engine) {
 void asDebugBreak() {
 	if (!g_dbg)
 		return;
-	cout << "script debug break" << endl;
+	if (!debug_adapter_active()) cout << "script debug break" << endl;
 	g_dbg->TakeCommands(asGetActiveContext());
 }
 void asDebuggerAddFileBreakpoint(const std::string &file, int line) {
@@ -1455,6 +1467,9 @@ void ReturnContextCallback(asIScriptEngine *engine, asIScriptContext *ctx, void*
 }
 void ExceptionHandlerCallback(asIScriptContext *ctx, void* obj) {
 	g_last_exception_callstack = get_call_stack();
+	#ifndef NVGT_STUB
+	debug_adapter_exception(ctx);
+	#endif
 }
 
 asITypeInfo* get_array_type(const std::string &decl) {

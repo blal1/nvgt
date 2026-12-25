@@ -40,6 +40,7 @@
 #include <scriptdictionary.h>
 #include <scripthelper.h>
 #include <obfuscate.h>
+#include "debug_adapter.h"
 #include "nvgt.h"
 #include "nvgt_angelscript.h"
 #include "pocostuff.h"
@@ -71,6 +72,7 @@ int script_thread_execute(asIScriptContext* ctx) {
 		g_script_thread_contexts[ctx] = Thread::current();
 	}
 	int result = ctx->Execute();
+	debug_adapter_thread_end();
 	std::lock_guard<std::mutex> l(g_script_threads_mutex);
 	g_script_thread_contexts.erase(ctx);
 	return result;
