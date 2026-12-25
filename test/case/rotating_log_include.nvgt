@@ -1,0 +1,65 @@
+// Tests the rotating_log include. AI-generated.
+#include "rotating_log.nvgt"
+void rl_clean() {
+	string[] files = glob("tmp/rl_test.log*");
+	for (uint i = 0; i < files.length(); i++) file_delete("tmp/" + spec::path(files[i]).filename);
+	for (int i = 0; i < 10; i++) if (file_exists("tmp/rl_test.log." + i)) file_delete("tmp/rl_test.log." + i);
+}
+void test_rotating_log() {
+	rl_clean();
+	rotating_log l("tmp/rl_test.log", 200, 2);
+	assert(l.debug("ignored") and !file_exists("tmp/rl_test.log"));
+	assert(l.info("one") and l.warning("two\r\nfake\nmore") and l.error("three"));
+	l.close();
+	string text = file_get_contents("tmp/rl_test.log");
+	assert(regexp_match(text, "^\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3} INFO one\\n[^\\n]+ WARNING two\\n\\tfake\\n\\tmore\\n[^\\n]+ ERROR three\\n$"), text);
+	for (int i = 0; i < 40; i++) assert(l.info("entry number " + i));
+	l.close();
+	assert(file_get_contents("tmp/rl_test.log").find("number 39") > 0 and file_exists("tmp/rl_test.log.1") and file_exists("tmp/rl_test.log.2") and !file_exists("tmp/rl_test.log.3"));
+	string all = file_get_contents("tmp/rl_test.log.2") + file_get_contents("tmp/rl_test.log.1") + file_get_contents("tmp/rl_test.log");
+	int last = -1;
+	for (int i = 28; i < 40; i++) {
+		int position = all.find("number " + i + "\n");
+		if (last >= 0) assert(position > last);
+		last = position;
+	}
+	assert(file_get_size("tmp/rl_test.log.1") <= 200 and file_get_size("tmp/rl_test.log.2") <= 200);
+	#if windows
+	string oldest = file_get_contents("tmp/rl_test.log.2");
+	file reader("tmp/rl_test.log", "rb"); // A program that has the file open prevents that it is renamed.
+	for (int i = 0; i < 20; i++) assert(l.info("blocked number " + i));
+	assert(file_get_size("tmp/rl_test.log") > 200 and file_get_contents("tmp/rl_test.log.2") == oldest);
+	reader.close();
+	l.info("free");
+	l.close();
+	assert(file_get_size("tmp/rl_test.log") < 100 and file_get_contents("tmp/rl_test.log.1").find("blocked number 19") > 0);
+	#endif
+	rotating_log missing("tmp/rl_missing/a.log");
+	assert(!missing.error("x"));
+	rl_clean();
+}
+void rl_write(rotating_log@ l, int id) { for (int i = 0; i < 300; i++) l.info("t" + id + " " + i + " end"); }
+void test_rotating_log_threads() {
+	rl_clean();
+	rotating_log l("tmp/rl_test.log", 10000, 9);
+	async<void>@[] threads;
+	for (int i = 0; i < 4; i++) threads.insert_last(async<void>(rl_write, @l, i));
+	for (uint i = 0; i < 4; i++) {
+		threads[i].wait();
+		assert(!threads[i].failed, threads[i].exception);
+	}
+	l.close();
+	int count = 0;
+	for (int f = 0; f < 10; f++) {
+		string name = "tmp/rl_test.log" + (f > 0 ? "." + f : "");
+		if (!file_exists(name)) continue;
+		string[] lines = file_get_contents(name).split("\n");
+		for (uint i = 0; i < lines.length(); i++) {
+			if (lines[i] == "") continue;
+			assert(lines[i].ends_with(" end") and lines[i].find(" INFO t") == 23, lines[i]);
+			count++;
+		}
+	}
+	assert(count == 1200, "" + count);
+	rl_clean();
+}

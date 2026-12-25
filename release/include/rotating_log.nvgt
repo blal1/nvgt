@@ -1,0 +1,84 @@
+/* rotating_log.nvgt - log files of a limited size that several threads can write to.
+ *
+ * NVGT - NonVisual Gaming Toolkit
+ * Copyright (c) 2022-2026 Sam Tupy
+ * https://nvgt.dev
+ * This software is provided "as-is", without any express or implied warranty. In no event will the authors be held liable for any damages arising from the use of this software.
+ * Permission is granted to anyone to use this software for any purpose, including commercial applications, and to alter it and redistribute it freely, subject to the following restrictions:
+ * 1. The origin of this software must not be misrepresented; you must not claim that you wrote the original software. If you use this software in a product, an acknowledgment in the product documentation would be appreciated but is not required.
+ * 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+ * 3. This notice may not be removed or altered from any source distribution.
+*/
+
+enum log_level { LOG_LEVEL_DEBUG, LOG_LEVEL_INFO, LOG_LEVEL_WARNING, LOG_LEVEL_ERROR, LOG_LEVEL_NONE }
+
+class rotating_log {
+	log_level level = LOG_LEVEL_INFO; // Anything less important is ignored.
+	log_level flush_level = LOG_LEVEL_WARNING; // From here on an entry is on the disk before the call returns.
+	private string path;
+	private uint64 max_size, size = 0;
+	private uint old_files;
+	private file stream;
+	private mutex guard; // Protects the 2 above and the files.
+
+	rotating_log(const string&in filename, uint64 max_size = 1048576, uint old_files = 5) {
+		path = filename;
+		this.max_size = max_size;
+		this.old_files = old_files;
+	}
+	string filename { get const { return path; } }
+
+	// Returns false if the entry could not be written. The file is opened again with the next one.
+	bool log(log_level entry_level, const string&in text) {
+		if (entry_level < level or entry_level >= LOG_LEVEL_NONE) return true;
+		const string[] names = {"DEBUG", "INFO", "WARNING", "ERROR"};
+		// Nobody can fake an entry with text that contains line breaks, such as a chat message.
+		string body = text.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "\n\t");
+		mutex_lock lock(guard);
+		string entry = calendar().format("%Y-%m-%d %H:%M:%S.%i ") + names[entry_level] + " " + body + "\n";
+		if (stream.active and max_size > 0 and size > 0 and size + entry.length() > max_size) rotate();
+		if (!stream.active) {
+			if (!stream.open(path, "ab")) return false;
+			size = stream.size;
+			if (max_size > 0 and size > 0 and size + entry.length() > max_size) {
+				rotate();
+				if (!stream.open(path, "ab")) return false;
+				size = stream.size;
+			}
+		}
+		if (stream.write(entry) != entry.length()) {
+			stream.close();
+			return false;
+		}
+		size += entry.length();
+		if (entry_level >= flush_level) stream.flush();
+		return true;
+	}
+	bool debug(const string&in text) { return log(LOG_LEVEL_DEBUG, text); }
+	bool info(const string&in text) { return log(LOG_LEVEL_INFO, text); }
+	bool warning(const string&in text) { return log(LOG_LEVEL_WARNING, text); }
+	bool error(const string&in text) { return log(LOG_LEVEL_ERROR, text); }
+
+	void flush() {
+		mutex_lock lock(guard);
+		if (stream.active) stream.flush();
+	}
+	void close() {
+		mutex_lock lock(guard);
+		stream.close();
+	}
+
+	// If a file can't be moved, such as because another program has it open, the log just goes on in the same file.
+	private void rotate() {
+		stream.close();
+		if (old_files < 1) {
+			file_delete(path);
+			return;
+		}
+		if (!file_exists(path + ".0") and !file_move(path, path + ".0")) return; // This comes first so that the older files aren't lost if it fails. The file can exist if the program ended before the rest was done.
+		if (file_exists(path + "." + old_files)) file_delete(path + "." + old_files);
+		for (uint i = old_files; i > 0; i--) {
+			if (file_exists(path + "." + (i - 1))) file_move(path + "." + (i - 1), path + "." + i);
+		}
+	}
+}
