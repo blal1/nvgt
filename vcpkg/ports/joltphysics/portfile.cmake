@@ -6,6 +6,7 @@ vcpkg_from_github(
     HEAD_REF master
     PATCHES
         batched-broadphase-ray-casts.patch # Adds BroadPhaseQuery::CastRays, which takes the quad tree's query lock once for a batch of rays. NVGT's acoustic raycasting traces millions of rays a second from many threads, and taking that lock for every ray kept it from scaling past a few threads.
+        msvc-fast-math-signs.patch # From Jolt 5.7.0, can go when updating to it. MSVC with /fp:fast treats -0.0f as 0.0f when folding constants, which broke Quat multiplication and FlipSign, so that bodies turned against their angular velocity.
 )
 
 string(COMPARE EQUAL "${VCPKG_CRT_LINKAGE}" "static" USE_STATIC_CRT)

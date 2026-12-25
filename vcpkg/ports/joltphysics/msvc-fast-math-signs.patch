@@ -1,0 +1,45 @@
+diff --git a/Jolt/Math/Quat.inl b/Jolt/Math/Quat.inl
+--- a/Jolt/Math/Quat.inl
++++ b/Jolt/Math/Quat.inl
+@@ -29,7 +29,7 @@
+ #endif
+ 
+ 	// Negate last (logical) component.
+-	m3 = _mm_xor_ps(_mm_set_ps(-0.0f, 0.0f, 0.0f, 0.0f), m3);
++	m3 = _mm_xor_ps(_mm_castsi128_ps(_mm_set_epi32(int(0x80000000), 0, 0, 0)), m3);
+ 
+ #ifdef JPH_USE_FMADD
+ 	__m128 m5 = _mm_fnmadd_ps(cabc, yzxz, m3);
+@@ -111,7 +111,7 @@
+ #endif
+ 
+ 	// Negate last (logical) component.
+-	m3 = _mm_xor_ps(_mm_set_ps(-0.0f, 0.0f, 0.0f, 0.0f), m3);
++	m3 = _mm_xor_ps(_mm_castsi128_ps(_mm_set_epi32(int(0x80000000), 0, 0, 0)), m3);
+ 
+ 	__m128 m4 = _mm_mul_ps(cabc, yzxz);
+ 
+diff --git a/Jolt/Math/Vec3.inl b/Jolt/Math/Vec3.inl
+--- a/Jolt/Math/Vec3.inl
++++ b/Jolt/Math/Vec3.inl
+@@ -1191,7 +1191,7 @@
+ 	static_assert(X == 1 || X == -1, "X must be 1 or -1");
+ 	static_assert(Y == 1 || Y == -1, "Y must be 1 or -1");
+ 	static_assert(Z == 1 || Z == -1, "Z must be 1 or -1");
+-	return Vec3::sXor(*this, Vec3(X > 0? 0.0f : -0.0f, Y > 0? 0.0f : -0.0f, Z > 0? 0.0f : -0.0f));
++	return Vec3::sXor(*this, Vec3(UVec4(X > 0? 0 : 0x80000000, Y > 0? 0 : 0x80000000, Z > 0? 0 : 0x80000000, Z > 0? 0 : 0x80000000).ReinterpretAsFloat()));
+ }
+ 
+ uint32 Vec3::CompressUnitVector() const
+diff --git a/Jolt/Math/Vec4.inl b/Jolt/Math/Vec4.inl
+--- a/Jolt/Math/Vec4.inl
++++ b/Jolt/Math/Vec4.inl
+@@ -1081,7 +1081,7 @@
+ 	static_assert(Y == 1 || Y == -1, "Y must be 1 or -1");
+ 	static_assert(Z == 1 || Z == -1, "Z must be 1 or -1");
+ 	static_assert(W == 1 || W == -1, "W must be 1 or -1");
+-	return Vec4::sXor(*this, Vec4(X > 0? 0.0f : -0.0f, Y > 0? 0.0f : -0.0f, Z > 0? 0.0f : -0.0f, W > 0? 0.0f : -0.0f));
++	return Vec4::sXor(*this, UVec4(X > 0? 0 : 0x80000000, Y > 0? 0 : 0x80000000, Z > 0? 0 : 0x80000000, W > 0? 0 : 0x80000000).ReinterpretAsFloat());
+ }
+ 
+ void Vec4::StoreFloat4(Float4 *outV) const
