@@ -1,0 +1,51 @@
+/**
+	Turn a dynamic body into a vehicle, by giving it wheels, an engine and a gearbox.
+	physics_vehicle@ physics_world::create_vehicle(const physics_body_id&in body, physics_wheel_settings@[]@ wheels, const vector&in forward = vector(0, 1, 0), const vector&in up = vector(0, 0, 1));
+	## Arguments:
+		* const physics_body_id&in body: the body of the vehicle without its wheels, as returned by `create_and_add_body()`.
+		* physics_wheel_settings@[]@ wheels: a description of each wheel.
+		* const vector&in forward = vector(0, 1, 0): the direction that is forward for the vehicle, in the coordinates of its shape.
+		* const vector&in up = vector(0, 0, 1): the direction that is up for the vehicle.
+	## Returns:
+		physics_vehicle@: the new vehicle.
+	## Remarks:
+		The mass of the vehicle is that of its body, so set the density of its shape. A normal car has a mass of about 1500 kilograms.
+		A vehicle whose center of mass is high turns over in fast curves. To lower it, make the shape a compound of a heavy, flat box at the bottom and a light one on top. The property `physics_vehicle::max_tilt` helps as well.
+		Leave some space between the bottom of the body and the ground. The bottom of a wheel is below the point where its suspension is attached, by the length of the suspension plus the radius of the wheel.
+		Two wheels that are equally far forward are an axle: if they are driven the engine turns both, even if one of them has no grip, and `physics_vehicle::anti_roll_stiffness` applies to them.
+		An exception is thrown if the body is not a dynamic body in this world, if it is that of a character or already has a vehicle, if the array is null or empty, or if a wheel or direction is not valid.
+*/
+
+// Example:
+void main() {
+	physics_world world;
+	world.create_and_add_body(physics_plane_shape_create(plane(vector(0, 0, 1), 0), 1000, physics_material_get("concrete")), vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
+	// A car that is 1.8 meters wide, 4 meters long and weighs 1500 kilograms.
+	physics_box_shape@ shape = physics_box_shape_create(vector(0.9, 2, 0.4));
+	shape.density = 260;
+	physics_body_id body = world.create_and_add_body(shape, vector(0, 0, 0.8), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	physics_wheel_settings@[] wheels;
+	for (int i = 0; i < 4; i++) {
+		bool left = i % 2 == 0, front = i < 2;
+		physics_wheel_settings wheel(vector(left ? -0.8 : 0.8, front ? 1.4 : -1.4, 0));
+		if (front) wheel.max_steer_angle = 0.6;
+		else {
+			wheel.driven = true;
+			wheel.max_hand_brake_torque = 4000;
+		}
+		wheels.insert_last(wheel);
+	}
+	physics_vehicle@ car = world.create_vehicle(body, wheels);
+	string result;
+	car.throttle = 1;
+	for (int second = 1; second <= 5; second++) {
+		for (int i = 0; i < 60; i++) world.update(1.0 / 60);
+		result += second + " seconds: " + round(car.speed * 3.6, 0) + " kilometers per hour, gear " + car.gear + ", " + round(car.rpm, 0) + " RPM\n";
+	}
+	car.throttle = 0;
+	car.brake = 1;
+	float start = world.get_position(body).y;
+	while (car.speed > 0.1) world.update(1.0 / 60);
+	result += "It needs " + round(world.get_position(body).y - start, 0) + " meters to stop on " + car.get_wheel_ground_material(0).name + ".";
+	alert("Car", result);
+}

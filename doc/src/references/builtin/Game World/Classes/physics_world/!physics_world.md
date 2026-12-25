@@ -32,6 +32,8 @@ To find out when bodies hit each other, call `set_contact_listener()`, whose cal
 ### Connecting bodies
 Bodies can be connected with constraints, such as hinges for doors, sliders for lifts, ropes and springs. They are created with methods such as `create_hinge_constraint()`, see physics_constraint for an overview.
 
+A body can also get wheels and an engine, so that it can be driven like a car, with `create_vehicle()`, see physics_vehicle.
+
 ## Example:
 ```NVGT
 void main() {

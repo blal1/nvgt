@@ -69,6 +69,8 @@
 #include <Jolt/Physics/Constraints/PulleyConstraint.h>
 #include <Jolt/Physics/Constraints/SixDOFConstraint.h>
 #include <Jolt/Physics/Constraints/SliderConstraint.h>
+#include <Jolt/Physics/Vehicle/VehicleConstraint.h>
+#include <Jolt/Physics/Vehicle/WheeledVehicleController.h>
 #include <Jolt/Physics/Collision/CollidePointResult.h>
 #include <Jolt/Physics/Collision/CollideShape.h>
 #include <Jolt/Physics/Collision/CollisionDispatch.h>
@@ -937,6 +939,7 @@ struct jolt_contact_event {
 struct jolt_physics_world;
 struct jolt_character;
 struct jolt_constraint;
+struct jolt_vehicle;
 static uint64_t body_pair_key(uint32_t a, uint32_t b) { return (uint64_t)max(a, b) << 32 | min(a, b); }
 
 class jolt_contact_listener : public ContactListener {
@@ -982,6 +985,7 @@ struct jolt_physics_world : public nvgt_raycast_provider {
 	mutex user_data_mutex;
 	unordered_map<uint32_t, CScriptAny*> user_data; // keyed by BodyID raw value
 	vector<jolt_constraint*> constraints; // The world owns a reference to each, whereas constraints don't keep their world alive.
+	vector<jolt_vehicle*> vehicles; // Owned in the same way.
 	asIScriptFunction* cb_constraint_broken = nullptr;
 	float last_step_time = 0.0f; // Divides the impulses of constraints into forces.
 	vector<jolt_character*> characters; // Non-owning, characters hold a reference to their world and remove themselves from this list when destroyed. PostSimulation is called on each after every update.
@@ -997,6 +1001,7 @@ struct jolt_physics_world : public nvgt_raycast_provider {
 		system.SetGravity(Vec3(0.0f, 0.0f, -9.81f)); // NVGT's coordinate system has z up, whereas Jolt's default gravity points down the y axis.
 	}
 	~jolt_physics_world() {
+		detach_vehicles();
 		detach_constraints();
 		if (cb_constraint_broken) { cb_constraint_broken->Release(); cb_constraint_broken = nullptr; }
 		if (cb_contact_added) { cb_contact_added->Release(); cb_contact_added = nullptr; }
@@ -1007,6 +1012,7 @@ struct jolt_physics_world : public nvgt_raycast_provider {
 		delete temp_alloc;
 	}
 	void detach_constraints();
+	void detach_vehicles();
 	void AddRef() { refcount++; }
 	void Release() { if (--refcount <= 0) delete this; }
 	void retain() override { AddRef(); }
@@ -1044,11 +1050,15 @@ static void dispatch_contact_event(asIScriptFunction* cb, const jolt_contact_eve
 
 static void jolt_characters_post_simulation(jolt_physics_world* w);
 static void jolt_constraints_post_simulation(jolt_physics_world* w);
+static void jolt_vehicles_pre_simulation(jolt_physics_world* w);
+static void jolt_vehicles_post_simulation(jolt_physics_world* w);
 static void jolt_world_update(jolt_physics_world* w, float delta_time, int steps) {
 	Ref<jolt_physics_world> keep(w); // A callback may drop the last handle of the script.
+	jolt_vehicles_pre_simulation(w);
 	w->system.Update(delta_time, max(steps, 1), w->temp_alloc, w->job_system);
 	if (delta_time > 0.0f) w->last_step_time = delta_time / max(steps, 1);
 	jolt_characters_post_simulation(w);
+	jolt_vehicles_post_simulation(w);
 	jolt_constraints_post_simulation(w);
 	// Dispatch queued contact events on the main thread
 	vector<jolt_contact_event> events;
@@ -1094,9 +1104,11 @@ static BodyID jolt_world_create_and_add_body(jolt_physics_world* w, jolt_shape_r
 }
 
 static void jolt_constraints_remove_body(jolt_physics_world* w, const BodyID& id);
+static void jolt_vehicles_remove_body(jolt_physics_world* w, const BodyID& id);
 static void jolt_constraints_shape_changed(jolt_physics_world* w, const BodyID& id, Vec3Arg center_of_mass_change);
 static void jolt_world_remove_body(jolt_physics_world* w, const BodyID& id) {
 	jolt_constraints_remove_body(w, id); // Otherwise they would activate the removed body in the next update.
+	jolt_vehicles_remove_body(w, id);
 	w->system.GetBodyInterface().RemoveBody(id);
 }
 
@@ -1109,6 +1121,7 @@ static void jolt_world_destroy_body(jolt_physics_world* w, const BodyID& id) {
 	}
 	if (jolt_character_owns_body(w, id)) return; // The character destroys it when it is released.
 	jolt_constraints_remove_body(w, id);
+	jolt_vehicles_remove_body(w, id);
 	jolt_world_set_user_data(w, id, nullptr);
 	w->system.GetBodyInterface().RemoveBody(id); // Does nothing if the body was removed already. Destroying a body that is still in the world would leave a dangling pointer to it.
 	w->system.GetBodyInterface().DestroyBody(id);
@@ -2252,6 +2265,417 @@ template <EConstraintSubType type> static jolt_constraint* jolt_constraint_downc
 	if (!c || c->type != type) return nullptr;
 	c->AddRef(); return c;
 }
+
+// -- Vehicles --
+// The settings of a wheel, which a script fills in before it creates a vehicle.
+struct jolt_wheel_settings {
+	atomic<int> refcount = 1;
+	Vec3 position = Vec3::sZero();
+	float radius = 0.3f, width = 0.1f, mass = 20.0f;
+	float suspension_min_length = 0.3f, suspension_max_length = 0.5f, suspension_frequency = 1.5f, suspension_damping = 0.5f;
+	float max_steer_angle = 0.0f, max_brake_torque = 1500.0f, max_hand_brake_torque = 0.0f, friction = 1.0f;
+	bool driven = false;
+	void AddRef() { refcount++; }
+	void Release() { if (--refcount <= 0) delete this; }
+};
+static jolt_wheel_settings* jolt_wheel_settings_factory() { return new jolt_wheel_settings(); }
+static jolt_wheel_settings* jolt_wheel_settings_factory_position(const Vec3& position) {
+	jolt_wheel_settings* s = new jolt_wheel_settings();
+	s->position = position;
+	return s;
+}
+
+// The handle a script has for a JPH::VehicleConstraint, which has a pointer to its body. As with jolt_constraint, it does nothing anymore once the body has left the world.
+struct jolt_vehicle : public BodyFilter {
+	struct wheel_state { // Of the last update. What a wheel stands on may be destroyed before the script asks for it.
+		RefConst<PhysicsMaterial> material;
+		float slip = 0.0f;
+		bool on_ground = false;
+	};
+	atomic<int> refcount = 1;
+	jolt_physics_world* world = nullptr; // Null once the vehicle was removed, not a reference.
+	Ref<VehicleConstraint> constraint;
+	vector<wheel_state> wheels;
+	vector<float> frictions; // Read by the threads of the update, which the script only changes between updates.
+	float throttle = 0.0f, steering = 0.0f, brake = 0.0f, hand_brake = 0.0f;
+	float direction = 0.0f; // Which way the automatic gearbox last drove.
+	void AddRef() { refcount++; }
+	void Release() { if (--refcount <= 0) delete this; }
+	Body* body() const { return constraint->GetVehicleBody(); }
+	WheeledVehicleController* controller() const { return static_cast<WheeledVehicleController*>(constraint->GetController()); }
+	VehicleEngine& engine() const { return controller()->GetEngine(); }
+	VehicleTransmission& transmission() const { return controller()->GetTransmission(); }
+	const WheelWV* wheel(uint32_t index) const { return static_cast<const WheelWV*>(constraint->GetWheel(index)); }
+	float speed() const { return body()->GetLinearVelocity().Dot(body()->GetRotation() * constraint->GetLocalForward()); }
+	// What the wheels can stand on: not the vehicle itself, nor what is attached to it.
+	bool ShouldCollide(const BodyID& id) const override {
+		const BodyID own = body()->GetID();
+		const auto& pairs = world->contact_listener.connected_pairs;
+		return id != own && (pairs.empty() || !pairs.count(body_pair_key(id.GetIndexAndSequenceNumber(), own.GetIndexAndSequenceNumber())));
+	}
+	void apply_input() { // Runs before each step, in one of the threads of the update.
+		float forward = throttle, brakes = brake;
+		if (transmission().mMode != ETransmissionMode::Auto) forward = max(forward, 0.0f);
+		else if (forward != 0.0f) { // As in most games, the throttle brakes first if the vehicle still rolls the other way.
+			const float wanted = forward > 0.0f ? 1.0f : -1.0f;
+			if (wanted != direction && speed() * wanted < -0.1f) {
+				brakes = max(brakes, fabs(forward));
+				forward = 0.0f;
+			} else direction = wanted;
+		}
+		controller()->SetDriverInput(forward, steering, brakes, hand_brake);
+	}
+};
+static void jolt_vehicle_activate(jolt_vehicle* v) { if (v->constraint) jolt_world_activate_body(v->world, v->body()->GetID()); }
+static void jolt_vehicle_detach(jolt_vehicle* v) {
+	v->world->system.RemoveStepListener(v->constraint);
+	v->world->system.RemoveConstraint(v->constraint);
+	v->constraint = nullptr;
+	v->world = nullptr;
+	v->wheels.clear();
+	v->Release();
+}
+static void jolt_vehicle_remove(jolt_vehicle* v) {
+	if (!v->world) return;
+	jolt_vehicle_activate(v); // It has nothing to stand on anymore.
+	auto& vehicles = v->world->vehicles;
+	vehicles.erase(find(vehicles.begin(), vehicles.end(), v));
+	jolt_vehicle_detach(v);
+}
+void jolt_physics_world::detach_vehicles() {
+	for (jolt_vehicle* v : vehicles) jolt_vehicle_detach(v);
+	vehicles.clear();
+}
+static jolt_vehicle* jolt_vehicle_find(jolt_physics_world* w, const BodyID& id) {
+	for (jolt_vehicle* v : w->vehicles) {
+		if (v->body()->GetID() == id) return v;
+	}
+	return nullptr;
+}
+static void jolt_vehicles_remove_body(jolt_physics_world* w, const BodyID& id) {
+	if (jolt_vehicle* v = jolt_vehicle_find(w, id)) jolt_vehicle_remove(v);
+}
+static void jolt_vehicles_pre_simulation(jolt_physics_world* w) {
+	for (jolt_vehicle* v : w->vehicles) v->constraint->SetEnabled(v->body()->IsDynamic()); // Jolt would try to wake up a static body.
+}
+static void jolt_vehicles_post_simulation(jolt_physics_world* w) {
+	for (jolt_vehicle* v : w->vehicles) {
+		for (uint32_t i = 0; i < v->wheels.size(); i++) {
+			const WheelWV* wheel = v->wheel(i);
+			jolt_vehicle::wheel_state& state = v->wheels[i];
+			state.material = nullptr;
+			state.slip = 0.0f;
+			if (state.on_ground && !wheel->HasContact()) jolt_vehicle_activate(v); // Otherwise a sleeping vehicle would float when its ground is destroyed.
+			state.on_ground = wheel->HasContact();
+			if (!state.on_ground) continue;
+			if (const Body* ground = w->system.GetBodyLockInterfaceNoLock().TryGetBody(wheel->GetContactBodyID())) state.material = ground->GetShape()->GetMaterial(wheel->GetContactSubShapeID());
+			const Vec3 velocity = v->body()->GetPointVelocity(wheel->GetContactPosition()) - wheel->GetContactPointVelocity();
+			const float along = wheel->GetAngularVelocity() * wheel->GetSettings()->mRadius - velocity.Dot(wheel->GetContactLongitudinal()), sideways = velocity.Dot(wheel->GetContactLateral());
+			state.slip = sqrt(along * along + sideways * sideways);
+		}
+	}
+}
+
+static bool jolt_wheel_check(const jolt_wheel_settings& s, string& error) {
+	if (!jolt_is_in_range(s.position, MAX_SHAPE_COORDINATE)) error = "position is not valid";
+	else if (!(s.radius > 0.0f) || !isfinite(s.radius)) error = "radius must be positive";
+	else if (!(s.width >= 0.0f) || !isfinite(s.width)) error = "width must not be negative";
+	else if (!(s.mass > 0.0f) || !isfinite(s.mass)) error = "mass must be positive";
+	else if (!(s.suspension_min_length >= 0.0f) || !(s.suspension_max_length >= s.suspension_min_length) || !isfinite(s.suspension_max_length)) error = "suspension_min_length must not be negative or greater than suspension_max_length";
+	else if (!(s.suspension_frequency > 0.0f) || !isfinite(s.suspension_frequency)) error = "suspension_frequency must be positive";
+	else if (!(s.suspension_damping >= 0.0f) || !isfinite(s.suspension_damping)) error = "suspension_damping must not be negative";
+	else if (!(fabs(s.max_steer_angle) <= 0.5f * JPH_PI + 1.0e-4f)) error = "max_steer_angle must be between -pi / 2 and pi / 2";
+	else if (!(s.max_brake_torque >= 0.0f) || !isfinite(s.max_brake_torque) || !(s.max_hand_brake_torque >= 0.0f) || !isfinite(s.max_hand_brake_torque)) error = "torque of the brakes must not be negative";
+	else if (!(s.friction >= 0.0f) || !isfinite(s.friction)) error = "friction must not be negative";
+	return error.empty();
+}
+static jolt_vehicle* jolt_world_create_vehicle(jolt_physics_world* w, const BodyID& id, CScriptArray* wheels, const Vec3& forward, const Vec3& up) {
+	Body* body = id.IsInvalid() ? nullptr : w->system.GetBodyLockInterfaceNoLock().TryGetBody(id);
+	if (!body || !body->IsInBroadPhase() || !body->IsDynamic()) {
+		jolt_exception("the body of a vehicle must be a dynamic body in this world");
+		return nullptr;
+	}
+	if (jolt_character_owns_body(w, id) || jolt_vehicle_find(w, id)) {
+		jolt_exception("the body already belongs to a character or another vehicle");
+		return nullptr;
+	}
+	if (!wheels || wheels->GetSize() < 1) {
+		jolt_exception("a vehicle needs at least one wheel");
+		return nullptr;
+	}
+	if (!jolt_constraint_check_axis(forward) || !jolt_constraint_check_axis(up)) return nullptr;
+	const Vec3 up_axis = up.Normalized();
+	Vec3 forward_axis = forward.Normalized();
+	forward_axis -= up_axis.Dot(forward_axis) * up_axis;
+	if (forward_axis.LengthSq() < 1.0e-6f) {
+		jolt_exception("the axes of a vehicle must point in different directions");
+		return nullptr;
+	}
+	forward_axis = forward_axis.Normalized();
+	const Vec3 right_axis = forward_axis.Cross(up_axis);
+	VehicleConstraintSettings settings;
+	settings.mUp = up_axis;
+	settings.mForward = forward_axis;
+	Ref<WheeledVehicleControllerSettings> controller = new WheeledVehicleControllerSettings();
+	settings.mController = controller;
+	vector<float> frictions;
+	vector<bool> driven;
+	uint32_t num_driven = 0;
+	for (uint32_t i = 0; i < wheels->GetSize(); i++) {
+		const jolt_wheel_settings* s = *static_cast<jolt_wheel_settings**>(wheels->At(i));
+		string error;
+		if (!s || !jolt_wheel_check(*s, error)) {
+			jolt_exception("wheel " + to_string(i) + (s ? ": the " + error : " is null"));
+			return nullptr;
+		}
+		WheelSettingsWV* wheel = new WheelSettingsWV();
+		settings.mWheels.push_back(wheel);
+		wheel->mPosition = s->position;
+		wheel->mSuspensionDirection = -up_axis;
+		wheel->mSteeringAxis = wheel->mWheelUp = up_axis;
+		wheel->mWheelForward = forward_axis;
+		wheel->mSuspensionMinLength = s->suspension_min_length;
+		wheel->mSuspensionMaxLength = s->suspension_max_length;
+		wheel->mSuspensionSpring = SpringSettings(ESpringMode::FrequencyAndDamping, s->suspension_frequency, s->suspension_damping);
+		wheel->mRadius = s->radius;
+		wheel->mWidth = s->width;
+		wheel->mInertia = 0.5f * s->mass * s->radius * s->radius;
+		wheel->mMaxSteerAngle = s->max_steer_angle;
+		wheel->mMaxBrakeTorque = s->max_brake_torque;
+		wheel->mMaxHandBrakeTorque = s->max_hand_brake_torque;
+		frictions.push_back(s->friction);
+		driven.push_back(s->driven);
+		if (s->driven) num_driven++;
+	}
+	// Wheels equally far forward but not in the same place are an axle, which has a differential if it is driven, and an anti-roll bar.
+	vector<bool> done(driven.size());
+	for (uint32_t i = 0; i < driven.size(); i++) {
+		if (done[i]) continue;
+		done[i] = true;
+		const Vec3 a = settings.mWheels[i]->mPosition;
+		int left = (int)i, right = -1;
+		for (uint32_t j = i + 1; j < driven.size() && right < 0; j++) {
+			const Vec3 b = settings.mWheels[j]->mPosition;
+			if (done[j] || driven[j] != driven[i] || fabs((a - b).Dot(forward_axis)) > 0.01f || fabs((a - b).Dot(right_axis)) < 0.01f) continue;
+			done[j] = true;
+			right = (int)j;
+		}
+		if (right >= 0) {
+			if (a.Dot(right_axis) > settings.mWheels[right]->mPosition.Dot(right_axis)) swap(left, right);
+			VehicleAntiRollBar bar;
+			bar.mLeftWheel = left;
+			bar.mRightWheel = right;
+			settings.mAntiRollBars.push_back(bar);
+		}
+		if (!driven[i]) continue;
+		VehicleDifferentialSettings differential;
+		differential.mLeftWheel = left;
+		differential.mRightWheel = right;
+		differential.mEngineTorqueRatio = (right >= 0 ? 2.0f : 1.0f) / num_driven;
+		controller->mDifferentials.push_back(differential);
+	}
+	jolt_vehicle* v = new jolt_vehicle();
+	v->world = w;
+	v->wheels.resize(driven.size());
+	v->frictions = std::move(frictions);
+	v->constraint = new VehicleConstraint(*body, settings);
+	VehicleCollisionTester* tester = new VehicleCollisionTesterCastCylinder(body->GetObjectLayer());
+	tester->SetBodyFilter(v);
+	v->constraint->SetVehicleCollisionTester(tester);
+	v->constraint->SetPreStepCallback([v](VehicleConstraint&, const PhysicsStepListenerContext&) { v->apply_input(); });
+	v->constraint->SetCombineFriction([v](uint wheel, float& longitudinal, float& lateral, const Body& ground, const SubShapeID& part) {
+		const PhysicsMaterial *material = ground.GetShape()->GetMaterial(part), *first = jolt_shape_first_material(ground.GetShape());
+		float ground_friction = ground.GetFriction();
+		if (material && first && material != first && material != PhysicsMaterial::sDefault.GetPtr()) { // The body only has the friction of its first material, whereas this wheel may stand on another part of a mesh or compound.
+			const float first_friction = first != PhysicsMaterial::sDefault.GetPtr() ? static_cast<const nvgt_physics_material*>(first)->friction : ground_friction;
+			ground_friction = static_cast<const nvgt_physics_material*>(material)->friction * (first_friction > 0.0f ? ground_friction / first_friction : 1.0f);
+		}
+		const float friction = v->frictions[wheel] * sqrt(max(ground_friction, 0.0f));
+		longitudinal *= friction;
+		lateral *= friction;
+	});
+	w->system.AddConstraint(v->constraint);
+	w->system.AddStepListener(v->constraint);
+	w->vehicles.push_back(v);
+	v->AddRef();
+	jolt_vehicle_activate(v);
+	return v;
+}
+static jolt_vehicle* jolt_world_get_vehicle(jolt_physics_world* w, const BodyID& id) {
+	jolt_vehicle* v = jolt_vehicle_find(w, id);
+	if (v) v->AddRef();
+	return v;
+}
+static uint32_t jolt_world_get_num_vehicles(jolt_physics_world* w) { return (uint32_t)w->vehicles.size(); }
+
+static bool jolt_vehicle_get_is_valid(const jolt_vehicle* v) { return v->world != nullptr; }
+static jolt_physics_world* jolt_vehicle_get_world(const jolt_vehicle* v) {
+	if (v->world) v->world->AddRef();
+	return v->world;
+}
+static BodyID jolt_vehicle_get_body(const jolt_vehicle* v) { return v->constraint ? v->body()->GetID() : BodyID(); }
+
+// Input of the driver
+template <float jolt_vehicle::*input> static float jolt_vehicle_get_input(const jolt_vehicle* v) { return v->*input; }
+template <float jolt_vehicle::*input, int minimum> static void jolt_vehicle_set_input(jolt_vehicle* v, float value) {
+	if (!jolt_constraint_check_target(value, "the input of a vehicle")) return;
+	value = min(max(value, (float)minimum), 1.0f);
+	if (v->*input == value) return; // Setting it in every frame must not keep the vehicle from sleeping.
+	v->*input = value;
+	jolt_vehicle_activate(v);
+}
+
+// Engine and gearbox
+static float jolt_vehicle_get_speed(const jolt_vehicle* v) { return v->constraint ? v->speed() : 0.0f; }
+static float jolt_vehicle_get_rpm(const jolt_vehicle* v) { return v->constraint ? v->engine().GetCurrentRPM() : 0.0f; }
+static float jolt_vehicle_get_min_rpm(const jolt_vehicle* v) { return v->constraint ? v->engine().mMinRPM : 0.0f; }
+static float jolt_vehicle_get_max_rpm(const jolt_vehicle* v) { return v->constraint ? v->engine().mMaxRPM : 0.0f; }
+static void jolt_vehicle_set_rpm_range(jolt_vehicle* v, float min_rpm, float max_rpm) {
+	if (!(min_rpm >= 0.0f && max_rpm > min_rpm) || !isfinite(max_rpm)) {
+		jolt_exception("the minimum RPM of an engine must not be negative, and the maximum must be greater");
+		return;
+	}
+	if (!v->constraint) return;
+	VehicleEngine& engine = v->engine();
+	VehicleTransmission& transmission = v->transmission();
+	const float scale = (max_rpm - min_rpm) / (engine.mMaxRPM - engine.mMinRPM);
+	transmission.mShiftDownRPM = min_rpm + (transmission.mShiftDownRPM - engine.mMinRPM) * scale; // The gearbox could otherwise wait for a speed that the engine never reaches.
+	transmission.mShiftUpRPM = min_rpm + (transmission.mShiftUpRPM - engine.mMinRPM) * scale;
+	engine.mMinRPM = min_rpm;
+	engine.mMaxRPM = max_rpm;
+	engine.ClampRPM();
+}
+static float jolt_vehicle_get_max_engine_torque(const jolt_vehicle* v) { return v->constraint ? v->engine().mMaxTorque : 0.0f; }
+static void jolt_vehicle_set_max_engine_torque(jolt_vehicle* v, float torque) { if (jolt_constraint_check_setting(torque, "the torque of an engine") && v->constraint) v->engine().mMaxTorque = torque; }
+static bool jolt_vehicle_get_automatic(const jolt_vehicle* v) { return v->constraint && v->transmission().mMode == ETransmissionMode::Auto; }
+static void jolt_vehicle_set_automatic(jolt_vehicle* v, bool automatic) {
+	if (!v->constraint || automatic == jolt_vehicle_get_automatic(v)) return;
+	v->transmission().mMode = automatic ? ETransmissionMode::Auto : ETransmissionMode::Manual;
+	v->transmission().Set(v->transmission().GetCurrentGear(), 1.0f); // It may have been in the middle of a shift.
+	v->direction = 0.0f;
+	jolt_vehicle_activate(v);
+}
+static bool jolt_vehicle_check_manual(const jolt_vehicle* v) {
+	if (!jolt_vehicle_get_automatic(v)) return true;
+	jolt_exception("the gear and clutch can only be set if automatic is false");
+	return false;
+}
+static int jolt_vehicle_get_gear(const jolt_vehicle* v) { return v->constraint ? v->transmission().GetCurrentGear() : 0; }
+static void jolt_vehicle_set_gear(jolt_vehicle* v, int gear) {
+	if (!v->constraint || !jolt_vehicle_check_manual(v)) return;
+	if (gear < -(int64_t)v->transmission().mReverseGearRatios.size() || gear > (int64_t)v->transmission().mGearRatios.size()) {
+		jolt_exception("the vehicle has no such gear");
+		return;
+	}
+	v->transmission().Set(gear, v->transmission().GetClutchFriction());
+	jolt_vehicle_activate(v);
+}
+static float jolt_vehicle_get_clutch(const jolt_vehicle* v) { return v->constraint ? 1.0f - v->transmission().GetClutchFriction() : 0.0f; }
+static void jolt_vehicle_set_clutch(jolt_vehicle* v, float clutch) {
+	if (!jolt_constraint_check_target(clutch, "the input of a vehicle") || !v->constraint || !jolt_vehicle_check_manual(v)) return;
+	v->transmission().Set(v->transmission().GetCurrentGear(), 1.0f - min(max(clutch, 0.0f), 1.0f));
+	jolt_vehicle_activate(v);
+}
+static bool jolt_vehicle_get_shifting(const jolt_vehicle* v) { return jolt_vehicle_get_automatic(v) && v->transmission().IsSwitchingGear(); }
+static float jolt_vehicle_get_shift_time(const jolt_vehicle* v) { return v->constraint ? v->transmission().mSwitchTime : 0.0f; }
+static void jolt_vehicle_set_shift_time(jolt_vehicle* v, float seconds) { if (jolt_constraint_check_setting(seconds, "the time to shift gears") && v->constraint) v->transmission().mSwitchTime = seconds; }
+static float jolt_vehicle_get_shift_down_rpm(const jolt_vehicle* v) { return v->constraint ? v->transmission().mShiftDownRPM : 0.0f; }
+static float jolt_vehicle_get_shift_up_rpm(const jolt_vehicle* v) { return v->constraint ? v->transmission().mShiftUpRPM : 0.0f; }
+static void jolt_vehicle_set_shift_rpm(jolt_vehicle* v, float down, float up) {
+	if (!v->constraint) return;
+	if (!(down > v->engine().mMinRPM && up > down && up < v->engine().mMaxRPM)) {
+		jolt_exception("the RPM to shift down at must be less than that to shift up at, and both must be within the range of the engine");
+		return;
+	}
+	v->transmission().mShiftDownRPM = down;
+	v->transmission().mShiftUpRPM = up;
+}
+static void jolt_vehicle_set_gear_ratios(jolt_vehicle* v, CScriptArray* forward, CScriptArray* reverse) {
+	Array<float> ratios[2];
+	CScriptArray* arrays[2] = {forward, reverse};
+	for (int i = 0; i < 2; i++) {
+		for (uint32_t j = 0; arrays[i] && j < arrays[i]->GetSize(); j++) {
+			const float ratio = *static_cast<float*>(arrays[i]->At(j));
+			if (!(ratio > 0.0f) || !isfinite(ratio)) {
+				jolt_exception("the ratio of a gear must be positive");
+				return;
+			}
+			ratios[i].push_back(i == 0 ? ratio : -ratio);
+		}
+		if (ratios[i].empty()) {
+			jolt_exception("a vehicle needs at least one gear in each direction");
+			return;
+		}
+	}
+	if (!v->constraint) return;
+	VehicleTransmission& transmission = v->transmission();
+	transmission.mGearRatios = std::move(ratios[0]);
+	transmission.mReverseGearRatios = std::move(ratios[1]);
+	transmission.Set(min(max(transmission.GetCurrentGear(), -(int)transmission.mReverseGearRatios.size()), (int)transmission.mGearRatios.size()), transmission.GetClutchFriction());
+}
+static uint32_t jolt_vehicle_get_num_gears(const jolt_vehicle* v) { return v->constraint ? (uint32_t)v->transmission().mGearRatios.size() : 0; }
+static uint32_t jolt_vehicle_get_num_reverse_gears(const jolt_vehicle* v) { return v->constraint ? (uint32_t)v->transmission().mReverseGearRatios.size() : 0; }
+static float jolt_vehicle_get_differential_ratio(const jolt_vehicle* v) { return v->constraint && !v->controller()->GetDifferentials().empty() ? v->controller()->GetDifferentials()[0].mDifferentialRatio : 0.0f; }
+static void jolt_vehicle_set_differential_ratio(jolt_vehicle* v, float ratio) {
+	if (!(ratio > 0.0f) || !isfinite(ratio)) {
+		jolt_exception("the ratio of a differential must be positive");
+		return;
+	}
+	if (!v->constraint) return;
+	for (VehicleDifferentialSettings& d : v->controller()->GetDifferentials()) d.mDifferentialRatio = ratio;
+}
+
+// Stability
+static float jolt_vehicle_get_max_tilt(const jolt_vehicle* v) { return v->constraint ? v->constraint->GetMaxPitchRollAngle() : 0.0f; }
+static void jolt_vehicle_set_max_tilt(jolt_vehicle* v, float angle) {
+	if (!(angle >= 0.0f && angle <= JPH_PI + 1.0e-4f)) {
+		jolt_exception("the tilt of a vehicle must be between 0 and pi");
+		return;
+	}
+	if (!v->constraint) return;
+	v->constraint->SetMaxPitchRollAngle(min(angle, JPH_PI));
+	jolt_vehicle_activate(v);
+}
+static float jolt_vehicle_get_anti_roll_stiffness(const jolt_vehicle* v) { return v->constraint && !v->constraint->GetAntiRollBars().empty() ? v->constraint->GetAntiRollBars()[0].mStiffness : 0.0f; }
+static void jolt_vehicle_set_anti_roll_stiffness(jolt_vehicle* v, float stiffness) {
+	if (!jolt_constraint_check_setting(stiffness, "the stiffness of an anti-roll bar") || !v->constraint) return;
+	for (VehicleAntiRollBar& bar : v->constraint->GetAntiRollBars()) bar.mStiffness = stiffness;
+}
+
+// Wheels
+static uint32_t jolt_vehicle_get_num_wheels(const jolt_vehicle* v) { return (uint32_t)v->wheels.size(); }
+static bool jolt_vehicle_check_wheel(const jolt_vehicle* v, uint32_t index) { // A handle without a vehicle has no wheels, for which the functions return 0 rather than throwing.
+	if (!v->constraint || index < v->wheels.size()) return v->constraint != nullptr;
+	jolt_exception("Index out of bounds");
+	return false;
+}
+static bool jolt_vehicle_is_wheel_on_ground(const jolt_vehicle* v, uint32_t index) { return jolt_vehicle_check_wheel(v, index) && v->wheel(index)->HasContact(); }
+static BodyID jolt_vehicle_get_wheel_ground_body(const jolt_vehicle* v, uint32_t index) { return jolt_vehicle_check_wheel(v, index) ? v->wheel(index)->GetContactBodyID() : BodyID(); }
+static nvgt_physics_material* jolt_vehicle_get_wheel_ground_material(const jolt_vehicle* v, uint32_t index) {
+	if (!jolt_vehicle_check_wheel(v, index)) return nullptr;
+	const PhysicsMaterial* m = v->wheels[index].material;
+	if (!m || m == PhysicsMaterial::sDefault.GetPtr()) return nullptr;
+	nvgt_physics_material* mat = const_cast<nvgt_physics_material*>(static_cast<const nvgt_physics_material*>(m));
+	mat->AddRef();
+	return mat;
+}
+static Vec3* jolt_vehicle_get_wheel_ground_position(const jolt_vehicle* v, uint32_t index) { return new_vec3(jolt_vehicle_is_wheel_on_ground(v, index) ? v->wheel(index)->GetContactPosition() : Vec3::sZero()); }
+static Vec3* jolt_vehicle_get_wheel_ground_normal(const jolt_vehicle* v, uint32_t index) { return new_vec3(jolt_vehicle_is_wheel_on_ground(v, index) ? v->wheel(index)->GetContactNormal() : Vec3::sZero()); }
+static Vec3* jolt_vehicle_get_wheel_position(const jolt_vehicle* v, uint32_t index) {
+	if (!jolt_vehicle_check_wheel(v, index)) return new_vec3(Vec3::sZero());
+	const WheelWV* wheel = v->wheel(index);
+	return new_vec3(v->body()->GetWorldTransform() * (wheel->GetSettings()->mPosition + wheel->GetSettings()->mSuspensionDirection * wheel->GetSuspensionLength()));
+}
+static float jolt_vehicle_get_wheel_suspension_length(const jolt_vehicle* v, uint32_t index) { return jolt_vehicle_check_wheel(v, index) ? v->wheel(index)->GetSuspensionLength() : 0.0f; }
+static float jolt_vehicle_get_wheel_angular_velocity(const jolt_vehicle* v, uint32_t index) { return jolt_vehicle_check_wheel(v, index) ? v->wheel(index)->GetAngularVelocity() : 0.0f; }
+static float jolt_vehicle_get_wheel_steer_angle(const jolt_vehicle* v, uint32_t index) { return jolt_vehicle_check_wheel(v, index) ? -v->wheel(index)->GetSteerAngle() : 0.0f; }
+static float jolt_vehicle_get_wheel_slip(const jolt_vehicle* v, uint32_t index) { return jolt_vehicle_check_wheel(v, index) ? v->wheels[index].slip : 0.0f; }
+static float jolt_vehicle_get_wheel_friction(const jolt_vehicle* v, uint32_t index) { return jolt_vehicle_check_wheel(v, index) ? v->frictions[index] : 0.0f; }
+static void jolt_vehicle_set_wheel_friction(jolt_vehicle* v, uint32_t index, float friction) {
+	if (!jolt_constraint_check_setting(friction, "the friction of a wheel") || !jolt_vehicle_check_wheel(v, index)) return;
+	v->frictions[index] = friction;
+	jolt_vehicle_activate(v);
+}
 static jolt_constraint* jolt_constraint_upcast(jolt_constraint* c) { if (c) c->AddRef(); return c; }
 
 // -- Registration --
@@ -2955,6 +3379,88 @@ static void RegisterJoltConstraints(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("physics_world", "void set_constraint_listener(physics_constraint_broken_callback@ on_broken)", asFUNCTION(jolt_world_set_constraint_listener), asCALL_CDECL_OBJFIRST);
 }
 
+static void RegisterJoltVehicle(asIScriptEngine* engine) {
+	engine->RegisterObjectType("physics_wheel_settings", 0, asOBJ_REF);
+	engine->RegisterObjectBehaviour("physics_wheel_settings", asBEHAVE_FACTORY, "physics_wheel_settings@ f()", asFUNCTION(jolt_wheel_settings_factory), asCALL_CDECL);
+	engine->RegisterObjectBehaviour("physics_wheel_settings", asBEHAVE_FACTORY, "physics_wheel_settings@ f(const vector&in position)", asFUNCTION(jolt_wheel_settings_factory_position), asCALL_CDECL);
+	engine->RegisterObjectBehaviour("physics_wheel_settings", asBEHAVE_ADDREF, "void f()", asMETHOD(jolt_wheel_settings, AddRef), asCALL_THISCALL);
+	engine->RegisterObjectBehaviour("physics_wheel_settings", asBEHAVE_RELEASE, "void f()", asMETHOD(jolt_wheel_settings, Release), asCALL_THISCALL);
+	engine->RegisterObjectProperty("physics_wheel_settings", "vector position", asOFFSET(jolt_wheel_settings, position));
+	engine->RegisterObjectProperty("physics_wheel_settings", "bool driven", asOFFSET(jolt_wheel_settings, driven));
+	engine->RegisterObjectProperty("physics_wheel_settings", "float radius", asOFFSET(jolt_wheel_settings, radius));
+	engine->RegisterObjectProperty("physics_wheel_settings", "float width", asOFFSET(jolt_wheel_settings, width));
+	engine->RegisterObjectProperty("physics_wheel_settings", "float mass", asOFFSET(jolt_wheel_settings, mass));
+	engine->RegisterObjectProperty("physics_wheel_settings", "float suspension_min_length", asOFFSET(jolt_wheel_settings, suspension_min_length));
+	engine->RegisterObjectProperty("physics_wheel_settings", "float suspension_max_length", asOFFSET(jolt_wheel_settings, suspension_max_length));
+	engine->RegisterObjectProperty("physics_wheel_settings", "float suspension_frequency", asOFFSET(jolt_wheel_settings, suspension_frequency));
+	engine->RegisterObjectProperty("physics_wheel_settings", "float suspension_damping", asOFFSET(jolt_wheel_settings, suspension_damping));
+	engine->RegisterObjectProperty("physics_wheel_settings", "float max_steer_angle", asOFFSET(jolt_wheel_settings, max_steer_angle));
+	engine->RegisterObjectProperty("physics_wheel_settings", "float max_brake_torque", asOFFSET(jolt_wheel_settings, max_brake_torque));
+	engine->RegisterObjectProperty("physics_wheel_settings", "float max_hand_brake_torque", asOFFSET(jolt_wheel_settings, max_hand_brake_torque));
+	engine->RegisterObjectProperty("physics_wheel_settings", "float friction", asOFFSET(jolt_wheel_settings, friction));
+
+	engine->RegisterObjectType("physics_vehicle", 0, asOBJ_REF);
+	engine->RegisterObjectBehaviour("physics_vehicle", asBEHAVE_ADDREF, "void f()", asMETHOD(jolt_vehicle, AddRef), asCALL_THISCALL);
+	engine->RegisterObjectBehaviour("physics_vehicle", asBEHAVE_RELEASE, "void f()", asMETHOD(jolt_vehicle, Release), asCALL_THISCALL);
+	engine->RegisterObjectMethod("physics_vehicle", "bool get_is_valid() const property", asFUNCTION(jolt_vehicle_get_is_valid), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "physics_world@ get_world() const property", asFUNCTION(jolt_vehicle_get_world), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "physics_body_id get_body() const property", asFUNCTION(jolt_vehicle_get_body), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "void remove()", asFUNCTION(jolt_vehicle_remove), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "float get_throttle() const property", asFUNCTION(jolt_vehicle_get_input<&jolt_vehicle::throttle>), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "void set_throttle(float value) property", asFUNCTION((jolt_vehicle_set_input<&jolt_vehicle::throttle, -1>)), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "float get_steering() const property", asFUNCTION(jolt_vehicle_get_input<&jolt_vehicle::steering>), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "void set_steering(float value) property", asFUNCTION((jolt_vehicle_set_input<&jolt_vehicle::steering, -1>)), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "float get_brake() const property", asFUNCTION(jolt_vehicle_get_input<&jolt_vehicle::brake>), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "void set_brake(float value) property", asFUNCTION((jolt_vehicle_set_input<&jolt_vehicle::brake, 0>)), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "float get_hand_brake() const property", asFUNCTION(jolt_vehicle_get_input<&jolt_vehicle::hand_brake>), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "void set_hand_brake(float value) property", asFUNCTION((jolt_vehicle_set_input<&jolt_vehicle::hand_brake, 0>)), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "float get_speed() const property", asFUNCTION(jolt_vehicle_get_speed), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "float get_rpm() const property", asFUNCTION(jolt_vehicle_get_rpm), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "float get_min_rpm() const property", asFUNCTION(jolt_vehicle_get_min_rpm), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "float get_max_rpm() const property", asFUNCTION(jolt_vehicle_get_max_rpm), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "float get_shift_down_rpm() const property", asFUNCTION(jolt_vehicle_get_shift_down_rpm), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "float get_shift_up_rpm() const property", asFUNCTION(jolt_vehicle_get_shift_up_rpm), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "void set_rpm_range(float min_rpm, float max_rpm)", asFUNCTION(jolt_vehicle_set_rpm_range), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "void set_shift_rpm(float down, float up)", asFUNCTION(jolt_vehicle_set_shift_rpm), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "float get_max_engine_torque() const property", asFUNCTION(jolt_vehicle_get_max_engine_torque), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "void set_max_engine_torque(float value) property", asFUNCTION(jolt_vehicle_set_max_engine_torque), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "float get_clutch() const property", asFUNCTION(jolt_vehicle_get_clutch), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "void set_clutch(float value) property", asFUNCTION(jolt_vehicle_set_clutch), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "float get_shift_time() const property", asFUNCTION(jolt_vehicle_get_shift_time), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "void set_shift_time(float value) property", asFUNCTION(jolt_vehicle_set_shift_time), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "float get_differential_ratio() const property", asFUNCTION(jolt_vehicle_get_differential_ratio), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "void set_differential_ratio(float value) property", asFUNCTION(jolt_vehicle_set_differential_ratio), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "float get_max_tilt() const property", asFUNCTION(jolt_vehicle_get_max_tilt), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "void set_max_tilt(float value) property", asFUNCTION(jolt_vehicle_set_max_tilt), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "float get_anti_roll_stiffness() const property", asFUNCTION(jolt_vehicle_get_anti_roll_stiffness), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "void set_anti_roll_stiffness(float value) property", asFUNCTION(jolt_vehicle_set_anti_roll_stiffness), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "bool get_automatic() const property", asFUNCTION(jolt_vehicle_get_automatic), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "void set_automatic(bool value) property", asFUNCTION(jolt_vehicle_set_automatic), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "int get_gear() const property", asFUNCTION(jolt_vehicle_get_gear), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "void set_gear(int value) property", asFUNCTION(jolt_vehicle_set_gear), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "bool get_shifting() const property", asFUNCTION(jolt_vehicle_get_shifting), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "uint get_num_gears() const property", asFUNCTION(jolt_vehicle_get_num_gears), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "uint get_num_reverse_gears() const property", asFUNCTION(jolt_vehicle_get_num_reverse_gears), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "void set_gear_ratios(const float[]@+ forward, const float[]@+ reverse)", asFUNCTION(jolt_vehicle_set_gear_ratios), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "uint get_num_wheels() const property", asFUNCTION(jolt_vehicle_get_num_wheels), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "bool is_wheel_on_ground(uint wheel) const", asFUNCTION(jolt_vehicle_is_wheel_on_ground), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "physics_body_id get_wheel_ground_body(uint wheel) const", asFUNCTION(jolt_vehicle_get_wheel_ground_body), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "physics_material@ get_wheel_ground_material(uint wheel) const", asFUNCTION(jolt_vehicle_get_wheel_ground_material), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "vector@ get_wheel_ground_position(uint wheel) const", asFUNCTION(jolt_vehicle_get_wheel_ground_position), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "vector@ get_wheel_ground_normal(uint wheel) const", asFUNCTION(jolt_vehicle_get_wheel_ground_normal), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "vector@ get_wheel_position(uint wheel) const", asFUNCTION(jolt_vehicle_get_wheel_position), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "float get_wheel_suspension_length(uint wheel) const", asFUNCTION(jolt_vehicle_get_wheel_suspension_length), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "float get_wheel_angular_velocity(uint wheel) const", asFUNCTION(jolt_vehicle_get_wheel_angular_velocity), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "float get_wheel_steer_angle(uint wheel) const", asFUNCTION(jolt_vehicle_get_wheel_steer_angle), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "float get_wheel_slip(uint wheel) const", asFUNCTION(jolt_vehicle_get_wheel_slip), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "float get_wheel_friction(uint wheel) const", asFUNCTION(jolt_vehicle_get_wheel_friction), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_vehicle", "void set_wheel_friction(uint wheel, float friction)", asFUNCTION(jolt_vehicle_set_wheel_friction), asCALL_CDECL_OBJFIRST);
+
+	engine->RegisterObjectMethod("physics_world", "physics_vehicle@ create_vehicle(const physics_body_id&in body, physics_wheel_settings@[]@+ wheels, const vector&in forward = vector(0, 1, 0), const vector&in up = vector(0, 0, 1))", asFUNCTION(jolt_world_create_vehicle), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_world", "physics_vehicle@ get_vehicle(const physics_body_id&in body) const", asFUNCTION(jolt_world_get_vehicle), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_world", "uint get_num_vehicles() const property", asFUNCTION(jolt_world_get_num_vehicles), asCALL_CDECL_OBJFIRST);
+}
+
 void RegisterJolt(asIScriptEngine* engine) {
 	jolt_ensure_init();
 	RegisterJoltMaterial(engine);
@@ -2966,5 +3472,6 @@ void RegisterJolt(asIScriptEngine* engine) {
 	RegisterJoltWorld(engine);
 	RegisterJoltCharacter(engine);
 	RegisterJoltConstraints(engine);
+	RegisterJoltVehicle(engine);
 	nvgt_register_raycast_provider_type(engine->GetTypeIdByDecl("physics_world"), jolt_world_get_raycast_provider);
 }

@@ -1,0 +1,400 @@
+// AI generated tests for the vehicles of physics_world.
+class physics_vehicle_scene { // A car of 1500 kilograms on a wide floor, facing along y.
+	physics_world@ world = physics_world();
+	physics_body_id floor, body;
+	physics_vehicle@ car;
+	physics_vehicle_scene(physics_shape@ ground = null, bool all_driven = false, const vector&in start = vector(0, 0, 0.8), const quaternion&in rotation = IDENTITY_QUATERNION) {
+		if (ground is null) @ground = physics_plane_shape_create(plane(vector(0, 0, 1), 0), 2000, physics_material_get("concrete"));
+		floor = world.create_and_add_body(ground, vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
+		physics_box_shape@ shape = physics_box_shape_create(vector(0.9, 2, 0.4));
+		shape.density = 1500 / shape.volume;
+		body = world.create_and_add_body(shape, start, rotation, PHYSICS_BODY_DYNAMIC);
+		@car = world.create_vehicle(body, physics_vehicle_wheels(all_driven));
+	}
+	void run(int steps) { for (int i = 0; i < steps; i++) world.update(1.0 / 60); }
+}
+physics_wheel_settings@[]@ physics_vehicle_wheels(bool all_driven = false) { // Front left, front right, rear left, rear right.
+	physics_wheel_settings@[] wheels;
+	for (int i = 0; i < 4; i++) {
+		physics_wheel_settings wheel(vector(i % 2 == 0 ? -0.8 : 0.8, i < 2 ? 1.4 : -1.4, 0));
+		if (i < 2) wheel.max_steer_angle = 0.6;
+		else wheel.max_hand_brake_torque = 4000;
+		wheel.driven = all_driven or i > 1;
+		wheels.insert_last(wheel);
+	}
+	return wheels;
+}
+bool physics_vehicle_create_throws(const string&in which) {
+	physics_vehicle_scene s;
+	float nan = sqrt(-1.0);
+	physics_wheel_settings@[]@ wheels = physics_vehicle_wheels();
+	physics_wheel_settings@ w = wheels[1];
+	vector forward(0, 1, 0), up(0, 0, 1);
+	physics_body_id body = s.world.create_and_add_body(physics_box_shape_create(vector(1, 1, 1)), vector(20, 0, 5), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	if (which == "no body") body = physics_body_id();
+	else if (which == "missing body") body = physics_body_id(900);
+	else if (which == "static body") body = s.floor;
+	else if (which == "second vehicle") body = s.body;
+	else if (which == "kinematic body") s.world.set_motion_type(body, PHYSICS_BODY_KINEMATIC);
+	else if (which == "removed body") s.world.remove_body(body);
+	else if (which == "null wheels") @wheels = null;
+	else if (which == "no wheels") wheels.resize(0);
+	else if (which == "null wheel") @wheels[1] = null;
+	else if (which == "axes") forward = vector(0, 0, -2);
+	else if (which == "zero axis") up = vector(0, 0, 0);
+	else if (which == "position") w.position.x = nan;
+	else if (which == "radius") w.radius = 0;
+	else if (which == "width") w.width = -1;
+	else if (which == "mass") w.mass = 0;
+	else if (which == "suspension") w.suspension_min_length = 0.6;
+	else if (which == "frequency") w.suspension_frequency = 0;
+	else if (which == "damping") w.suspension_damping = nan;
+	else if (which == "steering") w.max_steer_angle = 2;
+	else if (which == "brake") w.max_brake_torque = -1;
+	else if (which == "tire") w.friction = nan;
+	physics_character walker(s.world, 1.8, 0.3, vector(-20, 0, 0));
+	if (which == "character") body = walker.body;
+	try {
+		s.world.create_vehicle(body, wheels, forward, up);
+	} catch {
+		assert(s.world.num_vehicles == 1, "a vehicle that was refused must not be kept");
+		s.run(2);
+		return true;
+	}
+	return false;
+}
+bool physics_vehicle_set_throws(const string&in which) {
+	physics_vehicle_scene s;
+	float nan = sqrt(-1.0);
+	try {
+		if (which == "throttle") s.car.throttle = nan;
+		else if (which == "gear in automatic mode") s.car.gear = 1;
+		else if (which == "clutch in automatic mode") s.car.clutch = 1;
+		else if (which == "missing gear") { s.car.automatic = false; s.car.gear = 6; }
+		else if (which == "missing reverse gear") { s.car.automatic = false; s.car.gear = -2; }
+		else if (which == "rpm range") s.car.set_rpm_range(2000, 2000);
+		else if (which == "shift rpm") s.car.set_shift_rpm(3000, 7000);
+		else if (which == "shift order") s.car.set_shift_rpm(3000, 2000);
+		else if (which == "gears") s.car.set_gear_ratios(float[] = {2, 0}, float[] = {2});
+		else if (which == "no gears") s.car.set_gear_ratios(float[] = {2}, null);
+		else if (which == "torque") s.car.max_engine_torque = -1;
+		else if (which == "differential") s.car.differential_ratio = 0;
+		else if (which == "tilt") s.car.max_tilt = -1;
+		else if (which == "anti-roll") s.car.anti_roll_stiffness = nan;
+		else if (which == "wheel") s.car.is_wheel_on_ground(4);
+		else if (which == "friction") s.car.set_wheel_friction(0, -1);
+		else if (which == "friction of a missing wheel") s.car.set_wheel_friction(4, 1);
+	} catch {
+		return true;
+	}
+	return false;
+}
+void test_physics_vehicle_at_rest() {
+	physics_vehicle_scene s;
+	physics_vehicle@ car = s.car;
+	assert(car.is_valid and car.body == s.body and car.world is s.world and s.world.num_vehicles == 1 and s.world.get_vehicle(s.body) is car and s.world.get_vehicle(s.floor) is null and s.world.num_constraints == 0, "new vehicle");
+	assert(car.num_wheels == 4 and car.automatic and car.num_gears == 5 and car.num_reverse_gears == 1 and car.min_rpm == 1000 and car.max_rpm == 6000 and car.shift_down_rpm == 2000 and car.shift_up_rpm == 4000 and car.max_engine_torque == 500 and car.gear == 0, "defaults");
+	s.run(240);
+	vector pos = s.world.get_position(s.body);
+	// The springs give way by g / (2 * pi * frequency)^2.
+	float sag = 9.81 / ((6.2831853 * 1.5) * (6.2831853 * 1.5));
+	assert(abs(pos.x) < 0.01 and abs(pos.y) < 0.01 and abs(pos.z - (0.8 - sag)) < 0.02, "the car should stand at a height of " + (0.8 - sag) + ", but is at " + pos);
+	for (uint i = 0; i < 4; i++) {
+		assert(car.is_wheel_on_ground(i) and car.get_wheel_ground_body(i) == s.floor and car.get_wheel_ground_material(i).name == "concrete", "wheel " + i + " should stand on the floor");
+		assert(abs(car.get_wheel_suspension_length(i) - (0.5 - sag)) < 0.02 and car.get_wheel_slip(i) < 0.02 and abs(car.get_wheel_angular_velocity(i)) < 0.1, "suspension of wheel " + i + ": " + car.get_wheel_suspension_length(i));
+		vector expected((i % 2 == 0 ? -0.8 : 0.8), i < 2 ? 1.4 : -1.4, 0.3);
+		assert((car.get_wheel_position(i) - expected).length() < 0.02, "wheel " + i + " is at " + car.get_wheel_position(i));
+		assert(abs(car.get_wheel_ground_position(i).z) < 0.01 and (car.get_wheel_ground_normal(i) - vector(0, 0, 1)).length() < 0.01, "ground under wheel " + i);
+	}
+	s.run(300);
+	assert(!s.world.is_active(s.body), "a car that nobody drives should fall asleep");
+	car.throttle = 0;
+	assert(!s.world.is_active(s.body), "an input that doesn't change must not wake it up");
+	car.throttle = 1;
+	assert(s.world.is_active(s.body), "the throttle should wake it up");
+}
+void test_physics_vehicle_driving() {
+	physics_vehicle_scene s;
+	physics_vehicle@ car = s.car;
+	s.run(60);
+	car.throttle = 2;
+	assert(car.throttle == 1, "inputs are kept in range");
+	int highest_gear = 0;
+	bool shifted = false;
+	for (int i = 0; i < 480; i++) {
+		s.run(1);
+		assert(car.rpm >= 1000 and car.rpm <= 6000 and car.gear >= 0, "engine at " + car.rpm + ", gear " + car.gear);
+		highest_gear = fmax(highest_gear, car.gear);
+		shifted = shifted or car.shifting;
+	}
+	vector pos = s.world.get_position(s.body);
+	assert(car.speed > 15 and pos.y > 40 and abs(pos.x) < 1 and highest_gear > 1 and shifted, "after 8 seconds the car is at " + pos + " with a speed of " + car.speed + ", highest gear " + highest_gear);
+	assert(abs(car.speed - s.world.get_linear_velocity(s.body).y) < 0.1, "speed");
+	assert(abs(car.get_wheel_angular_velocity(0) * 0.3 - car.speed) < 0.5 and car.get_wheel_slip(0) < 0.5, "a wheel that isn't driven should roll with the car");
+	// The brake stops it, faster than letting it roll.
+	car.throttle = 0;
+	float before = car.speed;
+	s.run(30);
+	float rolled = before - car.speed;
+	before = car.speed;
+	car.brake = 1;
+	s.run(30);
+	assert(before - car.speed > rolled + 1, "the brake slowed the car by " + (before - car.speed) + ", without it was " + rolled);
+	s.run(420);
+	assert(abs(car.speed) < 0.1, "should have stopped, but moves at " + car.speed);
+	car.brake = 0;
+	// A negative throttle drives backwards, and a positive one brakes first.
+	car.throttle = -1;
+	s.run(180);
+	assert(car.speed < -3 and car.gear == -1, "should drive backwards, but the speed is " + car.speed + " in gear " + car.gear);
+	car.throttle = 1;
+	s.run(400);
+	assert(car.speed > 3 and car.gear > 0, "should drive forward again, but the speed is " + car.speed + " in gear " + car.gear);
+}
+void test_physics_vehicle_steering() {
+	for (int side = -1; side <= 1; side += 2) {
+		physics_vehicle_scene s;
+		s.run(30);
+		s.car.throttle = 0.5;
+		s.run(120);
+		s.car.steering = 0.3 * side;
+		s.run(60);
+		vector pos = s.world.get_position(s.body), forward = s.world.get_rotation(s.body) * vector(0, 1, 0);
+		assert(pos.x * side > 0.5 and forward.x * side > 0.2, "steering to " + side + " moved the car to " + pos + ", facing " + forward);
+		assert(abs(s.car.get_wheel_steer_angle(0) - 0.18 * side) < 0.001 and s.car.get_wheel_steer_angle(2) == 0, "angle of the front wheel " + s.car.get_wheel_steer_angle(0));
+	}
+}
+void test_physics_vehicle_manual() {
+	physics_vehicle_scene s;
+	physics_vehicle@ car = s.car;
+	car.automatic = false;
+	s.run(60);
+	car.throttle = 1;
+	s.run(60);
+	assert(car.gear == 0 and abs(car.speed) < 0.1 and car.rpm > 5000, "in neutral the engine turns alone, at " + car.rpm);
+	car.clutch = 1;
+	car.gear = 1;
+	s.run(30);
+	assert(abs(car.speed) < 0.1 and car.clutch == 1, "with the clutch pressed nothing moves");
+	car.clutch = 0;
+	s.run(60);
+	assert(car.speed > 2 and car.gear == 1, "speed in the first gear " + car.speed);
+	s.run(600);
+	float first = car.speed;
+	assert(first < 6000 / 60.0 * 6.2831853 / 2.66 / 3.42 * 0.3 + 0.5 and car.gear == 1, "the first gear has a top speed, but the car reached " + first);
+	car.gear = 2;
+	s.run(300);
+	assert(car.speed > first + 3, "the second gear should be faster, but the speed is " + car.speed);
+	car.throttle = 0;
+	car.gear = 0;
+	car.brake = 1;
+	s.run(600);
+	car.brake = 0;
+	car.gear = -1;
+	car.throttle = 1;
+	s.run(120);
+	assert(car.speed < -2, "the reverse gear, speed " + car.speed);
+	car.throttle = -1;
+	car.automatic = true;
+	assert(car.automatic and car.clutch == 0, "back to automatic");
+}
+void test_physics_vehicle_configuration() {
+	physics_vehicle_scene s, weak;
+	weak.car.max_engine_torque = 100;
+	s.car.throttle = 1;
+	weak.car.throttle = 1;
+	s.run(180);
+	weak.run(180);
+	assert(weak.car.speed > 0.5 and weak.car.speed < s.car.speed * 0.7, "a weak engine reached " + weak.car.speed + ", a strong one " + s.car.speed);
+	physics_vehicle@ truck = weak.car;
+	truck.set_rpm_range(500, 2500);
+	assert(truck.min_rpm == 500 and truck.max_rpm == 2500 and abs(truck.shift_down_rpm - 900) < 0.1 and abs(truck.shift_up_rpm - 1700) < 0.1 and truck.rpm <= 2500, "the engine of a truck shifts at " + truck.shift_down_rpm + " and " + truck.shift_up_rpm);
+	truck.set_shift_rpm(1000, 2000);
+	truck.set_gear_ratios(float[] = {8, 4, 2, 1}, float[] = {8, 4});
+	assert(truck.num_gears == 4 and truck.num_reverse_gears == 2 and truck.shift_up_rpm == 2000, "gears");
+	truck.differential_ratio = 5;
+	truck.shift_time = 0.2;
+	truck.anti_roll_stiffness = 5000;
+	truck.max_engine_torque = 1500;
+	assert(truck.differential_ratio == 5 and truck.shift_time == 0.2f and truck.anti_roll_stiffness == 5000, "settings");
+	weak.run(600);
+	assert(truck.speed > 5 and truck.rpm <= 2500 and truck.gear > 1, "the truck drives at " + truck.speed + " in gear " + truck.gear);
+	truck.set_gear_ratios(float[] = {3}, float[] = {3});
+	assert(truck.gear <= 1, "a gear that no longer exists");
+	weak.run(60);
+}
+void test_physics_vehicle_grip() {
+	// The brakes need much farther on ice, whether the body, the tires or the material of the ground is slippery.
+	float[] distances;
+	for (int i = 0; i < 4; i++) {
+		physics_vehicle_scene s;
+		s.run(60);
+		if (i == 1) s.world.set_friction(s.floor, 0.02);
+		if (i == 2) for (uint j = 0; j < 4; j++) s.car.set_wheel_friction(j, 0.1);
+		if (i == 3) {
+			// A mesh whose first material is concrete and whose second is ice, on which the car stands.
+			physics_material@[] materials = {physics_material_get("concrete"), physics_material_get("ice")};
+			vector[] v = {vector(-50, -100, 0), vector(50, -100, 0), vector(50, 900, 0), vector(-50, 900, 0), vector(100, 0, 0)};
+			s.world.set_shape(s.floor, physics_mesh_shape_create(v, uint[] = {1, 4, 2, 0, 1, 2, 0, 2, 3}, materials, uint[] = {0, 1, 1}));
+			s.run(10);
+			assert(s.car.get_wheel_ground_material(0).name == "ice" and s.car.get_wheel_ground_material(3).name == "ice", "ground on a mesh");
+		}
+		s.world.set_linear_velocity(s.body, vector(0, 15, 0));
+		s.car.brake = 1;
+		float start = s.world.get_position(s.body).y, slip = 0;
+		for (int j = 0; j < 1200 and s.car.speed > 0.1; j++) {
+			s.run(1);
+			slip = fmax(slip, s.car.get_wheel_slip(0));
+		}
+		assert(slip > 3, "locked wheels should slip, but at most by " + slip);
+		distances.insert_last(s.world.get_position(s.body).y - start);
+	}
+	string all = "" + distances[0] + ", " + distances[1] + ", " + distances[2] + ", " + distances[3];
+	assert(distances[0] > 8 and distances[0] < 30, "15 meters per second on concrete, distances " + all);
+	assert(distances[1] > distances[0] * 2 and distances[2] > distances[0] * 2 and distances[3] > distances[0] * 1.5, "slippery ground, distances " + all);
+	// The hand brake only locks the rear wheels.
+	physics_vehicle_scene s;
+	s.world.set_linear_velocity(s.body, vector(0, 15, 0));
+	s.run(60);
+	s.car.hand_brake = 1;
+	s.run(30);
+	assert(abs(s.car.get_wheel_angular_velocity(2)) < 1 and s.car.get_wheel_angular_velocity(0) > 10 and s.car.get_wheel_slip(2) > s.car.get_wheel_slip(0) + 2, "hand brake, wheels turn at " + s.car.get_wheel_angular_velocity(0) + " and " + s.car.get_wheel_angular_velocity(2));
+}
+void test_physics_vehicle_in_the_air() {
+	physics_vehicle_scene s(null, false, vector(0, 0, 6));
+	s.run(10);
+	physics_vehicle@ car = s.car;
+	assert(!car.is_wheel_on_ground(0) and car.get_wheel_ground_body(0).is_invalid and car.get_wheel_ground_material(0) is null and car.get_wheel_slip(0) == 0 and abs(car.get_wheel_suspension_length(0) - 0.5) < 0.001, "a wheel in the air");
+	assert(car.get_wheel_ground_position(0) == vector(0, 0, 0) and car.get_wheel_ground_normal(0) == vector(0, 0, 0), "there is no ground");
+	int landed = 0;
+	for (int i = 0; i < 120 and landed == 0; i++) {
+		s.run(1);
+		if (car.is_wheel_on_ground(0)) landed = i;
+	}
+	assert(landed > 40 and landed < 70, "landed after " + landed + " updates");
+	// Turned over by a push, unless its tilt is limited.
+	for (int i = 0; i < 2; i++) {
+		physics_vehicle_scene t;
+		t.run(60);
+		if (i == 1) t.car.max_tilt = 0.5;
+		assert(abs(t.car.max_tilt - (i == 1 ? 0.5 : 3.14159)) < 0.001, "tilt " + t.car.max_tilt);
+		t.world.add_impulse(t.body, vector(0, 0, 4000), vector(-0.9, 0, 0.8));
+		t.world.set_angular_velocity(t.body, vector(0, 5, 0));
+		float lowest = 1;
+		for (int j = 0; j < 180; j++) {
+			t.run(1);
+			lowest = fmin(lowest, (t.world.get_rotation(t.body) * vector(0, 0, 1)).z);
+		}
+		assert(i == 0 ? lowest < 0 : lowest > 0.8, "tilt limit " + i + ", the car leaned to " + lowest);
+	}
+}
+void test_physics_vehicle_on_bodies() {
+	// It stands on a dynamic body, wakes it up and weighs it down, and ignores what is attached to it.
+	physics_vehicle_scene s(null, false, vector(0, 0, 1.4));
+	physics_body_id sled = s.world.create_and_add_body(physics_box_shape_create(vector(2, 4, 0.25)), vector(0, 0, 0.25), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	physics_box_shape@ crate_shape = physics_box_shape_create(vector(0.2, 0.2, 0.1));
+	crate_shape.density = 100;
+	physics_body_id crate = s.world.create_and_add_body(crate_shape, vector(0.8, 1.4, 0.95), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC); // In the way of the front right wheel.
+	s.world.create_fixed_constraint(s.body, crate);
+	s.run(120);
+	for (uint i = 0; i < 4; i++) assert(s.car.get_wheel_ground_body(i) == sled, "wheel " + i + " should stand on the sled");
+	assert(abs(s.world.get_position(sled).z - 0.25) < 0.04, "the sled is at " + s.world.get_position(sled));
+	s.world.remove_and_destroy_body(sled);
+	assert(s.car.get_wheel_ground_material(0) is null, "a wheel on a body that was destroyed");
+	s.run(120);
+	assert(s.car.get_wheel_ground_body(0) == s.floor, "should have fallen to the floor, but the car is at " + s.world.get_position(s.body) + ", the crate at " + s.world.get_position(crate) + ", and wheels on the ground: " + s.car.is_wheel_on_ground(0) + s.car.is_wheel_on_ground(1) + s.car.is_wheel_on_ground(2) + s.car.is_wheel_on_ground(3) + ", active " + s.world.is_active(s.body));
+	// Sensors are not ground.
+	physics_vehicle_scene t;
+	t.world.set_sensor(t.floor, true);
+	t.run(60);
+	assert(!t.car.is_wheel_on_ground(0) and t.world.get_position(t.body).z < -2, "a car should fall through a sensor");
+	// Two vehicles in one world.
+	physics_box_shape@ shape = physics_box_shape_create(vector(0.9, 2, 0.4));
+	shape.density = 260;
+	physics_body_id other = s.world.create_and_add_body(shape, vector(5, 0, 0.8), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	physics_vehicle@ second = s.world.create_vehicle(other, physics_vehicle_wheels(true));
+	second.throttle = 1;
+	s.run(120);
+	assert(s.world.num_vehicles == 2 and s.world.get_vehicle(other) is second and second.speed > 3 and abs(s.car.speed) < 0.2, "only the second one drives, at " + second.speed + " and " + s.car.speed);
+}
+void test_physics_vehicle_other_axes() { // With y up, and one that has a single driven wheel, or none.
+	physics_world world;
+	world.gravity = vector(0, -9.81, 0);
+	world.create_and_add_body(physics_plane_shape_create(plane(vector(0, 1, 0), 0), 1000, physics_material_get("concrete")), vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
+	physics_box_shape@ shape = physics_box_shape_create(vector(0.5, 0.2, 1));
+	shape.density = 500;
+	physics_body_id body = world.create_and_add_body(shape, vector(0, 0.8, 0), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	physics_wheel_settings front(vector(0, 0, 1)), left(vector(-0.5, 0, -1)), right(vector(0.5, 0, -1));
+	front.driven = true;
+	front.max_steer_angle = 0.5;
+	physics_vehicle@ trike = world.create_vehicle(body, physics_wheel_settings@[] = {front, left, right}, vector(0, 0.2, 2), vector(0, 3, 0));
+	trike.throttle = 0.5;
+	for (int i = 0; i < 180; i++) world.update(1.0 / 60);
+	vector pos = world.get_position(body);
+	assert(pos.z > 3 and trike.speed > 1 and abs(pos.x) < 0.5 and pos.y > 0.6 and trike.is_wheel_on_ground(0) and trike.is_wheel_on_ground(1), "the trike is at " + pos + " with a speed of " + trike.speed);
+	physics_body_id trailer_body = world.create_and_add_body(shape, vector(10, 0.8, 0), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	front.driven = false;
+	physics_vehicle@ trailer = world.create_vehicle(trailer_body, physics_wheel_settings@[] = {front, left, right}, vector(0, 0, 1), vector(0, 1, 0));
+	trailer.throttle = 1;
+	for (int i = 0; i < 300; i++) world.update(1.0 / 60);
+	assert(abs(trailer.speed) < 0.1 and trailer.rpm >= 1000 and trailer.rpm <= 6000 and trailer.differential_ratio == 0 and world.get_position(trailer_body).x > 9.5, "without driven wheels nothing moves, speed " + trailer.speed + ", engine " + trailer.rpm);
+}
+void test_physics_vehicle_removal() {
+	physics_vehicle_scene s;
+	s.run(60);
+	physics_vehicle@ car = s.car;
+	car.throttle = 1;
+	// It waits while its body can't move.
+	s.world.set_motion_type(s.body, PHYSICS_BODY_STATIC);
+	s.run(30);
+	assert(car.is_valid and abs(s.world.get_position(s.body).y) < 0.05, "a static car must not move");
+	s.world.set_motion_type(s.body, PHYSICS_BODY_KINEMATIC);
+	s.run(30);
+	s.world.set_motion_type(s.body, PHYSICS_BODY_DYNAMIC);
+	s.run(120);
+	assert(car.speed > 2, "it should drive once it is dynamic again, but the speed is " + car.speed);
+	car.remove();
+	car.remove();
+	assert(!car.is_valid and car.world is null and car.body.is_invalid and s.world.num_vehicles == 0 and s.world.get_vehicle(s.body) is null, "removed");
+	car.throttle = 0.5;
+	car.automatic = false;
+	car.gear = 1;
+	car.clutch = 1;
+	car.max_engine_torque = 1;
+	car.set_rpm_range(1, 2);
+	car.set_shift_rpm(1, 2);
+	car.set_gear_ratios(float[] = {1}, float[] = {1});
+	car.differential_ratio = 1;
+	car.max_tilt = 1;
+	car.set_wheel_friction(7, 1);
+	assert(car.speed == 0 and car.rpm == 0 and car.gear == 0 and !car.shifting and car.num_wheels == 0 and !car.is_wheel_on_ground(9) and car.get_wheel_position(0) == vector(0, 0, 0) and car.get_wheel_slip(0) == 0 and car.get_wheel_ground_material(0) is null, "a handle without a vehicle");
+	s.run(120);
+	assert(s.world.get_position(s.body).z < 0.5, "without wheels the body lies on the floor, at " + s.world.get_position(s.body));
+	@car = s.world.create_vehicle(s.body, physics_vehicle_wheels());
+	s.world.remove_body(s.body);
+	assert(!car.is_valid and s.world.num_vehicles == 0, "a body that is removed takes its vehicle with it");
+	s.run(5);
+	// The handle outlives the world.
+	{
+		physics_vehicle_scene other;
+		other.run(5);
+		@car = other.car;
+	}
+	assert(!car.is_valid and car.world is null, "the world is gone");
+	physics_box_shape@ shape = physics_box_shape_create(vector(0.9, 2, 0.4));
+	for (int i = 0; i < 1000; i++) {
+		physics_body_id body = s.world.create_and_add_body(shape, vector(0, 0, 0.8), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+		@car = s.world.create_vehicle(body, physics_vehicle_wheels(i % 2 == 0));
+		if (i % 50 == 0) s.run(1);
+		if (i % 3 == 0) car.remove();
+		s.world.remove_and_destroy_body(body);
+		assert(!car.is_valid, "should be gone");
+	}
+	assert(s.world.num_vehicles == 0, "everything should be gone");
+}
+void test_physics_vehicle_errors() {
+	string[] mistakes = {"no body", "missing body", "static body", "second vehicle", "kinematic body", "removed body", "null wheels", "no wheels", "null wheel", "axes", "zero axis", "position", "radius", "width", "mass", "suspension", "frequency", "damping", "steering", "brake", "tire", "character"};
+	for (uint i = 0; i < mistakes.length(); i++) assert(physics_vehicle_create_throws(mistakes[i]), mistakes[i] + " should throw an exception");
+	string[] settings = {"throttle", "gear in automatic mode", "clutch in automatic mode", "missing gear", "missing reverse gear", "rpm range", "shift rpm", "shift order", "gears", "no gears", "torque", "differential", "tilt", "anti-roll", "wheel", "friction", "friction of a missing wheel"};
+	for (uint i = 0; i < settings.length(); i++) assert(physics_vehicle_set_throws(settings[i]), settings[i] + " should throw an exception");
+}
