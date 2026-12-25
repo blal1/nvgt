@@ -1,0 +1,248 @@
+// Tests thread_queue. AI-generated.
+class tq_message {
+	int sender, number;
+	tq_message@ other;
+	tq_message() {}
+	tq_message(int sender, int number) {
+		this.sender = sender;
+		this.number = number;
+	}
+}
+class tq_counted {
+	int value;
+	tq_counted() { ++tq_alive; }
+	tq_counted(const tq_counted&in other) {
+		value = other.value;
+		++tq_alive;
+	}
+	~tq_counted() { --tq_alive; }
+}
+class tq_bad_copy {
+	tq_bad_copy() {}
+	tq_bad_copy(const tq_bad_copy&in other) { throw("no copies"); }
+}
+enum tq_enum { TQ_ONE = 1, TQ_TWO }
+funcdef int tq_callback();
+int tq_seven() { return 7; }
+atomic_int tq_alive, tq_received, tq_sum, tq_bad, tq_waiting;
+
+void test_thread_queue_values() {
+	thread_queue<string> strings;
+	string text = "old";
+	assert(strings.empty() and strings.size() == 0 and !strings.dequeue(text) and text == "");
+	assert(strings.enqueue("one") and strings.enqueue("") and strings.enqueue("three") and strings.size() == 3);
+	assert(strings.dequeue(text) and text == "one" and strings.dequeue(text) and text == "" and strings.wait_dequeue(text) and text == "three" and strings.empty());
+	thread_queue<int8> small;
+	small.enqueue(-5);
+	small.enqueue(100);
+	int8 a = 0;
+	assert(small.dequeue(a) and a == -5 and small.dequeue(a) and a == 100 and !small.dequeue(a) and a == 0);
+	thread_queue<double> doubles;
+	double d;
+	doubles.enqueue(0.1);
+	assert(doubles.dequeue(d) and d == 0.1);
+	thread_queue<uint64> large;
+	uint64 u;
+	large.enqueue(0xfedcba9876543210);
+	assert(large.dequeue(u) and u == 0xfedcba9876543210);
+	thread_queue<bool> bools;
+	bool b;
+	bools.enqueue(true);
+	assert(bools.dequeue(b) and b);
+	thread_queue<tq_enum> enums;
+	tq_enum e;
+	enums.enqueue(TQ_TWO);
+	assert(enums.dequeue(e) and e == TQ_TWO);
+	thread_queue<tq_callback@> functions;
+	tq_callback@ f;
+	functions.enqueue(tq_seven);
+	assert(functions.dequeue(f) and f() == 7 and !functions.dequeue(f) and @f == null);
+	thread_queue<int[]> arrays;
+	int[] list = {1, 2, 3};
+	arrays.enqueue(list);
+	list[0] = 9; // The queue has a copy.
+	assert(arrays.dequeue(list) and list.length() == 3 and list[0] == 1);
+	thread_queue<var@> vars;
+	var@ v;
+	vars.enqueue(var("x"));
+	vars.enqueue(null);
+	assert(vars.dequeue(v) and string(v) == "x" and vars.dequeue(v) and @v == null and !vars.dequeue(v));
+	vars.enqueue(var(1));
+	assert(vars.dequeue(void) and vars.empty());
+}
+void test_thread_queue_priority() {
+	thread_queue<int> q;
+	q.enqueue(1);
+	q.enqueue(2, -1);
+	q.enqueue(3, 10);
+	q.enqueue(4);
+	q.enqueue(5, 10);
+	string order;
+	int value;
+	while (q.dequeue(value)) order += value;
+	assert(order == "35142", order);
+}
+void test_thread_queue_references() {
+	tq_alive = 0;
+	{
+		thread_queue<tq_counted> q;
+		tq_counted c;
+		c.value = 5;
+		for (int i = 0; i < 10; i++) q.enqueue(c);
+		assert(tq_alive == 11);
+		c.value = 0;
+		assert(q.dequeue(c) and c.value == 5);
+		assert(q.dequeue(void) and tq_alive == 9);
+		q.clear();
+		assert(q.empty() and tq_alive == 1);
+		q.enqueue(c);
+	}
+	assert(tq_alive == 0, tq_alive.load() + " left");
+	{
+		thread_queue<tq_counted@> q;
+		tq_counted c;
+		tq_counted@ same;
+		q.enqueue(c);
+		assert(q.dequeue(same) and @same == @c and tq_alive == 1);
+		q.enqueue(c);
+	}
+	garbage_collect(); // Like an array of handles, such a queue is released by the garbage collector.
+	assert(tq_alive == 0, tq_alive.load() + " left");
+}
+class tq_node {
+	tq_counted counted;
+	thread_queue<tq_node@>@ owner;
+}
+void tq_make_cycle() {
+	thread_queue<tq_node@> q;
+	tq_node n;
+	@n.owner = q;
+	q.enqueue(n);
+}
+void test_thread_queue_garbage() {
+	garbage_collect();
+	tq_alive = 0;
+	for (int i = 0; i < 10; i++) tq_make_cycle();
+	garbage_collect();
+	assert(tq_alive == 0, tq_alive.load() + " left");
+}
+void test_thread_queue_exception() {
+	thread_queue<tq_bad_copy> q;
+	tq_bad_copy value;
+	bool caught = false;
+	try { q.enqueue(value); } catch { caught = true; }
+	assert(caught and q.empty());
+}
+void test_thread_queue_timeout() {
+	thread_queue<string> q;
+	string text;
+	timer t;
+	assert(!q.wait_dequeue(text, 60) and t.elapsed >= 55 and t.elapsed < 2000);
+	t.restart();
+	assert(!q.wait_dequeue(text, 0) and t.elapsed < 50);
+}
+void tq_wait(thread_queue<int>@ q) {
+	int value;
+	++tq_waiting;
+	if (q.wait_dequeue(value)) ++tq_received;
+	--tq_waiting;
+}
+void tq_wait_for(int count) {
+	timer t;
+	while (tq_waiting != count and t.elapsed < 10000) wait(1);
+	assert(tq_waiting == count, tq_waiting.load() + " waiting instead of " + count);
+}
+void test_thread_queue_wake_and_close() {
+	thread_queue<int> q;
+	int value;
+	tq_waiting = 0;
+	tq_received = 0;
+	async<void>[] threads;
+	for (int i = 0; i < 4; i++) async<void>(tq_wait, @q);
+	tq_wait_for(4);
+	wait(30);
+	q.enqueue(1);
+	tq_wait_for(3);
+	assert(tq_received == 1);
+	q.wake_up_all();
+	tq_wait_for(0);
+	assert(tq_received == 1);
+	assert(!q.wait_dequeue(value, 20)); // It only affects those that are waiting.
+	for (int i = 0; i < 3; i++) async<void>(tq_wait, @q);
+	tq_wait_for(3);
+	q.close();
+	tq_wait_for(0);
+	assert(q.closed and !q.enqueue(1) and !q.wait_dequeue(value));
+	thread_queue<int> rest;
+	rest.enqueue(3);
+	rest.close();
+	assert(!rest.enqueue(4) and rest.wait_dequeue(value) and value == 3 and !rest.wait_dequeue(value));
+}
+void tq_produce(thread_queue<tq_message@>@ q, int sender, int count) {
+	for (int i = 0; i < count; i++) {
+		tq_message m(sender, i);
+		@m.other = tq_message(sender, i);
+		if (i % 3 == 0) @m.other.other = m; // Work for the garbage collector.
+		if (!q.enqueue(m)) ++tq_bad;
+	}
+}
+void tq_consume(thread_queue<tq_message@>@ q) {
+	tq_message@ m;
+	int[] last(8, -1);
+	while (q.wait_dequeue(m)) {
+		if (@m.other == null or m.other.number != m.number or m.other.sender != m.sender or m.number <= last[m.sender]) ++tq_bad;
+		last[m.sender] = m.number;
+		++tq_received;
+		tq_sum += m.number;
+	}
+}
+void test_thread_queue_many_threads() {
+	const int count = 1000;
+	int expected = 4 * (count * (count - 1) / 2);
+	for (int round = 0; round < 10; round++) {
+		thread_queue<tq_message@> q;
+		tq_received = 0;
+		tq_sum = 0;
+		tq_bad = 0;
+		async<void>@[] producers, consumers;
+		for (int i = 0; i < 3; i++) consumers.insert_last(async<void>(tq_consume, @q));
+		for (int i = 0; i < 4; i++) producers.insert_last(async<void>(tq_produce, @q, i, count));
+		while (!producers[0].complete or !producers[1].complete) garbage_collect(false);
+		for (uint i = 0; i < producers.length(); i++) producers[i].wait();
+		q.close(); // What is left is still received.
+		for (uint i = 0; i < consumers.length(); i++) {
+			consumers[i].wait();
+			assert(!consumers[i].failed, consumers[i].exception);
+		}
+		assert(tq_received == count * 4 and tq_sum == expected and tq_bad == 0 and q.empty(), "round %0: %1 received, %2 bad".format(round, tq_received.load(), tq_bad.load()));
+	}
+}
+void tq_echo(thread_queue<string>@ requests, thread_queue<string>@ answers) {
+	string text;
+	while (requests.wait_dequeue(text, 20000)) answers.enqueue(text + "!");
+}
+void test_thread_queue_ping_pong() {
+	thread_queue<string> requests, answers;
+	async<void> worker(tq_echo, @requests, @answers);
+	string answer;
+	for (int i = 0; i < 5000; i++) {
+		requests.enqueue("" + i);
+		assert(answers.wait_dequeue(answer, 10000) and answer == i + "!", answer);
+	}
+	requests.close();
+	worker.wait();
+	assert(!worker.failed);
+}
+void test_thread_queue_does_not_block_exit() {
+	string script = "tmp/thread_queue_exit.nvgt";
+	assert(file_put_contents(script, "#pragma console\nthread_queue<string> q;\nvoid routine(dictionary@ args) { string s; q.wait_dequeue(s); print(\"wrong;\"); }\nint nap() { string s; q.wait_dequeue(s, 30000); print(\"wrong;\"); return 1; }\nvoid main() { thread t; t.start(routine); thread_pool_default.start(routine); async<int> a(nap); wait(100); exit(3); }"));
+	timer t;
+	process@ p = run({SCRIPT_EXECUTABLE, script}, PROCESS_CAPTURE);
+	while (p.running and t.elapsed < 20000) wait(5);
+	bool stuck = p.running;
+	if (stuck) p.kill();
+	int code = p.wait();
+	assert(!stuck && code == 3, "%0 after %1 ms".format(code, t.elapsed));
+	assert(p.stdout.read().empty());
+	file_delete(script);
+}

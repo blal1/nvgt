@@ -397,6 +397,28 @@ void main() {
 
 Other languages have condition variables for the same purpose. NVGT doesn't, but an event with a mutex for the data, as in this program, does the job.
 
+#### Queues between threads
+
+A queue of work like this one is needed so often that NVGT has a class for it. A `thread_queue` contains its own lock, and a thread can wait in it for the next value. The same program becomes much shorter:
+
+```NVGT
+#pragma console
+void worker(thread_queue<string>@ queue) {
+	string item;
+	while (queue.wait_dequeue(item)) println("Working on " + item);
+}
+
+void main() {
+	thread_queue<string> queue;
+	async<void> task(worker, @queue);
+	for (int i = 1; i <= 5; i++) queue.enqueue("item " + i);
+	queue.close(); // The worker still gets what is left, and then its loop ends.
+	task.wait();
+}
+```
+
+A second queue in the other direction can bring results back. The main loop takes them out with `dequeue`, which never waits. This is also the best way for a thread to make something happen that only the main thread may do, such as speaking or changing a menu: it sends a message to the main thread instead.
+
 ### Golden rules of threads
 
 * Only use threads if you need them. They rarely make a game faster by themselves.

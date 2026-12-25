@@ -1,0 +1,44 @@
+/**
+	A queue that threads use to send values to each other safely.
+	thread_queue<T>();
+	## Remarks:
+		T can be a primitive type, a string, an array, a handle to a class or any other type that can be created without arguments. All methods can be called on any thread at the same time, without a mutex.
+		A typical use is a worker thread that waits for requests in one queue and puts its answers in a second one, which the main loop empties with dequeue in every frame. This also solves the problem that most of the engine, such as the user interface, may only be used on the main thread: other threads send a message to it instead.
+		Each value is received only once, even if several threads wait. Values with the same priority arrive in the order in which they were added.
+		A value is copied when it is added and once more when it is received. With a handle, both threads get the same object, so the one that has sent it should no longer change it.
+		A thread that waits for a queue doesn't keep the program from ending.
+		Like an array, a queue of handles to a class is released by the garbage collector, along with the objects that are still in it.
+*/
+
+// Example:
+class request {
+	int id;
+	string text;
+}
+void worker(thread_queue<request@>@ requests, thread_queue<string>@ answers) {
+	request@ r;
+	while (requests.wait_dequeue(r)) { // Ends once the queue is closed and empty.
+		thread_sleep(500); // Pretend to do something that takes a while.
+		answers.enqueue("Request " + r.id + ": " + r.text.upper());
+	}
+}
+void main() {
+	thread_queue<request@> requests;
+	thread_queue<string> answers;
+	async<void> task(worker, @requests, @answers);
+	show_window("Press space to send a request, escape to quit");
+	int count = 0;
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		if (key_pressed(KEY_SPACE)) {
+			request r;
+			r.id = ++count;
+			r.text = "hello";
+			requests.enqueue(r);
+		}
+		string answer;
+		while (answers.dequeue(answer)) screen_reader_speak(answer, false);
+	}
+	requests.close();
+	task.wait();
+}

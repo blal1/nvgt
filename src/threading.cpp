@@ -10,6 +10,7 @@
  * 3. This notice may not be removed or altered from any source distribution.
 */
 
+#include <algorithm>
 #include <atomic>
 #include <string>
 #include <thread>
@@ -27,6 +28,11 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <cstring>
+#include <deque>
+#include <functional>
+#include <list>
+#include <map>
 #include <mutex>
 #include <unordered_map>
 #include <unordered_set>
@@ -113,6 +119,10 @@ static bool script_event_wait(Event& event, long ms) {
 	std::lock_guard<std::mutex> l(g_script_threads_mutex);
 	g_script_thread_waits.erase(g_script_thread_waits.find(&event));
 	return result;
+}
+static bool script_threads_ending() {
+	std::lock_guard<std::mutex> l(g_script_threads_mutex);
+	return g_script_threads_closing;
 }
 bool script_thread_wait(unsigned int ms) {
 	Event event;
@@ -400,6 +410,217 @@ void async_factory(asIScriptGeneric* gen) {
 	async_result* r = new async_result(ti);
 	if (!r->call(gen)) delete r;
 	else *(async_result**)gen->GetAddressOfReturnLocation() = r;
+}
+
+// A queue of values of any type that threads can use to send messages to each other. Functions of the engine that might run script code or lock the garbage collector are never called while the queue is locked, because the garbage collector locks the queue to enumerate its references.
+class thread_queue {
+	struct item {
+		asQWORD number; // The bytes of a primitive.
+		void* object;
+	};
+	struct waiter {
+		Event event;
+		bool woken = false; // By wake_up_all.
+	};
+	typedef std::map<int, std::deque<item>, std::greater<int>> item_map; // Highest priority first, without empty deques.
+	asITypeInfo* type;
+	asIScriptEngine* engine;
+	int subtype_id;
+	asITypeInfo* subtype; // Null for primitives.
+	bool is_handle, is_reference;
+	std::mutex mutex; // Protects everything below except the reference count.
+	item_map items;
+	unsigned int count;
+	bool closed;
+	std::list<waiter*> waiters; // In the order in which they began to wait.
+	int ref_count;
+	bool gc_flag;
+	void release_item(const item& i) {
+		if (i.object) engine->ReleaseScriptObject(i.object, subtype);
+	}
+public:
+	thread_queue(asITypeInfo* type) : type(type), engine(type->GetEngine()), subtype_id(type->GetSubTypeId()), subtype(type->GetSubType()), is_handle(subtype_id & asTYPEID_OBJHANDLE), is_reference(false), count(0), closed(false), ref_count(1), gc_flag(false) {
+		type->AddRef();
+		if (!(subtype_id & (asTYPEID_MASK_OBJECT | asTYPEID_OBJHANDLE))) subtype = nullptr; // Such as an enum.
+		else is_reference = is_handle || subtype->GetFlags() & asOBJ_REF;
+		if (type->GetFlags() & asOBJ_GC) engine->NotifyGarbageCollectorOfNewObject(this, type);
+	}
+	~thread_queue() {
+		clear();
+		type->Release();
+	}
+	void add_ref() {
+		gc_flag = false;
+		asAtomicInc(ref_count);
+	}
+	void release() {
+		gc_flag = false;
+		if (asAtomicDec(ref_count) < 1) delete this;
+	}
+	int get_ref_count() { return ref_count; }
+	void set_gc_flag() { gc_flag = true; }
+	bool get_gc_flag() { return gc_flag; }
+	void enum_references(asIScriptEngine*) {
+		if (!subtype || (!is_reference && !(subtype->GetFlags() & asOBJ_GC))) return;
+		std::lock_guard<std::mutex> l(mutex);
+		for (const auto& p : items) {
+			for (const item& i : p.second) {
+				if (!i.object) continue;
+				if (is_reference) engine->GCEnumCallback(i.object);
+				else engine->ForwardGCEnumReferences(i.object, subtype);
+			}
+		}
+	}
+	void release_references(asIScriptEngine*) { clear(); }
+	bool enqueue(const void* value, int priority) {
+		if (get_closed()) return false;
+		item i = {0, nullptr};
+		if (!subtype) memcpy(&i.number, value, engine->GetSizeOfPrimitiveType(subtype_id));
+		else if (is_handle) {
+			i.object = *(void* const*)value;
+			if (i.object) engine->AddRefScriptObject(i.object, subtype);
+		} else {
+			i.object = engine->CreateScriptObjectCopy(const_cast<void*>(value), subtype);
+			if (!i.object) {
+				asIScriptContext* ctx = asGetActiveContext();
+				if (ctx && ctx->GetState() == asEXECUTION_ACTIVE) ctx->SetException("Cannot copy the value into the queue");
+				return false;
+			}
+		}
+		{
+			std::lock_guard<std::mutex> l(mutex);
+			if (!closed) {
+				items[priority].push_back(i);
+				count++;
+				if (!waiters.empty()) {
+					waiters.front()->event.set();
+					waiters.pop_front();
+				}
+				return true;
+			}
+		}
+		release_item(i);
+		return false;
+	}
+	// Waits for up to ms milliseconds, or forever if ms is negative.
+	bool take(void* value, asINT64 ms) {
+		item i = {0, nullptr};
+		bool found = false;
+		waiter w;
+		const auto start = std::chrono::steady_clock::now();
+		{
+			std::unique_lock<std::mutex> l(mutex);
+			while (true) {
+				if (count > 0) {
+					auto first = items.begin();
+					i = first->second.front();
+					if (i.object && is_reference) { // The reference moves out of sight of the garbage collector, tell it that the object is in use before it can miss it.
+						engine->AddRefScriptObject(i.object, subtype);
+						engine->ReleaseScriptObject(i.object, subtype);
+					}
+					first->second.pop_front();
+					if (first->second.empty()) items.erase(first);
+					count--;
+					found = true;
+					break;
+				}
+				asINT64 remaining = ms < 0 ? -1 : ms - std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
+				if (closed || w.woken || (ms >= 0 && remaining <= 0)) break;
+				waiters.push_back(&w);
+				l.unlock();
+				try {
+					script_event_wait(w.event, long(std::min<asINT64>(remaining, 1000000000)));
+				} catch (...) {
+					l.lock();
+					waiters.remove(&w);
+					throw;
+				}
+				const bool ending = script_threads_ending();
+				l.lock();
+				waiters.remove(&w);
+				if (ending) break;
+			}
+		}
+		if (!value) { // The caller passed void.
+			if (found) release_item(i);
+		} else if (!subtype) memcpy(value, &i.number, engine->GetSizeOfPrimitiveType(subtype_id));
+		else if (is_handle) *(void**)value = i.object;
+		else if (found) {
+			engine->AssignScriptObject(value, i.object, subtype);
+			release_item(i);
+		}
+		return found;
+	}
+	bool dequeue(void* value) { return take(value, 0); }
+	bool wait_dequeue(void* value) { return take(value, -1); }
+	bool wait_dequeue_ms(void* value, unsigned int ms) { return take(value, ms); }
+	void wake_up_all() {
+		std::lock_guard<std::mutex> l(mutex);
+		for (waiter* w : waiters) {
+			w->woken = true;
+			w->event.set();
+		}
+		waiters.clear();
+	}
+	void close() {
+		std::lock_guard<std::mutex> l(mutex);
+		closed = true;
+		for (waiter* w : waiters) w->event.set();
+		waiters.clear();
+	}
+	bool get_closed() {
+		std::lock_guard<std::mutex> l(mutex);
+		return closed;
+	}
+	void clear() {
+		item_map old;
+		{
+			std::lock_guard<std::mutex> l(mutex);
+			old.swap(items);
+			count = 0;
+		}
+		for (const auto& p : old) {
+			for (const item& i : p.second) release_item(i);
+		}
+	}
+	unsigned int size() {
+		std::lock_guard<std::mutex> l(mutex);
+		return count;
+	}
+	bool empty() { return size() < 1; }
+};
+static thread_queue* thread_queue_factory(asITypeInfo* type) { return new thread_queue(type); }
+// Decides whether a type can be used in a queue and whether such a queue can be part of a circular reference, with the same rules as array.
+static bool thread_queue_template_callback(asITypeInfo* type, bool& dont_garbage_collect) {
+	asIScriptEngine* engine = type->GetEngine();
+	int id = type->GetSubTypeId();
+	if (id == asTYPEID_VOID) return false;
+	if (!(id & (asTYPEID_MASK_OBJECT | asTYPEID_OBJHANDLE))) {
+		dont_garbage_collect = true;
+		return true;
+	}
+	asITypeInfo* subtype = engine->GetTypeInfoById(id);
+	const asQWORD flags = subtype->GetFlags();
+	if (id & asTYPEID_OBJHANDLE) {
+		dont_garbage_collect = !(flags & asOBJ_GC) && (!(flags & asOBJ_SCRIPT_OBJECT) || flags & asOBJ_NOINHERIT); // A class that derives from this one may be garbage collected.
+		return true;
+	}
+	bool constructible = flags & asOBJ_VALUE && flags & asOBJ_POD;
+	if (flags & asOBJ_VALUE) {
+		for (asUINT i = 0; i < subtype->GetBehaviourCount() && !constructible; i++) {
+			asEBehaviours behaviour;
+			asIScriptFunction* func = subtype->GetBehaviourByIndex(i, &behaviour);
+			constructible = behaviour == asBEHAVE_CONSTRUCT && func->GetParamCount() == 0;
+		}
+	} else {
+		for (asUINT i = 0; i < subtype->GetFactoryCount() && !constructible; i++) constructible = subtype->GetFactoryByIndex(i)->GetParamCount() == 0;
+	}
+	if (!constructible) {
+		engine->WriteMessage("thread_queue", 0, 0, asMSGTYPE_ERROR, format("The subtype '%s' can't be created without arguments, use a handle instead", std::string(engine->GetTypeDeclaration(id))).c_str());
+		return false;
+	}
+	dont_garbage_collect = !(flags & asOBJ_GC);
+	return true;
 }
 
 // Poco does support starting a thread by directly passing a function pointer and user data, but things like Poco's ThreadPool do not support this and so instead we opt to inherit from their Runnable class which is more unified and which works with all of Poco's multithreading mechanisms.
@@ -762,5 +983,25 @@ void RegisterThreading(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("async<T>", "string get_exception() const property", asMETHOD(async_result, get_exception), asCALL_THISCALL);
 	engine->RegisterObjectMethod("async<T>", "void wait()", asMETHOD(async_result, wait), asCALL_THISCALL);
 	engine->RegisterObjectMethod("async<T>", "bool try_wait(uint ms)", asFUNCTION(async_try_wait), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectType("thread_queue<class T>", 0, asOBJ_REF | asOBJ_GC | asOBJ_TEMPLATE);
+	engine->RegisterObjectBehaviour("thread_queue<T>", asBEHAVE_TEMPLATE_CALLBACK, "bool f(int&in, bool&out)", asFUNCTION(thread_queue_template_callback), asCALL_CDECL);
+	engine->RegisterObjectBehaviour("thread_queue<T>", asBEHAVE_FACTORY, "thread_queue<T>@ f(int&in)", asFUNCTION(thread_queue_factory), asCALL_CDECL);
+	engine->RegisterObjectBehaviour("thread_queue<T>", asBEHAVE_ADDREF, "void f()", asMETHOD(thread_queue, add_ref), asCALL_THISCALL);
+	engine->RegisterObjectBehaviour("thread_queue<T>", asBEHAVE_RELEASE, "void f()", asMETHOD(thread_queue, release), asCALL_THISCALL);
+	engine->RegisterObjectBehaviour("thread_queue<T>", asBEHAVE_GETREFCOUNT, "int f()", asMETHOD(thread_queue, get_ref_count), asCALL_THISCALL);
+	engine->RegisterObjectBehaviour("thread_queue<T>", asBEHAVE_SETGCFLAG, "void f()", asMETHOD(thread_queue, set_gc_flag), asCALL_THISCALL);
+	engine->RegisterObjectBehaviour("thread_queue<T>", asBEHAVE_GETGCFLAG, "bool f()", asMETHOD(thread_queue, get_gc_flag), asCALL_THISCALL);
+	engine->RegisterObjectBehaviour("thread_queue<T>", asBEHAVE_ENUMREFS, "void f(int&in)", asMETHOD(thread_queue, enum_references), asCALL_THISCALL);
+	engine->RegisterObjectBehaviour("thread_queue<T>", asBEHAVE_RELEASEREFS, "void f(int&in)", asMETHOD(thread_queue, release_references), asCALL_THISCALL);
+	engine->RegisterObjectMethod("thread_queue<T>", "bool enqueue(const T&in value, int priority = 0)", asMETHOD(thread_queue, enqueue), asCALL_THISCALL);
+	engine->RegisterObjectMethod("thread_queue<T>", "bool dequeue(T&out value)", asMETHOD(thread_queue, dequeue), asCALL_THISCALL);
+	engine->RegisterObjectMethod("thread_queue<T>", "bool wait_dequeue(T&out value)", asMETHOD(thread_queue, wait_dequeue), asCALL_THISCALL);
+	engine->RegisterObjectMethod("thread_queue<T>", "bool wait_dequeue(T&out value, uint ms)", asMETHOD(thread_queue, wait_dequeue_ms), asCALL_THISCALL);
+	engine->RegisterObjectMethod("thread_queue<T>", "void wake_up_all()", asMETHOD(thread_queue, wake_up_all), asCALL_THISCALL);
+	engine->RegisterObjectMethod("thread_queue<T>", "void close()", asMETHOD(thread_queue, close), asCALL_THISCALL);
+	engine->RegisterObjectMethod("thread_queue<T>", "bool get_closed() const property", asMETHOD(thread_queue, get_closed), asCALL_THISCALL);
+	engine->RegisterObjectMethod("thread_queue<T>", "void clear()", asMETHOD(thread_queue, clear), asCALL_THISCALL);
+	engine->RegisterObjectMethod("thread_queue<T>", "uint size() const", asMETHOD(thread_queue, size), asCALL_THISCALL);
+	engine->RegisterObjectMethod("thread_queue<T>", "bool empty() const", asMETHOD(thread_queue, empty), asCALL_THISCALL);
 	RegisterAtomics(engine);
 }
