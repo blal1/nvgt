@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstring>
 #include <string>
 #ifdef __APPLE__
 #include <TargetConditionals.h>
@@ -635,6 +636,69 @@ void RegisterServerSocket(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("server_socket", "void listen(int backlog = 64)", asMETHOD(ServerSocket, listen), asCALL_THISCALL);
 	engine->RegisterObjectMethod("server_socket", "stream_socket@ accept(const timespan&in timeout = 0)", asFUNCTION(server_socket_accept), asCALL_CDECL_OBJFIRST);
 }
+// Joins or leaves a multicast group. The addresses of local interfaces are used directly rather than Poco::Net::MulticastSocket, which would use the first interface it finds instead of the one that the system prefers.
+static unsigned int multicast_interface_index(const IPAddress& local) {
+	if (local.isWildcard()) return 0; // The system decides.
+	if (local.family() != AddressFamily::IPv6 || !local.scope()) throw InvalidArgumentException("an interface for IPv6 multicast must be given as an address with a scope, such as fe80::1%3");
+	return local.scope();
+}
+static void datagram_socket_multicast_membership(DatagramSocket& sock, const IPAddress& group, const IPAddress& local, bool join) {
+	if (!group.isMulticast()) throw InvalidArgumentException("not a multicast address", group.toString());
+	if (group.family() == AddressFamily::IPv6) {
+		ipv6_mreq request;
+		memcpy(&request.ipv6mr_multiaddr, group.addr(), sizeof(request.ipv6mr_multiaddr));
+		request.ipv6mr_interface = multicast_interface_index(local);
+		sock.impl()->setRawOption(IPPROTO_IPV6, join ? IPV6_JOIN_GROUP : IPV6_LEAVE_GROUP, &request, sizeof(request));
+		return;
+	}
+	ip_mreq request;
+	memset(&request, 0, sizeof(request)); // The system decides about the interface.
+	memcpy(&request.imr_multiaddr, group.addr(), sizeof(request.imr_multiaddr));
+	if (!local.isWildcard()) {
+		if (local.family() != AddressFamily::IPv4) throw InvalidArgumentException("the interface and the group must be of the same family");
+		memcpy(&request.imr_interface, local.addr(), sizeof(request.imr_interface));
+	}
+	sock.impl()->setRawOption(IPPROTO_IP, join ? IP_ADD_MEMBERSHIP : IP_DROP_MEMBERSHIP, &request, sizeof(request));
+}
+void datagram_socket_join_group(DatagramSocket& sock, const IPAddress& group, const IPAddress& local) { datagram_socket_multicast_membership(sock, group, local, true); }
+void datagram_socket_leave_group(DatagramSocket& sock, const IPAddress& group, const IPAddress& local) { datagram_socket_multicast_membership(sock, group, local, false); }
+void datagram_socket_set_multicast_interface(DatagramSocket& sock, const IPAddress& local) {
+	if (sock.address().family() == AddressFamily::IPv6) sock.setOption(IPPROTO_IPV6, IPV6_MULTICAST_IF, multicast_interface_index(local));
+	else {
+		if (local.family() != AddressFamily::IPv4) throw InvalidArgumentException("the interface and the socket must be of the same family");
+		sock.setOption(IPPROTO_IP, IP_MULTICAST_IF, local);
+	}
+}
+#ifdef _WIN32
+typedef DWORD ipv4_multicast_option;
+#else
+typedef unsigned char ipv4_multicast_option;
+#endif
+void datagram_socket_set_multicast_option(DatagramSocket& sock, int option4, int option6, unsigned int value) {
+	if (sock.address().family() == AddressFamily::IPv6) sock.setOption(IPPROTO_IPV6, option6, value);
+	else {
+		ipv4_multicast_option v = value;
+		sock.impl()->setRawOption(IPPROTO_IP, option4, &v, sizeof(v));
+	}
+}
+unsigned int datagram_socket_get_multicast_option(const DatagramSocket& sock, int option4, int option6) {
+	if (sock.address().family() == AddressFamily::IPv6) {
+		unsigned int value = 0;
+		sock.getOption(IPPROTO_IPV6, option6, value);
+		return value;
+	}
+	ipv4_multicast_option value = 0;
+	poco_socklen_t length = sizeof(value);
+	sock.impl()->getRawOption(IPPROTO_IP, option4, &value, length);
+	return value;
+}
+void datagram_socket_set_multicast_loopback(DatagramSocket& sock, bool enabled) { datagram_socket_set_multicast_option(sock, IP_MULTICAST_LOOP, IPV6_MULTICAST_LOOP, enabled ? 1 : 0); }
+bool datagram_socket_get_multicast_loopback(const DatagramSocket& sock) { return datagram_socket_get_multicast_option(sock, IP_MULTICAST_LOOP, IPV6_MULTICAST_LOOP) != 0; }
+void datagram_socket_set_multicast_ttl(DatagramSocket& sock, unsigned int ttl) {
+	if (ttl > 255) throw InvalidArgumentException("the time to live of a datagram must be between 0 and 255");
+	datagram_socket_set_multicast_option(sock, IP_MULTICAST_TTL, IPV6_MULTICAST_HOPS, ttl);
+}
+unsigned int datagram_socket_get_multicast_ttl(const DatagramSocket& sock) { return datagram_socket_get_multicast_option(sock, IP_MULTICAST_TTL, IPV6_MULTICAST_HOPS); }
 void RegisterDatagramSocket(asIScriptEngine* engine) {
 	RegisterSocket<DatagramSocket>(engine, "datagram_socket");
 	engine->RegisterObjectBehaviour("datagram_socket", asBEHAVE_FACTORY, "datagram_socket@ f(const spec::ip_address_family family)", asFUNCTION((angelscript_refcounted_factory<DatagramSocket, SocketAddress::Family>)), asCALL_CDECL);
@@ -646,6 +710,13 @@ void RegisterDatagramSocket(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("datagram_socket", "bool receive_from(string&out data, socket_address&out address, const timespan&in timeout = 0)", asFUNCTION(datagram_socket_receive_from), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("datagram_socket", "void set_broadcast(bool flag) property", asMETHOD(DatagramSocket, setBroadcast), asCALL_THISCALL);
 	engine->RegisterObjectMethod("datagram_socket", "bool get_broadcast() const property", asMETHOD(DatagramSocket, getBroadcast), asCALL_THISCALL);
+	engine->RegisterObjectMethod("datagram_socket", "void join_multicast_group(const spec::ip_address&in group, const spec::ip_address&in local = spec::ip_address())", asFUNCTION(datagram_socket_join_group), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("datagram_socket", "void leave_multicast_group(const spec::ip_address&in group, const spec::ip_address&in local = spec::ip_address())", asFUNCTION(datagram_socket_leave_group), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("datagram_socket", "void set_multicast_interface(const spec::ip_address&in local) property", asFUNCTION(datagram_socket_set_multicast_interface), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("datagram_socket", "void set_multicast_loopback(bool enabled) property", asFUNCTION(datagram_socket_set_multicast_loopback), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("datagram_socket", "bool get_multicast_loopback() const property", asFUNCTION(datagram_socket_get_multicast_loopback), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("datagram_socket", "void set_multicast_ttl(uint ttl) property", asFUNCTION(datagram_socket_set_multicast_ttl), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("datagram_socket", "uint get_multicast_ttl() const property", asFUNCTION(datagram_socket_get_multicast_ttl), asCALL_CDECL_OBJFIRST);
 }
 void RegisterDNS(asIScriptEngine* engine) {
 	engine->RegisterObjectType("dns_host_entry", sizeof(HostEntry), asOBJ_VALUE | asGetTypeTraits<HostEntry>());

@@ -56,3 +56,34 @@ void test_datagram_socket_unreachable() {
 	v6.send_to("six", v6.address);
 	assert(v6.receive_from(data, from, 5 * SECONDS) and data == "six" and from.port == v6.address.port);
 }
+void test_datagram_socket_multicast() {
+	spec::ip_address local("127.0.0.1"), group("239.255.12.34");
+	datagram_socket receiver(socket_address("127.0.0.1", 0)), sender(socket_address("127.0.0.1", 0));
+	string data;
+	socket_address from;
+	sender.multicast_interface = local;
+	assert(sender.multicast_ttl == 1);
+	sender.multicast_ttl = 0; // It must not leave this computer.
+	assert(sender.multicast_ttl == 0 and sender.multicast_loopback);
+	sender.multicast_loopback = false;
+	assert(!sender.multicast_loopback);
+	sender.multicast_loopback = true;
+	socket_address target(string(group), receiver.address.port);
+	receiver.join_multicast_group(group, local);
+	#if windows
+	assert(sender.send_to("found", target) == 5 and receiver.receive_from(data, from, 5 * SECONDS) and data == "found" and from.port == sender.address.port);
+	receiver.leave_multicast_group(group, local);
+	sender.send_to("lost", target);
+	assert(!receiver.receive_from(data, from, 100 * MILLISECONDS));
+	#endif
+	int caught = 0;
+	try { receiver.join_multicast_group(local); } catch { caught++; }
+	try { receiver.join_multicast_group(spec::ip_address("ff02::1234"), local); } catch { caught++; }
+	try { receiver.join_multicast_group(group, spec::ip_address("::1")); } catch { caught++; }
+	try { sender.multicast_ttl = 256; } catch { caught++; }
+	assert(caught == 4, "" + caught);
+	datagram_socket v6(socket_address("::1", 0));
+	v6.multicast_ttl = 3;
+	v6.multicast_loopback = false;
+	assert(v6.multicast_ttl == 3 and !v6.multicast_loopback);
+}
