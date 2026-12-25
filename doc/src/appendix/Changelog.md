@@ -27,6 +27,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
     * The pause and stop methods of music_manager also affect a track that hasn't started yet.
     * The volume, pan, pitch, distances and similar properties of a sound with nothing loaded return the values of a new sound rather than NaN.
 * User interface:
+    * The shortcuts of audio_form and its commands such as control+a follow the keyboard layout of the user. In layouts that can't type a Latin letter, they stay at the position of a US keyboard. audioform_letter_key does the same for your own commands.
     * In the names of the buttons of message_box, an ampersand before a letter or digit now sets a shortcut, such as `&Yes` for alt+y on Windows, and isn't shown. Write `&&` for an ampersand, as in `R&&D`. "Save & quit" is shown as before.
     * On Windows, the buttons of message_box are arranged from left to right unless MESSAGE_BOX_BUTTONS_RIGHT_TO_LEFT is given, and the first one has the focus if there is no default button.
     * audio_form refuses a 51st control, disabled controls ignore the user, and set_disallowed_chars replaces the previous characters instead of adding to them.
@@ -118,7 +119,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 * extra/vscode contains an extension for Visual Studio Code that runs and debugs scripts, completes names and shows the parameters of functions.
 * On Linux, tts_voice can list and select the voices of Speech Dispatcher and change their rate, pitch and volume. `speaking` and `speak_wait()` work there as well, and tts_voice connects again if Speech Dispatcher was restarted.
 * audio_ui.nvgt, the recommended successor of form.nvgt. Its controls are objects with properties and callbacks, and it has tabs, groups, undo, dialogs on top of each other, custom controls, and replaceable speech and input. form.nvgt stays for existing scripts.
-* get_key_character, which returns what a key types in the keyboard layout of the user.
+* get_key_character, which returns what a key types in the keyboard layout of the user. With command set to true, every Latin letter is on exactly one key.
 * georadius_places and georadiusbymember_places in the redis plugin.
 * The state and time of audio nodes, the device of audio_engine, the mixer of a mixer or sound, and the volume of microphone are usable as properties. The sender, subject and priority of mail_message and the file_type of ftp_client can be assigned.
 * `nvgt -P script.nvgt` includes the plugins of that script in the as.predefined file.

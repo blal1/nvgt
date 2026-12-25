@@ -25,9 +25,6 @@ A very long-term goal is to export as much of the engine as possible into a cdll
 ### wrap more of Poco
 Poco is a massive library with many useful classes that touch on many areas, from networking to our datetime facility to several other utilities. Notification queues, configuration, multicast and logging have been done as `thread_queue`, `layered_configuration`, `datagram_socket` and rotating_log.nvgt. The dialog socket and raw socket remain, with a low priority.
 
-### Includes based on audio_form
-menu.nvgt, input_forms.nvgt, virtual_dialogs.nvgt and the settings dialog of speech.nvgt still use the old `audio_form`. They could move to audio_ui.nvgt if their public members, such as `menu.form`, stay compatible.
-
 ### package managers
 This is a long-term goal, but consider figuring out how to create an apt repo / get on homebrew / other package managers for easy installs of NVGT.
 
