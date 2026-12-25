@@ -29,6 +29,8 @@ struct last_error {
  * - Using an object that isn't open or loaded isn't recorded, as that would replace the reason why it couldn't be opened.
  * These allocate memory, so don't call them from the audio thread.
 */
+int get_system_error(); // GetLastError() on Windows, errno elsewhere.
+void clear_system_error();
 void set_last_error(int code, const std::string& text);
 void set_last_error(const last_error& error);
 // Uses the type of the exception, and the message of the system if a subject such as a filename is given and the exception carries a system error.
@@ -37,12 +39,17 @@ void set_last_error(const std::exception& e, const std::string& subject = "");
 void set_last_system_error(int system_error, const std::string& subject, const std::string& fallback = "", int fallback_code = LAST_ERROR_UNKNOWN);
 // For a function of SDL that has just failed. Call clear_system_error() before that function, as SDL itself only gives a text.
 void set_last_sdl_error(const std::string& subject, int fallback_code = LAST_ERROR_UNKNOWN);
+// Calls a function of SDL that returns false or null on failure, and records the reason of a failure.
+template <class T> auto check_sdl(const std::string& subject, T call) {
+	clear_system_error();
+	auto result = call();
+	if (!result) set_last_sdl_error(subject);
+	return result;
+}
 last_error describe_exception(const std::exception& e, const std::string& subject = "");
 last_error peek_last_error();
 void clear_last_error(); // For a thread that begins to run something else.
 unsigned int last_error_count(); // How many errors this thread has recorded, to know whether something that was called did.
-int get_system_error(); // GetLastError() on Windows, errno elsewhere.
-void clear_system_error();
 int get_sdl_system_error(); // The system error behind SDL_GetError(), or 0 if there is none.
 
 // For failures that throw and deserve a code of their own.

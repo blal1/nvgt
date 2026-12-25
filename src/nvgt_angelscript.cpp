@@ -51,6 +51,7 @@
 #include "input.h"
 #include "internet.h"
 #include "layered_configuration.h"
+#include "exception_text.h"
 #include "last_error.h"
 #include "library.h"
 #include "map.h"
@@ -385,9 +386,9 @@ int IncludeCallback(const char* filename, const char* sectionname, CScriptBuilde
 			return 1; // So that the below failure message won't execute.
 	} catch (Exception &e) {
 		#ifdef NVGT_LIBRARY
-		builder->GetEngine()->WriteMessage(filename, 0, 0, asMSGTYPE_ERROR, e.displayText().c_str());
+		builder->GetEngine()->WriteMessage(filename, 0, 0, asMSGTYPE_ERROR, exception_text(e).c_str());
 		#else
-		message(e.displayText().c_str(), "exception while finding includes");
+		message(exception_text(e).c_str(), "exception while finding includes");
 		#endif
 	}
 	builder->GetEngine()->WriteMessage(filename, 0, 0, asMSGTYPE_ERROR, Poco::format("unable to locate this include of %s", string(sectionname)).c_str());
@@ -399,7 +400,7 @@ void TranslateException(asIScriptContext *ctx, void* /*userParam*/) {
 		throw;
 	} catch (Exception &e) {
 		set_last_error(e);
-		ctx->SetException(e.displayText().c_str());
+		ctx->SetException(exception_text(e).c_str());
 	} catch (std::exception &e) {
 		set_last_error(e);
 		ctx->SetException(e.what());
@@ -815,7 +816,7 @@ int CompileScript(asIScriptEngine *engine, const string &scriptFile) {
 			return -1;
 		}
 	} catch (Exception &e) {
-		engine->WriteMessage(scriptFile.c_str(), 0, 0, asMSGTYPE_ERROR, e.displayText().c_str());
+		engine->WriteMessage(scriptFile.c_str(), 0, 0, asMSGTYPE_ERROR, exception_text(e).c_str());
 		return -1;
 	} catch (exception &e) {
 		engine->WriteMessage(scriptFile.c_str(), 0, 0, asMSGTYPE_ERROR, e.what());
@@ -878,8 +879,8 @@ public:
 			free(code);
 			output->finalize();
 		} catch (Exception &e) {
-			if (!output->get_error_text().empty()) engine->WriteMessage(script_file.c_str(), 0, 0, asMSGTYPE_ERROR, format("failed to compile %s, %s, %s", output->get_output_file(), output->get_error_text(), e.displayText()).c_str());
-			else engine->WriteMessage(script_file.c_str(), 0, 0, asMSGTYPE_ERROR, format("failed to compile %s, %s", output->get_output_file(), e.displayText()).c_str());
+			if (!output->get_error_text().empty()) engine->WriteMessage(script_file.c_str(), 0, 0, asMSGTYPE_ERROR, format("failed to compile %s, %s, %s", output->get_output_file(), output->get_error_text(), exception_text(e)).c_str());
+			else engine->WriteMessage(script_file.c_str(), 0, 0, asMSGTYPE_ERROR, format("failed to compile %s, %s", output->get_output_file(), exception_text(e)).c_str());
 			fail = true;
 		} catch (exception &e) {
 			engine->WriteMessage(script_file.c_str(), 0, 0, asMSGTYPE_ERROR, format("failed to compile %s, %s", output->get_output_file(), string(e.what())).c_str());
@@ -1473,7 +1474,8 @@ int PragmaCallback(const string &pragmaText, CScriptBuilder &builder, void* relo
 }
 int script_reload(CScriptArray* errors) {
 	asIScriptEngine* engine = g_script_engine;
-	auto fail = [&](const string& reason) {
+	auto fail = [&](const string& reason, int code = LAST_ERROR_INVALID_STATE) {
+		set_last_error(code, "the script can't be reloaded: " + (reason.empty() ? "it can't be compiled" : reason));
 		string text = "ERROR: " + reason;
 		if (errors) {
 			if (!reason.empty()) errors->InsertLast(&text);
@@ -1482,7 +1484,7 @@ int script_reload(CScriptArray* errors) {
 		return int(asERROR);
 	};
 	#ifdef NVGT_MOBILE
-	return fail("reloading isn't supported on this platform");
+	return fail("reloading isn't supported on this platform", LAST_ERROR_NOT_SUPPORTED);
 	#else
 	if (!thread_is_main() || !g_script_can_reload || g_shutting_down) return fail("the script can only be reloaded by its main thread, after it has started and before it ends");
 	if (g_dbg) return fail("the script can't be reloaded while it is being debugged");
@@ -1525,7 +1527,7 @@ int script_reload(CScriptArray* errors) {
 			end_nested_call(ctx, true);
 		}
 	} catch (Exception& e) {
-		reason = e.displayText();
+		reason = exception_text(e);
 		result = asERROR;
 	} catch (exception& e) {
 		reason = e.what();
@@ -1535,7 +1537,7 @@ int script_reload(CScriptArray* errors) {
 	engine->ClearMessageCallback();
 	if (result < 0) {
 		if (mod) mod->Discard();
-		return fail(reason);
+		return fail(reason, LAST_ERROR_INVALID_DATA);
 	}
 	g_script_reload_pending = true;
 	if (errors) errors->Release();

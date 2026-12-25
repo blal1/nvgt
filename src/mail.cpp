@@ -11,6 +11,7 @@
  */
 
 #include "mail.h"
+#include "exception_text.h"
 #include "last_error.h"
 
 #include <Poco/Base64Decoder.h>
@@ -260,7 +261,7 @@ public:
 			m_last_error.clear();
 		} catch (const Exception& e) {
 			set_last_error(e);
-			m_last_error = e.displayText();
+			m_last_error = exception_text(e);
 		}
 	}
 
@@ -288,7 +289,7 @@ public:
 			m_last_error.clear();
 		} catch (const Exception& e) {
 			set_last_error(e);
-			m_last_error = e.displayText();
+			m_last_error = exception_text(e);
 		}
 	}
 
@@ -298,7 +299,7 @@ public:
 			m_last_error.clear();
 		} catch (const Exception& e) {
 			set_last_error(e);
-			m_last_error = e.displayText();
+			m_last_error = exception_text(e);
 		}
 	}
 
@@ -387,7 +388,7 @@ public:
 			m_last_error.clear();
 		} catch (const Exception& e) {
 			set_last_error(e);
-			m_last_error = e.displayText();
+			m_last_error = exception_text(e);
 		}
 	}
 
@@ -406,7 +407,7 @@ public:
 			m_last_error.clear();
 		} catch (const Exception& e) {
 			set_last_error(e);
-			m_last_error = e.displayText();
+			m_last_error = exception_text(e);
 		}
 	}
 
@@ -437,7 +438,7 @@ public:
 			m_last_error.clear();
 		} catch (const Exception& e) {
 			set_last_error(e);
-			m_last_error = e.displayText();
+			m_last_error = exception_text(e);
 		}
 	}
 
@@ -447,7 +448,7 @@ public:
 			m_last_error.clear();
 		} catch (const Exception& e) {
 			set_last_error(e);
-			m_last_error = e.displayText();
+			m_last_error = exception_text(e);
 		}
 	}
 
@@ -461,7 +462,7 @@ public:
 			m_last_error.clear();
 		} catch (const Exception& e) {
 			set_last_error(e);
-			m_last_error = e.displayText();
+			m_last_error = exception_text(e);
 		}
 	}
 
@@ -475,7 +476,7 @@ public:
 			m_last_error.clear();
 		} catch (const Exception& e) {
 			set_last_error(e);
-			m_last_error = e.displayText();
+			m_last_error = exception_text(e);
 		}
 	}
 
@@ -489,7 +490,7 @@ public:
 			m_last_error.clear();
 		} catch (const Exception& e) {
 			set_last_error(e);
-			m_last_error = e.displayText();
+			m_last_error = exception_text(e);
 		}
 	}
 
@@ -505,7 +506,7 @@ public:
 			return true;
 		} catch (const Exception& e) {
 			set_last_error(e);
-			m_last_error = e.displayText();
+			m_last_error = exception_text(e);
 			return false;
 		}
 	}
@@ -518,7 +519,7 @@ public:
 			return true;
 		} catch (const Exception& e) {
 			set_last_error(e);
-			m_last_error = e.displayText();
+			m_last_error = exception_text(e);
 			return false;
 		}
 	}
@@ -537,7 +538,7 @@ public:
 			return cid;
 		} catch (const Exception& e) {
 			set_last_error(e);
-			m_last_error = e.displayText();
+			m_last_error = exception_text(e);
 			return "";
 		}
 	}
@@ -552,7 +553,7 @@ public:
 			return cid;
 		} catch (const Exception& e) {
 			set_last_error(e);
-			m_last_error = e.displayText();
+			m_last_error = exception_text(e);
 			return "";
 		}
 	}
@@ -571,7 +572,7 @@ public:
 			m_has_html_content = false;  // Prevent double processing
 		} catch (const Exception& e) {
 			set_last_error(e);
-			m_last_error = e.displayText();
+			m_last_error = exception_text(e);
 		}
 	}
 
@@ -684,7 +685,7 @@ public:
 			return true;
 		} catch (const Exception& e) {
 			set_last_error(e);
-			m_last_error = e.displayText();
+			m_last_error = exception_text(e);
 			close();
 			return false;
 		}
@@ -729,7 +730,7 @@ public:
 			return true;
 		} catch (const Exception& e) {
 			set_last_error(e);
-			m_last_error = e.displayText();
+			m_last_error = exception_text(e);
 			return false;
 		}
 	}
@@ -748,7 +749,7 @@ public:
 			return true;
 		} catch (const Exception& e) {
 			set_last_error(e);
-			m_last_error = e.displayText();
+			m_last_error = exception_text(e);
 			return false;
 		}
 	}
@@ -772,7 +773,7 @@ public:
 			return true;
 		} catch (const Exception& e) {
 			set_last_error(e);
-			m_last_error = e.displayText();
+			m_last_error = exception_text(e);
 			return false;
 		}
 	}
@@ -822,7 +823,7 @@ public:
 			return response;
 		} catch (const Exception& e) {
 			set_last_error(e);
-			m_last_error = e.displayText();
+			m_last_error = exception_text(e);
 			return "";
 		}
 	}
@@ -849,7 +850,7 @@ public:
 			return true;
 		} catch (const Exception& e) {
 			set_last_error(e);
-			m_last_error = e.displayText();
+			m_last_error = exception_text(e);
 			return false;
 		}
 	}

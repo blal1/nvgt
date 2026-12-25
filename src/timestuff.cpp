@@ -10,6 +10,7 @@
  * 3. This notice may not be removed or altered from any source distribution.
 */
 
+#include "exception_text.h"
 #include "last_error.h"
 #include "timestuff.h"
 
@@ -566,6 +567,7 @@ template <class t> bool is_leap_year(t &dt) {
  */
 DateTime* parse_datetime_wrapper1(const std::string &fmt, const std::string &str, int& tzd) {
 	if (str.empty()) {
+		set_last_error(LAST_ERROR_INVALID_ARGUMENT, "Cannot parse empty date/time string");
 		asGetActiveContext()->SetException("Cannot parse empty date/time string");
 		return nullptr;
 	}
@@ -573,13 +575,14 @@ DateTime* parse_datetime_wrapper1(const std::string &fmt, const std::string &str
 		return angelscript_refcounted_factory<DateTime>(DateTimeParser::parse(fmt, str, tzd));
 	} catch (const Poco::Exception& e) {
 		set_last_error(e);
-		asGetActiveContext()->SetException(e.displayText().c_str());
+		asGetActiveContext()->SetException(exception_text(e).c_str());
 		return nullptr;
 	}
 }
 
 DateTime* parse_datetime_wrapper2(const std::string &str, int& tzd) {
 	if (str.empty()) {
+		set_last_error(LAST_ERROR_INVALID_ARGUMENT, "Cannot parse empty date/time string");
 		asGetActiveContext()->SetException("Cannot parse empty date/time string");
 		return nullptr;
 	}
@@ -587,7 +590,7 @@ DateTime* parse_datetime_wrapper2(const std::string &str, int& tzd) {
 		return angelscript_refcounted_factory<DateTime>(DateTimeParser::parse(str, tzd));
 	} catch (const Poco::Exception& e) {
 		set_last_error(e);
-		asGetActiveContext()->SetException(e.displayText().c_str());
+		asGetActiveContext()->SetException(exception_text(e).c_str());
 		return nullptr;
 	}
 }

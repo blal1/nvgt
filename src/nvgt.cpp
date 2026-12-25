@@ -43,6 +43,7 @@
 #include "as_predefined.h"
 #include "bundling.h"
 #include "debug_adapter.h"
+#include "exception_text.h"
 #include "input.h"
 #include "misc_functions.h" // ChDir
 #include "nvgt.h"
@@ -317,7 +318,7 @@ protected:
 				if (scriptfile.empty() && !args.empty()) scriptfile = args[0];
 				if (!debug_adapter_start(dap_port, scriptfile, script_args)) return leave(Application::EXIT_USAGE);
 			} catch (Poco::Exception& e) {
-				message(e.displayText(), "error");
+				message(exception_text(e), "error");
 				return Application::EXIT_CONFIG;
 			}
 		} else dap = false;
@@ -371,9 +372,9 @@ protected:
 			if (File(conf_file).exists())
 				config().addWriteable(new IniFileConfiguration(conf_file.toString()), -1);
 		} catch (Poco::Exception &e) {
-			message(e.displayText(), "error");
+			message(exception_text(e), "error");
 			if (dap) {
-				debug_adapter_compilation_failed(e.displayText());
+				debug_adapter_compilation_failed(exception_text(e));
 				debug_adapter_end(Application::EXIT_CONFIG);
 			}
 			return Application::EXIT_CONFIG;
@@ -466,9 +467,9 @@ int main(int argc, char** argv) {
 		app->init(argc, argv);
 	} catch (Exception &e) {
 		#ifndef NVGT_WIN_APP
-		app->logger().fatal(e.displayText());
+		app->logger().fatal(exception_text(e));
 		#else
-		message(e.displayText(), "initialization error");
+		message(exception_text(e), "initialization error");
 		#endif
 		return Application::EXIT_CONFIG;
 	} catch (exception &e) {

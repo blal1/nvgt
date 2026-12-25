@@ -59,6 +59,7 @@
 #include <scriptarray.h>
 #include <scriptdictionary.h>
 #include "debug_adapter.h"
+#include "exception_text.h"
 #include "nvgt.h"
 #include "nvgt_angelscript.h"
 #include "threading.h"
@@ -527,7 +528,7 @@ public:
 				} catch (debug_error& e) {
 					respond_error(message, e.text);
 				} catch (Poco::Exception& e) {
-					respond_error(message, e.displayText());
+					respond_error(message, ::exception_text(e));
 				} catch (std::exception& e) {
 					respond_error(message, e.what());
 				}
@@ -789,7 +790,7 @@ public:
 		} catch (debug_error& e) {
 			respond_error(request, e.text);
 		} catch (Poco::Exception& e) {
-			respond_error(request, e.displayText());
+			respond_error(request, ::exception_text(e));
 		} catch (std::exception& e) {
 			respond_error(request, e.what());
 		}

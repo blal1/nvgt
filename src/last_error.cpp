@@ -11,6 +11,7 @@
 */
 
 #include "last_error.h"
+#include "exception_text.h"
 #include <new>
 #include <system_error>
 #include <angelscript.h>
@@ -166,7 +167,7 @@ last_error describe_exception(const std::exception& e, const std::string& subjec
 		if (result.code == LAST_ERROR_UNKNOWN) result.code = code_from_exception(e);
 		return result;
 	}
-	const std::string text = poco ? poco->displayText() : e.what();
+	const std::string text = poco ? exception_text(*poco) : e.what();
 	return {code_from_exception(e), subject.empty() || text.find(subject) != std::string::npos ? text : subject + ": " + text};
 }
 void set_last_error(const std::exception& e, const std::string& subject) { set_last_error(describe_exception(e, subject)); }
@@ -180,7 +181,7 @@ void set_last_sdl_error(const std::string& subject, int fallback_code) {
 	set_last_system_error(get_sdl_system_error(), subject, SDL_GetError(), fallback_code);
 }
 
-static void set_last_error_from_plugin(int code, const char* text) { set_last_error(code, text ? text : ""); }
+static void set_last_error_from_plugin(int code, const char* text) { set_last_error(code, text ? without_source_location(text) : ""); }
 
 // The text describes the error that this function returned last, or the one that it will return next if there is a newer one. So a script can read both in any order.
 static int get_last_error() {
