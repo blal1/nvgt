@@ -249,9 +249,17 @@ The global variables of the subscript keep their values, including objects of th
 Code that you didn't write may never return, for example because of a loop that doesn't end. Set `script_module.max_statement_count` to the most statements any function of that module may run when it is called with `call()` before it is stopped, which causes the call to fail with an error such as "maximum statement count of 100000 exceeded" in the errors array. You can also pass a max_statement_count to a single `call()` which overrides the default of the module, where a negative number means no limit. The default is 0, meaning no limit. The limit applies to calls made with `call()` or by calling the function directly like `func(args)`, but not to functions called through a retrieved funcdef handle.
 
 ### Useful wrapper functions
-Finally, I'll leave you with some useful functions that show how it's very easy to wrap the calling of common functions. You can use a version of these, or retrieve functions into funcdef handles if you don't need the flexibility of a dictionary. They come from a real game, so they are not a complete program: `script_mod_shared` is the handle of the game's script module, `log_scripting` is its function that writes an error to a log, and the dgetb, dgetn and dgets functions come from the dget.nvgt include.
+Finally, I'll leave you with some useful functions that show how it's very easy to wrap the calling of common functions. You can use a version of these, or retrieve functions into funcdef handles if you don't need the flexibility of a dictionary. They come from a real game. Set `script_mod_shared` to the module whose functions you want to call once you have built it. The dgetb, dgetn and dgets functions come from the dget.nvgt include.
 
 ```NVGT
+#include "dget.nvgt"
+
+script_module@ script_mod_shared; // The module that contains the functions to call.
+
+void log_scripting(const string&in type, const string&in error, const string&in detail1, const string&in detail2) {
+	println(type + ": " + error + " " + detail1 + " " + detail2); // A game could write this to a file instead.
+}
+
 dictionary shared_function_cache; // It's useful to cache function lookups in a dictionary for performance, else Angelscript needs to keep looping through all shared functions to find the matching signature.
 
 script_function@ find_shared_function(const string&in decl) {
@@ -276,7 +284,7 @@ dictionary@ call_shared(script_function@ func, dictionary@ args = null, string[]
 		}
 		@args = func.call(args, @errors);
 		if (@errors != null and internal_error_log and errors.length() > 0)
-			log_scripting("error", errors[0], errors.length()>1? errors[1] : "", errors.length()>2? errors[2] : "", "");
+			log_scripting("error", errors[0], errors.length()>1? errors[1] : "", errors.length()>2? errors[2] : "");
 	}
 	return args;
 }
