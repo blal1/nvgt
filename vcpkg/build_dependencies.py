@@ -10,6 +10,7 @@ import platform
 from pathlib import Path
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import time
@@ -145,15 +146,35 @@ def windows_lib_rename(out_dir):
 	for lib in ["debug/lib", "lib"]:
 		for r in renames:
 			if (out_dir / lib / (r[0] + ".lib")).exists(): (out_dir / lib / (r[0] + ".lib")).replace(out_dir / lib / (r[1] + ".lib"))
+def set_elf_soname(path, name):
+	"""Shorten the name that a Linux library gives itself, such as libgit2.so.1.9. Programs linked to it ask for that name rather than for the one of the file, so they wouldn't find the file we ship. The new name must be the beginning of the old one, which is then just cut off in the string table."""
+	data = bytearray(path.read_bytes())
+	if data[:6] != b"\x7fELF\x02\x01": raise ValueError(f"{path} is not a 64 bit little endian ELF file")
+	header_offset, header_size, header_count = struct.unpack_from("<Q", data, 32)[0], *struct.unpack_from("<HH", data, 54)
+	segments = [struct.unpack_from("<IIQQQQ", data, header_offset + header_size * i) for i in range(header_count)] # type, flags, offset, address, physical address, size
+	entries = {}
+	dynamic = next(s for s in segments if s[0] == 2)
+	for position in range(dynamic[2], dynamic[2] + dynamic[5], 16):
+		tag, value = struct.unpack_from("<QQ", data, position)
+		if tag == 0: break
+		if tag in (5, 14): entries[tag] = value # DT_STRTAB, DT_SONAME
+	if 14 not in entries: return
+	strings = next(entries[5] - s[3] + s[2] for s in segments if s[0] == 1 and s[3] <= entries[5] < s[3] + s[5])
+	start = strings + entries[14]
+	old = bytes(data[start:data.index(0, start)])
+	if not old.startswith(name.encode()): raise ValueError(f"{path} is called {old.decode()}, which doesn't begin with {name}")
+	data[start:start + len(old)] = name.encode().ljust(len(old), b"\0")
+	path.write_bytes(data)
 def remove_duplicates(out_dir):
-	"""A couple libraries on Linux and MacOS might have created duplicate versions of themselves because of symlinks, lets get rid of them. We'll also perform install_name_tool fixes on MacOS."""
+	"""A couple libraries on Linux and MacOS might have created duplicate versions of themselves because of symlinks, lets get rid of them. We'll also make the libraries call themselves by the names of the files that remain."""
 	for lib in ["libarchive", "libgit2"]:
 		for libdir in ["debug/lib", "lib"]:
 			versions = list((out_dir / libdir).glob(lib + "*"))
-			if len(versions) < 2: continue
+			if len(versions) < 1: continue
 			versions.sort(key = lambda v: len(v.name))
 			for v in versions[1:]: v.unlink()
 			if sys.platform == "darwin": subprocess.check_output(["install_name_tool", "-id", f"@rpath/{versions[0].name}", str(versions[0])])
+			elif versions[0].suffix == ".so": set_elf_soname(versions[0], versions[0].name)
 
 if __name__ == "__main__":
 	triplets = []

@@ -94,8 +94,13 @@ bool load_nvgt_plugin(const std::string& name, std::string* errmsg, void* user) 
 		dllname += ".so";
 		#endif
 		obj = SDL_LoadObject(dllname.c_str());
-		const std::string load_error = obj ? "" : SDL_GetError();
-		if (!obj) obj = SDL_LoadObject(Poco::format("lib%s", dllname).c_str());
+		std::string load_error = obj ? "" : SDL_GetError();
+		if (!obj) {
+			obj = SDL_LoadObject(Poco::format("lib%s", dllname).c_str());
+			#ifndef _WIN32
+			if (!obj) load_error += std::string("; ") + SDL_GetError(); // The usual name there, so this tells if a library that the plugin needs is missing.
+			#endif
+		}
 		if (!obj) {
 			if (errmsg) *errmsg = Poco::format("Failed to load plugin %s: %s", name, load_error);
 			return false;

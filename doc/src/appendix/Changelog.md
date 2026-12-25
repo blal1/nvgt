@@ -131,6 +131,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 * input_box and info_box on Windows were written again, without the code they contained that came from an article under another license. They are now standard dialogs, info_box also accepts lines separated with \n alone, and an input of just "ÿ" is no longer taken for a canceled dialog.
 * array::find is much faster with strings, above all while large dictionaries exist.
 * The channels of soundtrack.nvgt stay together at every tempo, music_manager::upcoming_filename no longer returns the track that is fading out, and forms of input_forms.nvgt say why a character is refused.
+* On Linux, plugins that need another library, such as git2nvgt and legacy_sound, find it in the lib folder next to them, and the error shown when a plugin can't be loaded names the library that is missing.
 * legacy_sound no longer crashes with sound environments, several mixers or damaged packs.
 * The Windows installer only installs the plugins that were selected, and its context menu works if NVGT is in a folder with spaces. It can download the documentation for a new installation, and uninstalling keeps files of your own in the folder of NVGT.
 * SOUNDSYSTEM_LAST_ERROR is no longer replaced with success by the audio that plays in the background.
