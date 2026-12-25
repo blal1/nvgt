@@ -1,0 +1,200 @@
+// harbor_office.nvgt: accounts and logins.
+#pragma console
+class limiter {
+	private dictionary counts;
+	private timer window;
+	private int limit, milliseconds;
+	limiter(int limit, int milliseconds) {
+		this.limit = limit;
+		this.milliseconds = milliseconds;
+	}
+	bool allow(const string&in key) {
+		if (window.elapsed > milliseconds) {
+			window.restart();
+			counts.delete_all();
+		}
+		int count = 0;
+		counts.get(key, count);
+		counts.set(key, count + 1);
+		return count < limit;
+	}
+}
+
+class ticket {
+	string name;
+	uint64 made;
+	ticket(const string&in name) {
+		this.name = name;
+		made = ticks();
+	}
+}
+
+const uint TICKET_LIFE = 60000;
+int port = 0;
+string secret, dummy_hash;
+dictionary tickets; // The key is the hash of the ticket.
+limiter logins_by_address(30, 600000), logins_by_name(10, 600000), registrations(5, 3600000);
+
+void main() {
+	if (!read_config()) {
+		exit(1);
+		return;
+	}
+	directory_create("data/accounts");
+	dummy_hash = password_hash("nobody has this password");
+	http_server server;
+	server.max_body_size = 2000;
+	if (!server.start(socket_address("127.0.0.1", port))) {
+		println("Port " + port + " can't be used.");
+		exit(1);
+		return;
+	}
+	log("The office is open on port " + port);
+	timer cleaning;
+	while (!file_exists("data/office.stop")) {
+		if (cleaning.elapsed > 10000) {
+			cleaning.restart();
+			forget_old_tickets();
+		}
+		http_server_request@ r = server.get_request(50 * MILLISECONDS);
+		if (@r == null) continue;
+		try {
+			handle(r);
+		} catch {
+			log("Error in " + r.path + ": " + get_exception_info());
+			if (!r.answered) r.respond("Something went wrong here.", 500);
+		}
+	}
+	file_delete("data/office.stop");
+	log("The office is closed");
+}
+
+bool read_config() {
+	try {
+		json_object@ config = parse_json(file_get_contents("harbor.json"));
+		port = config["office_port"];
+		secret = string(config["secret"]);
+	} catch {
+		println("harbor.json can't be read: " + get_exception_info());
+		return false;
+	}
+	if (secret.length() < 32) {
+		println("The secret in harbor.json needs at least 32 characters. Here is one: " + string_to_hex(random_bytes(32)));
+		return false;
+	}
+	return true;
+}
+
+void handle(http_server_request@ r) {
+	if (r.path == "/status" && r.method == "GET") send_status(r);
+	else if (r.method != "POST") r.respond("There is nothing here.", 404);
+	else if (r.path == "/register") register_account(r);
+	else if (r.path == "/login") login(r);
+	else if (r.path == "/redeem") redeem(r);
+	else r.respond("There is nothing here.", 404);
+}
+
+// The address of the player. All requests come from the proxy, which adds the real address at the end of this header.
+string real_address(http_server_request@ r) {
+	string[]@ list = r.get_header("X-Forwarded-For").split(",");
+	if (list.empty()) return r.client_address.host;
+	return list[list.length() - 1].trim_whitespace();
+}
+
+bool valid_name(const string&in name) { return regexp_match(name, "^[A-Za-z][A-Za-z0-9]{1,15}$"); }
+string account_file(const string&in name) { return "data/accounts/p_" + name.lower() + ".json"; }
+
+void register_account(http_server_request@ r) {
+	string name = r.get_parameter("name"), password = r.get_parameter("password");
+	if (!valid_name(name)) r.respond("A name has 2 to 16 letters and digits and begins with a letter.", 422);
+	else if (password.length() < 8 || password.length() > 200) r.respond("The password must have 8 to 200 characters.", 422);
+	else if (file_exists(account_file(name))) r.respond("This name is taken.", 409);
+	else if (!registrations.allow(real_address(r))) r.respond("Too many new accounts. Please try again in an hour.", 429);
+	else {
+		json_object account = {{"name", name}, {"hash", password_hash(password)}, {"created", now()}};
+		string path = account_file(name);
+		if (!file_put_contents(path + ".new", account.stringify()) || !file_move(path + ".new", path)) {
+			log("The account of " + name + " could not be saved!");
+			r.respond("The account could not be saved.", 500);
+			return;
+		}
+		log("New account: " + name);
+		r.respond("Welcome to the harbor, " + name + ".", 201);
+	}
+}
+
+void login(http_server_request@ r) {
+	string name = r.get_parameter("name"), password = r.get_parameter("password");
+	if (!valid_name(name) || password.length() > 200) {
+		r.respond("The name or the password is wrong.", 403);
+		return;
+	}
+	bool address_allowed = logins_by_address.allow(real_address(r));
+	if (!address_allowed || !logins_by_name.allow(name.lower())) {
+		r.respond("Too many attempts. Please wait ten minutes.", 429);
+		return;
+	}
+	string hash = dummy_hash, spelling;
+	bool exists = file_exists(account_file(name));
+	if (exists) {
+		json_object@ account = parse_json(file_get_contents(account_file(name)));
+		hash = string(account["hash"]);
+		spelling = string(account["name"]);
+	}
+	bool right = password_verify(password, hash); // Takes the same time if there is no such account.
+	if (!exists || !right) {
+		log("Failed login for " + name.lower());
+		r.respond("The name or the password is wrong.", 403);
+		return;
+	}
+	string token = string_to_hex(random_bytes(32));
+	if (token.length() != 64) throw("no random numbers");
+	tickets.set(string_hash_sha256(token), @ticket(spelling));
+	r.respond(token);
+}
+
+// Only for the game server: exchanges a ticket for the name of the player.
+void redeem(http_server_request@ r) {
+	if (string_hash_sha256(r.get_header("X-Harbor-Secret")) != string_hash_sha256(secret)) {
+		log("Somebody tried to redeem a ticket without the secret.");
+		r.respond("There is nothing here.", 404);
+		return;
+	}
+	string key = string_hash_sha256(r.get_parameter("ticket"));
+	ticket@ t;
+	if (!tickets.get(key, @t) || ticks() - t.made > TICKET_LIFE) {
+		r.respond("This ticket isn't valid.", 403);
+		return;
+	}
+	tickets.delete(key); // It can be used once.
+	r.respond(t.name);
+}
+
+void send_status(http_server_request@ r) {
+	int players = 0;
+	int64 written = 0;
+	try {
+		json_object@ status = parse_json(file_get_contents("data/status.json"));
+		players = status["players"];
+		written = status["time"];
+	} catch {}
+	if (now() - written > 30) r.respond("The harbor is closed.", 503);
+	else r.respond("The harbor is open. Players: " + players + ".");
+}
+
+void forget_old_tickets() {
+	string[]@ keys = tickets.get_keys();
+	for (uint i = 0; i < keys.length(); i++) {
+		ticket@ t;
+		if (tickets.get(keys[i], @t) && ticks() - t.made > TICKET_LIFE) tickets.delete(keys[i]);
+	}
+}
+
+int64 now() { return int64(timestamp()) / 1000000; } // Seconds since 1970.
+
+void log(const string&in text) {
+	string line = timestamp().format("%Y-%m-%d %H:%M:%S") + " " + text;
+	println(line);
+	directory_create("logs");
+	file_put_contents("logs/office-" + line.substr(0, 10) + ".log", line + "\n", true);
+}

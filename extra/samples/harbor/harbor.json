@@ -1,0 +1,8 @@
+{
+	"office_port": 28090,
+	"world_port": 28091,
+	"public": false,
+	"secret": "put 32 or more characters here",
+	"admins": ["Kim"],
+	"moderators": []
+}

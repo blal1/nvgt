@@ -1,0 +1,258 @@
+// harbor_test.nvgt: plays through the rules of the harbor without a window.
+#pragma console
+int office_port, world_port, checks = 0, failures = 0;
+
+void check(bool good, const string&in what) {
+	checks++;
+	if (good) return;
+	failures++;
+	println("FAILED: " + what);
+}
+
+// Sends a form to the office and returns the status.
+int post(const string&in path, const string&in body, string&out answer, const string&in secret = "") {
+	http h;
+	h.max_retries = 1;
+	h.post("http://127.0.0.1:" + office_port + path, body, {{"X-Harbor-Secret", secret}, {"Content-Type", "application/x-www-form-urlencoded"}});
+	h.wait();
+	answer = h.response_body;
+	return h.status_code;
+}
+
+string ticket(const string&in name, const string&in password) {
+	string answer;
+	return post("/login", "name=" + name + "&password=" + password, answer) == 200 ? answer : "";
+}
+
+bot@[] bots;
+class bot {
+	network net;
+	uint64 server = 0;
+	string[] inbox;
+	bool online = false;
+	bot() {
+		bots.insert_last(this);
+		net.setup_client(1, 1);
+		server = net.connect("127.0.0.1", world_port);
+		timer t;
+		while (!online && t.elapsed < 3000) update_all();
+	}
+	void send(const string&in message) { net.send_reliable(server, message, 0); }
+	void update() {
+		if (server == 0) return;
+		const network_event@ e = net.request();
+		while (e.type != event_none) {
+			if (e.type == event_connect) online = true;
+			else if (e.type == event_receive) inbox.insert_last(e.message);
+			else online = false;
+			@e = net.request();
+		}
+	}
+	void leave() { net.disconnect_peer_softly(server); }
+	// Waits for a message that begins like this and returns it. Earlier ones are dropped.
+	string expect(const string&in beginning, int time = 2000) {
+		timer t;
+		do {
+			while (!inbox.empty()) {
+				string message = inbox[0];
+				inbox.remove_at(0);
+				if (message.starts_with(beginning)) return message;
+			}
+			update_all();
+		} while (t.elapsed < time);
+		return "";
+	}
+	bool gets(const string&in beginning, int time = 2000) { return !expect(beginning, time).empty(); }
+	bool join(const string&in name, const string&in password) {
+		send("join\t1\t" + ticket(name, password));
+		return gets("welcome");
+	}
+	// Returns how many of the steps were done.
+	int walk(const string&in directions, int pause = 210) {
+		int done = 0;
+		for (uint i = 0; i < directions.length(); i++) {
+			send("walk\t" + directions[i]);
+			timer t;
+			while (t.elapsed < pause) update_all();
+		}
+		pump(200);
+		for (int i = int(inbox.length()) - 1; i >= 0; i--) {
+			if (!inbox[i].starts_with("step\t" + id + "\t")) continue;
+			done++;
+			inbox.remove_at(i);
+		}
+		return done;
+	}
+	string id;
+}
+
+void update_all() {
+	for (uint i = 0; i < bots.length(); i++) bots[i].update();
+	wait(2);
+}
+void pump(int time) {
+	timer t;
+	while (t.elapsed < time) update_all();
+}
+bot@ enter(const string&in name, const string&in password) {
+	bot b;
+	b.send("join\t1\t" + ticket(name, password));
+	string welcome = b.expect("welcome");
+	check(!welcome.empty(), name + " can't join");
+	if (!welcome.empty()) b.id = welcome.split("\t")[1];
+	pump(100);
+	return b;
+}
+
+void main() {
+	json_object@ config = parse_json(file_get_contents("harbor.json"));
+	office_port = config["office_port"];
+	world_port = config["world_port"];
+	if (file_exists("data/test_part_two")) after_restart();
+	else {
+		test_office(config["secret"]);
+		test_world();
+	}
+	println(checks + " checks, " + failures + " failed.");
+}
+
+void test_office(const string&in secret) {
+	string answer;
+	check(post("/register", "name=Kim&password=short", answer) == 422, "short password");
+	check(post("/register", "name=../x&password=seven+wolves", answer) == 422, "bad name");
+	check(post("/register", "name=Kim&password=seven+wolves", answer) == 201, "register Kim: " + answer);
+	check(post("/register", "name=KIM&password=seven+wolves", answer) == 409, "name taken");
+	check(post("/register", "name=Alex&password=eight+wolves", answer) == 201, "register Alex");
+	check(post("/register", "name=Con&password=nine+wolves", answer) == 201, "a name that Windows reserves");
+	check(post("/login", "name=Kim&password=wrong+wolves", answer) == 403, "wrong password");
+	check(post("/login", "name=Nobody&password=wrong+wolves", answer) == 403, "unknown name");
+	string t = ticket("kim", "seven+wolves");
+	check(t.length() == 64, "ticket");
+	check(post("/redeem", "ticket=" + t, answer) == 404, "redeem without the secret");
+	check(post("/redeem", "ticket=" + t, answer, secret) == 200 && answer == "Kim", "redeem");
+	check(post("/redeem", "ticket=" + t, answer, secret) == 403, "redeem twice");
+	int refused = 0;
+	for (int i = 0; i < 12; i++) {
+		if (post("/login", "name=Victim&password=guess" + i, answer) == 429) refused++;
+	}
+	check(refused == 2, "guessing is limited, refused " + refused);
+}
+
+void test_world() {
+	// Joining.
+	bot stranger;
+	stranger.send("say\tHello");
+	stranger.send("join\t0\t" + string("a") * 64);
+	check(stranger.gets("end\tThis version"), "old version");
+	bot thief;
+	thief.send("join\t1\t" + string("a") * 64);
+	check(thief.gets("end\tThe login has expired"), "false ticket");
+	bot@ kim = enter("Kim", "seven+wolves");
+	bot@ alex = enter("Alex", "eight+wolves");
+	check(kim.gets("near\t" + alex.id + "\tAlex"), "Kim hears Alex come in");
+	check(alex.gets("near\t" + kim.id + "\tKim"), "Alex hears that Kim is there");
+	// Walking.
+	check(alex.walk("nn") == 2, "two steps");
+	check(kim.gets("step\t" + alex.id + "\t19\t4\twood"), "Kim hears the steps");
+	check(alex.walk("eee") == 2, "the pier is four boards wide");
+	check(kim.gets("bump\t" + alex.id), "Kim hears the bump");
+	check(alex.walk("nnnnnn", 20) <= 2, "nobody can run");
+	alex.inbox.resize(0);
+	alex.walk("nnnnnnnnnnnnn");
+	check(kim.gets("away\t" + alex.id), "Alex is too far away");
+	check(alex.gets("place\t21\t10\tthe square"), "Alex comes to the square");
+	// Talking.
+	pump(3000);
+	kim.inbox.resize(0);
+	alex.send("say\tIs somebody here?");
+	check(!kim.gets("said", 400), "too far to be heard");
+	alex.send("shout\tHello\x01there!");
+	check(kim.expect("shouted\tAlex").ends_with("\tHello there!"), "shouting");
+	kim.send("tell\talex\tCome back");
+	check(alex.gets("told\tKim\tCome back"), "a private message");
+	alex.send("ignore\tKim");
+	kim.send("tell\tAlex\tHello?");
+	check(!alex.gets("told", 400), "ignoring");
+	alex.send("ignore\tKim");
+	pump(4000);
+	alex.inbox.resize(0);
+	for (int i = 0; i < 10; i++) alex.send("say\tline " + i);
+	pump(500);
+	int lines = 0;
+	for (uint i = 0; i < alex.inbox.length(); i++) {
+		if (alex.inbox[i].starts_with("said")) lines++;
+	}
+	check(lines >= 4 && lines <= 6, "chat is limited, heard " + lines);
+	// Things.
+	kim.send("take");
+	check(kim.gets("info\tThere is nothing"), "nothing to take");
+	kim.walk("nn");
+	kim.send("take");
+	check(kim.gets("have\tlantern") && alex.gets("taken\t1"), "taking the lantern");
+	kim.send("give\tAlex\tlantern");
+	check(kim.gets("info\tThey aren't close"), "giving over a distance");
+	kim.send("use\tbell");
+	check(kim.gets("info\tYou don't have that"), "using what one doesn't have");
+	// Moderation.
+	alex.send("mod\tkick\tKim\t0\tbecause");
+	check(alex.gets("info\tThe server doesn't know"), "players can't kick");
+	pump(4500);
+	alex.send("report\tKim\tis too nice");
+	check(kim.gets("info\tREPORT from Alex about Kim: is too nice"), "a report");
+	kim.send("mod\tmute\tAlex\t5\ttoo loud");
+	check(alex.gets("info\tYou can't talk for 5"), "muting");
+	pump(2000);
+	alex.send("say\tBut");
+	check(alex.gets("info\tYou can't talk until"), "a muted player");
+	kim.send("mod\tmute\talex\t0\tenough");
+	check(alex.gets("info\tYou can talk"), "no longer muted");
+	kim.send("mod\tban\tCon\t3\ta test");
+	check(kim.gets("info\tDone: ban con"), "banning somebody who isn't here");
+	bot con;
+	con.send("join\t1\t" + ticket("Con", "nine+wolves"));
+	check(con.gets("end\tYou are banned until"), "a banned player");
+	// Nonsense and errors.
+	bot vandal;
+	for (int i = 0; i < 30; i++) vandal.send(random_bytes(random(0, 3000)));
+	vandal.send("");
+	vandal.send("\t\t\t");
+	bot flood;
+	for (int i = 0; i < 200; i++) flood.send("who");
+	check(flood.gets("end\tYour game sends too much"), "a flood");
+	kim.send("walk");
+	kim.send("walk\tup");
+	kim.send("drop\t../x");
+	kim.send("who");
+	check(kim.gets("info\t2 here: Alex, Kim"), "the server still works");
+	bot@[] crowd;
+	for (int i = 0; i < 8; i++) crowd.insert_last(bot());
+	int turned_away = 0;
+	for (int i = 0; i < 8; i++) {
+		if (crowd[i].gets("end\tToo many connections", 200)) turned_away++;
+	}
+	check(turned_away >= 2 && turned_away < 8, "many connections from one address, refused " + turned_away);
+	for (int i = 0; i < 8; i++) crowd[i].leave();
+	pump(500);
+	// Coming back while the old connection is still there.
+	bot@ again = enter("Kim", "seven+wolves");
+	check(kim.gets("end\tYou have connected from somewhere else"), "the old connection ends");
+	check(alex.walk("s") == 1, "one step back");
+	file_put_contents("data/test_part_two", "");
+	file_put_contents("data/world.stop", "");
+	check(again.gets("end\tThe harbor is closing", 4000), "closing");
+	check(alex.gets("end\tThe harbor is closing"), "closing for the other one");
+	println("Now start the world server again, and then this test.");
+}
+
+void after_restart() {
+	file_delete("data/test_part_two");
+	bot kim;
+	kim.send("join\t1\t" + ticket("Kim", "seven+wolves"));
+	check(kim.gets("place\t19\t4"), "Kim is back at the same place");
+	check(kim.gets("have\tlantern"), "Kim still has the lantern");
+	kim.send("drop\tlantern");
+	check(kim.gets("thing\t1\tlantern\t19\t4"), "dropping the lantern");
+	bot con;
+	con.send("join\t1\t" + ticket("Con", "nine+wolves"));
+	check(con.gets("end\tYou are banned until"), "a ban lasts");
+}

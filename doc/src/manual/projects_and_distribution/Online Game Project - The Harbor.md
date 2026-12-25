@@ -5,6 +5,8 @@ The tutorial about networking and multiplayer shows how two programs exchange me
 
 You need a day or two for the whole project. All programs are complete, and you can run each one as soon as you have read about it. None of them needs a sound file.
 
+The four programs and their settings are also in the folder `extra/samples/harbor` of the NVGT source repository, exactly as they are printed here. If you change one of them in the repository, change this page as well. The test case `test/case/samples.nvgt` compares them, and can also play through the harbor as step 6 describes.
+
 ## The plan
 ### Four programs
 * `harbor_office.nvgt` is the office. It knows the accounts and checks passwords.
@@ -34,7 +36,7 @@ One thing remains open, and you should know it: the messages of the world itself
 The client asks and the server decides. The game never says "I am at 20, 15", but "I would like to go north". The server knows where the player is, whether there is water to the north, and how long ago the last step was. A modified client can ask for anything, but it won't walk through walls.
 
 ### The folder
-Make a folder for the server with this file, called `harbor.json`:
+Make a folder for the server with this file, called `harbor.json`, or copy the folder `extra/samples/harbor`:
 
 ```
 {

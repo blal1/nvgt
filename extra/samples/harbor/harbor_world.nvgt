@@ -1,0 +1,737 @@
+// harbor_world.nvgt: the game server.
+#pragma console
+#pragma plugin systemd_notify
+const string PROTOCOL = "1";
+const uint MAX_PLAYERS = 100;
+const int SEE_DISTANCE = 12, SAY_DISTANCE = 10, SHOUT_DISTANCE = 40, STEP_TIME = 200;
+
+// The map.
+class area {
+	string name, ground, description;
+	int left, right, bottom, top;
+	area(const string&in name, const string&in ground, int left, int right, int bottom, int top, const string&in description) {
+		this.name = name;
+		this.ground = ground;
+		this.left = left;
+		this.right = right;
+		this.bottom = bottom;
+		this.top = top;
+		this.description = description;
+	}
+	bool contains(int x, int y) const { return x >= left && x <= right && y >= bottom && y <= top; }
+}
+area@[] areas;
+
+void make_map() {
+	areas.insert_last(area("the pier", "wood", 18, 21, 0, 9, "Boards above dark water. The square is to the north."));
+	areas.insert_last(area("the square", "stone", 10, 29, 10, 19, "The middle of the harbor. The tavern is to the west, the lighthouse to the east, the pier to the south and the beach to the north."));
+	areas.insert_last(area("the tavern", "carpet", 2, 9, 12, 17, "It is warm in here. The door to the square is to the east."));
+	areas.insert_last(area("the lighthouse", "metal", 30, 36, 13, 16, "An iron floor that rings under your feet. The square is to the west."));
+	areas.insert_last(area("the beach", "sand", 8, 31, 20, 26, "Sand as far as the rocks. The square is to the south."));
+}
+
+area@ area_at(int x, int y) {
+	for (uint i = 0; i < areas.length(); i++) {
+		if (areas[i].contains(x, y)) return areas[i];
+	}
+	return null; // Water or a wall.
+}
+
+int distance(int x1, int y1, int x2, int y2) {
+	int dx = abs(x1 - x2), dy = abs(y1 - y2);
+	return dx > dy ? dx : dy;
+}
+
+// Limits.
+class bucket {
+	double tokens, capacity, per_second;
+	uint64 updated;
+	bucket(double capacity, double per_second) {
+		tokens = this.capacity = capacity;
+		this.per_second = per_second;
+		updated = ticks();
+	}
+	bool take(double cost = 1) {
+		uint64 now = ticks();
+		tokens += (now - updated) / 1000.0 * per_second;
+		if (tokens > capacity) tokens = capacity;
+		updated = now;
+		if (tokens < cost) return false;
+		tokens -= cost;
+		return true;
+	}
+}
+
+// Players and things.
+class player {
+	uint64 peer;
+	string address;
+	timer connected;
+	http@ checking; // The question to the office, as long as it isn't answered.
+	bool joined = false, leaving = false, dirty = false;
+	string id, name;
+	int x = 19, y = 2;
+	uint64 next_step = 0;
+	int64 muted_until = 0;
+	string[] ignored; // Names in lower case.
+	dictionary seen; // The ids of the players that this one knows to be near.
+	bucket messages(40, 20), chat(5, 0.5);
+	player(uint64 peer, const string&in address) {
+		this.peer = peer;
+		this.address = address;
+	}
+	string key { get const { return name.lower(); } }
+}
+
+class thing {
+	string id, name;
+	int x, y;
+	string owner; // The key of the player who carries it, or empty if it lies on the ground.
+	thing(const string&in id, const string&in name, int x, int y) {
+		this.id = id;
+		this.name = name;
+		this.x = x;
+		this.y = y;
+	}
+}
+
+network net;
+player@[] players;
+thing@[] things;
+bool things_dirty = false;
+int last_id = 0;
+int port = 0, office_port = 0;
+bool is_public = false;
+string secret;
+string[] admins, moderators;
+
+void main() {
+	try {
+		run();
+	} catch {
+		log("The server has failed: " + get_exception_info());
+		save_everything();
+		exit(1); // Not 0, so that it is started again.
+	}
+}
+
+void run() {
+	directory_create("data/players");
+	make_map();
+	read_config();
+	load_things();
+	file_delete("data/world.stop");
+	bool open = is_public ? net.setup_server(port, 1, MAX_PLAYERS + 10) : net.setup_local_server(port, 1, MAX_PLAYERS + 10);
+	if (!open) throw("port " + port + " can't be used");
+	log("The harbor is open on port " + port);
+	systemd_notify("READY=1");
+	write_status();
+	timer saving, status, stop_check, daily;
+	delete_old_logs();
+	while (true) {
+		const network_event@ e = net.request(5);
+		while (e.type != event_none) {
+			handle_event(e);
+			@e = net.request();
+		}
+		check_logins();
+		if (saving.elapsed > 15000) {
+			saving.restart();
+			save_everything();
+		}
+		if (status.elapsed > 10000) {
+			status.restart();
+			write_status();
+			systemd_notify("WATCHDOG=1\nSTATUS=" + count_joined() + " players");
+		}
+		if (daily.elapsed > 86400000) {
+			daily.restart();
+			delete_old_logs();
+		}
+		if (stop_check.elapsed > 500) {
+			stop_check.restart();
+			if (file_exists("data/world.stop")) break;
+		}
+	}
+	systemd_notify("STOPPING=1");
+	log("The harbor is closing");
+	save_everything();
+	while (!players.empty()) disconnect(players[0], "The harbor is closing for a moment. Please come back soon.");
+	timer goodbye;
+	while (net.connected_peers > 0 && goodbye.elapsed < 2000) net.request(10);
+	net.destroy();
+	file_delete("data/status.json");
+	file_delete("data/world.stop");
+}
+
+void read_config() {
+	json_object@ config = parse_json(file_get_contents("harbor.json"));
+	port = config["world_port"];
+	office_port = config["office_port"];
+	is_public = bool(config["public"]);
+	secret = string(config["secret"]);
+	read_names(config.get_array("admins"), admins);
+	read_names(config.get_array("moderators"), moderators);
+}
+
+void read_names(json_array@ list, string[]& names) {
+	names.resize(0);
+	for (uint i = 0; @list != null && i < list.length(); i++) names.insert_last(string(list[i]).lower());
+}
+
+// 0 for players, 1 for moderators, 2 for administrators.
+int rank(const string&in key) {
+	if (admins.find(key) >= 0) return 2;
+	return moderators.find(key) >= 0 ? 1 : 0;
+}
+
+// Finding and telling.
+player@ find_peer(uint64 peer) {
+	for (uint i = 0; i < players.length(); i++) {
+		if (players[i].peer == peer) return players[i];
+	}
+	return null;
+}
+
+player@ find_player(const string&in name) {
+	string key = name.lower();
+	for (uint i = 0; i < players.length(); i++) {
+		if (players[i].joined && players[i].key == key) return players[i];
+	}
+	return null;
+}
+
+int count_joined() {
+	int count = 0;
+	for (uint i = 0; i < players.length(); i++) {
+		if (players[i].joined) count++;
+	}
+	return count;
+}
+
+void send(player@ p, const string&in message) { net.send_reliable(p.peer, message, 0); }
+void inform(player@ p, const string&in text) { send(p, "info\t" + text); }
+
+void send_near(int x, int y, int range, const string&in message) {
+	for (uint i = 0; i < players.length(); i++) {
+		if (players[i].joined && distance(x, y, players[i].x, players[i].y) <= range) send(players[i], message);
+	}
+}
+
+// Connections.
+void handle_event(const network_event@ e) {
+	if (e.type == event_connect) {
+		string address = net.get_peer_address(e.peer_id);
+		int same = 0;
+		for (uint i = 0; i < players.length(); i++) {
+			if (players[i].address == address) same++;
+		}
+		player p(e.peer_id, address);
+		players.insert_last(p);
+		if (same >= 8) disconnect(p, "Too many connections from your address.");
+		return;
+	}
+	player@ p = find_peer(e.peer_id);
+	if (@p == null) return; // It has been disconnected already.
+	if (e.type == event_disconnect || e.type == event_disconnect_timeout) remove(p);
+	else if (e.type == event_receive) {
+		if (!p.messages.take()) {
+			if (p.messages.tokens < 0.5) disconnect(p, "Your game sends too much.");
+			return;
+		}
+		try {
+			handle_message(p, e.message);
+		} catch {
+			log("Error in a message of " + p.name + ": " + get_exception_info() + "\n" + e.message.substr(0, 200).escape());
+			disconnect(p, "Something went wrong. Please connect again.");
+		}
+	}
+}
+
+void disconnect(player@ p, const string&in reason) {
+	send(p, "end\t" + reason);
+	net.disconnect_peer_softly(p.peer); // After what has been sent has arrived.
+	remove(p);
+}
+
+void remove(player@ p) {
+	int index = players.find_by_ref(p);
+	if (index < 0) return;
+	players.remove_at(index);
+	if (!p.joined) return;
+	p.joined = false;
+	save_player(p);
+	for (uint i = 0; i < players.length(); i++) {
+		if (!players[i].seen.delete(p.id)) continue;
+		send(players[i], "gone\t" + p.id + "\t" + p.name);
+	}
+	log(p.name + " has left");
+}
+
+// Asks the office who has sent a ticket. The answer arrives later.
+void begin_login(player@ p, const string&in ticket) {
+	@p.checking = http();
+	p.checking.max_retries = 1;
+	p.checking.receive_timeout = 5000;
+	if (!p.checking.post("http://127.0.0.1:" + office_port + "/redeem", "ticket=" + ticket, {{"X-Harbor-Secret", secret}, {"Content-Type", "application/x-www-form-urlencoded"}})) disconnect(p, "The office doesn't answer.");
+}
+
+void check_logins() {
+	for (int i = int(players.length()) - 1; i >= 0; i--) {
+		player@ p = players[i];
+		if (p.joined) continue;
+		if (@p.checking == null) {
+			if (p.connected.elapsed > 10000) disconnect(p, "You have not logged in.");
+			continue;
+		}
+		if (!p.checking.complete) continue;
+		int status = p.checking.status_code;
+		string name = p.checking.response_body;
+		@p.checking = null;
+		if (status == 403) disconnect(p, "The login has expired. Please log in again.");
+		else if (status != 200 || !regexp_match(name, "^[A-Za-z][A-Za-z0-9]{1,15}$")) {
+			log("The office answered with status " + status);
+			disconnect(p, "Logins aren't possible at the moment.");
+		} else join_game(p, name);
+	}
+}
+
+void join_game(player@ p, const string&in name) {
+	player@ old = find_player(name);
+	if (@old != null) disconnect(old, "You have connected from somewhere else.");
+	p.name = name;
+	int64 banned_until = 0;
+	string ban_reason;
+	if (!load_player(p, banned_until, ban_reason)) {
+		disconnect(p, "Your player can't be loaded. Please write to the administrator.");
+		return;
+	}
+	if (banned_until > now()) {
+		disconnect(p, "You are banned until " + date(banned_until) + ". Reason: " + ban_reason);
+		return;
+	}
+	if (count_joined() >= int(MAX_PLAYERS) && rank(p.key) == 0) {
+		disconnect(p, "The harbor is full. Please try again later.");
+		return;
+	}
+	if (@area_at(p.x, p.y) == null) { // The map has changed since the last visit.
+		p.x = 19;
+		p.y = 2;
+	}
+	p.id = "" + (++last_id);
+	p.joined = true;
+	send(p, "welcome\t" + p.id + "\t" + p.name + "\t" + rank(p.key));
+	send_place(p, true);
+	for (uint i = 0; i < things.length(); i++) {
+		if (things[i].owner == p.key) send(p, "have\t" + things[i].name);
+		else if (things[i].owner.empty()) send(p, thing_message(things[i]));
+	}
+	update_sight(p);
+	log(p.name + " has come in from " + p.address);
+}
+
+// Messages from players.
+void handle_message(player@ p, const string&in message) {
+	if (message.length() > 1500 || !utf8valid(message, false)) return;
+	string[]@ f = message.split("\t", true, true);
+	uint count = f.length();
+	string command = count > 0 ? f[0] : "";
+	if (!p.joined) {
+		if (command != "join" || count != 3 || @p.checking != null) return;
+		if (f[1] != PROTOCOL) disconnect(p, "This version of the game is too old or too new. Please download the current one.");
+		else if (!regexp_match(f[2], "^[0-9a-f]{64}$")) disconnect(p, "The login isn't valid.");
+		else begin_login(p, f[2]);
+		return;
+	}
+	if (command == "walk" && count == 2) walk(p, f[1]);
+	else if (command == "say" && count == 2) talk(p, clean(f[1]), SAY_DISTANCE, "said");
+	else if (command == "shout" && count == 2) talk(p, clean(f[1]), SHOUT_DISTANCE, "shouted");
+	else if (command == "tell" && count == 3) tell(p, f[1], clean(f[2]));
+	else if (command == "ignore" && count == 2) ignore(p, f[1]);
+	else if (command == "who") who(p);
+	else if (command == "take") take(p);
+	else if (command == "drop" && count == 2) drop(p, f[1]);
+	else if (command == "give" && count == 3) give(p, f[1], f[2]);
+	else if (command == "use" && count == 2) use(p, f[1]);
+	else if (command == "report" && count == 3) report(p, f[1], clean(f[2]));
+	else if (command == "mod" && count == 5) moderate(p, f[1], f[2], f[3], clean(f[4]));
+	else inform(p, "The server doesn't know this command.");
+}
+
+string clean(const string&in text) {
+	string result = regexp_replace(text, "[\\x00-\\x1f\\x7f]+", " ").trim_whitespace();
+	if (result.length() <= 300) return result;
+	result.resize(300);
+	while (!utf8valid(result, false)) result.resize(result.length() - 1);
+	return result;
+}
+
+// Walking and hearing.
+void walk(player@ p, const string&in direction) {
+	int x = p.x, y = p.y;
+	if (direction == "n") y++;
+	else if (direction == "s") y--;
+	else if (direction == "e") x++;
+	else if (direction == "w") x--;
+	else return;
+	uint64 time = ticks();
+	if (time < p.next_step) {
+		send_place(p, false); // Too fast. The game should know where it really is.
+		return;
+	}
+	// A step that arrives up to 100 milliseconds late doesn't delay the next one.
+	p.next_step = (p.next_step + 100 > time ? p.next_step : time) + STEP_TIME;
+	area@ target = area_at(x, y), before = area_at(p.x, p.y);
+	if (@target == null) {
+		send_near(p.x, p.y, SEE_DISTANCE, "bump\t" + p.id + "\t" + p.x + "\t" + p.y);
+		return;
+	}
+	p.x = x;
+	p.y = y;
+	p.dirty = true;
+	if (@target != @before) send_place(p, true);
+	update_sight(p);
+	send(p, step_message(p, target));
+	for (uint i = 0; i < players.length(); i++) {
+		if (players[i].joined && players[i].seen.exists(p.id)) send(players[i], step_message(p, target));
+	}
+}
+
+string step_message(player@ p, area@ a) { return "step\t" + p.id + "\t" + p.x + "\t" + p.y + "\t" + a.ground; }
+
+void send_place(player@ p, bool describe) {
+	area@ a = area_at(p.x, p.y);
+	send(p, "place\t" + p.x + "\t" + p.y + "\t" + a.name + "\t" + (describe ? a.description : ""));
+}
+
+// Tells everybody who has come near or gone away because p has moved.
+void update_sight(player@ p) {
+	for (uint i = 0; i < players.length(); i++) {
+		player@ other = players[i];
+		if (!other.joined || @other == @p) continue;
+		bool near = distance(p.x, p.y, other.x, other.y) <= SEE_DISTANCE;
+		if (near == p.seen.exists(other.id)) continue;
+		see(p, other, near);
+		see(other, p, near);
+	}
+}
+
+void see(player@ who, player@ whom, bool near) {
+	if (near) {
+		who.seen.set(whom.id, true);
+		send(who, "near\t" + whom.id + "\t" + whom.name + "\t" + whom.x + "\t" + whom.y);
+	} else {
+		who.seen.delete(whom.id);
+		send(who, "away\t" + whom.id + "\t" + whom.name);
+	}
+}
+
+// Talking.
+bool may_talk(player@ p, const string&in text) {
+	if (text.empty()) return false;
+	if (p.muted_until > now()) inform(p, "You can't talk until " + date(p.muted_until) + ".");
+	else if (!p.chat.take()) inform(p, "Not so fast, please.");
+	else return true;
+	return false;
+}
+
+void talk(player@ p, const string&in text, int range, const string&in kind) {
+	if (!may_talk(p, text)) return;
+	log_chat(p.name + " " + kind + ": " + text);
+	for (uint i = 0; i < players.length(); i++) {
+		player@ other = players[i];
+		if (!other.joined || other.ignored.find(p.key) >= 0 || distance(p.x, p.y, other.x, other.y) > range) continue;
+		send(other, kind + "\t" + p.name + "\t" + p.x + "\t" + p.y + "\t" + text);
+	}
+}
+
+void tell(player@ p, const string&in name, const string&in text) {
+	if (!may_talk(p, text)) return;
+	player@ other = find_player(name);
+	if (@other == null) {
+		inform(p, "There is nobody with this name here.");
+		return;
+	}
+	if (other.ignored.find(p.key) < 0) send(other, "told\t" + p.name + "\t" + text);
+	inform(p, "To " + other.name + ": " + text); // Also if they ignore this player, who need not know it.
+}
+
+void ignore(player@ p, const string&in name) {
+	string key = name.lower();
+	int index = p.ignored.find(key);
+	if (index >= 0) {
+		p.ignored.remove_at(index);
+		inform(p, "You hear " + key + " again.");
+	} else if (!regexp_match(key, "^[a-z][a-z0-9]{1,15}$") || key == p.key || p.ignored.length() >= 100) inform(p, "That isn't possible.");
+	else {
+		p.ignored.insert_last(key);
+		inform(p, "You no longer hear " + key + ".");
+	}
+	p.dirty = true;
+}
+
+void who(player@ p) {
+	string[] names;
+	for (uint i = 0; i < players.length(); i++) {
+		if (players[i].joined) names.insert_last(players[i].name);
+	}
+	names.sort_ascending();
+	inform(p, names.length() + " here: " + join(names, ", "));
+}
+
+// Things.
+string thing_message(thing@ t) { return "thing\t" + t.id + "\t" + t.name + "\t" + t.x + "\t" + t.y; }
+
+thing@ carried(player@ p, const string&in name) {
+	for (uint i = 0; i < things.length(); i++) {
+		if (things[i].owner == p.key && things[i].name == name) return things[i];
+	}
+	inform(p, "You don't have that.");
+	return null;
+}
+
+int count_carried(player@ p) {
+	int count = 0;
+	for (uint i = 0; i < things.length(); i++) {
+		if (things[i].owner == p.key) count++;
+	}
+	return count;
+}
+
+void take(player@ p) {
+	for (uint i = 0; i < things.length(); i++) {
+		thing@ t = things[i];
+		if (!t.owner.empty() || distance(p.x, p.y, t.x, t.y) > 1) continue;
+		if (count_carried(p) >= 3) {
+			inform(p, "Your hands are full.");
+			return;
+		}
+		t.owner = p.key;
+		things_dirty = true;
+		for (uint n = 0; n < players.length(); n++) {
+			if (players[n].joined) send(players[n], "taken\t" + t.id);
+		}
+		send(p, "have\t" + t.name);
+		return;
+	}
+	inform(p, "There is nothing here to take.");
+}
+
+void drop(player@ p, const string&in name) {
+	thing@ t = carried(p, name);
+	if (@t == null) return;
+	t.owner = "";
+	t.x = p.x;
+	t.y = p.y;
+	things_dirty = true;
+	send(p, "lost\t" + t.name);
+	for (uint i = 0; i < players.length(); i++) {
+		if (players[i].joined) send(players[i], thing_message(t));
+	}
+}
+
+void give(player@ p, const string&in receiver, const string&in name) {
+	thing@ t = carried(p, name);
+	if (@t == null) return;
+	player@ other = find_player(receiver);
+	if (@other == null || @other == @p || distance(p.x, p.y, other.x, other.y) > 2) inform(p, "They aren't close enough.");
+	else if (count_carried(other) >= 3) inform(p, other.name + " can't carry more.");
+	else {
+		t.owner = other.key;
+		things_dirty = true;
+		send(p, "lost\t" + t.name);
+		send(other, "have\t" + t.name);
+		inform(other, "From " + p.name + ".");
+	}
+}
+
+void use(player@ p, const string&in name) {
+	thing@ t = carried(p, name);
+	if (@t == null) return;
+	if (!p.chat.take()) inform(p, "Not so fast, please."); // Noise is limited like talking.
+	else if (t.name == "bell" || t.name == "harmonica") send_near(p.x, p.y, 25, "noise\t" + t.name + "\t" + p.x + "\t" + p.y + "\t" + p.name);
+	else inform(p, "Nothing happens.");
+}
+
+// Moderation.
+void report(player@ p, const string&in name, const string&in text) {
+	if (!p.chat.take(2)) {
+		inform(p, "Please wait a little.");
+		return;
+	}
+	string line = "REPORT from " + p.name + " about " + name.substr(0, 16).escape() + ": " + text;
+	log_moderation(line);
+	int told = 0;
+	for (uint i = 0; i < players.length(); i++) {
+		if (!players[i].joined || rank(players[i].key) == 0) continue;
+		inform(players[i], line);
+		told++;
+	}
+	inform(p, told > 0 ? "Thank you. A moderator has been told." : "Thank you. A moderator will read this later.");
+}
+
+void moderate(player@ p, const string&in action, const string&in name, const string&in amount, const string&in reason) {
+	if (rank(p.key) == 0) {
+		inform(p, "The server doesn't know this command.");
+		return;
+	}
+	string key = name.lower();
+	if (!regexp_match(key, "^[a-z][a-z0-9]{1,15}$") || !regexp_match(amount, "^[0-9]{1,5}$") || reason.empty()) {
+		inform(p, "A name, a number and a reason are needed.");
+		return;
+	}
+	if (rank(key) >= rank(p.key)) {
+		inform(p, "You can't do that to them.");
+		return;
+	}
+	player@ target = find_player(key);
+	int64 number = parse_int(amount);
+	if ((action == "warn" || action == "kick") && @target == null) {
+		inform(p, "They aren't here.");
+		return;
+	}
+	if (action == "warn") inform(target, "A warning from the moderators: " + reason);
+	else if (action == "kick") disconnect(target, "You have been sent away. Reason: " + reason);
+	else if (action == "mute" || action == "ban") {
+		if (!file_exists("data/accounts/p_" + key + ".json")) {
+			inform(p, "There is no such account.");
+			return;
+		}
+		player@ changed = target;
+		int64 banned_until = 0;
+		string old_reason;
+		if (@changed == null) { // Not here at the moment, so change the file.
+			@changed = player(0, "");
+			changed.name = key;
+			if (!load_player(changed, banned_until, old_reason)) {
+				inform(p, "The player can't be loaded.");
+				return;
+			}
+		}
+		if (action == "mute") { // In minutes. 0 ends it.
+			changed.muted_until = now() + number * 60;
+			if (@target != null) inform(target, number > 0 ? "You can't talk for " + number + " minutes. Reason: " + reason : "You can talk again.");
+			save_player(changed, banned_until, old_reason);
+		} else { // In days. 0 ends it.
+			if (@target != null) disconnect(target, "You are banned for " + number + " days. Reason: " + reason);
+			save_player(changed, now() + number * 86400, reason);
+		}
+	} else {
+		inform(p, "The actions are warn, kick, mute and ban.");
+		return;
+	}
+	log_moderation(p.name + ": " + action + " " + key + " " + number + ", " + reason);
+	inform(p, "Done: " + action + " " + key + ".");
+}
+
+// Saving.
+string player_file(const string&in key) { return "data/players/p_" + key + ".json"; }
+
+bool save_file(const string&in name, const string&in text) {
+	if (!file_put_contents(name + ".new", text)) {
+		log("CAN'T WRITE " + name);
+		return false;
+	}
+	file_delete(name);
+	return file_move(name + ".new", name);
+}
+
+// Returns an empty string if there is no such file.
+string load_file(const string&in name) {
+	if (!file_exists(name) && file_exists(name + ".new")) file_move(name + ".new", name);
+	return file_exists(name) ? file_get_contents(name) : "";
+}
+
+bool save_player(player@ p, int64 banned_until = 0, const string&in ban_reason = "") {
+	json_object o = {{"x", p.x}, {"y", p.y}, {"muted_until", p.muted_until}, {"banned_until", banned_until}, {"ban_reason", ban_reason}};
+	json_array ignored;
+	for (uint i = 0; i < p.ignored.length(); i++) ignored.add(p.ignored[i]);
+	o["ignored"] = ignored;
+	p.dirty = !save_file(player_file(p.key), o.stringify());
+	return !p.dirty;
+}
+
+// Returns false if there is a file that can't be read. A new player is no error.
+bool load_player(player@ p, int64&out banned_until, string&out ban_reason) {
+	banned_until = 0;
+	ban_reason = "";
+	string text = load_file(player_file(p.key));
+	if (text.empty() && !file_exists(player_file(p.key))) return true;
+	try {
+		json_object@ o = parse_json(text);
+		p.x = o["x"];
+		p.y = o["y"];
+		p.muted_until = o.get("muted_until", 0);
+		banned_until = o.get("banned_until", 0);
+		ban_reason = string(o.get("ban_reason", ""));
+		read_names(o.get_array("ignored"), p.ignored);
+		return true;
+	} catch {
+		log("DAMAGED FILE " + player_file(p.key) + ": " + get_exception_info());
+	}
+	return false;
+}
+
+void load_things() {
+	string text = load_file("data/things.json");
+	if (text.empty()) {
+		things = {thing("1", "lantern", 19, 5), thing("2", "bell", 20, 15), thing("3", "harmonica", 5, 14), thing("4", "rope", 12, 24)};
+		things_dirty = true;
+		return;
+	}
+	json_array@ list = parse_json(text); // If this file is damaged, the server must not start and replace it.
+	for (uint i = 0; i < list.length(); i++) {
+		json_object@ o = list.get_object(i);
+		thing t(o["id"], o["name"], o["x"], o["y"]);
+		t.owner = string(o["owner"]);
+		things.insert_last(t);
+	}
+}
+
+void save_everything() {
+	for (uint i = 0; i < players.length(); i++) {
+		if (players[i].joined && players[i].dirty) save_player(players[i]);
+	}
+	if (!things_dirty) return;
+	json_array list;
+	for (uint i = 0; i < things.length(); i++) {
+		thing@ t = things[i];
+		json_object o = {{"id", t.id}, {"name", t.name}, {"x", t.x}, {"y", t.y}, {"owner", t.owner}};
+		list.add(o);
+	}
+	things_dirty = !save_file("data/things.json", list.stringify());
+}
+
+void write_status() {
+	json_object o = {{"players", count_joined()}, {"time", now()}};
+	save_file("data/status.json", o.stringify());
+}
+
+// Time and logs.
+int64 now() { return int64(timestamp()) / 1000000; } // Seconds since 1970.
+string date(int64 seconds) { return timestamp(seconds * 1000000).format("%Y-%m-%d %H:%M") + " UTC"; }
+
+void write_log(const string&in kind, const string&in text) {
+	string line = timestamp().format("%Y-%m-%d %H:%M:%S") + " " + text;
+	directory_create("logs");
+	file_put_contents("logs/" + kind + "-" + line.substr(0, 10) + ".log", line + "\n", true);
+}
+void log(const string&in text) {
+	println(text);
+	write_log("world", text);
+}
+void log_chat(const string&in text) { write_log("chat", text); }
+void log_moderation(const string&in text) {
+	log(text);
+	write_log("moderation", text);
+}
+
+// Logs of players are personal data. Don't keep them longer than you need them.
+void delete_old_logs() {
+	string oldest = (timestamp() - timespan(30, 0, 0, 0, 0)).format("%Y-%m-%d");
+	string[]@ files = find_files("logs/*.log");
+	for (uint i = 0; i < files.length(); i++) {
+		string day = files[i].substr(files[i].length() - 14, 10);
+		if (!files[i].starts_with("moderation") && day < oldest) file_delete("logs/" + files[i]);
+	}
+}

@@ -1,0 +1,338 @@
+// harbor.nvgt: the game of the player.
+const string OFFICE = "http://127.0.0.1:28090"; // https://harbor.example.com when it is online.
+const string WORLD_HOST = "127.0.0.1"; // harbor.example.com
+const uint16 WORLD_PORT = 28091;
+const string PROTOCOL = "1";
+const int RATE = 44100;
+
+// Sounds.
+sound@[] playing;
+dictionary samples; // Prepared noises.
+
+float[]@ make_noise(double seconds, double brightness, double decay) {
+	float[] data(int(RATE * seconds));
+	double value = 0, loudest = 0.001;
+	for (uint i = 0; i < data.length(); i++) {
+		double progress = double(i) / data.length();
+		value += (random(-1000, 1000) / 1000.0 - value) * brightness;
+		data[i] = value * exp(-decay * progress) * (1 - progress);
+		if (abs(data[i]) > loudest) loudest = abs(data[i]);
+	}
+	for (uint i = 0; i < data.length(); i++) data[i] = data[i] * 0.7 / loudest;
+	return data;
+}
+
+float[]@ make_tone(double frequency, double seconds, double decay) {
+	float[] data(int(RATE * seconds));
+	for (uint i = 0; i < data.length(); i++) {
+		double time = double(i) / RATE;
+		data[i] = (sin(time * frequency * 6.28318) + 0.4 * sin(time * frequency * 2.76 * 6.28318)) * 0.5 * exp(-decay * time);
+	}
+	return data;
+}
+
+void make_sounds() {
+	samples.set("wood", @make_noise(0.09, 0.12, 5));
+	samples.set("stone", @make_noise(0.06, 0.5, 6));
+	samples.set("carpet", @make_noise(0.08, 0.03, 4));
+	samples.set("metal", @make_tone(620, 0.25, 18));
+	samples.set("sand", @make_noise(0.16, 0.7, 2));
+	samples.set("bump", @make_noise(0.2, 0.02, 4));
+	samples.set("bell", @make_tone(880, 1.5, 3));
+	samples.set("harmonica", @make_tone(440, 0.8, 2));
+	samples.set("message", @make_tone(1200, 0.12, 25));
+}
+
+// Where a sound is, seen from the listener. Pan from -100 to 100, volume from -100 to 0.
+void place(int dx, int dy, float&out pan, float&out volume) {
+	pan = clamp(dx * 8, -90, 90);
+	int far = abs(dx) > abs(dy) ? abs(dx) : abs(dy);
+	volume = -far * 1.8;
+	if (dy < 0) volume -= 3; // Behind the listener, who always faces north.
+}
+
+void play(const string&in name, int x, int y) {
+	float[]@ data;
+	if (!samples.get(name, @data)) return;
+	float pan, volume;
+	place(x - my_x, y - my_y, pan, volume);
+	sound s;
+	if (!s.load_pcm(data, RATE, 1)) return;
+	s.pan = pan;
+	s.volume = volume;
+	s.play();
+	playing.insert_last(s);
+	for (int i = int(playing.length()) - 1; i >= 0; i--) {
+		if (!playing[i].playing) playing.remove_at(i);
+	}
+}
+
+// What the player knows about the harbor.
+class person {
+	string name;
+	int x, y;
+	person(const string&in name, int x, int y) {
+		this.name = name;
+		this.x = x;
+		this.y = y;
+	}
+}
+network net;
+uint64 server = 0;
+bool connected = false, joined = false;
+string my_id, my_name, ending, place_name, place_description;
+int my_rank = 0, my_x = 0, my_y = 0;
+dictionary people, things; // The keys are the ids.
+string[] carried, history;
+int history_position = 0;
+
+void speak(const string&in text, bool keep = false) {
+	screen_reader_speak(text, !keep);
+	if (!keep) return;
+	history.insert_last(text);
+	if (history.length() > 200) history.remove_at(0);
+	history_position = history.length();
+}
+
+void main() {
+	make_sounds();
+	string ticket;
+	if (!log_in(ticket)) return;
+	show_window("The Harbor");
+	speak("Entering the harbor.");
+	if (!net.setup_client(1, 1)) {
+		alert("The Harbor", "The network can't be used.");
+		return;
+	}
+	server = net.connect(WORLD_HOST, WORLD_PORT);
+	timer waiting;
+	while (ending.empty()) {
+		wait(5);
+		update_network(ticket);
+		if (!joined && waiting.elapsed > 15000) ending = "The harbor doesn't answer.";
+		if (joined) handle_keys();
+		if (key_pressed(KEY_ESCAPE)) {
+			net.disconnect_peer_softly(server);
+			net.request(200);
+			return;
+		}
+	}
+	net.destroy();
+	alert("The Harbor", ending);
+}
+
+// Asks for the name and the password until the office gives a ticket.
+bool log_in(string&out ticket) {
+	int choice = question("The Harbor", "Do you have an account already? Choose no to create one.", true);
+	if (choice != 1 && choice != 2) return false;
+	while (true) {
+		string name = input_box("The Harbor", "Your name");
+		if (name.empty()) return false;
+		string password = input_box("The Harbor", "Your password");
+		if (password.empty()) return false;
+		string form = "name=" + url_encode(name, "&=+#%") + "&password=" + url_encode(password, "&=+#%"), answer;
+		if (choice == 2) {
+			int status = post(OFFICE + "/register", form, answer);
+			alert("The Harbor", status == 0 ? "The office can't be reached." : answer);
+			if (status != 201) continue;
+			choice = 1;
+		}
+		int status = post(OFFICE + "/login", form, answer);
+		if (status == 200) {
+			ticket = answer;
+			return true;
+		}
+		alert("The Harbor", status == 0 ? "The office can't be reached." : answer);
+	}
+	return false;
+}
+
+int post(const string&in address, const string&in form, string&out answer) {
+	http h;
+	h.max_retries = 1;
+	h.connect_timeout = 8000;
+	if (h.post(address, form)) h.wait();
+	answer = h.response_body;
+	return h.status_code;
+}
+
+void send(const string&in message) { net.send_reliable(server, message, 0); }
+
+void update_network(const string&in ticket) {
+	const network_event@ e = net.request();
+	while (e.type != event_none) {
+		if (e.type == event_connect) {
+			connected = true;
+			send("join\t" + PROTOCOL + "\t" + ticket);
+		} else if (e.type == event_receive) handle_message(e.message);
+		else if (ending.empty()) ending = connected ? "The connection to the harbor was lost." : "The harbor can't be reached.";
+		@e = net.request();
+	}
+}
+
+person@ find_person(const string&in id) {
+	person@ p;
+	people.get(id, @p);
+	return p;
+}
+
+void handle_message(const string&in message) {
+	string[]@ f = message.split("\t", true, true);
+	uint count = f.length();
+	if (count < 2) return;
+	string type = f[0];
+	if (type == "welcome" && count == 4) {
+		joined = true;
+		my_id = f[1];
+		my_name = f[2];
+		my_rank = parse_int(f[3]);
+		speak("Welcome, " + my_name + ".", true);
+	} else if (type == "end") ending = f[1];
+	else if (type == "info") {
+		play("message", my_x, my_y);
+		speak(f[1], true);
+	} else if (type == "place" && count == 5) {
+		my_x = parse_int(f[1]);
+		my_y = parse_int(f[2]);
+		if (f[4].empty()) return;
+		place_name = f[3];
+		place_description = f[4];
+		speak(place_name);
+	} else if (type == "near" && count == 5) {
+		people.set(f[1], @person(f[2], parse_int(f[3]), parse_int(f[4])));
+		speak(f[2] + " is near.", true);
+	} else if ((type == "away" || type == "gone") && count == 3) {
+		people.delete(f[1]);
+		speak(f[2] + (type == "away" ? " walks away." : " has left the harbor."), true);
+	} else if (type == "step" && count == 5) {
+		int x = parse_int(f[2]), y = parse_int(f[3]);
+		if (f[1] == my_id) {
+			my_x = x;
+			my_y = y;
+			name_things_here();
+		} else {
+			person@ p = find_person(f[1]);
+			if (@p == null) return;
+			p.x = x;
+			p.y = y;
+		}
+		play(f[4], x, y);
+	} else if (type == "bump" && count == 4) play("bump", parse_int(f[2]), parse_int(f[3]));
+	else if ((type == "said" || type == "shouted") && count == 5) speak(f[1] + (type == "said" ? ": " : " shouts: ") + f[4], true);
+	else if (type == "told" && count == 3) {
+		play("message", my_x, my_y);
+		speak(f[1] + " tells you: " + f[2], true);
+	} else if (type == "noise" && count == 5) play(f[1], parse_int(f[2]), parse_int(f[3]));
+	else if (type == "thing" && count == 5) things.set(f[1], @person(f[2], parse_int(f[3]), parse_int(f[4])));
+	else if (type == "taken") things.delete(f[1]);
+	else if (type == "have") {
+		carried.insert_last(f[1]);
+		speak("You have the " + f[1] + ".", true);
+	} else if (type == "lost") {
+		int index = carried.find(f[1]);
+		if (index >= 0) carried.remove_at(index);
+		speak("You no longer have the " + f[1] + ".", true);
+	}
+}
+
+void name_things_here() {
+	string[]@ ids = things.get_keys();
+	for (uint i = 0; i < ids.length(); i++) {
+		person@ t;
+		if (things.get(ids[i], @t) && t.x == my_x && t.y == my_y) speak("A " + t.name + " is here.");
+	}
+}
+
+// Such as "3 to the right, 2 ahead".
+string direction_to(int x, int y) {
+	string[] parts;
+	if (x != my_x) parts.insert_last(abs(x - my_x) + (x > my_x ? " to the right" : " to the left"));
+	if (y != my_y) parts.insert_last(abs(y - my_y) + (y > my_y ? " ahead" : " behind"));
+	return parts.empty() ? "right here" : join(parts, ", ");
+}
+
+string list_near(dictionary@ list, int range) {
+	string[] parts;
+	string[]@ ids = list.get_keys();
+	for (uint i = 0; i < ids.length(); i++) {
+		person@ p;
+		list.get(ids[i], @p);
+		if (abs(p.x - my_x) <= range && abs(p.y - my_y) <= range) parts.insert_last(p.name + ", " + direction_to(p.x, p.y));
+	}
+	return parts.empty() ? "Nothing" : join(parts, ". ");
+}
+
+string choose_thing() {
+	if (carried.empty()) speak("Your hands are empty.");
+	if (carried.length() < 2) return carried.empty() ? "" : carried[0];
+	string name = input_box("The Harbor", "Which one: " + join(carried, ", ") + "?", carried[0]).trim_whitespace().lower();
+	return name;
+}
+
+timer since_step;
+void handle_keys() {
+	string direction;
+	if (key_down(KEY_UP)) direction = "n";
+	else if (key_down(KEY_DOWN)) direction = "s";
+	else if (key_down(KEY_RIGHT)) direction = "e";
+	else if (key_down(KEY_LEFT)) direction = "w";
+	if (!direction.empty() && since_step.elapsed >= 210) {
+		since_step.restart();
+		send("walk\t" + direction);
+	}
+	if (key_pressed(KEY_C)) speak(place_name + ", " + my_x + ", " + my_y);
+	if (key_pressed(KEY_L)) speak(place_name + ". " + place_description);
+	if (key_pressed(KEY_P)) speak("People near you: " + list_near(people, 12));
+	if (key_pressed(KEY_O)) speak("Things near you: " + list_near(things, 12));
+	if (key_pressed(KEY_I)) speak(carried.empty() ? "Your hands are empty." : "You have: " + join(carried, ", "));
+	if (key_pressed(KEY_W)) send("who");
+	if (key_pressed(KEY_T)) send("take");
+	if (key_pressed(KEY_D)) {
+		string name = choose_thing();
+		if (!name.empty()) send("drop\t" + name);
+	}
+	if (key_pressed(KEY_U)) {
+		string name = choose_thing();
+		if (!name.empty()) send("use\t" + name);
+	}
+	if (key_pressed(KEY_PAGEUP) && !history.empty()) {
+		if (history_position > 0) history_position--;
+		speak(history[history_position]);
+	}
+	if (key_pressed(KEY_PAGEDOWN) && !history.empty()) {
+		if (history_position < int(history.length()) - 1) history_position++;
+		speak(history[clamp(history_position, 0, int(history.length()) - 1)]);
+	}
+	if (key_pressed(KEY_RETURN)) {
+		string text = input_box("The Harbor", "Say something, or enter a command. /help lists them.").trim_whitespace();
+		string message = to_message(text);
+		if (!message.empty()) send(message);
+	}
+}
+
+// Turns what the player has typed into a message for the server.
+string to_message(const string&in typed) {
+	string text = typed.replace("\t", " ");
+	if (text.empty()) return "";
+	if (!text.starts_with("/")) return "say\t" + text;
+	string[]@ words = text.split(" ");
+	string command = words[0].lower();
+	uint count = words.length();
+	if (command == "/shout" && count > 1) return "shout\t" + rest(words, 1);
+	if (command == "/tell" && count > 2) return "tell\t" + words[1] + "\t" + rest(words, 2);
+	if (command == "/give" && count == 3) return "give\t" + words[1] + "\t" + words[2].lower();
+	if (command == "/ignore" && count == 2) return "ignore\t" + words[1];
+	if (command == "/report" && count > 2) return "report\t" + words[1] + "\t" + rest(words, 2);
+	if (my_rank > 0) {
+		if ((command == "/warn" || command == "/kick") && count > 2) return "mod\t" + command.substr(1) + "\t" + words[1] + "\t0\t" + rest(words, 2);
+		if ((command == "/mute" || command == "/ban") && count > 3) return "mod\t" + command.substr(1) + "\t" + words[1] + "\t" + words[2] + "\t" + rest(words, 3);
+	}
+	speak("/shout text. /tell name text. /give name thing. /ignore name. /report name reason." + (my_rank > 0 ? " /warn name reason. /kick name reason. /mute name minutes reason. /ban name days reason." : ""), true);
+	return "";
+}
+
+string rest(string[]@ words, uint first) {
+	string result;
+	for (uint i = first; i < words.length(); i++) result += (i > first ? " " : "") + words[i];
+	return result;
+}

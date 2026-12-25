@@ -15,14 +15,16 @@ NVGT comes with a set of small sample programs. They are found in the folder `ex
 * **sqlite_pack** stores files in an encrypted database.
 * **sound environment example** simulates a room with walls of different materials.
 
-There are also four complete games. They need no sound files, and each is explained step by step on a page of its own:
+There are also six complete games. They need no sound files, and each has a page of its own in this section:
 
 * **card_game** is a card game against the computer, see Card Game Project.
 * **rhythm_game** lets you repeat drum rhythms in time, see Rhythm Game Project.
 * **racing_game** is a car race with three opponents, see Racing Game Project.
 * **text_adventure** is a story that you control by typing commands, see Text Adventure and Interactive Fiction Project.
+* **platformer** is a side scroller with five levels, robots, moving platforms and steam pipes. It is a larger version of the game in Side Scroller Tutorial: Rooftop Run.
+* **harbor** is an online world in which players walk around, talk and give each other things. This folder contains the game, its two servers and a test, see Online Game Project - The Harbor. Its readme explains how to start it.
 
-Each of these games contains tests of its rules, which run without a window: `nvgt card_game.nvgt -- test`.
+The first five contain tests of their rules, which run without a window: `nvgt card_game.nvgt -- test`. The harbor has a test program of its own.
 
 Some samples use includes from the folder `extra/includes`. These are not part of the includes that every script can use. The samples find them through a relative path such as `../includes/dialog.nvgt`, so keep the two folders next to each other. To use one of these includes in your own project, copy it into the folder of your script and write `#include "dialog.nvgt"`.
 
@@ -590,4 +592,4 @@ Without `wait`, the program would not receive any key presses, and would keep th
 
 ## Next Steps
 
-Apart from the four games, these samples are only a few dozen lines long, and each shows one thing. For complete games with explanations, see the other tutorials in this section.
+Apart from the six games, these samples are only a few dozen lines long, and each shows one thing. For complete games with explanations, see the other tutorials in this section.
