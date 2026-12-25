@@ -11,7 +11,7 @@ Plugins are not just limited to functions, but classes, enums, funcdefs and anyt
 ## Types of plugin builds
 A plugin can either be a shared library (.dll / .dylib / .so) that gets loaded when needed, or a static library (.lib / .a) that is linked directly into a custom build of NVGT. Both methods have different advantages and disadvantages.
 
-Dynamically loaded plugins, those built into a shared library, are easier to get working with NVGT because it's far easier to create such a plugin without at all altering NVGT's build process or adding things to it. You could use your own build system and your own environment, so long as the proper ABI is exposed to NVGT in the end and an up-to-date version of Angelscript is used within your plugin. However, a smart player may figure out how to replace your plugin dll with some sort of malicious copy, your dll plugin could be duplicated and reused in other projects, you'll have an extra dll file to release with your game distribution etc.
+Dynamically loaded plugins, those built into a shared library, are easier to get working with NVGT because it's far easier to create such a plugin without at all altering NVGT's build process or adding things to it. You could use your own build system and your own environment, so long as the proper ABI is exposed to NVGT in the end and an up-to-date version of Angelscript is used within your plugin. However, a compiled game can only make it harder for a smart player to replace your plugin dll with some sort of malicious copy (see below), your dll plugin could be duplicated and reused in other projects, you'll have an extra dll file to release with your game distribution etc.
 
 Static plugins on the other hand, while a bit tougher to build, are certainly more rewarding in the end. From plugin code being packaged directly into your binary to a smaller distribution size because of no duplicated crt/other code in a dll to direct integration with NVGT's build system, there are several advantages that can be observed when choosing to create a static plugin.
 
@@ -62,6 +62,15 @@ void main() {
 
 ## How NVGT finds a plugin
 If a plugin with the name was linked into NVGT statically, that one is used. Otherwise NVGT loads the shared library with the name and the extension .dll on Windows, .dylib on macOS or .so on other systems. If there is none, it tries again with lib in front of the name, such as libtest_plugin.so.
+
+A compiled game only loads the library it was compiled with. The compiler stores a digest of the libraries of all plugins, and of those named with `nvgt_bundle_shared_library`, and the game verifies the files before it loads them. This has some consequences if you develop a plugin:
+
+* Scripts that you run from source don't verify anything, so you can build your plugin and try it again immediately.
+* After you have changed the plugin, compile the game again too, or turn the verification off with `#pragma config build.verify_plugins=0` while you work.
+* If your plugin needs other libraries that you ship with it, name them with `nvgt_bundle_shared_library`. Otherwise they are neither bundled nor verified.
+* A library that your plugin loads later by itself, and not when the plugin is loaded, was verified when the game started, but could have been replaced since then.
+
+The details are described in Compiling your project for distribution. To avoid the question altogether, link the plugin statically.
 
 ## API version
 The header nvgt_plugin.h contains the number NVGT_PLUGIN_API_VERSION, which is increased whenever the interface between NVGT and its plugins changes. A plugin remembers the version it was compiled with, and NVGT refuses to load it if this isn't its own version, with a message that names both numbers. You must therefore compile your plugin again with the header of the new version when this happens. NVGT's own plugins are always built with it, so don't mix the libraries of different releases.

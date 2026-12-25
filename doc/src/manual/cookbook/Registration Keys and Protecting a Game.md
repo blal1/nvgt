@@ -581,6 +581,7 @@ Know this list, so that you don't spend weeks on something that can't work:
 * Change the program so that it no longer asks, or replace your public key in it by another.
 * Read any key, password or address that is in your game, however you have hidden it. Splitting a text, turning it into numbers or encrypting it with another key that is also in the game only delays this.
 * Read the memory while the game runs, where the sounds and texts are decrypted, or simply record what is played.
+* Change the program so that it accepts another library in place of a plugin, and read your code from there. A compiled game verifies the libraries of its plugins, so that replacing the file alone isn't enough, but this check is a part of the program too. Compiling your project for distribution explains it.
 * Change the clock, delete files, and restore old ones.
 * Pretend to be your server, if the answers are not signed.
 

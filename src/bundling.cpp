@@ -47,12 +47,14 @@
 #include "filesystem.h"
 #include "misc_functions.h" // parse_float
 #include "nvgt.h"
+#include "nvgt_plugin.h"
 #ifndef NVGT_USER_CONFIG
 	#include "nvgt_config.h"
 #else
 	#include "../user/nvgt_config.h"
 #endif
 #include "pack.h" // write_embedded_packs
+#include "plugin_verification.h"
 #include "UI.h"
 using namespace std;
 using namespace Poco;
@@ -87,6 +89,98 @@ void add_game_asset_to_bundle(const string& path, int flags) {
 set<string> g_bundle_libraries;
 void nvgt_bundle_shared_library(const string& libname) {
 	g_bundle_libraries.insert(libname);
+}
+
+static vector<plugin_library> g_plugin_libraries; // What the program being compiled will verify.
+static void add_plugin_library(const string& file_name, const string& path, bool required) {
+	const string digest = get_library_file_digest(path);
+	if (digest.empty()) throw Exception(format("unable to read the library %s", path));
+	for (const plugin_library& l : g_plugin_libraries) {
+		if (l.file_name == file_name && l.digest == digest) return;
+	}
+	g_plugin_libraries.push_back({file_name, digest, required});
+}
+static bool is_shared_library_excluded(const string& library_path) {
+	string excludes_raw = Util::Application::instance().config().getString("build.shared_library_excludes", "");
+	if (excludes_raw.empty()) return false;
+	StringTokenizer tokens(excludes_raw, " ,;\t", StringTokenizer::TOK_TRIM | StringTokenizer::TOK_IGNORE_EMPTY);
+	Path p(library_path);
+	string base_lower = toLower(p.getBaseName());
+	string file_lower = toLower(p.getFileName());
+	for (const string& tok : tokens) {
+		string ex = toLower(tok);
+		if (base_lower.find(ex) != string::npos || file_lower.find(ex) != string::npos) return true;
+	}
+	return false;
+}
+// The libraries for a platform that the plugins need, whether or not they are excluded from the bundle.
+static vector<string> find_bundle_libraries(const string& platform) {
+	vector<string> result;
+	const string source = get_nvgt_lib_directory(platform);
+	if (source.empty()) return result;
+	set<string> libs;
+	Glob::glob(Path(source).append("*").toString(), libs, Glob::GLOB_DOT_SPECIAL | Glob::GLOB_FOLLOW_SYMLINKS | Glob::GLOB_CASELESS);
+	for (const string& library : libs) {
+		for (const string& l : g_bundle_libraries) {
+			if (platform == "android" ? Path(library).getFileName() != l + ".so" : Path(library).getBaseName().find(l) == string::npos) continue;
+			result.push_back(library);
+			break;
+		}
+	}
+	return result;
+}
+vector<plugin_library> nvgt_get_plugin_libraries(vector<string>& warnings) {
+	g_plugin_libraries.clear();
+	const string option = Util::Application::instance().config().getString("build.verify_plugins", "");
+	if (!option.empty() && !Util::Application::instance().config().getBool("build.verify_plugins")) return g_plugin_libraries;
+	if (g_platform == "ios") return g_plugin_libraries; // Plugins are always linked statically there.
+	const string extension = g_platform.starts_with("windows") ? ".dll" : g_platform == "mac" ? ".dylib" : ".so";
+	// The bundler also selects files that only have a similar name. Those get verified if they are next to the program, but it doesn't need them.
+	auto is_required = [&](const string& path) {
+		if (is_shared_library_excluded(path)) return false;
+		for (const string& l : g_bundle_libraries) {
+			const string file_name = Path(path).getFileName();
+			if (file_name == l + extension || file_name == "lib" + l + extension) return true;
+		}
+		return false;
+	};
+	for (const string& path : find_bundle_libraries(g_platform)) {
+		const string file_name = Path(path).getFileName();
+		if (File(path).isFile() && file_name.find(extension) != string::npos) add_plugin_library(file_name, path, is_required(path));
+	}
+	// The game can have its own copies of these libraries among the assets.
+	set<string> file_names;
+	for (const plugin_library& l : g_plugin_libraries) file_names.insert(l.file_name);
+	for (const string& l : g_bundle_libraries) {
+		file_names.insert(l + extension);
+		file_names.insert("lib" + l + extension);
+	}
+	const Path script_directory(g_scriptpath);
+	for (const string& file_name : file_names) {
+		for (const string& bundled_path : {file_name, "lib/" + file_name}) {
+			for (const game_asset& g : g_game_assets) {
+				string path = Path(g.filesystem_path).makeAbsolute(script_directory).makeFile().toString();
+				if (bundled_path.starts_with(g.bundled_path + "/")) path = Path::forDirectory(path).resolve(Path(bundled_path.substr(g.bundled_path.size() + 1), Path::PATH_UNIX)).toString();
+				else if (bundled_path != g.bundled_path) continue;
+				if (File(path).exists() && File(path).isFile()) add_plugin_library(file_name, path, is_required(path));
+			}
+		}
+	}
+	// Without its library, a plugin can't be verified, unless it's the one that was just loaded from somewhere else.
+	string host_platform = g_platform;
+	g_platform = "auto";
+	determine_compile_platform();
+	swap(host_platform, g_platform);
+	vector<string> plugins;
+	list_loaded_nvgt_plugins(plugins);
+	for (const string& plugin : plugins) {
+		if (is_static_nvgt_plugin(plugin)) continue;
+		if (any_of(g_plugin_libraries.begin(), g_plugin_libraries.end(), [&](const plugin_library& l) { return !icompare(l.file_name, plugin + extension) || !icompare(l.file_name, "lib" + plugin + extension); })) continue;
+		const string path = g_platform == host_platform ? get_nvgt_plugin_path(plugin) : "";
+		if (path.empty()) warnings.push_back(format("The library of the plugin %s for %s was not found in %s, so the program can't verify it.", plugin, g_platform, get_nvgt_lib_directory(g_platform)));
+		else add_plugin_library(Path(path).getFileName(), path, true);
+	}
+	return g_plugin_libraries;
 }
 
 // Helper function to run a shell command that returns true if that command returns 0, false otherwise. Specifically intended for programatic use, this makes no attempt to print output or errors from the given command to the real stdout stream and instead captures all output for use in our program.
@@ -425,18 +519,17 @@ protected:
 			File(source).copyTo(p);
 		}
 	}
-	bool is_shared_library_excluded(const string& library_path) const {
-		string excludes_raw = config.getString("build.shared_library_excludes", "");
-		if (excludes_raw.empty()) return false;
-		StringTokenizer tokens(excludes_raw, " ,;\t", StringTokenizer::TOK_TRIM | StringTokenizer::TOK_IGNORE_EMPTY);
-		Path p(library_path);
-		string base_lower = toLower(p.getBaseName());
-		string file_lower = toLower(p.getFileName());
-		for (const string& tok : tokens) {
-			string ex = toLower(tok);
-			if (base_lower.find(ex) != string::npos || file_lower.find(ex) != string::npos) return true;
+	void check_existing_library(const string& path) {
+		// Report now what would only stop the program when somebody starts it.
+		bool known = false, listed = false;
+		string digest;
+		for (const plugin_library& l : g_plugin_libraries) {
+			if (icompare(l.file_name, Path(path).getFileName())) continue;
+			if (!listed) digest = get_library_file_digest(path);
+			listed = true;
+			if (l.digest == digest) known = true;
 		}
-		return false;
+		if (listed && !known) throw Exception(format("%s is not the library that the program was compiled with, so the program would refuse to start. Delete it, bundle it with #pragma asset, or set the build.verify_plugins configuration option to 0", path));
 	}
 	void copy_shared_libraries(const Path& libpath) {
 		// Copy any needed shared libraries to the output package, handling excludes and already existent files.
@@ -444,20 +537,9 @@ protected:
 		File libpathF(libpath);
 		if (libpathF.exists() && config.hasOption("build.shared_library_recopy")) remove_all(libpathF);
 		if (g_bundle_libraries.empty()) return; // No libraries need bundling.
-		string source = get_nvgt_lib_directory(g_platform);
-		set<string> libs;
-		Glob::glob(Path(source).append("*").toString(), libs, Glob::GLOB_DOT_SPECIAL | Glob::GLOB_FOLLOW_SYMLINKS | Glob::GLOB_CASELESS);
 		vector<string> to_copy;
-		for (const string& library : libs) {
-			// First check if we wish to include this library.
-			bool included = false;
-			for (const string& l : g_bundle_libraries) {
-				if (Path(library).getBaseName().find(l) == string::npos) continue;
-				included = true;
-				break;
-			}
-			if (!included || is_shared_library_excluded(library)) continue;
-			to_copy.push_back(library);
+		for (const string& library : find_bundle_libraries(g_platform)) {
+			if (!is_shared_library_excluded(library)) to_copy.push_back(library);
 		}
 		if (to_copy.empty()) return;
 		if (!libpathF.exists()) libpathF.createDirectories();
@@ -465,7 +547,10 @@ protected:
 			// Now check if the same or a newer version of this library has already been copied and skip it if so, in order to save time.
 			File lib = library;
 			File destF = Path(libpath).append(Path(library).getFileName()).toString();
-			if (destF.exists() && destF.getLastModified() >= lib.getLastModified()) continue;
+			if (destF.exists() && destF.getLastModified() >= lib.getLastModified()) {
+				check_existing_library(destF.path());
+				continue;
+			}
 			lib.copyTo(libpath.toString());
 		}
 	}
@@ -1096,5 +1181,8 @@ nvgt_compilation_output* nvgt_init_compilation(const string& input_file, bool au
 }
 
 #elif defined(NVGT_MOBILE)
+#include "bundling.h"
+#include "plugin_verification.h"
 void add_game_asset_to_bundle(const std::string& path, int flags) {} // Make this a linkable no-op on mobile.
+std::vector<plugin_library> nvgt_get_plugin_libraries(std::vector<std::string>& warnings) { return {}; }
 #endif // !NVGT_STUB

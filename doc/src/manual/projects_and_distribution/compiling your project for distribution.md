@@ -135,6 +135,21 @@ If you have switched the bundler off and create the package yourself, copy the l
 
 archive.dll and plist-2.0.dll in the same directory are used by the compiler and are not needed by games.
 
+### Verification of plugins
+A plugin has access to everything in the script engine, including the code of your game. Somebody could therefore replace the library of a plugin with a modified one that reads what you want to keep private. To make this harder, the compiler stores a digest of each library that the plugins need in the encrypted part of the program. When the program starts, it compares the files with these digests before any of their code runs. If a file next to the program or in its lib directory isn't the right one, or a file that is needed is missing, the program shows an error with the name of the file, suggests to reinstall it, and ends.
+
+Usually you don't need to do anything for this. If you change libraries yourself, these are the rules:
+
+* You can sign libraries after compiling. On Windows and macOS, the digest leaves out the signature and what signing changes in the file, so that a signed library is still accepted. Signing doesn't have to happen before compiling, and NVGT doesn't check whether the signature is valid.
+* Any other change needs a new compilation, for example a newer version of a plugin, or a library compressed with UPX or processed with strip. Put the changed library in the lib directory of NVGT for the platform you compile for, or bundle your own copy with a line such as `#pragma asset "mylibs/myplugin.dll;lib/myplugin.dll"`. If there are several, the program accepts each of them.
+* If you create the package yourself, take the libraries from the same installation of NVGT that compiled the game.
+* If the compiler doesn't find the library of a plugin for the platform you compile for, it shows a warning. The program then loads this library without verifying it.
+* Plugins that are linked into the stub have no library that could be replaced.
+
+If you want to replace libraries without compiling the game again, for example while you develop a plugin, turn the verification off with `#pragma config build.verify_plugins=0`. Scripts that you run without compiling them never verify their plugins.
+
+This doesn't make it impossible to read or change your game. Somebody with enough knowledge can still change the program itself so that it doesn't check anything, make the system load other code into the program, or read its memory while it runs. On Windows, the files can't be changed between the check and the moment at which the plugins are loaded. On other systems, there is a very short time in which this is possible. Only the libraries of plugins and those that a plugin declares as needed are verified, not libraries of the system and not those that a script opens with the `library` class.
+
 ## Checking what is available at startup
 A script can contain a function called `preglobals`, which runs before the global variables are created and before `main`. If it returns false or calls `exit`, the program ends. You can use it to check something without which the game can't run, and to tell the player about it.
 

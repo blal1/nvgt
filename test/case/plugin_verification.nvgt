@@ -1,0 +1,109 @@
+// Tests that compiled programs only load the libraries of plugins that they were made with.
+string plugin_verification_dir = "tmp/plugin verification é中";
+string plugin_verification_build(const string&in name, const string&in pragmas = "", int expected_result = 0) { // Returns the directory of the product.
+	string script = plugin_verification_dir + "/" + name + ".nvgt";
+	assert(file_put_contents(script, "#pragma console\n#pragma plugin unicode\n" + pragmas + "\nvoid main() { print(\"main;\"); }"));
+	process@ p = run({SCRIPT_EXECUTABLE, "-c", "-q", "-sbuild.windows_bundle=1", "-sbuild.linux_bundle=1", script}, PROCESS_CAPTURE);
+	assert(@p != null);
+	int result = p.wait();
+	string error = p.stderr.read();
+	assert(expected_result == 0 ? result == 0 : result != 0, "compiling %0 returned %1: %2".format(name, result, error));
+	if (expected_result != 0) assert(error.find("unicode") > -1, "unexpected error: " + error);
+	return plugin_verification_dir + "/" + name;
+}
+void plugin_verification_check(const string&in program, const string&in expected_error = "") {
+	process@ p = run({cwdir() + "/" + program + (system_is_windows ? ".exe" : "")}, PROCESS_CAPTURE);
+	assert(@p != null);
+	timer t;
+	while (p.running and t.elapsed < 20000) wait(5);
+	bool stuck = p.running;
+	if (stuck) p.kill();
+	int result = p.wait();
+	string output = p.stdout.read(), error = p.stderr.read();
+	assert(!stuck, program + " never ended");
+	if (expected_error.empty()) assert(result == 0 and output == "main;" and error.empty(), "the program should have run, but returned %0 and printed %1 %2".format(result, output, error));
+	else assert(result == 65 and output.empty() and error.find(expected_error) > -1 and error.find("reinstall") > -1, "the error should contain %0, but the program returned %1 and printed %2 %3".format(expected_error, result, output, error));
+}
+string plugin_verification_sign(string data) { // Adds what signing a Windows library does, except that the signature isn't valid. Windows doesn't check it when it loads a library.
+	while (data.length() % 8 != 0) data += "\0";
+	datastream ds(data);
+	ds.binary = true;
+	ds.seek(60);
+	uint optional_header = ds.read_uint() + 24;
+	ds.seek(optional_header);
+	uint security = optional_header + (ds.read_uint16() == 0x20b ? 112 : 96) + 32;
+	ds.seek(security);
+	assert(ds.read_uint() == 0, "the library is already signed");
+	string signature = "\x00\x04\x00\x00\x00\x02\x02\x00" + string("s") * 1016; // The size, revision and type of the signature.
+	datastream header;
+	header.binary = true;
+	header.write_uint(data.length());
+	header.write_uint(signature.length());
+	return data.substr(0, optional_header + 64) + "\x12\x34\x05\x00" + data.substr(optional_header + 68, security - optional_header - 68) + header.str() + data.substr(security + 8) + signature;
+}
+void test_plugin_verification() {
+	if (SCRIPT_COMPILED or (!system_is_windows and PLATFORM != "Linux")) return;
+	if (!system_is_windows and !is_console_available()) return; // Errors would be shown in a dialog.
+	string file_name = system_is_windows ? "unicode.dll" : "libunicode.so";
+	if (directory_exists(plugin_verification_dir)) directory_delete(plugin_verification_dir);
+	assert(directory_create(plugin_verification_dir));
+	string dir = plugin_verification_build("jeu é"), program = dir + "/jeu é", path = dir + "/lib/" + file_name;
+	string original = file_get_contents(path);
+	assert(!original.empty());
+	plugin_verification_check(program);
+	// A library that differs in one byte, in a place that has no meaning so that it would still work.
+	string changed = original;
+	int pos = 15; // An unused byte of the header on Linux.
+	if (system_is_windows) pos = original.find("DOS mode");
+	assert(pos > 0 and pos < 1024);
+	changed[pos] = "d";
+	assert(changed != original and changed.length() == original.length());
+	assert(file_put_contents(path, changed));
+	plugin_verification_check(program, file_name + " is not the one");
+	assert(file_put_contents(path, original + string("x") * 100));
+	plugin_verification_check(program, file_name + " is not the one");
+	assert(file_put_contents(path, ""));
+	plugin_verification_check(program, file_name + " is not the one");
+	string other = spec::path(SCRIPT_EXECUTABLE).make_parent().to_string() + "lib/" + file_name.replace("unicode", "redis");
+	assert(file_exists(other));
+	assert(file_put_contents(path, file_get_contents(other)));
+	plugin_verification_check(program, file_name + " is not the one");
+	assert(file_delete(path));
+	plugin_verification_check(program, file_name + " is missing");
+	// The system prefers a library next to the program on Windows, and finds it there on Linux too.
+	assert(file_put_contents(dir + "/" + file_name, original));
+	plugin_verification_check(program);
+	assert(file_put_contents(path, changed));
+	plugin_verification_check(program, file_name + " is not the one");
+	assert(file_put_contents(dir + "/" + file_name, changed) and file_put_contents(path, original));
+	plugin_verification_check(program, file_name + " is not the one");
+	assert(file_delete(dir + "/" + file_name));
+	plugin_verification_check(program);
+	if (system_is_windows) {
+		// The library can be signed later, but not changed.
+		string signed = plugin_verification_sign(original);
+		assert(file_put_contents(path, signed));
+		plugin_verification_check(program);
+		assert(file_put_contents(path, plugin_verification_sign(changed)));
+		plugin_verification_check(program, file_name + " is not the one");
+		assert(file_put_contents(path, signed + string("x") * 100));
+		plugin_verification_check(program, file_name + " is not the one");
+	}
+	// Without verification, any library that works is accepted.
+	dir = plugin_verification_build("off", "#pragma config build.verify_plugins=0");
+	assert(file_put_contents(dir + "/lib/" + file_name, changed));
+	plugin_verification_check(dir + "/off");
+	// A game can bring its own copy of the library, either by its name or in a directory.
+	assert(directory_create(plugin_verification_dir + "/own") and file_put_contents(plugin_verification_dir + "/own/" + file_name, changed));
+	dir = plugin_verification_build("asset", "#pragma asset \"own/" + file_name + ";lib/" + file_name + "\"");
+	assert(file_get_contents(dir + "/lib/" + file_name) == changed);
+	plugin_verification_check(dir + "/asset");
+	dir = plugin_verification_build("directory", "#pragma asset \"own;lib\"");
+	assert(file_get_contents(dir + "/lib/" + file_name) == changed);
+	plugin_verification_check(dir + "/directory");
+	// A library that is already in the directory of the product and wouldn't be replaced must be reported by the compiler.
+	string src = plugin_verification_dir + "/src";
+	assert(directory_create(src + "/lib") and file_put_contents(src + "/lib/" + file_name, changed));
+	plugin_verification_build("src/stale", "#pragma compiled_basename \"" + cwdir() + "/" + src + "\"", 1);
+	assert(directory_delete(plugin_verification_dir));
+}

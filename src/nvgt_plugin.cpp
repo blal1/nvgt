@@ -15,14 +15,23 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#ifdef _WIN32
+	#define NOMINMAX
+	#define WIN32_LEAN_AND_MEAN
+	#include <windows.h>
+#else
+	#include <dlfcn.h>
+#endif
 #include <Poco/BinaryReader.h>
 #include <Poco/BinaryWriter.h>
 #include <Poco/Format.h>
+#include <Poco/UnicodeConverter.h>
 #include <SDL3/SDL.h>
 #include "datastreams.h"
 #include "nvgt.h"
 #include "nvgt_plugin.h"
 #include "script_permissions.h"
+#include "plugin_verification.h"
 #include "sound_nodes.h"
 #include "UI.h"
 #include "xplatform.h"
@@ -94,9 +103,21 @@ bool load_nvgt_plugin(const std::string& name, std::string* errmsg, void* user) 
 		#else
 		dllname += ".so";
 		#endif
-		obj = SDL_LoadObject(dllname.c_str());
-		std::string load_error = obj ? "" : SDL_GetError();
-		if (!obj) {
+		std::string load_error;
+		bool verified = false;
+		#ifdef NVGT_STUB
+		for (const std::string& file_name : {dllname, "lib" + dllname}) {
+			if (!is_plugin_library_verified(file_name)) continue;
+			verified = true;
+			obj = load_verified_plugin_library(file_name, load_error);
+			break;
+		}
+		#endif
+		if (!verified) {
+			obj = SDL_LoadObject(dllname.c_str());
+			if (!obj) load_error = SDL_GetError();
+		}
+		if (!obj && !verified) {
 			obj = SDL_LoadObject(Poco::format("lib%s", dllname).c_str());
 			#ifndef _WIN32
 			if (!obj) load_error += std::string("; ") + SDL_GetError(); // The usual name there, so this tells if a library that the plugin needs is missing.
@@ -143,6 +164,21 @@ bool register_static_plugin(const std::string& name, nvgt_plugin_entry* e, nvgt_
 	static_plugins->insert(std::make_pair(name, static_plugin_vtable {e, v}));
 	return true;
 }
+std::string get_nvgt_plugin_path(const std::string& name) {
+	auto it = loaded_plugins.find(name);
+	if (it == loaded_plugins.end() || !it->second) return "";
+	std::string path;
+	#ifdef _WIN32
+	std::wstring path_u(32768, 0);
+	path_u.resize(GetModuleFileNameW(reinterpret_cast<HMODULE>(it->second), path_u.data(), DWORD(path_u.size())));
+	Poco::UnicodeConverter::convert(path_u, path);
+	#else
+	Dl_info info;
+	if (dladdr(reinterpret_cast<void*>(SDL_LoadFunction(it->second, "nvgt_plugin")), &info) && info.dli_fname) path = info.dli_fname;
+	#endif
+	return path;
+}
+bool is_static_nvgt_plugin(const std::string& name) { return static_plugins && static_plugins->contains(name); }
 void list_loaded_nvgt_plugins(std::vector<std::string>& output) {
 	for (auto kv : loaded_plugins) output.push_back(kv.first);
 }

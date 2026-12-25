@@ -118,6 +118,7 @@ General:
 * product_version_code: the version that the system compares to know what is newer. On Android it's an integer that must grow with each release, by default the number of minutes since 1970. On iOS it's a string, by default 1.0.
 * shared_library_excludes = string: parts of the names of shared libraries that should not be bundled even though a plugin asks for them, separated by spaces, commas or semicolons.
 * shared_library_recopy: delete the library directory of the bundle and copy all of the libraries again, instead of only those that are newer.
+* verify_plugins = boolean, default true: whether the compiled program refuses to load a library of a plugin that isn't the one it was compiled with. See Verification of plugins in Compiling your project for distribution.
 
 What to produce:
 

@@ -329,6 +329,8 @@ bool register_static_plugin(const std::string& name, nvgt_plugin_entry* e, nvgt_
 bool read_serialized_nvgt_plugins(Poco::BinaryReader& br, std::vector<std::string>& names);
 void serialize_nvgt_plugins(Poco::BinaryWriter& bw);
 void list_loaded_nvgt_plugins(std::vector<std::string>& output);
+std::string get_nvgt_plugin_path(const std::string& name); // The file that a loaded plugin comes from, or blank if it is linked statically.
+bool is_static_nvgt_plugin(const std::string& name);
 void notify_nvgt_plugins_shutdown();
 void unload_nvgt_plugins();
 // Boilerplate to make registering a static plugin in the nvgt_config.h file consist of a single pretty looking line.

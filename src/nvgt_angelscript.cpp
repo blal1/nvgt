@@ -63,6 +63,7 @@
 #include "nvgt_plugin.h"
 #include "pack.h"
 #include "pathfinder.h"
+#include "plugin_verification.h"
 #include "debug_adapter.h"
 #include "combination.h"
 #include "pocostuff.h"
@@ -271,7 +272,7 @@ public:
 	nvgt_bytecode_ostream(NVGTBytecodeStream *stream) : nvgt_bytecode_stream_ios(stream), std::ostream(&_buf) {}
 };
 
-static const string g_payload_signature = "NVGTcode"; // Begins the encrypted data section, followed by the versions that produced it.
+static const string g_payload_signature = "NVGTcod2"; // Begins the encrypted data section, followed by the versions that produced it. Change the number at its end, which must stay one character, if anything but the bytecode is stored differently.
 string g_scriptMessagesWarn;
 string g_scriptMessagesErr;
 string g_scriptMessagesLine0;
@@ -802,6 +803,9 @@ int SaveCompiledScript(asIScriptEngine *engine, unsigned char** output) {
 	bw.writeRaw(g_payload_signature);
 	bw << NVGT_VERSION << string(asGetLibraryVersion()) << NVGT_VERSION_COMMIT_HASH;
 	serialize_nvgt_plugins(bw);
+	vector<string> warnings;
+	write_plugin_libraries(bw, nvgt_get_plugin_libraries(warnings));
+	for (const string& warning : warnings) engine->WriteMessage("", 0, 0, asMSGTYPE_WARNING, warning.c_str());
 	bw << int(g_system_namespaces.size());
 	for (const auto& ns : g_system_namespaces) bw << ns.first << ns.second;
 	for (int i = 0; i < asEP_LAST_PROPERTY; i++)
@@ -874,11 +878,14 @@ int CompileExecutable(asIScriptEngine *engine, const string &scriptFile) {
 	#endif // !NVGT_MOBILE
 }
 #else
+static void report_load_error(const string& text) {
+	if (errors_go_to_console()) fprintf(stderr, "%s\n", text.c_str());
+	else alert("error", text);
+}
 int report_version_mismatch(const string& nvgt_version = "", const string& angelscript_version = "") {
 	string built_with = nvgt_version.empty() ? "another version of NVGT" : format("NVGT %s (Angelscript %s)", nvgt_version, angelscript_version);
 	string text = format("This program was compiled with %s, but the stub it was attached to belongs to NVGT %s (Angelscript %s). Use a compiler and stubs that come from the same build of NVGT, then compile the program again.", built_with, NVGT_VERSION, string(asGetLibraryVersion()));
-	if (errors_go_to_console()) fprintf(stderr, "%s\n", text.c_str());
-	else alert("error", text);
+	report_load_error(text);
 	return -1;
 }
 int LoadCompiledScript(asIScriptEngine *engine, unsigned char* code, asUINT size) {
@@ -897,7 +904,8 @@ int LoadCompiledScript(asIScriptEngine *engine, unsigned char* code, asUINT size
 	br >> nvgt_version >> angelscript_version >> commit_hash;
 	if (nvgt_version != NVGT_VERSION || angelscript_version != asGetLibraryVersion()) return report_version_mismatch(nvgt_version, angelscript_version);
 	vector<string> plugins;
-	if (!read_serialized_nvgt_plugins(br, plugins)) return -1;
+	vector<plugin_library> plugin_libraries;
+	if (!read_serialized_nvgt_plugins(br, plugins) || !read_plugin_libraries(br, plugin_libraries)) return -1;
 	int ns_count;
 	br >> ns_count;
 	for (int i = 0; i < ns_count; i++) {
@@ -906,13 +914,19 @@ int LoadCompiledScript(asIScriptEngine *engine, unsigned char* code, asUINT size
 		g_system_namespaces[k] = v;
 	}
 	if (ConfigureEngine(engine) < 0) return -1;
+	string verification_error;
+	if (!verify_plugin_libraries(plugin_libraries, !all_of(plugins.begin(), plugins.end(), is_static_nvgt_plugin), verification_error)) {
+		report_load_error(verification_error);
+		return -1;
+	}
 	for (const string& name : plugins) { // Plugins are loaded after the engine is configured as they are when running from source, so that a plugin can register types depending on builtin ones such as those of the sound system.
 		string errmsg = Poco::format("Unable to load %s, exiting.", name);
 		if (!load_nvgt_plugin(name, &errmsg)) {
-			message(errmsg, "error");
+			report_load_error(errmsg);
 			return -1;
 		}
 	}
+	release_verified_plugin_libraries();
 	for (int i = 0; i < asEP_LAST_PROPERTY; i++) {
 		UInt64 val;
 		br.read7BitEncoded(val);

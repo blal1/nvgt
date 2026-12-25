@@ -34,4 +34,8 @@ public:
 	virtual const std::string& get_error_text() = 0;
 	virtual const std::string& get_output_file() = 0;
 };
+// Returns the libraries that the loaded plugins need on the target platform with their digests, so that the compiled program can verify them. Adds a sentence to warnings for each plugin whose library was not found. Returns nothing if build.verify_plugins is off.
+struct plugin_library;
+std::vector<plugin_library> nvgt_get_plugin_libraries(std::vector<std::string>& warnings);
+
 nvgt_compilation_output* nvgt_init_compilation(const std::string& input_file, bool auto_prepare = true);
