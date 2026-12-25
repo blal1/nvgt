@@ -34,7 +34,7 @@ using namespace std;
 template <class t> static t *tts_trim_internal(t *data, unsigned int* size_in_frames, int channels, float begin_db, float end_db) {
 	t min_begin_sample = ceil(ma_volume_db_to_linear(begin_db) * (double)numeric_limits<t>::max());
 	t min_end_sample = ceil(ma_volume_db_to_linear(end_db) * (double)numeric_limits<t>::max());
-	for (unsigned long i = 0; i < *size_in_frames; i++) {
+	for (unsigned int i = 0; i < *size_in_frames; i++) {
 		double mean = 0;
 		for (int c = 0; c < channels; c++)
 			mean += abs(data[(i * channels) + c]);
@@ -141,13 +141,13 @@ static void register_builtin_engines() {
 tts_voice::tts_voice(const string &engine_list) : RefCount(1), current_voice_index(-1) {
 	if (engine_registry.empty()) register_builtin_engines();
 	speaking.clear();
-	vector<string> engine_names;
-	if (engine_list.empty()) engine_names = tts_get_engine_names();
+	vector<string> names;
+	if (engine_list.empty()) names = tts_get_engine_names();
 	else {
 		Poco::StringTokenizer tokens(engine_list, ",");
-		for (const string& e : tokens) engine_names.push_back(Poco::trim(e));
+		for (const string& e : tokens) names.push_back(Poco::trim(e));
 	}
-	for (const string &name : engine_names) {
+	for (const string &name : names) {
 		shared_ptr<tts_engine> engine = tts_create_engine(name);
 		if (engine) engines.push_back(engine);
 	}

@@ -127,7 +127,6 @@ CScriptArray* g_command_line_args = 0;
 bool g_debug = true;         // Whether script has been compiled with extra debug information in the bytecode, true by default because source runs contain such information.
 bool g_ASDebugBreak = false; // If the angelscript debugger is in use, user can ctrl+c to perform a manual break.
 asIScriptEngine* g_ScriptEngine = NULL;
-std::string g_command_line;
 int g_retcode = 0;
 bool g_initialising_globals = true;
 bool g_shutting_down = false;

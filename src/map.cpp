@@ -83,7 +83,7 @@ bool boxes_intersect(float minx1, float maxx1, float miny1, float maxy1, float r
 
 static asITypeInfo* g_MapAreaArrayType = NULL;
 
-int frame_sizes[] = {8192, 256, 32, 0};
+static const int frame_sizes[] = {8192, 256, 32, 0};
 int get_frame_size(float x, float y, float z) {
 	for (int i = 0; frame_sizes[i]; i++) {
 		if (i == total_frame_sizes - 1 || x >= frame_sizes[i] || y >= frame_sizes[i] || z >= frame_sizes[i]) return i;

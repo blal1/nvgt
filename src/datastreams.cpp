@@ -696,10 +696,10 @@ unsigned int datastream::write(const std::string& data) {
 		if (r && w && sync_rw_cursors)
 			_istr->seekg(_ostr->tellp()); // Make sure that read and write pointers are in sync.
 	} catch (std::exception) {
-		return long(_ostr->tellp()) - pos;
+		return std::streamsize(_ostr->tellp()) - pos;
 	}
 	if (autoflush) flush();
-	return long(_ostr->tellp()) - pos; // This is the only function with the extra tellp operations, for bgt backwards compatibility.
+	return std::streamsize(_ostr->tellp()) - pos; // This is the only function with the extra tellp operations, for bgt backwards compatibility.
 }
 template <typename T>
 datastream& datastream::read(T& value) {

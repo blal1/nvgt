@@ -283,7 +283,7 @@ uint64_t microticks(bool secure) {
 
 // timer class
 uint64_t timer_default_accuracy = Timespan::MILLISECONDS;
-uint64_t TIMESPAN_MICROSECONDS = 1;  // This so that all timer accuracies can have a constant named after them, Poco starts these at milliseconds.
+static const uint64_t TIMESPAN_MICROSECONDS = 1;  // This so that all timer accuracies can have a constant named after them, Poco starts these at milliseconds.
 timer::timer() : value(microticks(speedhack_protection)), accuracy(timer_default_accuracy), paused(false), secure(speedhack_protection) {}
 timer::timer(bool secure) : value(microticks(secure)), accuracy(timer_default_accuracy), paused(false), secure(secure) {}
 timer::timer(int64_t initial_value, bool secure) : value(int64_t(microticks(secure)) - initial_value * timer_default_accuracy), accuracy(timer_default_accuracy), paused(false), secure(secure) {}
