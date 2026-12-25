@@ -1,0 +1,77 @@
+/**
+	Choose exactly which functions, variables and classes of NVGT and its plugins the module's code may use, and which functions of the game it may import.
+	void script_module::set_permissions(const array<string>@ permissions);
+	## Arguments:
+		* const array<string>@ permissions: what the code may use, one permission per element, or null for no limit other than the access mask.
+	## Remarks:
+		Once a module has permissions, everything they don't mention is forbidden. An element can be any of the following:
+		* The name of a class, function or global variable, such as "random", "timer" or "PLATFORM", with its namespace if it has one. A class includes all of its methods.
+		* The name of a class and one of its methods, such as "string::replace".
+		* "group:" and the name of a group from the list below, such as "group:sound".
+		* "plugin:" and the name of a plugin, such as "plugin:nvgt_curl". This is what everything that the plugin registers needs, including methods it adds to a class of NVGT. The plugin doesn't have to support this in any way.
+		* "import:" and the name of a function of the game or another module, which bind_all_imported_functions() may then bind. "import:*" stands for all of them. bind_imported_function() binds any function, as the game then chooses it itself.
+		* "*" for everything in NVGT, but nothing in plugins and no imports.
+		* Any of these with "-" in front, which forbids it. This always wins over what is allowed.
+		These are the groups:
+		* anticheat: speed_hack_detected, whose methods need the threading group.
+		* compression, crypto and hash: what their names say.
+		* core: strings, arrays, grids, dictionaries, math, exceptions, ref, any, weakref and combination.
+		* coroutines: create_coroutine(), yield() and sleep().
+		* data: JSON, regular expressions, paths, URIs, UUIDs and conversions such as base64.
+		* datastreams: streams in memory, encoders and decoders.
+		* events: the global events that NVGT provides.
+		* filesystem: files and directories.
+		* input: the keyboard, mouse, joysticks and touch screens.
+		* internet: HTTP, FTP, mail and other internet protocols, and URL encoding.
+		* map: the coordinate_map class.
+		* misc: small functions for numbers and text, such as round(), number_to_words() and parse_float().
+		* network: the network class.
+		* pack: packs, including those on the disk.
+		* pathfinder and physics: what their names say. The vector class belongs to physics.
+		* program: the version of NVGT, the arguments of the program and functions for the debugger.
+		* random: random numbers.
+		* serialization: deserialize(), while dictionary.serialize() is in core.
+		* sound and tonesynth: the sound system and the tone_synth class.
+		* subscripting: assert(), the garbage collector, the profiler, the call stack and script locks.
+		* system: information about the computer and its directories, environment variables, running programs and exit().
+		* system_fingerprint: identifying the computer.
+		* terminal: the console. Reading from cin or writing to cout as a stream also needs the datastreams group.
+		* threading: threads, async and what synchronizes them.
+		* time: dates, timers and ticks.
+		* tts: text to speech and screen readers.
+		* ui: windows, dialogs, the clipboard and graphics.
+		The script classes such as script_module, native libraries and direct access to memory can't be allowed, because a script could use them to get around every limit. They are not part of "*" or any group, and naming them throws an exception. So does a name that doesn't exist, as a spelling mistake would otherwise leave something allowed that you meant to forbid. In both cases, the module keeps the permissions it had.
+		Call this before the module is built. The permissions apply to all code that is compiled or loaded from then on with build(), reload(), set_bytecode(), compile_function() and compile_global(). If the code uses something that isn't allowed, this fails, the error says what and where, and nothing of the code can be called. It doesn't matter how the code gets there, for example through a handle to a function, an array of a class that isn't allowed, or an object that the game passed to it.
+		Know the following:
+		* The access mask still counts. Something must be allowed by both, so usually set the mask to NVGT_SUBSYSTEM_EVERYTHING when you use permissions.
+		* Shared functions and classes of the game that the module uses must respect its permissions as well, because the script could use them for its own purposes. If an object of the game should be able to do more than the script, give the script a shared interface instead of the class, or an imported function.
+		* An imported function, or an object of the game used through an interface, can do everything that the game can. Check the arguments that a script passes to them.
+		* Permissions don't limit how long the code runs or how much memory it uses. See max_statement_count for the former.
+		* Bytecode can be made to crash the program in ways that can't be detected, so never load it from someone you don't trust, even with permissions.
+		* async can't use the default arguments of the functions of a limited module, so the script must pass all of them.
+*/
+
+// Example:
+#include "nvgt_subsystems.nvgt"
+
+int gold = 10;
+void add_gold(int amount) {
+	if (amount > 0 and amount <= 5) gold += amount; // Never trust what a script passes.
+}
+
+void main() {
+	script_module@ mod = script_get_module("quest", 2);
+	mod.set_access_mask(NVGT_SUBSYSTEM_EVERYTHING);
+	mod.set_permissions({"group:core", "random", "import:add_gold"});
+	mod.add_section("quest", "import void add_gold(int) from \"nvgt_game\"; void run() { add_gold(random(1, 5)); }");
+	string[] errors;
+	if (mod.build(errors) < 0 or mod.bind_all_imported_functions() < 0) {
+		alert("Error", join(errors, "\n"));
+		return;
+	}
+	mod.get_function_by_name("run").call(null);
+	alert("Gold", gold);
+	mod.add_section("quest", "void run() { file_delete(\"important.txt\"); }");
+	if (mod.build(errors) < 0) alert("As expected, this script is refused", join(errors, "\n"));
+	mod.discard();
+}

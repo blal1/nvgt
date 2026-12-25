@@ -8,3 +8,5 @@ int: 0 or more if every imported function was found and bound, or a negative val
 
 ## Remarks:
 This must be called after build() and before calling any code that uses the imported functions. The game's own module is called nvgt_game.
+
+If the module has permissions, only the functions they allow with "import:" are bound. See set_permissions().

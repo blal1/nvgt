@@ -11,3 +11,5 @@ uint: the previous access mask.
 
 ## Remarks:
 This must be called before build(). A new module only has access to the general subsystem, 1, so code using anything else, such as files, sound or the network, fails to compile until it is allowed. NVGT_SUBSYSTEM_SCRIPTING_SANDBOX is a reasonable choice for code from untrusted sources, as it allows no access to files, the network or the operating system.
+
+A mask only knows whole subsystems, and it allows the functions of any plugin that doesn't use another subsystem along with the general one. It also doesn't apply to bytecode or to the shared code of other modules. Use set_permissions() for exact control over all of this.

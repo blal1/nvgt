@@ -495,20 +495,26 @@ int PreconfigureEngine(asIScriptEngine* engine) {
 	engine->BeginConfigGroup("random");
 	RegisterScriptRandom(engine); // Must be done here because functions in this module register array methods and that won't work after array template types are instantiated.
 	engine->EndConfigGroup();
+	engine->BeginConfigGroup("core:dictionary"); // The name of a group can only be used once, script_permissions.cpp ignores what follows the colon.
 	RegisterStdStringUtils(engine);
 	RegisterScriptDictionary(engine);
+	engine->EndConfigGroup();
 	engine->BeginConfigGroup("datastreams");
 	RegisterScriptDatastreams(engine);
 	engine->EndConfigGroup();
+	engine->BeginConfigGroup("pack:interface");
 	engine->RegisterObjectType("pack_interface", 0, asOBJ_REF);
+	engine->EndConfigGroup();
+	engine->BeginConfigGroup("data:json");
 	engine->RegisterObjectType("json_object", 0, asOBJ_REF);
 	engine->RegisterObjectType("json_array", 0, asOBJ_REF);
 	engine->RegisterObjectType("var", 0, asOBJ_REF);
+	engine->EndConfigGroup();
 	return 0;
 }
 // Registrations in the following function are usually done in alphabetical order, with some exceptions involving one subsystem depending on another. For example the internet subsystem registers functions that take timespans, meaning that timestuff gets registered before internet.
 int ConfigureEngine(asIScriptEngine *engine) {
-	engine->BeginConfigGroup("core");
+	engine->BeginConfigGroup("core:language");
 	engine->SetDefaultAccessMask(NVGT_SUBSYSTEM_GENERAL);
 	RegisterScriptGrid(engine);
 	RegisterScriptHandle(engine);
@@ -516,11 +522,12 @@ int ConfigureEngine(asIScriptEngine *engine) {
 	RegisterScriptMathComplex(engine);
 	RegisterScriptCombination(engine);
 	RegisterScriptWeakRef(engine);
-	engine->SetDefaultAccessMask(NVGT_SUBSYSTEM_TERMINAL);
-	Print::asRegister(engine);
-	engine->SetDefaultAccessMask(NVGT_SUBSYSTEM_GENERAL);
 	RegisterExceptionRoutines(engine);
 	engine->RegisterGlobalFunction("string get_last_exception_call_stack() property", asFUNCTION(get_last_exception_callstack), asCALL_CDECL);
+	engine->EndConfigGroup();
+	engine->SetDefaultAccessMask(NVGT_SUBSYSTEM_TERMINAL);
+	engine->BeginConfigGroup("terminal");
+	Print::asRegister(engine);
 	engine->EndConfigGroup();
 	engine->SetDefaultAccessMask(NVGT_SUBSYSTEM_GENERAL);
 	engine->BeginConfigGroup("physics");
@@ -569,7 +576,7 @@ int ConfigureEngine(asIScriptEngine *engine) {
 	RegisterScriptPathfinder(engine);
 	engine->EndConfigGroup();
 	engine->SetDefaultAccessMask(NVGT_SUBSYSTEM_GENERAL);
-	engine->BeginConfigGroup("poco");
+	engine->BeginConfigGroup("data");
 	RegisterPocostuff(engine);
 	RegisterUUID(engine);
 	engine->EndConfigGroup();
@@ -586,7 +593,7 @@ int ConfigureEngine(asIScriptEngine *engine) {
 	engine->BeginConfigGroup("serialization");
 	RegisterSerializationFunctions(engine);
 	engine->EndConfigGroup();
-	engine->BeginConfigGroup("xplatform");
+	engine->BeginConfigGroup("system");
 	RegisterXplatform(engine);
 	engine->EndConfigGroup();
 	engine->SetDefaultAccessMask(NVGT_SUBSYSTEM_SOUND);
@@ -603,7 +610,7 @@ int ConfigureEngine(asIScriptEngine *engine) {
 	RegisterSystemFingerprintFunction(engine);
 	engine->EndConfigGroup();
 	engine->SetDefaultAccessMask(NVGT_SUBSYSTEM_OS);
-	engine->BeginConfigGroup("core");
+	engine->BeginConfigGroup("system:exit");
 	engine->RegisterGlobalFunction("void exit(int retcode=0)", asFUNCTION(Exit), asCALL_CDECL);
 	engine->EndConfigGroup();
 	engine->BeginConfigGroup("threading");
@@ -612,7 +619,7 @@ int ConfigureEngine(asIScriptEngine *engine) {
 	engine->BeginConfigGroup("time");
 	RegisterScriptTimestuffCore(engine);
 	engine->EndConfigGroup();
-	engine->BeginConfigGroup("time_globals");
+	engine->BeginConfigGroup("time:globals");
 	RegisterScriptTimeGlobals(engine);
 	engine->EndConfigGroup();
 	engine->BeginConfigGroup("internet");
@@ -634,15 +641,19 @@ int ConfigureEngine(asIScriptEngine *engine) {
 	g_ctxMgr = new CContextMgr();
 	g_ctxMgr->SetGetTimeCallback(GetTimeCallback);
 	g_ctxMgr->SetExceptionCallback(uncaught_exception_callback);
-	engine->BeginConfigGroup("unsorted");
+	engine->BeginConfigGroup("program");
 	RegisterUnsorted(engine);
 	engine->EndConfigGroup();
 	engine->SetDefaultAccessMask(NVGT_SUBSYSTEM_UNCLASSIFIED);
+	engine->BeginConfigGroup("coroutines");
 	g_ctxMgr->RegisterThreadSupport(engine);
 	g_ctxMgr->RegisterCoRoutineSupport(engine);
+	engine->EndConfigGroup();
 	engine->SetContextCallbacks(RequestContextCallback, ReturnContextCallback, 0);
 	engine->SetDefaultAccessMask(NVGT_SUBSYSTEM_GENERAL);
+	engine->BeginConfigGroup("anticheat");
 	register_anticheat(engine);
+	engine->EndConfigGroup();
 	return 0;
 }
 #ifndef NVGT_STUB

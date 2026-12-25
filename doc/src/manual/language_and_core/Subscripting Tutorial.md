@@ -176,6 +176,23 @@ Everything up to the comment that says the module is ready is initialization. It
 
 Remember when I talked about an access mask earlier that allows you to limit what core engine functions can be called by the subscript? It must be set before the module is built, or else there will be compilation errors or the subscript has wider access than you intended. An access mask is an integer where each bit stands for a set of functions. You can see the full list in the Subsystem Constants include, nvgt_subsystems.nvgt. Combine the ones you want to grant access to with the `|` operator, and all others are disabled.
 
+If you don't trust the author of the subscript, for example because players can share levels, prefer a list of permissions over a mask. Anything that isn't in the list is forbidden, including the functions of plugins and the functions of your game that the subscript tries to import:
+
+```NVGT
+#include "nvgt_subsystems.nvgt"
+
+void main() {
+	script_module@ mod = script_get_module("level", 2);
+	mod.set_access_mask(NVGT_SUBSYSTEM_EVERYTHING); // Leave the decision to the permissions.
+	mod.set_permissions({"group:core", "group:random", "import:new_person", "import:get_people"});
+	mod.add_section("level", "void test() { exit(); }");
+	string[] errors;
+	if (mod.build(errors) < 0) alert("The level is refused", join(errors, "\n"));
+}
+```
+
+The reference of script_module::set_permissions explains all kinds of permissions.
+
 The call to bind_all_imported_functions goes through all functions that the subscript imports, and searches for them by declaration in the nvgt_game module. When it finds them, the subscript is told the function's address.
 
 The call to reset_globals is needed because building a module doesn't initialize its global variables. If you forget it, numbers in the subscript don't have the value they were declared with, and using a global object such as a string or an array fails. You can also call it later to put all global variables back to their initial values.

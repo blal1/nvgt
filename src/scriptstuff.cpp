@@ -33,6 +33,7 @@
 #include "debug_adapter.h"
 #include "nvgt.h"
 #include "nvgt_angelscript.h"
+#include "script_permissions.h"
 #include "script_reflection.h"
 #include "scriptstuff.h"
 #include "timestuff.h"
@@ -672,6 +673,14 @@ struct script_module_section {
 	int line_offset;
 };
 typedef std::vector<script_module_section> script_module_sections;
+// Removes the code from a module if it uses something that isn't allowed, so that nothing can call it.
+static int script_module_check(asIScriptModule* mod, int result) {
+	if (result < 0 || script_permissions_check(mod)) return result;
+	g_ScriptEngine->ClearMessageCallback();
+	script_module_bytecode_stream nothing;
+	mod->LoadByteCode(&nothing); // Unlike Build, this also works without the compiler. It fails, but only after it has emptied the module.
+	return asERROR;
+}
 static void script_module_sections_cleanup(asIScriptModule* mod) { delete (script_module_sections*)mod->GetUserData(SCRIPT_MODULE_SECTIONS_USERDATA); }
 class script_module {
 	std::string mod_name;
@@ -682,7 +691,7 @@ class script_module {
 			for (const script_module_section& s : *sections) mod->AddScriptSection(s.name.c_str(), s.code.c_str(), s.code.size(), s.line_offset);
 			delete sections;
 		}
-		return mod->Build();
+		return script_module_check(mod, mod->Build());
 	}
 	asIScriptModule* get_mod() { return g_ScriptEngine->GetModule(mod_name.c_str(), asGM_ONLY_IF_EXISTS); }
 	int RefCount;
@@ -737,11 +746,12 @@ public:
 		asDWORD mask = old->SetAccessMask(0);
 		old->SetAccessMask(mask);
 		mod->SetAccessMask(mask);
+		script_permissions_copy(old, mod);
 		mod->SetUserData(old->GetUserData(SCRIPT_MODULE_STATEMENT_LIMIT_USERDATA), SCRIPT_MODULE_STATEMENT_LIMIT_USERDATA);
 		g_ScriptEngine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
 		result = build_sections(old, mod);
 		if (result >= 0) {
-			mod->BindAllImportedFunctions(); // The initial values of variables can depend on them.
+			script_permissions_bind_imports(mod); // The initial values of variables can depend on them.
 			asIScriptContext* ctx = g_ScriptEngine->RequestContext();
 			result = ctx ? mod->ResetGlobalVars(ctx) : asERROR;
 			if (ctx) {
@@ -775,7 +785,7 @@ public:
 		}
 		g_ScriptEngine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
 		script_module_bytecode_stream b(code);
-		int ret = get_mod()->LoadByteCode(&b, release);
+		int ret = script_module_check(get_mod(), get_mod()->LoadByteCode(&b, release));
 		debug_adapter_modules_changed();
 		g_ScriptEngine->ClearMessageCallback();
 		if (errors)
@@ -812,7 +822,7 @@ public:
 	int bind_all_imported_functions() {
 		if (!get_mod())
 			return asNO_MODULE;
-		return get_mod()->BindAllImportedFunctions();
+		return script_permissions_bind_imports(get_mod());
 	}
 	int bind_imported_function(asUINT index, asIScriptFunction* func) {
 		if (!get_mod())
@@ -829,6 +839,11 @@ public:
 		g_ScriptEngine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
 		asIScriptFunction* out_ptr;
 		int result = get_mod()->CompileFunction(section_name.c_str(), code.c_str(), line_offset, (add_to_module ? asCOMP_ADD_TO_MODULE : 0), &out_ptr);
+		if (result >= 0 && !script_permissions_check(get_mod(), {out_ptr})) {
+			if (add_to_module) get_mod()->RemoveFunction(out_ptr);
+			out_ptr->Release();
+			result = asERROR;
+		}
 		g_ScriptEngine->ClearMessageCallback();
 		if (result < 0) {
 			if (errors) errors->Release();
@@ -843,7 +858,20 @@ public:
 			return asNO_MODULE;
 		}
 		g_ScriptEngine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
-		int result = get_mod()->CompileGlobalVar(section_name.c_str(), code.c_str(), line_offset);
+		asIScriptModule* mod = get_mod();
+		asUINT count = mod->GetGlobalVarCount();
+		std::vector<asIScriptFunction*> known, added;
+		if (script_permissions_limited(mod)) known = script_module_get_code(mod);
+		int result = mod->CompileGlobalVar(section_name.c_str(), code.c_str(), line_offset);
+		if (result >= 0 && script_permissions_limited(mod)) {
+			for (asIScriptFunction* func : script_module_get_code(mod)) {
+				if (std::find(known.begin(), known.end(), func) == known.end()) added.push_back(func);
+			}
+			if (!script_permissions_check(mod, added)) {
+				while (mod->GetGlobalVarCount() > count) mod->RemoveGlobalVar(mod->GetGlobalVarCount() - 1);
+				result = asERROR;
+			}
+		}
 		g_ScriptEngine->ClearMessageCallback();
 		if (errors) errors->Release();
 		return result;
@@ -875,6 +903,20 @@ public:
 	asDWORD set_access_mask(asDWORD mask) {
 		if (!get_mod()) return 0;
 		return get_mod()->SetAccessMask(mask);
+	}
+	void set_permissions(CScriptArray* rules) {
+		if (!get_mod()) return;
+		if (script_module_is_running(get_mod())) throw Poco::IllegalStateException("can't change the permissions of a module that is running");
+		if (!rules) return script_permissions_clear(get_mod());
+		std::vector<std::string> list;
+		for (asUINT i = 0; i < rules->GetSize(); i++) list.push_back(*(std::string*)rules->At(i));
+		script_permissions_set(get_mod(), list);
+	}
+	CScriptArray* get_permissions() {
+		if (!get_mod() || !script_permissions_limited(get_mod())) return nullptr;
+		CScriptArray* result = CScriptArray::Create(g_ScriptEngine->GetTypeInfoByDecl("string[]"));
+		for (std::string& rule : script_permissions_get(get_mod())) result->InsertLast(&rule);
+		return result;
 	}
 	asIScriptFunction* get_function_by_index(int index) {
 		if (!get_mod()) return NULL;
@@ -1015,6 +1057,7 @@ void RegisterScripting(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod(_O("script_function"), _O("bool get_is_read_only() property"), asMETHOD(asIScriptFunction, IsReadOnly), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("script_function"), _O("bool get_is_shared() property"), asMETHOD(asIScriptFunction, IsShared), asCALL_THISCALL);
 	RegisterScriptReflection(engine);
+	RegisterScriptPermissions(engine);
 	engine->SetModuleUserDataCleanupCallback(script_module_sections_cleanup, SCRIPT_MODULE_SECTIONS_USERDATA);
 	engine->RegisterObjectType(_O("script_module"), 0, asOBJ_REF);
 	engine->RegisterObjectBehaviour(_O("script_module"), asBEHAVE_ADDREF, _O("void f()"), asMETHOD(script_module, AddRef), asCALL_THISCALL);
@@ -1044,6 +1087,8 @@ void RegisterScripting(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod(_O("script_module"), _O("uint get_global_count()"), asMETHOD(script_module, get_global_count), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("script_module"), _O("uint get_imported_function_count()"), asMETHOD(script_module, get_imported_function_count), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("script_module"), _O("uint set_access_mask(uint mask)"), asMETHOD(script_module, set_access_mask), asCALL_THISCALL);
+	engine->RegisterObjectMethod(_O("script_module"), _O("void set_permissions(const string[]@+ permissions)"), asMETHOD(script_module, set_permissions), asCALL_THISCALL);
+	engine->RegisterObjectMethod(_O("script_module"), _O("string[]@ get_permissions()"), asMETHOD(script_module, get_permissions), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("script_module"), _O("const string get_imported_function_decl(uint index)"), asMETHOD(script_module, get_imported_function_decl), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("script_module"), _O("int get_imported_function_index(const string&in decl)"), asMETHOD(script_module, get_imported_function_index), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("script_module"), _O("const string get_imported_function_module(uint index)"), asMETHOD(script_module, get_imported_function_module), asCALL_THISCALL);

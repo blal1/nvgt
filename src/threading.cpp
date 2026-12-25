@@ -44,6 +44,7 @@
 #include "nvgt.h"
 #include "nvgt_angelscript.h"
 #include "pocostuff.h"
+#include "script_permissions.h"
 #include "threading.h"
 using namespace Poco;
 
@@ -304,6 +305,7 @@ public:
 				}
 				void* default_ref = param_is_primitive_ref ? &primitive_ref_args[i] : param_is_value_object? *(void**)ctx->GetAddressOfArg(i) : ctx->GetAddressOfArg(i);
 				if (std::string_view(param_default) == "void") success = ctx->SetArgObject(i, nullptr);
+				else if (script_permissions_limited(func->GetModule())) success = asNOT_SUPPORTED; // The expression is only compiled now, so what it uses was never checked.
 				else success = ExecuteString(engine, format("return %s;", std::string(param_default)).c_str(), default_ref, param_typeid, func->GetModule(), defCtx);
 				if (success >= 0 && param_is_primitive_ref) success = ctx->SetArgAddress(i, default_ref);
 				if (success < 0) {

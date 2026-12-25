@@ -1,0 +1,226 @@
+// AI generated tests for script_module::set_permissions, which limits what the code of a module can use.
+#pragma plugin redis
+#pragma plugin unicode
+int script_permissions_calls = 0;
+void script_permissions_forbidden() { script_permissions_calls++; }
+int script_permissions_allowed(int x) { return x + 1; }
+shared class script_permissions_shared_writer {
+	void write() { file_put_contents("script_permissions_should_not_exist.txt", "x"); }
+}
+shared class script_permissions_shared_person { string name = "Ann"; }
+shared void script_permissions_shared_exit() { exit(5); }
+shared interface script_permissions_shared_interface { string call(); }
+class script_permissions_host : script_permissions_shared_interface { string call() { return directory_exists(".") ? "host" : ""; } }
+script_module@ script_permissions_module(const string[]@ permissions, uint mask = 0xffffffff) {
+	script_module@ m = script_get_module("script_permissions_test", 2);
+	m.set_access_mask(mask);
+	m.set_permissions(permissions);
+	return m;
+}
+// Makes sure that the code would work without the limit, as a mistake in it could be refused for another reason.
+void script_permissions_refused(const string[]@ permissions, const string&in code, const string&in name) {
+	script_module@ m = script_permissions_module(null);
+	string[] errors;
+	m.add_section("test", code);
+	assert(m.build(errors) >= 0, code + "\n" + join(errors, "\n"));
+	m.discard();
+	@m = script_permissions_module(permissions);
+	m.add_section("test", code);
+	int result = m.build(errors);
+	assert(result < 0 and errors.length() > 0 and errors[0].find("'" + name + "' isn't allowed") > -1, code + "\n" + join(errors, "\n"));
+	assert(m.get_function_count() == 0 and m.get_type_count() == 0 and m.get_global_count() == 0); // Nothing that was refused can be called.
+	m.discard();
+}
+string script_permissions_run(const string[]@ permissions, const string&in code, uint mask = 0xffffffff) {
+	script_module@ m = script_permissions_module(permissions, mask);
+	string[] errors;
+	m.add_section("test", code);
+	assert(m.build(errors) >= 0, code + "\n" + join(errors, "\n"));
+	m.bind_all_imported_functions();
+	assert(m.reset_globals(errors) >= 0, join(errors, "\n"));
+	dictionary@ r = m.get_function_by_name("run").call(null, errors);
+	assert(r !is null, code + "\n" + join(errors, "\n"));
+	string result;
+	r.get("0", result);
+	m.discard();
+	return result;
+}
+void test_script_permissions_allowed_code() {
+	string code = "interface i { int f(); } mixin class mix { int f() { return 1; } } class base { string s = \"x\"; ~base() {} } class c : base, i, mix { c@ next; int[] list = {1, 2}; string opAdd(const string&in o) { return s + o; } }\n" +
+		"funcdef int callback(int); enum e { A, B = 4 } int g = 3; const string text = \"t\"; dictionary d = {{\"a\", 1}, {\"b\", array<string> = {\"q\"}}}; namespace n { int x = 7; } e[] es = {B}; callback@[] cbs; array<c@>[] nested; i@ as_i; shared int doubled(int x) { return x * 2; }\n" +
+		"string run() { c o; c copy = o; @o.next = c(); @as_i = o; callback@ cb = function(x) { return x + g; }; cbs.insert_last(cb); nested.resize(2); nested[1].insert_last(o); base@ b = o; c@ again = cast<c>(b); g += 1; string r = o + text; try { throw(\"z\"); } catch { r += get_exception_info(); }\n" +
+		"foreach (int v : o.list) r += v; for (uint k = 0; k < 2; k++) r += k; es.insert_last(A); any a(@o); c@ back; a.retrieve(@back); r += back is o; r += cbs[0](1) + as_i.f() + n::x + int(d[\"a\"]) + es[0] + doubled(2) + nested[1].length(); r += string(floor(2.5)); r += \"abc\".substr(1); return r; }";
+	string expected = script_permissions_run(null, code);
+	assert(expected.length() > 10 and script_permissions_run({"group:core"}, code) == expected);
+	assert(script_permissions_run({"*"}, code) == expected);
+	assert(script_permissions_run({"string", "array", "dictionary", "any", "throw", "get_exception_info", "floor", "dictionaryValue"}, code) == expected);
+}
+void test_script_permissions_refused_code() {
+	string[] core = {"group:core"};
+	script_permissions_refused(core, "void f() { exit(); }", "exit");
+	script_permissions_refused(core, "bool x = file_exists(\"a\");", "file_exists"); // In the initial value of a variable.
+	script_permissions_refused(core, "void f(int x = random(1, 5)) {} void g() { f(); }", "random"); // In a default argument.
+	script_permissions_refused(core, "class c { file x; }", "file");
+	script_permissions_refused(core, "class c { ~c() { exit(); } }", "exit");
+	script_permissions_refused(core, "class c { int p { get { return ticks(); } } }", "ticks");
+	script_permissions_refused(core, "class c { int x = random(1, 2); }", "random");
+	script_permissions_refused(core, "mixin class m { void f() { exit(); } } class c : m {}", "exit");
+	script_permissions_refused(core, "namespace a { namespace b { void f() { exit(); } } }", "exit");
+	script_permissions_refused(core, "funcdef void callback(int); void f() { callback@ c = exit; c(1); }", "exit"); // Not called, only referred to.
+	script_permissions_refused(core, "funcdef void callback(); callback@ c = function() { exit(); };", "exit");
+	script_permissions_refused(core, "void f() { array<file> x(1); }", "file"); // The array creates the object.
+	script_permissions_refused(core, "void f() { file[][] x; x.resize(1); }", "file");
+	script_permissions_refused(core, "class c { array<array<file>> x = {{}}; }", "file");
+	script_permissions_refused(core, "void f() { dictionary d = {{\"a\", file()}}; }", "file");
+	script_permissions_refused(core, "void f(ref r) { file@ x = cast<file>(r); x.close(); }", "file::close"); // The game could have passed one.
+	script_permissions_refused(core, "void f(dictionary@ d) { auto@ m = cast<script_module>(d[\"m\"]); m.build(); }", "script_module::build");
+	script_permissions_refused({"*"}, "void f() { script_get_module(\"nvgt_game\"); }", "script_get_module");
+	script_permissions_refused({"*"}, "class c {} void f() { c x; script_object o(@x); }", "script_object");
+	script_permissions_refused({"*"}, "void f(int x) { script_get_type(x); }", "script_get_type");
+	script_permissions_refused({"*"}, "void f(script_function@ x) { x.call(null); }", "script_function::call");
+	script_permissions_refused({"*"}, "void f() { memory_free(5); }", "memory_free");
+	script_permissions_refused({"*"}, "void f() { uint64 x = \"abc\".address; }", "string::address");
+	script_permissions_refused({"*"}, "void f() { memory_buffer<int> b(1, 2); b[0] = 5; }", "memory_buffer");
+	script_permissions_refused({"*"}, "void f() { library l; }", "library");
+	script_permissions_refused(core, "string x = NVGT_VERSION;", "NVGT_VERSION");
+	script_permissions_refused(core, "int f() { return NVGT_VERSION_MAJOR; }", "NVGT_VERSION_MAJOR");
+	script_permissions_refused(core, "void f() { timer_default_accuracy = 5; }", "timer_default_accuracy");
+	script_permissions_refused(core, "uint f() { return ARGS.length(); }", "ARGS");
+	script_permissions_refused(core, "float f(const vector&in v) { return v.x; }", "vector::x");
+	script_permissions_refused(core, "async<int> f() { return async<int>(g, 1); } int g(int x) { return x; }", "async");
+}
+void test_script_permissions_rules() {
+	string code = "string run() { return \"\" + (random(3, 3) + timer().elapsed); }";
+	assert(script_permissions_run({"group:core", "random", "timer"}, "string run() { timer t; return \"\" + random(3, 3); }") == "3");
+	script_permissions_refused({"group:core", "timer"}, "string run() { timer t; return \"\" + random(3, 3); }", "random");
+	script_permissions_refused({"*", "-random"}, "void f() { random(3, 3); }", "random");
+	script_permissions_refused({"-random", "random"}, "void f() { random(3, 3); }", "random"); // The order makes no difference.
+	script_permissions_refused({"*", "-string::replace"}, "string f() { return \"a\".replace(\"a\", \"b\"); }", "string::replace");
+	assert(script_permissions_run({"*", "-string::replace"}, "string run() { return \"a\".upper(); }") == "A");
+	script_permissions_refused({"*", "-group:random"}, "void f() { random_pcg r; }", "random_pcg");
+	assert(script_permissions_run({"string", "DIRECTORY_TEMP"}, "string run() { return DIRECTORY_TEMP; }") == DIRECTORY_TEMP); // A property by its name.
+	script_permissions_refused({}, "int f() { string s; return 1; }", "string");
+	script_permissions_refused({"group:core", "group:data", "group:misc", "group:datastreams"}, "void f() { cwdir(); }", "cwdir");
+	script_permissions_refused({"group:core", "group:data", "group:misc", "group:datastreams"}, "void f() { run(\"a\", \"\", false, false); }", "run");
+	script_permissions_refused({"group:core", "group:data", "group:misc", "group:datastreams"}, "void f() { file x; }", "file");
+	assert(script_permissions_run({"group:core", "group:data", "group:datastreams"}, "string run() { datastream d(\"x\"); return d.read() + string_base64_encode(\"a\"); }") == "xYQ==");
+	assert(script_permissions_run({" group:core "}, "string run() { return \"spaces\"; }") == "spaces");
+	script_module@ m = script_permissions_module({"*", "-exit"});
+	string[]@ list = m.get_permissions();
+	assert(list.length() == 2 and list[1] == "-exit");
+	string[] wrong = {"", "-", "group:", "nothing_like_this", "-exitt", "group:nothing", "plugin:nothing", "-string::nothing", "script_module", "memory_free", "library"};
+	for (uint i = 0; i < wrong.length(); i++) {
+		bool refused = false;
+		try { m.set_permissions({wrong[i]}); } catch { refused = true; }
+		assert(refused, wrong[i]);
+	}
+	assert(m.get_permissions().length() == 2); // A list with a mistake changes nothing.
+	m.set_permissions(null);
+	assert(m.get_permissions() is null);
+	m.discard();
+	bool refused = false;
+	try { script_get_module("nvgt_game").set_permissions({"*"}); } catch { refused = true; }
+	assert(refused);
+}
+void test_script_permissions_with_access_mask() { // Both must allow something.
+	string[] errors;
+	script_module@ m = script_permissions_module({"*"}, 1);
+	m.add_section("test", "void f() { ticks(); }");
+	assert(m.build(errors) < 0);
+	m.set_access_mask(0xffffffff);
+	assert(m.compile_function("test", "void f() { ticks(); }", errors) !is null);
+	string bytecode;
+	script_module@ source = script_get_module("script_permissions_source", 2);
+	source.set_access_mask(0xffffffff);
+	source.add_section("test", "void f() { ticks(); }");
+	assert(source.build() >= 0);
+	bytecode = source.get_bytecode(false);
+	source.discard();
+	bool stripped;
+	@m = script_permissions_module({"*"}, 1);
+	assert(m.set_bytecode(bytecode, stripped) < 0 and m.get_function_count() == 0); // Angelscript itself doesn't look at the mask here.
+	m.set_access_mask(0xffffffff);
+	assert(m.set_bytecode(bytecode, stripped) >= 0 and m.get_function_count() == 1);
+	m.discard();
+	@m = script_permissions_module({"group:core"});
+	assert(m.set_bytecode(bytecode, stripped) < 0 and m.get_function_count() == 0);
+	m.discard();
+}
+void test_script_permissions_shared_code() {
+	string[] core = {"group:core"};
+	script_permissions_refused(core, "external shared class script_permissions_shared_writer; void f() { script_permissions_shared_writer w; w.write(); }", "file_put_contents");
+	script_permissions_refused(core, "external shared class script_permissions_shared_writer; class c : script_permissions_shared_writer {}", "file_put_contents");
+	script_permissions_refused(core, "external shared class script_permissions_shared_writer; void f(ref r) { cast<script_permissions_shared_writer>(r).write(); }", "file_put_contents");
+	script_permissions_refused(core, "external shared void script_permissions_shared_exit(); void f() { script_permissions_shared_exit(); }", "exit");
+	script_permissions_refused(core, "external shared void script_permissions_shared_exit();", "exit"); // The game could find it by its name.
+	script_permissions_refused(core, "funcdef void callback(); external shared void script_permissions_shared_exit(); callback@ c = script_permissions_shared_exit;", "exit");
+	script_permissions_refused(core, "shared void script_permissions_shared_exit() {}", "exit"); // Another body is ignored if the function exists already.
+	assert(script_permissions_run(core, "external shared class script_permissions_shared_person; string run() { script_permissions_shared_person p; return p.name; }") == "Ann");
+	// What an object of the game does is up to the game.
+	script_module@ m = script_permissions_module(core);
+	m.add_section("test", "external shared interface script_permissions_shared_interface; string run(script_permissions_shared_interface@ i) { return i.call(); }");
+	assert(m.build() >= 0);
+	script_permissions_shared_interface@ host = script_permissions_host();
+	dictionary@ r = m.get_function_by_name("run").call({{"1", @host}});
+	string s;
+	assert(r !is null and r.get("0", s) and s == "host");
+	m.discard();
+}
+void test_script_permissions_imports() {
+	string code = "import void script_permissions_forbidden() from \"nvgt_game\"; import int script_permissions_allowed(int) from \"nvgt_game\"; string run() { string r = \"\" + script_permissions_allowed(1); try { script_permissions_forbidden(); } catch { r += get_exception_info(); } return r; }";
+	script_permissions_calls = 0;
+	assert(script_permissions_run({"group:core", "import:script_permissions_allowed"}, code) == "2Unbound function called" and script_permissions_calls == 0);
+	assert(script_permissions_run({"group:core", "import:*"}, code) == "2" and script_permissions_calls == 1);
+	assert(script_permissions_run({"group:core", "import:*", "-import:script_permissions_forbidden"}, code) == "2Unbound function called" and script_permissions_calls == 1);
+	script_module@ m = script_permissions_module({"group:core", "import:script_permissions_allowed"});
+	m.add_section("test", code);
+	assert(m.reload() >= 0); // Binds the imported functions too.
+	string s;
+	assert(m.get_function_by_name("run").call(null).get("0", s) and s == "2Unbound function called");
+	assert(m.bind_all_imported_functions() < 0);
+	assert(m.bind_imported_function(0, script_get_module("nvgt_game").get_function_by_name("script_permissions_forbidden")) >= 0); // The game's own decision.
+	assert(m.get_function_by_name("run").call(null).get("0", s) and s == "2" and script_permissions_calls == 2);
+	m.discard();
+}
+void test_script_permissions_later_code() {
+	script_module@ m = script_permissions_module({"group:core"});
+	m.add_section("test", "int x = 1; string run() { return \"\" + x; }");
+	assert(m.reload() >= 0);
+	string[] errors;
+	assert(m.compile_function("test", "void f() { exit(); }", errors) is null and errors.length() == 1);
+	assert(m.compile_function("test", "void f() { exit(); }", errors, true) is null and m.get_function_count() == 1);
+	assert(m.compile_function("test", "string f() { return run(); }", errors, true) !is null and m.get_function_count() == 2);
+	assert(m.compile_global("test", "bool y = file_exists(\"a\");", errors) < 0 and m.get_global_count() == 1);
+	assert(m.compile_global("test", "int z = 5;", errors) >= 0 and m.get_global_count() == 2);
+	m.add_section("test", "int x = 1; void run() { exit(); }");
+	assert(m.reload() < 0);
+	string s;
+	assert(m.get_function_by_name("run").call(null).get("0", s) and s == "1"); // The old code goes on.
+	m.add_section("test", "int x = 2; string run() { return \"new \" + x; }");
+	assert(m.reload() >= 0 and m.get_function_by_name("run").call(null).get("0", s) and s == "new 1" and m.get_permissions().length() == 1);
+	m.discard();
+	// An expression that async evaluates later can't be used to get around the check.
+	@m = script_permissions_module({"group:core", "async"});
+	m.add_section("test", "int f(int x = random(1, 1)) { return x; } string run() { try { async<int> a(f); a.wait(); return \"\" + a.value; } catch { return get_exception_info(); } return \"\"; }");
+	errors.resize(0);
+	assert(m.build(errors) >= 0, join(errors, "\n"));
+	assert(m.get_function_by_name("run").call(null, errors).get("0", s) and s.find("default argument") > -1, s);
+	m.discard();
+}
+void test_script_permissions_plugins() {
+	script_permissions_refused({"*"}, "void f() { redis_client c; }", "redis_client");
+	script_permissions_refused({"*", "group:core"}, "void f(redis_client@ c) { c.disconnect(); }", "redis_client::disconnect");
+	assert(script_permissions_run({"group:core", "plugin:redis"}, "string run() { redis_client c; return \"ok\"; }") == "ok");
+	assert(script_permissions_run({"group:core", "redis_client"}, "string run() { redis_client c; return \"ok\"; }") == "ok");
+	script_permissions_refused({"*", "plugin:redis", "-redis_client"}, "void f() { redis_client c; }", "redis_client");
+	// This one adds methods to a type of NVGT.
+	script_permissions_refused({"*", "string"}, "string f() { return \"A\".lowercase(); }", "string::lowercase");
+	assert(script_permissions_run({"group:core", "plugin:unicode"}, "string run() { return \"A\".lowercase(); }") == "a");
+	assert(script_permissions_run({"group:core", "string::lowercase"}, "string run() { return \"A\".lowercase(); }") == "a");
+}
+void test_script_permissions_masks_are_unchanged() { // Without permissions, only the mask counts as it always did.
+	script_module@ m = script_get_module("script_permissions_test", 2);
+	m.add_section("test", "import int script_permissions_allowed(int) from \"nvgt_game\"; external shared class script_permissions_shared_writer; int run() { script_permissions_shared_writer w; return script_permissions_allowed(1); }");
+	assert(m.get_permissions() is null and m.build() >= 0 and m.bind_all_imported_functions() >= 0);
+	m.discard();
+}

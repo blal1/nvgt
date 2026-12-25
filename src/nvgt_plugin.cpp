@@ -22,6 +22,7 @@
 #include "datastreams.h"
 #include "nvgt.h"
 #include "nvgt_plugin.h"
+#include "script_permissions.h"
 #include "sound_nodes.h"
 #include "UI.h"
 #include "xplatform.h"
@@ -120,7 +121,10 @@ bool load_nvgt_plugin(const std::string& name, std::string* errmsg, void* user) 
 	}
 	nvgt_plugin_shared* shared = (nvgt_plugin_shared*)malloc(sizeof(nvgt_plugin_shared));
 	prepare_plugin_shared(shared, g_ScriptEngine, user);
-	if (!entry || !entry(shared)) {
+	script_permissions_plugin_begin();
+	bool success = entry && entry(shared);
+	script_permissions_plugin_end(name);
+	if (!success) {
 		free(shared);
 		if (obj) SDL_UnloadObject(obj);
 		return false;
