@@ -17,7 +17,7 @@ On Windows, `alert()`, `question()` and `message_box()` use the dialogs of the s
 Each change to the main branch updates both the latest development build on the releases page and the documentation on the website. The website should offer the docs of the last public version as well instead of showing the development version all the time, which is seriously confusing users of the public builds of the engine.
 
 ### get_last_error()
-One area of NVGT that still needs heavy improvement is error handling. Some things use exceptions, some objects have a get_error function or a last_error property, while the backwards compatibility function get_last_error() is only set by input_box. We need to find a way to unify this as much as possible into one system, for example so that a script can find out why `file.open()` returned false.
+Most functions report why they failed through `get_last_error()` and `get_last_error_text()`. Still missing are `http_server` and `server_socket`, Speech Dispatcher, file dialogs, the other functions of `script_module`, the packs of legacy_sound, and the curl, git and redis plugins. `base64_decode()` should report invalid input.
 
 ### nvgt.dll
 A very long-term goal is to export as much of the engine as possible into a cdll so that it's features can be integrated into anyone's programs in other languages.

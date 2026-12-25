@@ -12,6 +12,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
     * The stack of a script is limited to 256 MB by default, which the scripting.max_stack_size setting changes.
     * Discarding or replacing a script_module that is running throws an exception. A ref can only hold handles to reference types.
     * Functions declared in scripts can no longer have variadic parameters (`void f(int ...)`), which crashed the compiler.
+    * get_last_error_text is now a function of NVGT instead of bgt_compat.nvgt, so remove it from your script or your own copy of that include.
     * A script_module only has memory_allocate, memory_allocate_units, memory_reallocate and memory_free if its access mask includes NVGT_SUBSYSTEM_RAW_MEMORY, as untrusted code could corrupt memory with them.
     * An object can no longer be used in the expression that initializes it (`int[] a = a;`), which crashed.
     * An enum value that exists in several enums is now an error where nothing tells which one is meant, and so is a division of constants whose result is too large for the type.
@@ -32,6 +33,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
     * reset_keyboard also releases simulated keys. tts_voice::set_voice returns false and keeps the previous voice if the new one can't be selected.
 * Data:
     * serialize leaves out cycles and anything nested more than 127 levels deep, and deserialize rejects impossible sizes.
+    * pack_file::extract_file and file_put_contents return false if the last part can't be written, for example because the disk is full.
     * deserialize throws an exception for data from a newer format, and leaves out arrays of types that can't be serialized. Enums and arrays of classes in a namespace are restored now.
     * file::open returns false for a name that the system doesn't allow instead of throwing an exception.
     * A missing or null JSON value is only equal to another one, no longer to 0 or an empty string.
@@ -65,6 +67,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 ### Added
 * script_module::reload, which replaces the code of a module while the game runs and keeps the values of its variables, including objects of classes that changed.
 * script_type and script_object, which inspect classes, create objects, and use properties and methods by their names, along with script_get_type and script_module::get_type_by_name.
+* get_last_error tells why most functions failed, with the codes of the last_error_code enum, and get_last_error_text describes the reason. http objects have error_code and error_text, and plugins can report errors with nvgt_set_last_error.
 * script_module::set_permissions, which limits a module to chosen functions, classes, groups, plugins and imports.
 * script_reload, which replaces the code of the running script and keeps the values of its global variables. SCRIPT_RELOAD_COUNT tells how often this has happened.
 * serialize saves objects of classes that implement auto_serializable without an opCast, including private properties, shared references and cycles.
