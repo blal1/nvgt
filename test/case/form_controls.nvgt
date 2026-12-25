@@ -457,3 +457,48 @@ void test_form_text_selection() {
 	assert(c.sel_start == -1);
 	form_test_unmute();
 }
+
+// Holds the first key while the second one is pressed.
+void form_test_combination(int modifier, int key, audio_form& f) {
+	simulate_key_down(modifier);
+	form_test_press(key, f);
+	simulate_key_up(modifier);
+	refresh_window();
+	f.monitor();
+}
+void test_form_shortcuts_follow_layout() {
+	form_test_mute();
+	audio_form f;
+	f.create_window();
+	int text = f.create_input_box("text", "abc");
+	int list = f.create_list("list", 0, true);
+	int button = f.create_button("last");
+	int[] boxes(26);
+	for (int i = 0; i < 26; i++) boxes[i] = f.create_checkbox("&" + ascii_to_character(97 + i));
+	string failed, selecting, checking;
+	// Each key goes to the control with the letter that it has in the layout of the user, whichever that is.
+	for (int i = KEY_A; i <= KEY_Z; i++) {
+		string letter = get_key_character(i, true);
+		f.focus(button);
+		form_test_combination(KEY_LALT, i, f);
+		int expected = letter >= "a" and letter <= "z" and letter.length() == 1 ? boxes[character_to_ascii(letter) - 97] : button;
+		if (f.get_current_focus() != expected) failed += get_key_name(i) + " ";
+	}
+	// The same for commands.
+	for (int i = KEY_A; i <= KEY_Z; i++) {
+		if (get_key_character(i, true) == "f" or get_key_character(i, true) == "g" or i == KEY_F or i == KEY_G) continue; // These open a dialog.
+		f.focus(text);
+		f.select_text(text, 0, 0);
+		speechbuff = "";
+		if (get_key_character(i, true) != "x" and get_key_character(i, true) != "v" and get_key_character(i, true) != "c") form_test_combination(KEY_LCTRL, i, f); // The clipboard belongs to the user.
+		if (speechbuff == "abc Selected") selecting += get_key_character(i, true);
+		f.clear_list(list);
+		f.add_list_item(list, "item");
+		f.focus(list);
+		form_test_combination(KEY_LCTRL, i, f);
+		if (f.is_list_item_checked(list, 0)) checking += get_key_character(i, true);
+	}
+	form_test_unmute();
+	assert(failed == "", "wrong shortcuts: " + failed);
+	assert(selecting == "a" and checking == "a", selecting + " " + checking);
+}

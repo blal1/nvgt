@@ -2,7 +2,15 @@
 void test_get_key_character() {
 	clipboard_get_text(); // Initializes the input system without a window.
 	// The layout decides about the letters, so only what is true for all of them is checked.
-	for (int i = KEY_A; i <= KEY_Z; i++) assert(get_key_character(i, true).length() == 1);
+	for (int i = KEY_A; i <= KEY_Z; i++) assert(get_key_character(i, true) != "");
+	// Commands need every Latin letter, even in a layout that has none, and no letter may be on two keys.
+	for (int letter = 97; letter < 123; letter++) {
+		int found = 0;
+		for (int i = KEY_A; i <= KEY_NONUSBACKSLASH; i++) {
+			if (get_key_character(i, true) == ascii_to_character(letter)) found++;
+		}
+		assert(found == 1, "%0 keys give %1".format(found, ascii_to_character(letter)));
+	}
 	for (int i = 0; i < 9; i++) assert(get_key_character(KEY_1 + i, true) == "" + (i + 1));
 	assert(get_key_character(KEY_0, true) == "0");
 	int[] none = {-1, 100000, KEY_RETURN, KEY_SPACE, KEY_TAB, KEY_DELETE, KEY_F1, KEY_LEFT, KEY_LSHIFT};

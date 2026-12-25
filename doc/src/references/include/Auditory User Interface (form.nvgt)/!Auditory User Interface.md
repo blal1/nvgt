@@ -42,6 +42,8 @@ void main() {
 * Escape: press the cancel button, from anywhere on the form.
 * Control: stop speech.
 
+Shortcuts and commands such as control+a follow the keyboard layout of the user, so they are where the letters are printed. In a layout that can't type a Latin letter, such as a Cyrillic one, the letter is where a US keyboard has it.
+
 The keys used by each type of control are listed on the page of the method that creates it, for example `create_input_box` or `create_list`.
 
 ## Things to know

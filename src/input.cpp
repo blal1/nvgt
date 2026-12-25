@@ -202,13 +202,23 @@ std::string GetKeyName(int key) {
 		return "";
 	return result;
 }
-// Returns what a key types without modifiers in the user's keyboard layout. If command is true, letter and digit keys that type something else give a Latin letter or a digit, so that control+c works in a Russian layout, for example.
+// Whether a key types this letter without modifiers in the user's keyboard layout.
+static bool layout_types_letter(SDL_Keycode letter) {
+	for (int32_t i = SDL_SCANCODE_A; i <= SDL_SCANCODE_INTERNATIONAL9; i++) {
+		if (SDL_GetKeyFromScancode(static_cast<SDL_Scancode>(i), SDL_KMOD_NONE, false) == letter) return true;
+	}
+	return false;
+}
+// Returns what a key types without modifiers in the user's keyboard layout. If command is true, digit keys give their digit, and letter keys the Latin letter of their position if the layout can't type it, so that control+c works in a Russian layout, for example.
 std::string GetKeyCharacter(int key, bool command) {
 	if (key < 0 || key >= SDL_SCANCODE_COUNT)
 		return "";
 	SDL_Scancode scancode = static_cast<SDL_Scancode>(key);
 	SDL_Keycode code = SDL_GetKeyFromScancode(scancode, SDL_KMOD_NONE, false);
-	if (command && scancode >= SDL_SCANCODE_A && scancode <= SDL_SCANCODE_Z && code > 0x7f) code = 'a' + (scancode - SDL_SCANCODE_A);
+	if (command && scancode >= SDL_SCANCODE_A && scancode <= SDL_SCANCODE_Z && (code < 'a' || code > 'z')) {
+		SDL_Keycode letter = 'a' + (scancode - SDL_SCANCODE_A);
+		if (!layout_types_letter(letter)) code = letter;
+	}
 	else if (command && scancode >= SDL_SCANCODE_1 && scancode <= SDL_SCANCODE_0) code = scancode == SDL_SCANCODE_0 ? '0' : '1' + (scancode - SDL_SCANCODE_1);
 	if (code <= 0x20 || code == 0x7f || code > 0x10ffff) return "";
 	char buffer[5] = {0};

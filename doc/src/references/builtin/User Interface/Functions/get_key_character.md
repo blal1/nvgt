@@ -13,7 +13,7 @@ string: the character that the key types without shift or other modifiers, or an
 ## Remarks:
 The codes in the `key_code` enum describe positions on a US keyboard. On a French keyboard, the key with the code `KEY_Q` types an a. This is right for keys that belong together because of their positions, such as the ones for walking, but wrong for commands that are named after a letter, such as control+a. For these, look for the key that types the letter.
 
-With command set to true, the letter keys of a Cyrillic or Greek layout, for example, give the Latin letters that they have on a US keyboard, and the keys of the digit row always give digits, which need shift on a French keyboard. Latin letters are still those of the user's layout.
+With command set to true, a letter key gives the Latin letter that it has on a US keyboard if no key of the layout types this letter, as in a Cyrillic or Greek layout, and the keys of the digit row always give digits, which need shift on a French keyboard. Latin letters are still those of the user's layout.
 
 The input system must be running, so show a window first.
 
