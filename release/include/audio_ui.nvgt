@@ -1,0 +1,1736 @@
+/* audio_ui.nvgt - dialogs made of controls that are operated with the keyboard and spoken as by a screen reader.
+ * This is the successor of form.nvgt. Every control is an object, and both includes can be used in the same script.
+ *
+ * NVGT - NonVisual Gaming Toolkit
+ * Copyright (c) 2022-2026 Sam Tupy
+ * https://nvgt.dev
+ * This software is provided "as-is", without any express or implied warranty. In no event will the authors be held liable for any damages arising from the use of this software.
+ * Permission is granted to anyone to use this software for any purpose, including commercial applications, and to alter it and redistribute it freely, subject to the following restrictions:
+ * 1. The origin of this software must not be misrepresented; you must not claim that you wrote the original software. If you use this software in a product, an acknowledgment in the product documentation would be appreciated but is not required.
+ * 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+ * 3. This notice may not be removed or altered from any source distribution.
+*/
+
+#include "speech.nvgt"
+
+enum ui_button_type { ui_button_normal = 0, ui_button_default, ui_button_cancel }
+enum ui_text_flags { ui_multiline = 1, ui_password = 2, ui_read_only = 4 }
+enum ui_echo_mode { ui_echo_none = 0, ui_echo_characters, ui_echo_words, ui_echo_characters_and_words }
+enum ui_sound_type { ui_sound_open = 0, ui_sound_close, ui_sound_focus, ui_sound_move, ui_sound_edge, ui_sound_wrap, ui_sound_activate, ui_sound_check, ui_sound_uncheck, ui_sound_error }
+
+funcdef void ui_callback(ui_control@ control);
+funcdef bool ui_key_callback(ui_form@ form, ui_key@ key);
+funcdef void ui_sound_callback(ui_form@ form, ui_sound_type type);
+funcdef string ui_value_callback(double value);
+
+ui_echo_mode ui_default_echo = ui_echo_characters;
+ui_speaker@ ui_default_speaker = null; // If null, the speak function of speech.nvgt is used.
+ui_input@ ui_default_input = null; // If null, the keyboard is used.
+
+// What a form speaks through. Replace it to use another voice, or to check in a test what is spoken.
+interface ui_speaker {
+	void speak(const string&in text, bool interrupt);
+	void stop();
+}
+class ui_speech_speaker : ui_speaker {
+	void speak(const string&in text, bool interrupt) { ::speak(text, interrupt); }
+	void stop() { stop_speech(); }
+}
+
+// One press or repetition of a key.
+class ui_key {
+	int code;
+	bool shift, ctrl, alt;
+	bool right_alt = false; // Only this alt key is held. It types characters in many layouts.
+	bool repeated = false; // The key is being held.
+	string character; // What the key types without modifiers in the layout of the user.
+	string command; // The same, but always a Latin letter or a digit if the key has one, for commands such as control+c.
+	ui_key(int code, bool shift = false, bool ctrl = false, bool alt = false) {
+		this.code = code;
+		this.shift = shift;
+		this.ctrl = ctrl;
+		this.alt = alt;
+		character = get_key_name(code).lower();
+		if (character.length() != 1) character = "";
+		command = character;
+	}
+	bool matches(const string&in letter) const { return !letter.empty() and (letter == character or letter == command); }
+}
+// Where a form gets the keys, the typed text and the clipboard from.
+interface ui_input {
+	ui_key@[]@ get_keys(); // Those pressed or repeated since the last call.
+	string get_text(); // The characters typed since the last call.
+	void flush(); // Forgets everything that has happened, including keys that are still held.
+	string get_clipboard();
+	void set_clipboard(const string&in text);
+}
+class ui_keyboard : ui_input {
+	private int[] ignored;
+	ui_key@[]@ get_keys() {
+		ui_key@[] result;
+		for (int i = int(ignored.length()) - 1; i >= 0; i--) {
+			if (key_up(ignored[i])) ignored.remove_at(i);
+		}
+		int[]@ pressed = keys_pressed();
+		int[]@ down = keys_down();
+		uint fresh = pressed.length();
+		for (uint i = 0; i < down.length(); i++) {
+			if (pressed.find(down[i]) < 0 and key_repeating(down[i])) pressed.insert_last(down[i]);
+		}
+		bool shift = key_down(KEY_LSHIFT) or key_down(KEY_RSHIFT), ctrl = key_down(KEY_LCTRL) or key_down(KEY_RCTRL);
+		bool left_alt = key_down(KEY_LALT), right_alt = key_down(KEY_RALT);
+		for (uint i = 0; i < pressed.length(); i++) {
+			if (ignored.find(pressed[i]) >= 0) continue;
+			ui_key key(pressed[i], shift, ctrl, left_alt or right_alt);
+			key.right_alt = right_alt and !left_alt;
+			key.repeated = i >= fresh;
+			key.character = get_key_character(pressed[i]);
+			key.command = get_key_character(pressed[i], true);
+			result.insert_last(key);
+		}
+		return result;
+	}
+	string get_text() {
+		string text = get_characters();
+		// Left alt is for shortcuts. With control, it is how some layouts type characters.
+		if (key_down(KEY_LALT) and key_up(KEY_LCTRL) and key_up(KEY_RCTRL)) return "";
+		string result;
+		for (uint i = 0; i < text.length(); i++) {
+			uint8 byte = character_to_ascii(text[i]);
+			if (byte >= 32 and byte != 127) result += text[i];
+		}
+		return result;
+	}
+	void flush() {
+		get_characters();
+		keys_pressed();
+		ignored = keys_down();
+	}
+	string get_clipboard() { return clipboard_get_text(); }
+	void set_clipboard(const string&in text) { clipboard_set_text(text); }
+}
+ui_speaker@ ui_get_speaker() {
+	if (@ui_default_speaker == null) @ui_default_speaker = ui_speech_speaker();
+	return ui_default_speaker;
+}
+ui_input@ ui_get_input() {
+	if (@ui_default_input == null) @ui_default_input = ui_keyboard();
+	return ui_default_input;
+}
+
+// Joins the parts of an announcement with commas, for a short pause between them.
+string ui_join(const string[]&in parts) {
+	string result;
+	for (uint i = 0; i < parts.length(); i++) {
+		if (parts[i].empty()) continue;
+		if (!result.empty()) result += ".,:;!?".find(result.substr(result.length() - 1)) >= 0 ? " " : ", ";
+		result += parts[i];
+	}
+	return result;
+}
+
+// What the user sees as one character can consist of several code points: a letter and its accents, or an emoji and its skin tone.
+int ui_code_point(const string&in text, int position) {
+	int first = character_to_ascii(text[position]);
+	int size = utf8size(text.substr(position, 1));
+	if (size == 1 or position + size > int(text.length())) return first;
+	int result = first & (size == 2 ? 0x1f : size == 3 ? 0x0f : 0x07);
+	for (int i = 1; i < size; i++) result = result << 6 | character_to_ascii(text[position + i]) & 0x3f;
+	return result;
+}
+bool ui_is_extension(int c) {
+	return c >= 0x300 and c <= 0x36f or c >= 0x1ab0 and c <= 0x1aff or c >= 0x1dc0 and c <= 0x1dff or c >= 0x20d0 and c <= 0x20ff or c >= 0xfe00 and c <= 0xfe0f or c >= 0xfe20 and c <= 0xfe2f or c == 0x200d or c >= 0x1f3fb and c <= 0x1f3ff or c >= 0xe0020 and c <= 0xe007f;
+}
+bool ui_is_regional(int c) { return c >= 0x1f1e6 and c <= 0x1f1ff; } // Two of these make a flag.
+int ui_step(const string&in text, int position) {
+	int next = utf8next(text, position);
+	return next > int(text.length()) ? int(text.length()) : next;
+}
+int ui_next_character(const string&in text, int position) {
+	int length = text.length();
+	if (position >= length) return length;
+	int next = ui_step(text, position);
+	if (next >= length or character_to_ascii(text[next]) < 128 or text[position] == "\n") return next;
+	if (ui_is_regional(ui_code_point(text, position)) and ui_is_regional(ui_code_point(text, next))) next = ui_step(text, next);
+	while (next < length) {
+		int c = ui_code_point(text, next);
+		if (!ui_is_extension(c)) break;
+		next = ui_step(text, next);
+		if (c == 0x200d and next < length and character_to_ascii(text[next]) >= 128) next = ui_step(text, next);
+	}
+	return next;
+}
+int ui_previous_character(const string&in text, int position) {
+	if (position <= 0) return 0;
+	int result = utf8prev(text, position);
+	while (result > 0 and text[result - 1] != "\n") {
+		int before = utf8prev(text, result);
+		int c = ui_code_point(text, result);
+		if (!ui_is_extension(c) and (c < 128 or ui_code_point(text, before) != 0x200d)) break;
+		result = before;
+	}
+	if (result > 0 and ui_is_regional(ui_code_point(text, result))) {
+		int flags = 0;
+		for (int i = utf8prev(text, result); i >= 0 and ui_is_regional(ui_code_point(text, i)); i = utf8prev(text, i)) flags++;
+		if (flags % 2 == 1) result = utf8prev(text, result);
+	}
+	return result < 0 ? 0 : result;
+}
+int ui_character_count(const string&in text) {
+	int count = 0, length = text.length();
+	for (int i = 0; i < length; count++) {
+		// Most characters are followed by a byte that can't extend them.
+		if (character_to_ascii(text[i]) < 128 and (i + 1 >= length or character_to_ascii(text[i + 1]) < 128)) i++;
+		else i += ui_next_character(text.substr(i, 128), 0);
+	}
+	return count;
+}
+// Returns the offset in bytes of a character.
+int ui_character_offset(const string&in text, int index) {
+	int position = 0, length = text.length();
+	for (; index > 0 and position < length; index--) {
+		if (character_to_ascii(text[position]) < 128 and (position + 1 >= length or character_to_ascii(text[position + 1]) < 128)) position++;
+		else position += ui_next_character(text.substr(position, 128), 0);
+	}
+	return position;
+}
+dictionary ui_symbols = {
+	{" ", "Space"}, {"\n", "Blank"}, {"\t", "Tab"}, {"-", "Dash"}, {".", "Dot"}, {",", "Comma"}, {"@", "At"}, {">", "Greater"}, {"<", "Less"}, {";", "Semicolon"}, {":", "Colon"},
+	{"'", "Apostrophe"}, {"_", "Underline"}, {"+", "Plus"}, {"=", "Equals"}, {"!", "Exclamation Mark"}, {"\"", "Quote"}, {"\\", "Backslash"}, {"/", "Slash"}, {"£", "Pounds"},
+	{"$", "Dollar"}, {"%", "Percent"}, {"^", "Caret"}, {"&", "And"}, {"*", "Star"}, {"(", "Left Parenthesis"}, {")", "Right Parenthesis"}, {"[", "Left Bracket"}, {"]", "Right Bracket"},
+	{"{", "Left Brace"}, {"}", "Right Brace"}, {"|", "Bar"}, {"?", "Question Mark"}, {"`", "Grave"}, {"¬", "Not"}, {"#", "Number"}, {"~", "Tilde"}, {"\u00a0", "Space"}
+};
+// How a single character is spoken.
+string ui_character_name(const string&in character) {
+	if (character.empty()) return form_text("Blank");
+	string name;
+	if (ui_symbols.get(character, name)) return form_text(name);
+	if (character.substr(0, utf8size(character)).is_upper()) return form_text("Capital %0", character);
+	return character;
+}
+
+abstract class ui_control {
+	bool enabled = true;
+	bool visible = true;
+	bool focusable = true; // Whether tab stops here.
+	string role; // Replaces the name of the type of control, if set.
+	string description; // Spoken after everything else, except the shortcut.
+	var user_data; // Anything that the script wants to keep here.
+	ui_callback@ on_focus, on_blur, on_change, on_activate;
+	protected string plain_label, shortcut_letter;
+	private ui_control@ owner;
+	private bool activated = false, changed = false;
+
+	ui_control(const string&in label = "") { this.label = label; }
+
+	// An ampersand marks the letter of the shortcut. Two of them stand for a real one.
+	string label {
+		get const { return plain_label; }
+		set {
+			plain_label = shortcut_letter = "";
+			for (int i = 0; i < int(value.length()); i = ui_step(value, i)) {
+				if (value[i] == "&") {
+					i++;
+					if (i >= int(value.length())) break;
+					if (value[i] != "&" and shortcut_letter.empty()) shortcut_letter = value.substr(i, ui_step(value, i) - i).lower();
+				}
+				plain_label += value.substr(i, ui_step(value, i) - i);
+			}
+		}
+	}
+	string shortcut {
+		get const { return shortcut_letter; }
+		set { shortcut_letter = value.lower(); }
+	}
+	ui_control@ parent { get const { return owner; } }
+	ui_form@ form {
+		get {
+			ui_control@ root = this;
+			while (@root.owner != null) @root = root.owner;
+			return cast<ui_form>(root);
+		}
+	}
+	bool focused {
+		get {
+			ui_form@ f = form;
+			return @f != null and @f.focused_control == @this;
+		}
+	}
+	// Only for classes that contain other controls.
+	void set_owner(ui_control@ owner) { @this.owner = owner; }
+	bool is_enabled() const { return enabled and (@owner == null or owner.is_enabled()); }
+	bool is_shown() const { return visible and (@owner == null or owner.shows(this) and owner.is_shown()); }
+	bool is_inside(const ui_control@ container) const {
+		const ui_control@ c = this;
+		while (@c != null and @c != @container) @c = c.owner;
+		return @c != null;
+	}
+	bool can_focus() {
+		ui_form@ f = form;
+		return focusable and is_shown() and (is_enabled() or @f != null and !f.skip_disabled);
+	}
+	bool focus() {
+		ui_form@ f = form;
+		return @f != null and f.set_focus(this);
+	}
+	// These return whether it has happened since the last call.
+	bool was_activated() {
+		bool result = activated;
+		activated = false;
+		return result;
+	}
+	bool was_changed() {
+		bool result = changed;
+		changed = false;
+		return result;
+	}
+	// Does what enter does on the control.
+	void activate() {
+		if (is_enabled()) fire_activate();
+	}
+
+	// The parts of what is spoken when the control receives the focus. Override them in your own controls.
+	string describe_role() { return role; }
+	string describe_state() { return is_enabled() ? "" : form_text("Unavailable"); }
+	string describe_value() { return ""; }
+	string describe_position() { return ""; }
+	string describe_shortcut() {
+		ui_form@ f = form;
+		return shortcut_letter.empty() or @f == null or !f.speak_shortcuts ? "" : form_text("Alt+%0", shortcut_letter.upper());
+	}
+	string describe() { return ui_join({plain_label, describe_role(), describe_state(), describe_value(), describe_position(), description, describe_shortcut()}); }
+
+	// These return true if the control has used the key or text.
+	bool handle_key(ui_key@ key) { return false; }
+	bool handle_text(const string&in text) { return false; }
+	// Unique is false if other controls have the same shortcut.
+	void handle_shortcut(bool unique) {
+		if (can_focus()) focus();
+		else {
+			ui_form@ f = form;
+			if (@f != null) f.focus_after(this);
+		}
+	}
+	bool can_use_shortcut() { return is_shown() and is_enabled(); }
+	bool accepts_text() { return false; } // Whether characters typed with the right alt key belong to the control.
+	void handle_focus() {} // Called before the control is spoken.
+	bool shows(const ui_control@ child) const { return true; }
+	void collect(ui_control@[]@ list) { list.insert_last(this); } // Adds this control and those in it, in the order of the tab key.
+	bool find(const string&in text, int direction = 1) { return false; }
+	bool can_find() { return false; }
+	void speak_value() { say(describe_value()); }
+
+	// The first thing spoken after a key press interrupts what is being spoken, and the rest waits for its turn.
+	void say(const string&in text, bool interrupt = false) {
+		ui_form@ f = form;
+		if (@f != null and !text.empty()) f.speak(text, interrupt);
+	}
+	void play(ui_sound_type type) {
+		ui_form@ f = form;
+		if (@f != null and @f.on_sound != null) f.on_sound(f, type);
+	}
+	void fire_activate() {
+		activated = true;
+		if (@on_activate != null) on_activate(this);
+	}
+	void fire_change() {
+		changed = true;
+		if (@on_change != null) on_change(this);
+	}
+	protected string role_or(const string&in name) const { return role.empty() ? form_text(name) : role; }
+	protected string position_text(int index, int count) {
+		ui_form@ f = form;
+		return index < 0 or @f != null and !f.speak_positions ? "" : form_text("%0 of %1").format("" + (index + 1), "" + count);
+	}
+}
+
+// Text that isn't changed by the user.
+class ui_label : ui_control {
+	bool live = false; // Whether changes are spoken as they happen.
+	private string content;
+	ui_label(const string&in label = "", const string&in text = "") {
+		super(label);
+		content = text;
+	}
+	string text {
+		get const { return content; }
+		set {
+			if (value == content) return;
+			content = value;
+			ui_form@ f = form;
+			if (live and is_shown() and @f != null and f.is_open) say(content);
+		}
+	}
+	string describe_value() override { return content; }
+	bool handle_key(ui_key@ key) override {
+		if (key.ctrl or key.alt or key.code != KEY_UP and key.code != KEY_DOWN) return false;
+		speak_value();
+		return true;
+	}
+}
+
+class ui_button : ui_control {
+	bool is_default = false; // Pressed by enter from controls that don't use this key.
+	bool is_cancel = false; // Pressed by escape.
+	bool closes = false; // Whether the form closes when the button is pressed.
+	ui_button(const string&in label = "", ui_button_type type = ui_button_normal) {
+		super(label);
+		is_default = type == ui_button_default;
+		is_cancel = type == ui_button_cancel;
+		closes = type != ui_button_normal;
+	}
+	string describe_role() override { return role_or("Button"); }
+	bool handle_key(ui_key@ key) override {
+		if (key.ctrl or key.alt or key.code != KEY_SPACE and key.code != KEY_RETURN and key.code != KEY_NUMPAD_ENTER) return false;
+		if (!key.repeated) activate();
+		return true;
+	}
+	void handle_shortcut(bool unique) override {
+		ui_control::handle_shortcut(unique);
+		if (unique) activate();
+	}
+	void activate() override {
+		if (!is_enabled()) return;
+		ui_form@ f = form; // The callback may remove the button.
+		play(ui_sound_activate);
+		fire_activate();
+		if (closes and @f != null and f.is_open) f.close(this);
+	}
+}
+
+class ui_checkbox : ui_control {
+	bool checked;
+	bool read_only = false;
+	ui_checkbox(const string&in label = "", bool checked = false) {
+		super(label);
+		this.checked = checked;
+	}
+	string describe_role() override { return role_or("Check Box"); }
+	string describe_state() override { return ui_join({ui_control::describe_state(), read_only ? form_text("Read Only") : ""}); }
+	string describe_value() override { return form_text(checked ? "Checked" : "Not Checked"); }
+	void toggle() {
+		if (!change()) return;
+		speak_value();
+		fire_change();
+	}
+	private bool change() {
+		if (!is_enabled()) return false;
+		if (read_only) {
+			play(ui_sound_error);
+			speak_value();
+			return false;
+		}
+		checked = !checked;
+		play(checked ? ui_sound_check : ui_sound_uncheck);
+		return true;
+	}
+	bool handle_key(ui_key@ key) override {
+		if (key.ctrl or key.alt or key.code != KEY_SPACE) return false;
+		if (!key.repeated) toggle();
+		return true;
+	}
+	void handle_shortcut(bool unique) override {
+		bool result = unique and change();
+		ui_control::handle_shortcut(unique);
+		if (result) fire_change();
+	}
+}
+
+class ui_slider : ui_control {
+	double minimum, maximum, step;
+	double page_step = 0; // How far page up and page down move. If 0, a tenth of the range.
+	string suffix; // Spoken directly after the number, such as " Percent".
+	ui_value_callback@ formatter; // Returns the text to speak for a value, in place of the number and suffix.
+	private double current;
+	ui_slider(const string&in label = "", double value = 50, double minimum = 0, double maximum = 100, double step = 1) {
+		super(label);
+		this.minimum = minimum;
+		this.maximum = maximum;
+		this.step = step;
+		this.value = value;
+	}
+	double value {
+		get const { return current; }
+		set { current = value < minimum ? minimum : value > maximum ? maximum : value; }
+	}
+	string describe_role() override { return role_or("Slider"); }
+	string describe_value() override { return @formatter != null ? formatter(current) : current + suffix; }
+	bool handle_key(ui_key@ key) override {
+		if (key.ctrl or key.alt) return false;
+		double page = page_step > 0 ? page_step : (maximum - minimum) / 10;
+		if (page < step) page = step;
+		double target;
+		switch (key.code) {
+			case KEY_LEFT:
+			case KEY_DOWN: target = current - step; break;
+			case KEY_RIGHT:
+			case KEY_UP: target = current + step; break;
+			case KEY_PAGEDOWN: target = current - page; break;
+			case KEY_PAGEUP: target = current + page; break;
+			case KEY_HOME: target = minimum; break;
+			case KEY_END: target = maximum; break;
+			default: return false;
+		}
+		double old = current;
+		value = round(target, 9); // Or 0.1 + 0.2 would be spoken as 0.30000000000000004.
+		play(current == old ? ui_sound_edge : ui_sound_move);
+		speak_value();
+		if (current != old) fire_change();
+		return true;
+	}
+}
+
+class ui_progress : ui_control {
+	int announce_every = 10; // Speaks the value each time it passes a multiple of this many percent. 0 for never.
+	private double current = 0;
+	ui_progress(const string&in label = "", double value = 0) {
+		super(label);
+		this.value = value;
+	}
+	double value {
+		get const { return current; }
+		set {
+			double old = current;
+			current = value < 0 ? 0 : value > 100 ? 100 : value;
+			ui_form@ f = form;
+			if (announce_every > 0 and @f != null and f.is_open and is_shown() and floor(current / announce_every) != floor(old / announce_every)) say(describe_value());
+		}
+	}
+	string describe_role() override { return role_or("Progress Bar"); }
+	string describe_value() override { return floor(current) + " " + form_text("Percent"); }
+}
+
+class ui_list_item {
+	string text, id;
+	bool checked = false;
+	bool selected = false; // Only used by lists with multiselect set to true.
+	var user_data;
+	ui_list_item(const string&in text = "", const string&in id = "", bool checked = false) {
+		this.text = text;
+		this.id = id;
+		this.checked = checked;
+	}
+}
+class ui_list : ui_control {
+	bool checkable = false; // Space checks and unchecks items.
+	bool multiselect = false; // Several items can be selected, with shift, control+space and control+a.
+	bool wrap = false;
+	bool repeat_at_edge = false; // Whether the item is spoken again when the user tries to move beyond it.
+	bool searchable = true; // Whether control+f and f3 work.
+	int search_timeout = 1000; // After how many milliseconds without typing a new search by the first letters begins.
+	protected ui_list_item@[] items;
+	protected int current = -1, anchor = -1;
+	private string typed;
+	private timer typed_timer;
+	ui_list(const string&in label = "", const string[]@ items = null) {
+		super(label);
+		if (@items != null) add_items(items);
+	}
+
+	int count { get const { return items.length(); } }
+	// The focused item, or -1.
+	int index {
+		get const { return current; }
+		set {
+			current = value < -1 ? -1 : value >= int(items.length()) ? int(items.length()) - 1 : value;
+			select_only(current);
+		}
+	}
+	ui_list_item@ item { get const { return get_item(current); } }
+	string id { get const { return current < 0 ? "" : items[current].id; } }
+	string text { get const { return current < 0 ? "" : items[current].text; } }
+	ui_list_item@ get_item(int index) const { return index < 0 or index >= int(items.length()) ? null : items[index]; }
+	int[]@ get_checked_items() const {
+		int[] result;
+		for (uint i = 0; i < items.length(); i++) {
+			if (items[i].checked) result.insert_last(i);
+		}
+		return result;
+	}
+	int[]@ get_selected_items() const {
+		int[] result;
+		if (!multiselect) {
+			if (current >= 0) result.insert_last(current);
+			return result;
+		}
+		for (uint i = 0; i < items.length(); i++) {
+			if (items[i].selected) result.insert_last(i);
+		}
+		return result;
+	}
+	int find_id(const string&in id) const {
+		for (uint i = 0; i < items.length(); i++) {
+			if (items[i].id == id) return i;
+		}
+		return -1;
+	}
+	int add_item(const string&in text, const string&in id = "", bool checked = false, int position = -1) {
+		if (position < 0 or position > int(items.length())) position = items.length();
+		items.insert_at(position, ui_list_item(text, id, checked));
+		if (current < 0) index = position;
+		else if (position <= current) {
+			current++;
+			if (anchor >= position) anchor++;
+		}
+		return position;
+	}
+	void add_items(const string[]@ texts) {
+		for (uint i = 0; i < texts.length(); i++) add_item(texts[i]);
+	}
+	// If the focused item is removed, the next one is focused, or the last.
+	bool remove_item(int position) {
+		if (position < 0 or position >= int(items.length())) return false;
+		items.remove_at(position);
+		if (position < current or current >= int(items.length())) current--;
+		if (position < anchor or anchor >= int(items.length())) anchor--;
+		if (multiselect and get_selected_items().length() == 0) select_only(current);
+		return true;
+	}
+	void clear() {
+		items.resize(0);
+		current = anchor = -1;
+		typed = "";
+	}
+	void select_only(int position) {
+		for (uint i = 0; i < items.length(); i++) items[i].selected = int(i) == position;
+		anchor = position;
+	}
+
+	string describe_role() override { return role_or("List"); }
+	string describe_item(int position) {
+		ui_list_item@ i = get_item(position);
+		if (@i == null) return "";
+		return ui_join({i.text, checkable ? form_text(i.checked ? "Checked" : "Not Checked") : "", multiselect and !i.selected ? form_text("Unselected") : "", position_text(position, items.length())});
+	}
+	string describe_value() override { return items.length() == 0 ? form_text("Empty") : describe_item(current); }
+	void check(int position, bool checked = true) {
+		ui_list_item@ i = get_item(position);
+		if (@i != null) i.checked = checked;
+	}
+	bool find(const string&in text, int direction = 1) override {
+		int n = items.length();
+		string wanted = text.lower();
+		if (wanted.empty()) return false;
+		int i = current < 0 and direction < 0 ? n : current;
+		for (int tried = 0; tried < n; tried++) {
+			i += direction < 0 ? -1 : 1;
+			if (i < 0) i = n - 1;
+			else if (i >= n) i = 0;
+			if (i == current) return false;
+			if (items[i].text.lower().find(wanted) < 0) continue;
+			index = i;
+			return true;
+		}
+		return false;
+	}
+	bool can_find() override { return searchable and items.length() > 0; }
+
+	bool handle_key(ui_key@ key) override {
+		if (key.alt) return false;
+		if (key.code == KEY_RETURN or key.code == KEY_NUMPAD_ENTER) {
+			// Without a function of its own, a list leaves enter to the default button.
+			if (key.ctrl or key.repeated or @on_activate == null or current < 0) return false;
+			activate();
+			return true;
+		}
+		if (key.code == KEY_SPACE) {
+			if (searching()) return !key.ctrl;
+			if (key.repeated or current < 0) return checkable or multiselect;
+			if (multiselect and (key.ctrl or !checkable)) {
+				items[current].selected = !items[current].selected;
+				anchor = current;
+				play(items[current].selected ? ui_sound_check : ui_sound_uncheck);
+				say(form_text(items[current].selected ? "Selected" : "Unselected"));
+			} else if (checkable and !key.ctrl) {
+				items[current].checked = !items[current].checked;
+				play(items[current].checked ? ui_sound_check : ui_sound_uncheck);
+				say(form_text(items[current].checked ? "Checked" : "Not Checked"));
+			} else return false;
+			fire_change();
+			return true;
+		}
+		if (multiselect and key.ctrl and key.matches("a")) {
+			for (uint i = 0; i < items.length(); i++) items[i].selected = true;
+			say(form_text("All items selected"));
+			fire_change();
+			return true;
+		}
+		int target;
+		switch (key.code) {
+			case KEY_UP: target = current - 1; break;
+			case KEY_DOWN: target = current + 1; break;
+			case KEY_PAGEUP: target = current - 10; break;
+			case KEY_PAGEDOWN: target = current + 10; break;
+			case KEY_HOME: target = 0; break;
+			case KEY_END: target = items.length() - 1; break;
+			default: return false;
+		}
+		if (key.ctrl and !multiselect) return false;
+		typed = "";
+		if (items.length() == 0) {
+			play(ui_sound_edge);
+			speak_value();
+			return true;
+		}
+		int last = items.length() - 1;
+		bool wrapped = false;
+		if (target < 0 or target > last) {
+			bool page = key.code == KEY_PAGEUP or key.code == KEY_PAGEDOWN;
+			wrapped = wrap and !page and !key.shift and last > 0;
+			target = (target < 0) != wrapped ? 0 : last;
+		}
+		if (target == current) {
+			play(ui_sound_edge);
+			if (repeat_at_edge) speak_value();
+			return true;
+		}
+		move_to(target, key.shift and multiselect, key.ctrl, wrapped);
+		return true;
+	}
+	bool handle_text(const string&in text) override {
+		string added = text.lower();
+		if (!searching()) {
+			typed = "";
+			if (added.trim_whitespace().empty()) return false; // Space is a command, unless it is a part of a name.
+		}
+		typed += added;
+		typed_timer.restart();
+		if (items.length() == 0) return true;
+		int first = ui_step(typed, 0);
+		int size = typed.length();
+		// The same letter several times goes through the items that begin with it, unless one begins with all of them.
+		bool same = typed == typed.substr(0, first) * (size / first);
+		int found = find_prefix(typed, size > first ? 0 : 1);
+		if (found < 0 and same) found = find_prefix(typed.substr(0, first), 1);
+		if (found < 0) {
+			play(ui_sound_error);
+			return true;
+		}
+		if (found != current) move_to(found, false, false, false);
+		else speak_value();
+		return true;
+	}
+	private bool searching() const { return !typed.empty() and int(typed_timer.elapsed) < search_timeout; }
+	private int find_prefix(const string&in prefix, int offset) const {
+		int n = items.length();
+		for (int i = 0; i < n; i++) {
+			int position = (current + offset + i + n) % n;
+			if (items[position].text.lower().starts_with(prefix)) return position;
+		}
+		return -1;
+	}
+	private void move_to(int target, bool extend, bool keep, bool wrapped) {
+		current = target;
+		if (extend) {
+			if (anchor < 0) anchor = target;
+			for (int i = 0; i < int(items.length()); i++) items[i].selected = i >= (anchor < target ? anchor : target) and i <= (anchor < target ? target : anchor);
+		} else if (!keep) select_only(target);
+		play(wrapped ? ui_sound_wrap : ui_sound_move);
+		say(extend ? ui_join({describe_item(target), form_text("Selected")}) : describe_item(target));
+		fire_change();
+	}
+}
+
+class ui_edit { // One step that can be undone.
+	int position, cursor, anchor;
+	string removed, inserted;
+	int kind; // 0 for one of its own, 1 for typing and 2 for the backspace key, which are joined to larger steps.
+}
+class ui_text_field : ui_control {
+	bool password = false;
+	bool read_only = false;
+	int max_length = 0; // In characters. 0 for no limit.
+	string allowed_characters; // If set, only these can be entered.
+	string disallowed_characters;
+	bool enter_inserts_line = true; // In a multiline field. If false, shift+enter does this and enter presses the default button.
+	bool select_on_focus = true; // Selects everything in a field with one line, so that typing replaces it.
+	bool searchable = true;
+	ui_echo_mode echo = ui_default_echo;
+	private bool lines;
+	private string content;
+	private int position = 0, anchor = 0; // In bytes. The selection is between both.
+	private int wanted_column = -1;
+	private ui_edit@[] undo_steps, redo_steps;
+
+	ui_text_field(const string&in label = "", const string&in text = "", int flags = 0) {
+		super(label);
+		lines = flags & ui_multiline != 0;
+		password = flags & ui_password != 0;
+		read_only = flags & ui_read_only != 0;
+		this.text = text;
+	}
+
+	// The script can set any text that fits, even if the user couldn't type it.
+	string text {
+		get const { return content; }
+		set {
+			content = clean(value);
+			if (max_length > 0) content = content.substr(0, ui_character_offset(content, max_length));
+			position = anchor = lines ? 0 : int(content.length());
+			wanted_column = -1;
+			undo_steps.resize(0);
+			redo_steps.resize(0);
+		}
+	}
+	bool multiline { get const { return lines; } }
+	int length { get const { return ui_character_count(content); } }
+	int cursor {
+		get const { return ui_character_count(content.substr(0, position)); }
+		set {
+			position = anchor = ui_character_offset(content, value);
+			wanted_column = -1;
+		}
+	}
+	int selection_start { get const { return ui_character_count(content.substr(0, first_selected())); } }
+	int selection_end { get const { return ui_character_count(content.substr(0, last_selected())); } }
+	bool has_selection { get const { return position != anchor; } }
+	string selected_text { get const { return content.substr(first_selected(), last_selected() - first_selected()); } }
+	// Selects from one character up to but not including another, or to the end of the text.
+	void select(int start, int end = -1) {
+		anchor = ui_character_offset(content, start);
+		position = end < 0 ? int(content.length()) : ui_character_offset(content, end);
+		wanted_column = -1;
+	}
+	// Lines and columns are counted from 1.
+	int line_count { get const { return int(content.count("\n")) + 1; } }
+	int line { get const { return int(content.substr(0, position).count("\n")) + 1; } }
+	int column { get const { return ui_character_count(content.substr(line_start(position), position - line_start(position))) + 1; } }
+	string get_line(int number) const {
+		int start = find_line(number);
+		return start < 0 ? "" : content.substr(start, line_end(start) - start);
+	}
+	bool move_to(int line, int column = 1) {
+		int start = find_line(line);
+		if (start < 0) return false;
+		position = anchor = start + ui_character_offset(content.substr(start, line_end(start) - start), column - 1);
+		wanted_column = -1;
+		return true;
+	}
+	// Inserts text at the cursor in place of the selection, as if it had been pasted. Returns false if it isn't allowed or doesn't fit.
+	bool insert(const string&in text) {
+		string added = clean(text);
+		if (!accepts(added) or room() < ui_character_count(added)) return false;
+		replace(first_selected(), last_selected(), added);
+		return true;
+	}
+	// Override this to decide what the user can enter.
+	bool accepts(const string&in text) {
+		if (allowed_characters.empty() and disallowed_characters.empty()) return true;
+		for (int i = 0; i < int(text.length()); i = ui_step(text, i)) {
+			string c = text.substr(i, ui_step(text, i) - i);
+			if (!allowed_characters.empty() and allowed_characters.find(c) < 0 or disallowed_characters.find(c) >= 0) return false;
+		}
+		return true;
+	}
+	bool can_undo { get const { return undo_steps.length() > 0; } }
+	bool can_redo { get const { return redo_steps.length() > 0; } }
+	bool undo() {
+		if (undo_steps.length() == 0) return false;
+		ui_edit@ e = undo_steps[undo_steps.length() - 1];
+		undo_steps.remove_last();
+		content = content.substr(0, e.position) + e.removed + content.substr(e.position + e.inserted.length());
+		position = e.cursor;
+		anchor = e.anchor;
+		redo_steps.insert_last(e);
+		return true;
+	}
+	bool redo() {
+		if (redo_steps.length() == 0) return false;
+		ui_edit@ e = redo_steps[redo_steps.length() - 1];
+		redo_steps.remove_last();
+		content = content.substr(0, e.position) + e.inserted + content.substr(e.position + e.removed.length());
+		position = anchor = e.position + e.inserted.length();
+		e.kind = 0;
+		undo_steps.insert_last(e);
+		return true;
+	}
+	bool find(const string&in text, int direction = 1) override {
+		string all = content.lower(), wanted = text.lower();
+		if (all.length() != content.length()) { // The positions wouldn't be the same.
+			all = content;
+			wanted = text;
+		}
+		if (wanted.empty()) return false;
+		int found = -1;
+		if (direction < 0) {
+			if (position > 0) found = all.rfind(wanted, position - 1);
+			if (found < 0) found = all.rfind(wanted);
+		} else {
+			if (position < int(all.length())) found = all.find(wanted, position + 1);
+			if (found < 0) found = all.find(wanted);
+		}
+		if (found < 0 or found == position) return false;
+		position = anchor = found;
+		wanted_column = -1;
+		return true;
+	}
+	bool can_find() override { return searchable and lines and !password and !content.empty(); }
+
+	string describe_role() override { return role_or("Edit"); }
+	string describe_state() override {
+		return ui_join({ui_control::describe_state(), lines ? form_text("Multi Line") : "", password ? form_text("Protected") : "", read_only ? form_text("Read Only") : ""});
+	}
+	string describe_value() override {
+		if (has_selection) return describe_part(selected_text) + " " + form_text("Selected");
+		return describe_part(content.substr(line_start(position), line_end(position) - line_start(position)));
+	}
+	bool accepts_text() override { return !read_only; }
+	void handle_focus() override {
+		if (select_on_focus and !lines) select(0);
+	}
+	bool handle_text(const string&in text) override {
+		if (read_only) return false;
+		string added = clean(text);
+		if (added.empty()) return true;
+		if (!accepts(added)) {
+			play(ui_sound_error);
+			say(form_text("Not allowed"));
+			return true;
+		}
+		if (max_length > 0) added = added.substr(0, ui_character_offset(added, room()));
+		if (added.empty()) {
+			play(ui_sound_error);
+			say(form_text("Maximum length reached"));
+			return true;
+		}
+		replace(first_selected(), last_selected(), added, 1);
+		speak_typed(added);
+		fire_change();
+		return true;
+	}
+	bool handle_key(ui_key@ key) override {
+		if (key.alt) return false;
+		bool enter = key.code == KEY_RETURN or key.code == KEY_NUMPAD_ENTER;
+		if (enter) {
+			if (!lines or read_only or key.ctrl or !enter_inserts_line and !key.shift) return false;
+			insert_line();
+			return true;
+		}
+		if (key.ctrl and handle_command(key)) return true;
+		// The old combinations for the clipboard still work everywhere in Windows.
+		if (key.code == KEY_INSERT and key.shift and !key.ctrl) return paste();
+		if (key.code == KEY_INSERT and key.ctrl and !key.shift) return copy(false);
+		if (key.code == KEY_DELETE and key.shift and !key.ctrl) return copy(true);
+		int target = position;
+		int wanted = wanted_column;
+		wanted_column = -1;
+		int start = line_start(position), end = line_end(position);
+		bool words = key.ctrl and !password; // The words of a password aren't given away.
+		switch (key.code) {
+			case KEY_BACK:
+				erase(false, key.ctrl);
+				return true;
+			case KEY_DELETE:
+				erase(true, key.ctrl);
+				return true;
+			case KEY_LEFT:
+				if (has_selection and !key.shift and !key.ctrl) target = first_selected();
+				else target = key.ctrl ? words ? previous_word(position) : start : previous(position);
+				break;
+			case KEY_RIGHT:
+				if (has_selection and !key.shift and !key.ctrl) target = last_selected();
+				else target = key.ctrl ? words ? next_word(position) : end : next(position);
+				break;
+			case KEY_HOME: target = key.ctrl ? 0 : start; break;
+			case KEY_END: target = key.ctrl ? int(content.length()) : end; break;
+			case KEY_UP:
+			case KEY_DOWN:
+			case KEY_PAGEUP:
+			case KEY_PAGEDOWN: {
+				bool up = key.code == KEY_UP or key.code == KEY_PAGEUP;
+				if (!lines) {
+					if (key.shift) target = up ? 0 : int(content.length());
+					else { // There is only one line, which is read again.
+						say(describe_part(content));
+						return true;
+					}
+					break;
+				}
+				if (wanted < 0) wanted = ui_character_count(content.substr(start, position - start));
+				wanted_column = wanted;
+				int steps = key.code == KEY_UP or key.code == KEY_DOWN ? 1 : 10;
+				while (steps > 0 and (up ? start > 0 : end < int(content.length()))) {
+					start = line_start(up ? start - 1 : end + 1);
+					end = line_end(start);
+					steps--;
+				}
+				target = start + ui_character_offset(content.substr(start, end - start), wanted);
+				if (line_start(position) == start) { // This was the first or last line already.
+					if (key.shift) target = up ? 0 : int(content.length());
+					else {
+						anchor = position;
+						play(ui_sound_edge);
+						speak_line();
+						return true;
+					}
+				}
+				break;
+			}
+			default:
+				wanted_column = wanted;
+				return false;
+		}
+		int old = position, old_anchor = anchor;
+		position = target;
+		if (key.shift) {
+			speak_selection(old, old_anchor);
+			return true;
+		}
+		anchor = position;
+		if (position == old) play(ui_sound_edge);
+		bool by_line = key.code == KEY_UP or key.code == KEY_DOWN or key.code == KEY_PAGEUP or key.code == KEY_PAGEDOWN;
+		if (by_line or lines and key.ctrl and (key.code == KEY_HOME or key.code == KEY_END)) speak_line();
+		else if (words and (key.code == KEY_LEFT or key.code == KEY_RIGHT)) speak_word();
+		else speak_character();
+		return true;
+	}
+
+	void speak_line() { say(describe_part(content.substr(line_start(position), line_end(position) - line_start(position)))); }
+	void speak_character() { say(describe_character(content.substr(position, next(position) - position))); }
+	void speak_word() {
+		string word = content.substr(position, next_word(position) - position).trim_whitespace();
+		say(ui_character_count(word) == 1 ? ui_character_name(word) : describe_part(word));
+	}
+
+	private bool handle_command(ui_key@ key) {
+		if (key.matches("a") and !key.shift) {
+			if (content.empty()) say(form_text("nothing to select"));
+			else {
+				select(0);
+				say(describe_value());
+			}
+		} else if (key.matches("c") and !key.shift) copy(false);
+		else if (key.matches("x") and !key.shift) copy(true);
+		else if (key.matches("v") and !key.shift) paste();
+		else if (key.matches("z") or key.matches("y") and !key.shift) {
+			if (read_only) return true;
+			bool back = key.matches("z") and !key.shift;
+			if (!(back ? undo() : redo())) {
+				play(ui_sound_error);
+				say(form_text(back ? "Nothing to undo" : "Nothing to redo"));
+				return true;
+			}
+			wanted_column = -1;
+			say(ui_join({form_text(back ? "Undone" : "Redone"), describe_value()}));
+			fire_change();
+		} else return false;
+		return true;
+	}
+	private bool copy(bool cut) {
+		if (password or cut and read_only) {
+			play(ui_sound_error);
+			say(form_text("Not allowed"));
+			return true;
+		}
+		if (!has_selection) {
+			say(form_text("Nothing selected"));
+			return true;
+		}
+		ui_form@ f = form;
+		if (@f != null) f.get_effective_input().set_clipboard(selected_text);
+		if (cut) replace(first_selected(), last_selected(), "");
+		say(form_text(cut ? "Cut Selected" : "Copied to clipboard"));
+		if (cut) fire_change();
+		return true;
+	}
+	private bool paste() {
+		ui_form@ f = form;
+		if (@f == null) return true;
+		string added = clean(f.get_effective_input().get_clipboard());
+		string problem;
+		if (read_only or !accepts(added)) problem = "Not allowed";
+		else if (added.empty()) problem = "clipboard empty";
+		else if (room() < ui_character_count(added)) problem = "clipboard data can't fit";
+		if (!problem.empty()) {
+			play(ui_sound_error);
+			say(form_text(problem));
+			return true;
+		}
+		replace(first_selected(), last_selected(), added);
+		say(form_text("Text Pasted"));
+		fire_change();
+		return true;
+	}
+	private void insert_line() {
+		if (!accepts("\n") or room() < 1) {
+			play(ui_sound_error);
+			return;
+		}
+		replace(first_selected(), last_selected(), "\n");
+		if (echo != ui_echo_none) say(form_text("New Line"));
+		fire_change();
+	}
+	private void erase(bool forward, bool word) {
+		if (read_only) {
+			play(ui_sound_error);
+			return;
+		}
+		int from = first_selected(), to = last_selected();
+		bool selection = from != to;
+		if (!selection) {
+			if (forward) to = !word ? next(to) : password ? int(content.length()) : next_word(to);
+			else from = !word ? previous(from) : password ? 0 : previous_word(from);
+		}
+		if (from == to) {
+			play(ui_sound_edge);
+			return;
+		}
+		string removed = content.substr(from, to - from);
+		replace(from, to, "", selection or word or forward ? 0 : 2);
+		if (selection) say(form_text("selection deleted"));
+		else if (forward) speak_character(); // What has moved to the cursor.
+		else say(word ? describe_part(removed) : describe_character(removed));
+		fire_change();
+	}
+	private void replace(int from, int to, const string&in added, int kind = 0) {
+		ui_edit@ last = undo_steps.length() > 0 ? undo_steps[undo_steps.length() - 1] : null;
+		string removed = content.substr(from, to - from);
+		redo_steps.resize(0);
+		if (kind == 1 and @last != null and last.kind == 1 and from == to and from == last.position + int(last.inserted.length()) and (character_class(from - 1) == 1 or character_class_of(added) != 1))
+			last.inserted += added;
+		else if (kind == 2 and @last != null and last.kind == 2 and to == last.position) {
+			last.position = from;
+			last.removed = removed + last.removed;
+		} else {
+			ui_edit e;
+			e.position = from;
+			e.cursor = position;
+			e.anchor = anchor;
+			e.removed = removed;
+			e.inserted = added;
+			e.kind = kind;
+			undo_steps.insert_last(e);
+			if (undo_steps.length() > 500) undo_steps.remove_at(0);
+		}
+		content = content.substr(0, from) + added + content.substr(to);
+		position = anchor = from + added.length();
+		wanted_column = -1;
+	}
+	private void speak_typed(const string&in added) {
+		bool characters = echo == ui_echo_characters or echo == ui_echo_characters_and_words;
+		if (characters) say(next_in(added, 0) == int(added.length()) ? describe_character(added) : describe_part(added));
+		if (password or echo != ui_echo_words and echo != ui_echo_characters_and_words or character_class_of(added) == 1) return;
+		int end = position - added.length();
+		int start = previous_word(end);
+		if (start < end and character_class(end - 1) == 1) say(content.substr(start, end - start));
+	}
+	// Speaks what has been selected or unselected by moving the cursor.
+	private void speak_selection(int old, int old_anchor) {
+		if (position == old) {
+			play(ui_sound_edge);
+			return;
+		}
+		string[] parts;
+		bool crossed = (old < anchor and position > anchor) or (old > anchor and position < anchor);
+		if (crossed) {
+			parts.insert_last(describe_between(old, anchor) + " " + form_text("Unselected"));
+			parts.insert_last(describe_between(anchor, position) + " " + form_text("Selected"));
+		} else {
+			bool more = abs(position - anchor) > abs(old - anchor);
+			parts.insert_last(describe_between(old, position) + " " + form_text(more ? "Selected" : "Unselected"));
+		}
+		say(ui_join(parts));
+	}
+	private string describe_between(int a, int b) const {
+		string part = a < b ? content.substr(a, b - a) : content.substr(b, a - b);
+		return next_in(part, 0) == int(part.length()) ? describe_character(part) : describe_part(part);
+	}
+	private string describe_character(const string&in character) const { return password and !character.empty() ? form_text("Star") : ui_character_name(character); }
+	private string describe_part(const string&in part) const {
+		if (part.empty()) return form_text("Blank");
+		if (password or has_selection and part.length() > 1024) return form_text("%0 characters", "" + ui_character_count(part));
+		return part.trim_whitespace().empty() ? form_text("Blank") : part;
+	}
+	private string clean(const string&in text) const {
+		string result = text.replace("\r\n", "\n").replace("\r", "\n");
+		return lines ? result : result.replace("\n", " ");
+	}
+	private int room() const { return max_length <= 0 ? 0x7fffffff : max_length - ui_character_count(content.substr(0, first_selected()) + content.substr(last_selected())); }
+	private int first_selected() const { return position < anchor ? position : anchor; }
+	private int last_selected() const { return position > anchor ? position : anchor; }
+	private int line_start(int from) const { return from <= 0 ? 0 : content.rfind("\n", from - 1) + 1; }
+	private int line_end(int from) const {
+		int result = content.find("\n", from);
+		return result < 0 ? int(content.length()) : result;
+	}
+	private int find_line(int number) const {
+		if (number < 1) return -1;
+		int start = 0;
+		while (--number > 0) {
+			start = content.find("\n", start) + 1;
+			if (start == 0) return -1;
+		}
+		return start;
+	}
+	// Only a small part of the text is copied, because it can be long.
+	private int next_in(const string&in text, int from) const { return from + ui_next_character(text.substr(from, 128), 0); }
+	private int next(int from) const { return from >= int(content.length()) ? int(content.length()) : from + ui_next_character(content.substr(from, 128), 0); }
+	private int previous(int from) const {
+		int start = from > 128 ? from - 128 : 0;
+		while (start > 0 and start < from and character_to_ascii(content[start]) & 0xc0 == 0x80) start++;
+		return start + ui_previous_character(content.substr(start, from - start), from - start);
+	}
+	// 0 for spaces, 1 for the characters of words, 2 for punctuation and 3 for the end of a line.
+	private int character_class(int at) const { return at < 0 or at >= int(content.length()) ? 3 : character_class_of(content.substr(at, 4)); }
+	private int character_class_of(const string&in text) const {
+		string c = text.substr(0, utf8size(text));
+		if (c == "\n") return 3;
+		if (c.is_whitespace()) return 0;
+		if (c == "_" or c == "'" or c == "\u2019" or c.is_alphanumeric()) return 1;
+		return c.length() == 1 and character_to_ascii(c) < 128 or c.is_punctuation() ? 2 : 1;
+	}
+	private int next_word(int from) const {
+		int length = content.length();
+		if (from >= length) return length;
+		int kind = character_class(from);
+		if (kind == 3) return from + 1;
+		while (from < length and kind != 0 and character_class(from) == kind) from = next(from);
+		while (from < length and character_class(from) == 0) from = next(from);
+		return from;
+	}
+	private int previous_word(int from) const {
+		if (from > 0 and content[from - 1] == "\n") return from - 1;
+		while (from > 0 and character_class(previous(from)) == 0) from = previous(from);
+		if (from == 0 or content[from - 1] == "\n") return from;
+		int kind = character_class(previous(from));
+		while (from > 0 and character_class(previous(from)) == kind) from = previous(from);
+		return from;
+	}
+}
+
+// Controls that belong together. The label is spoken when the focus enters the group, and the state of the group applies to all of them.
+class ui_group : ui_control {
+	protected ui_control@[] controls;
+	ui_group(const string&in label = "") {
+		super(label);
+		focusable = false;
+	}
+	int control_count { get const { return controls.length(); } }
+	ui_control@ get_control(int index) const { return index < 0 or index >= int(controls.length()) ? null : controls[index]; }
+	int index_of(const ui_control@ control) const {
+		for (uint i = 0; i < controls.length(); i++) {
+			if (@controls[i] == @control) return i;
+		}
+		return -1;
+	}
+	bool add(ui_control@ control, int position = -1) {
+		if (@control == null or @control.parent != null or cast<ui_form>(control) !is null or is_inside(control)) return false;
+		if (position < 0 or position > int(controls.length())) position = controls.length();
+		controls.insert_at(position, @control);
+		control.set_owner(this);
+		return true;
+	}
+	bool remove(ui_control@ control) {
+		int i = index_of(control);
+		if (i < 0) return false;
+		ui_form@ f = form;
+		if (@f != null) f.before_remove(control);
+		controls.remove_at(i);
+		control.set_owner(null);
+		return true;
+	}
+	void clear() {
+		while (controls.length() > 0) remove(controls[controls.length() - 1]);
+	}
+	ui_button@ add_button(const string&in label, ui_button_type type = ui_button_normal) {
+		ui_button control(label, type);
+		add(control);
+		return control;
+	}
+	ui_checkbox@ add_checkbox(const string&in label, bool checked = false) {
+		ui_checkbox control(label, checked);
+		add(control);
+		return control;
+	}
+	ui_text_field@ add_text_field(const string&in label, const string&in text = "", int flags = 0) {
+		ui_text_field control(label, text, flags);
+		add(control);
+		return control;
+	}
+	ui_list@ add_list(const string&in label, const string[]@ items = null) {
+		ui_list control(label, items);
+		add(control);
+		return control;
+	}
+	ui_slider@ add_slider(const string&in label, double value = 50, double minimum = 0, double maximum = 100, double step = 1) {
+		ui_slider control(label, value, minimum, maximum, step);
+		add(control);
+		return control;
+	}
+	ui_progress@ add_progress(const string&in label, double value = 0) {
+		ui_progress control(label, value);
+		add(control);
+		return control;
+	}
+	ui_label@ add_label(const string&in label, const string&in text = "") {
+		ui_label control(label, text);
+		add(control);
+		return control;
+	}
+	ui_group@ add_group(const string&in label) {
+		ui_group control(label);
+		add(control);
+		return control;
+	}
+	ui_tabs@ add_tabs(const string&in label = "") {
+		ui_tabs control(label);
+		add(control);
+		return control;
+	}
+	string describe_role() override { return plain_label.empty() and role.empty() ? "" : role_or("Group"); }
+	bool focus() override {
+		ui_form@ f = form;
+		if (@f == null) return false;
+		ui_control@[] all;
+		collect(all);
+		for (uint i = 0; i < all.length(); i++) {
+			if (all[i].can_focus()) return f.set_focus(all[i]);
+		}
+		return false;
+	}
+	void handle_shortcut(bool unique) override { focus(); }
+	void collect(ui_control@[]@ list) override {
+		list.insert_last(this);
+		for (uint i = 0; i < controls.length(); i++) controls[i].collect(list);
+	}
+}
+
+// The controls of one tab.
+class ui_page : ui_group {
+	ui_page(const string&in label = "") { super(label); }
+	string describe_role() override { return role_or("Page"); }
+	bool can_use_shortcut() override { return visible and is_enabled() and @parent != null and parent.is_shown(); }
+	void handle_shortcut(bool unique) override {
+		ui_tabs@ tabs = cast<ui_tabs>(parent);
+		if (@tabs != null) tabs.choose(tabs.index_of(this));
+	}
+}
+class ui_tabs : ui_control {
+	bool wrap = false;
+	private ui_page@[] pages;
+	private int current = -1;
+	ui_tabs(const string&in label = "") { super(label); }
+	int count { get const { return pages.length(); } }
+	int index {
+		get const { return current; }
+		set {
+			if (value >= 0 and value < int(pages.length())) current = value;
+		}
+	}
+	ui_page@ page { get const { return get_page(current); } }
+	ui_page@ get_page(int index) const { return index < 0 or index >= int(pages.length()) ? null : pages[index]; }
+	int index_of(const ui_control@ page) const {
+		for (uint i = 0; i < pages.length(); i++) {
+			if (@pages[i] == @page) return i;
+		}
+		return -1;
+	}
+	ui_page@ add_page(const string&in label) {
+		ui_page page(label);
+		page.set_owner(this);
+		pages.insert_last(page);
+		if (current < 0) current = 0;
+		return page;
+	}
+	bool remove_page(int index) {
+		ui_page@ page = get_page(index);
+		if (@page == null) return false;
+		ui_form@ f = form;
+		if (@f != null) f.before_remove(page);
+		pages.remove_at(index);
+		page.set_owner(null);
+		if (index < current or current >= int(pages.length())) current--;
+		return true;
+	}
+	// Changes the page as the user does, with the focus on the tabs.
+	bool choose(int index) {
+		ui_page@ p = get_page(index);
+		if (@p == null or !p.visible or !p.enabled) return false;
+		bool other = index != current;
+		current = index;
+		if (!focus()) return false;
+		if (other) fire_change();
+		return true;
+	}
+	// Goes to the next or previous page that can be shown.
+	bool move(int direction, bool around = false) {
+		int n = pages.length(), i = current;
+		for (int tried = 1; tried < n; tried++) {
+			i += direction;
+			if (i < 0 or i >= n) {
+				if (!around) return false;
+				i = (i + n) % n;
+			}
+			if (pages[i].visible and pages[i].enabled) return choose(i);
+		}
+		return false;
+	}
+	bool shows(const ui_control@ child) const override { return current >= 0 and @pages[current] == @child; }
+	bool can_focus() override { return pages.length() > 0 and ui_control::can_focus(); }
+	string describe_role() override { return ""; } // Spoken after the name of the page, such as "Sound, Tab".
+	string describe_value() override { return current < 0 ? "" : ui_join({pages[current].label, role_or("Tab"), pages[current].is_enabled() or !is_enabled() ? "" : form_text("Unavailable")}); }
+	string describe_position() override { return position_text(current, pages.length()); }
+	bool handle_key(ui_key@ key) override {
+		if (key.ctrl or key.alt) return false;
+		bool moved;
+		switch (key.code) {
+			case KEY_LEFT:
+			case KEY_UP: moved = move(-1, wrap); break;
+			case KEY_RIGHT:
+			case KEY_DOWN: moved = move(1, wrap); break;
+			case KEY_HOME: moved = go_to_end(1); break;
+			case KEY_END: moved = go_to_end(-1); break;
+			default: return false;
+		}
+		if (!moved) play(ui_sound_edge);
+		return true;
+	}
+	void collect(ui_control@[]@ list) override {
+		list.insert_last(this);
+		for (uint i = 0; i < pages.length(); i++) pages[i].collect(list);
+	}
+	private bool go_to_end(int direction) {
+		for (int i = direction > 0 ? 0 : int(pages.length()) - 1; i >= 0 and i < int(pages.length()) and i != current; i += direction) {
+			if (pages[i].visible and pages[i].enabled) return choose(i);
+		}
+		return false;
+	}
+}
+
+class ui_form : ui_group {
+	bool speak_positions = true; // "2 of 5" in lists and tabs.
+	bool speak_shortcuts = true;
+	bool skip_disabled = true; // Whether tab passes over disabled controls, as in Windows.
+	ui_speaker@ speaker; // If null, ui_default_speaker.
+	ui_input@ input; // If null, ui_default_input.
+	ui_key_callback@ on_key; // Called for each key first. Return true if the form shouldn't react to it.
+	ui_sound_callback@ on_sound;
+	ui_callback@ on_close;
+	string last_search;
+	private bool opened = false, was_opened = false;
+	private ui_control@ current; // Has the focus.
+	private ui_control@ entered; // Where the focus was, to know which groups have been entered.
+	private ui_control@ replacement; // Receives the focus after the focused control was removed.
+	private ui_button@ closed_by;
+	private ui_form@ dialog;
+	private bool key_pending = false; // Nothing has been spoken since the last key press.
+
+	ui_form(const string&in title = "") { super(title); }
+
+	bool is_open { get const { return opened; } }
+	ui_control@ focused_control { get const { return current; } }
+	ui_button@ result { get const { return closed_by; } } // The button that closed the form.
+	ui_form@ open_dialog { get const { return dialog; } }
+	ui_speaker@ get_effective_speaker() { return @speaker != null ? speaker : ui_get_speaker(); }
+	ui_input@ get_effective_input() { return @input != null ? input : ui_get_input(); }
+	string describe_role() override { return plain_label.empty() and role.empty() ? "" : role_or("Dialog"); }
+
+	void open(ui_control@ first = null) {
+		if (opened) return;
+		key_pending = true;
+		start(first);
+	}
+	private void start(ui_control@ first) {
+		opened = was_opened = true;
+		@closed_by = null;
+		@entered = null;
+		get_effective_input().flush(); // The key that opened the form isn't meant for it.
+		play(ui_sound_open);
+		if (@first == null or !first.can_focus()) @first = current;
+		if (@first == null or !first.can_focus()) @first = find_available(null);
+		@current = null;
+		if (@first != null) set_focus(first);
+		else speak(describe());
+	}
+	void close(ui_button@ button = null) {
+		if (!opened) return;
+		opened = false;
+		@closed_by = button;
+		@current = null;
+		@replacement = null;
+		if (@dialog != null) {
+			ui_form@ d = dialog;
+			@dialog = null;
+			d.close();
+		}
+		play(ui_sound_close);
+		if (@on_close != null) on_close(this);
+	}
+	// Call this in each pass of the game loop. Returns false once the form is closed.
+	bool update() {
+		if (!was_opened) open();
+		if (!opened) return false;
+		key_pending = false;
+		if (@dialog != null) {
+			ui_form@ d = dialog;
+			if (d.update()) return opened;
+			if (@dialog == @d) {
+				@dialog = null;
+				key_pending = d.key_pending;
+				if (opened) speak_focus();
+			}
+			return opened;
+		}
+		check_focus();
+		ui_input@ source = get_effective_input();
+		string text = source.get_text();
+		ui_key@[]@ keys = source.get_keys();
+		// Text comes first, because somebody who types fast presses enter after the last character.
+		if (!text.empty() and @current != null and current.is_enabled()) {
+			key_pending = true;
+			current.handle_text(text);
+		}
+		for (uint i = 0; i < keys.length() and opened and @dialog == null; i++) {
+			check_focus();
+			key_pending = true;
+			process_key(keys[i]);
+		}
+		if (opened and @dialog == null) check_focus();
+		return opened;
+	}
+	// Opens the form and waits until it is closed. Returns the button that closed it.
+	ui_button@ run(ui_control@ first = null) {
+		open(first);
+		while (opened) {
+			wait(5);
+			update();
+		}
+		wait(5); // So that the key that closed the form isn't seen by what comes next.
+		return closed_by;
+	}
+	// Opens another form on top of this one, which continues when that one is closed.
+	void show_dialog(ui_form@ form, ui_control@ first = null) {
+		if (!opened or @form == null or @form == @this or form.is_open) return;
+		if (@form.speaker == null) @form.speaker = speaker;
+		if (@form.input == null) @form.input = input;
+		if (@form.on_sound == null) @form.on_sound = on_sound;
+		@dialog = form;
+		form.key_pending = key_pending;
+		form.start(first);
+	}
+
+	void speak(const string&in text, bool interrupt = false) {
+		if (text.empty()) return;
+		if (key_pending) interrupt = true;
+		key_pending = false;
+		get_effective_speaker().speak(text, interrupt);
+	}
+	void stop_speaking() { get_effective_speaker().stop(); }
+	void speak_focus() { speak(@current != null ? current.describe() : describe()); }
+
+	bool set_focus(ui_control@ control, bool silent = false) {
+		if (@control == null or @control.form != @this or !control.can_focus()) return false;
+		ui_control@ old = current;
+		@current = control;
+		@replacement = null;
+		if (!opened) return true; // Spoken once the form opens.
+		if (@old != @control and @old != null and @old.on_blur != null) old.on_blur(old);
+		if (@current != @control or !opened) return true; // The callback has chosen another control.
+		control.handle_focus();
+		if (@old != null) play(ui_sound_focus);
+		string text = ui_join({describe_entered(control), control.describe()});
+		@entered = control;
+		if (!silent) speak(text);
+		if (@control.on_focus != null) control.on_focus(control);
+		return true;
+	}
+	// Moves the focus as the tab key does.
+	bool move_focus(int direction = 1) {
+		ui_control@[] all, order;
+		collect(all);
+		int position = -1;
+		for (uint i = 0; i < all.length(); i++) {
+			if (!all[i].can_focus()) continue;
+			if (@all[i] == @current) position = order.length();
+			order.insert_last(all[i]);
+		}
+		int n = order.length();
+		if (n == 0) {
+			play(ui_sound_error);
+			return false;
+		}
+		position = position < 0 ? direction < 0 ? n - 1 : 0 : position + direction;
+		if (position < 0 or position >= n) {
+			position = (position + n) % n;
+			if (n > 1) play(ui_sound_wrap);
+		}
+		return set_focus(order[position]);
+	}
+	// Focuses the first available control behind another one, which doesn't need to be available itself.
+	bool focus_after(ui_control@ control) { return set_focus(find_available(control)); }
+	ui_button@ get_default_button() { return find_button(false); }
+	ui_button@ get_cancel_button() { return find_button(true); }
+	bool shows(const ui_control@ child) const override { return true; }
+
+	// Called by containers.
+	void before_remove(ui_control@ control) {
+		if (@entered != null and entered.is_inside(control)) @entered = control.parent;
+		if (@replacement != null and replacement.is_inside(control)) @replacement = find_available(replacement, control);
+		if (@current == null or !current.is_inside(control)) return;
+		@replacement = find_available(current, control);
+		@current = null;
+	}
+
+	private ui_button@ find_button(bool cancel) {
+		ui_control@[] all;
+		collect(all);
+		for (uint i = 0; i < all.length(); i++) {
+			ui_button@ b = cast<ui_button>(all[i]);
+			if (@b != null and (cancel ? b.is_cancel : b.is_default)) return b;
+		}
+		return null;
+	}
+	// Finds the nearest control that can be focused, first behind the given one and then before it.
+	private ui_control@ find_available(ui_control@ start, ui_control@ without = null) {
+		ui_control@[] all;
+		collect(all);
+		int position = 0, n = all.length();
+		for (int i = 0; i < n; i++) {
+			if (@all[i] == @start) position = i;
+		}
+		for (int i = position; i < n; i++) {
+			if (all[i].can_focus() and (@without == null or !all[i].is_inside(without))) return all[i];
+		}
+		for (int i = position - 1; i >= 0; i--) {
+			if (all[i].can_focus() and (@without == null or !all[i].is_inside(without))) return all[i];
+		}
+		return null;
+	}
+	// The focused control may have been removed, hidden or disabled by the script.
+	private void check_focus() {
+		if (@current != null and current.can_focus()) return;
+		ui_control@ next = find_available(@current != null ? current : replacement);
+		@replacement = null;
+		if (@next != null) {
+			set_focus(next);
+			return;
+		}
+		@current = null;
+	}
+	private string describe_entered(ui_control@ control) {
+		string[] parts;
+		for (ui_control@ p = control.parent; @p != null; @p = p.parent) {
+			if (@entered != null and entered.is_inside(p)) break;
+			if (cast<ui_group>(p) is null or @entered != null and @p.parent == @entered) continue; // Tabs have just spoken the name of their page.
+			parts.insert_at(0, p.describe());
+		}
+		return ui_join(parts);
+	}
+	private void process_key(ui_key@ key) {
+		if (@on_key != null and on_key(this, key)) return;
+		if (key.code == KEY_LCTRL or key.code == KEY_RCTRL) {
+			if (!key.repeated) stop_speaking();
+			return;
+		}
+		if (key.code == KEY_TAB) {
+			if (key.alt) return;
+			if (key.ctrl) move_tab(key.shift ? -1 : 1);
+			else move_focus(key.shift ? -1 : 1);
+			return;
+		}
+		if (key.alt and !key.ctrl and !(key.right_alt and @current != null and current.accepts_text())) {
+			if (!key.repeated) use_shortcut(key);
+			return;
+		}
+		if (@current != null and current.is_enabled() and current.handle_key(key)) return;
+		if (key.alt) return;
+		switch (key.code) {
+			case KEY_ESCAPE:
+			case KEY_AC_BACK:
+				if (!key.repeated) press(get_cancel_button());
+				break;
+			case KEY_RETURN:
+			case KEY_NUMPAD_ENTER: {
+				if (key.repeated) break;
+				ui_button@ b = get_default_button();
+				if (@b != null) press(b);
+				else if (@current != null) current.activate();
+				break;
+			}
+			case KEY_PAGEUP:
+			case KEY_PAGEDOWN:
+				if (key.ctrl) move_tab(key.code == KEY_PAGEUP ? -1 : 1);
+				break;
+		}
+		if (@current == null or !current.is_enabled() or !current.can_find()) return;
+		if (key.ctrl and key.matches("f") and !key.repeated or key.code == KEY_F3 and last_search.empty()) show_dialog(ui_find_dialog(current));
+		else if (key.code == KEY_F3) {
+			if (current.find(last_search, key.shift ? -1 : 1)) {
+				current.speak_value();
+				current.fire_change();
+			} else {
+				play(ui_sound_error);
+				speak(form_text("nothing found"));
+			}
+		}
+	}
+	private void press(ui_button@ button) {
+		if (@button == null) return;
+		if (button.is_enabled()) button.activate();
+		else play(ui_sound_error);
+	}
+	private void move_tab(int direction) {
+		ui_tabs@ tabs;
+		for (ui_control@ c = current; @c != null and @tabs == null; @c = c.parent) @tabs = cast<ui_tabs>(c);
+		if (@tabs == null) {
+			ui_control@[] all;
+			collect(all);
+			for (uint i = 0; i < all.length() and @tabs == null; i++) {
+				if (all[i].can_focus()) @tabs = cast<ui_tabs>(all[i]);
+			}
+		}
+		if (@tabs != null) tabs.move(direction, true);
+	}
+	private void use_shortcut(ui_key@ key) {
+		ui_control@[] all, matching;
+		collect(all);
+		int next = -1;
+		bool behind = false;
+		for (uint i = 0; i < all.length(); i++) {
+			if (@all[i] == @current) behind = true;
+			if (@all[i] == @this or !key.matches(all[i].shortcut) or !all[i].can_use_shortcut()) continue;
+			if (behind and next < 0 and @all[i] != @current) next = matching.length();
+			matching.insert_last(all[i]);
+		}
+		if (matching.length() > 0) matching[next < 0 ? 0 : next].handle_shortcut(matching.length() == 1);
+	}
+}
+
+// The dialog of control+f.
+class ui_find_dialog : ui_form {
+	private ui_control@ target;
+	private ui_text_field@ wanted;
+	private ui_button@ previous_button;
+	ui_find_dialog(ui_control@ target) {
+		super(form_text("Find"));
+		@this.target = target;
+		@wanted = add_text_field(form_text("search text"), target.form.last_search);
+		ui_button@ next = add_button(form_text("find &next"), ui_button_default);
+		@previous_button = add_button(form_text("find &previous"));
+		add_button(form_text("Cancel"), ui_button_cancel);
+		next.closes = false;
+		@next.on_activate = ui_callback(this.search);
+		@previous_button.on_activate = ui_callback(this.search);
+	}
+	void search(ui_control@ button) {
+		ui_form@ f = target.form;
+		if (@f == null) {
+			close();
+			return;
+		}
+		if (wanted.text.empty()) {
+			speak(form_text("enter some text to search for"));
+			wanted.focus();
+			return;
+		}
+		f.last_search = wanted.text;
+		if (target.find(wanted.text, @button == @previous_button ? -1 : 1)) {
+			close();
+			target.fire_change();
+			return;
+		}
+		play(ui_sound_error);
+		speak(form_text("nothing found"));
+		wanted.focus();
+	}
+}

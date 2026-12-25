@@ -30,7 +30,7 @@ How a sound becomes quieter with distance. See Audio and 3D Spatialization Tutor
 The object that mixes all sounds and sends the result to the sound card. NVGT creates one for you, `sound_default_engine`, and most games never need another. See Audio and 3D Spatialization Tutorial.
 
 ### Audio form
-A dialog made of buttons, text fields, lists and other controls that is operated by ear and keyboard. It comes from the include form.nvgt. See User Interface and Accessibility Tutorial.
+A dialog made of buttons, text fields, lists and other controls that is operated by ear and keyboard. The include audio_ui.nvgt provides it, and form.nvgt is its predecessor. See Audio Forms Tutorial and User Interface and Accessibility Tutorial.
 
 ### BGT
 The Blastbay Gaming Toolkit, an older engine for audio games on Windows that is no longer developed. NVGT follows its example, and many scripts can be converted. See Upgrading From BGT.

@@ -4,6 +4,8 @@ An audio form: a dialog made of controls that are operated with the keyboard and
 `audio_form();`
 
 ## Remarks:
+For new scripts, the class `ui_form` of audio_ui.nvgt is recommended instead.
+
 A new form is inactive. Call `create_window` before anything else, and `reset` if you want to empty the form and use it again.
 
 In the documentation of the methods, `control_index` is always the number that was returned when the control was created. When a method can't do its work, it returns false if it returns a bool, -1 if it returns a number, and an empty string or array if it returns one of those. The reason is then available from `get_last_error`. The usual reasons are:

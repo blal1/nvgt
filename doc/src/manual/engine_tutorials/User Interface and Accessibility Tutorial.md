@@ -547,6 +547,8 @@ void main() {
 
 Menus are good for choices. When the player should type something or change several settings at once, use a form. It works like a dialog of the operating system: tab moves between the controls, and each control is announced with its name, type and value. Form.nvgt contains the class `audio_form`.
 
+In a new script, consider audio_ui.nvgt instead. It is the successor of form.nvgt, with controls that are objects. The Audio Forms Tutorial introduces it. This section describes `audio_form`, which you will find in many existing scripts.
+
 ### Basic Form with Controls
 
 Using a form takes these steps:

@@ -94,7 +94,7 @@ void main() {
 
 ## Include Files
 
-* form.bgt is form.nvgt, with the same class `audio_form`.
+* form.bgt is form.nvgt, with the same class `audio_form`. For new forms, audio_ui.nvgt is recommended.
 * dynamic_menu.bgt is bgt_dynamic_menu.nvgt, with the same class `dynamic_menu`. For new menus use menu.nvgt, which has a class `menu` with more features.
 * sound_pool.bgt is sound_pool.nvgt.
 * logger.bgt, number_speaker.bgt and soundtrack.bgt are logger.nvgt, number_speaker.nvgt and soundtrack.nvgt.

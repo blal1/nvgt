@@ -3,6 +3,8 @@ This include provides the `audio_form` class, which builds dialogs out of famili
 
 `#include "form.nvgt"`
 
+For new scripts, audio_ui.nvgt is recommended instead. Its controls are objects with public properties and callbacks, everything it says can be translated, text is handled by characters, and tabs, undo and controls of your own are supported. This include stays for scripts that use it already, and both can be used together. See Audio Forms and Moving from form.nvgt.
+
 ## The life of a form
 1. Show a game window with `show_window`, because key presses only reach your program while it has a focused window. `create_window` can do this for you if you pass it a title.
 2. Call `create_window` on the form. Until then the form is inactive and every other method fails.

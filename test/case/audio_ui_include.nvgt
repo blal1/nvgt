@@ -1,0 +1,1209 @@
+// Drives the forms of audio_ui.nvgt with an input, clipboard and voice of its own, so nothing is spoken, no window is shown and no key is simulated. AI-generated.
+#include "audio_ui.nvgt"
+#include "form.nvgt" // Both can be used together.
+#include "i18n.nvgt"
+
+const int ui_shift = 1, ui_ctrl = 2, ui_alt = 4, ui_altgr = 8, ui_held = 16;
+class ui_test_device : ui_input, ui_speaker {
+	ui_key@[] keys;
+	string text, clipboard, spoken, sounds;
+	int flushes = 0, stops = 0;
+	ui_key@[]@ get_keys() {
+		ui_key@[] result = keys;
+		keys.resize(0);
+		return result;
+	}
+	string get_text() {
+		string result = text;
+		text = "";
+		return result;
+	}
+	void flush() { flushes++; keys.resize(0); text = ""; }
+	string get_clipboard() { return clipboard; }
+	void set_clipboard(const string&in text) { clipboard = text; }
+	// An interruption is written as > and a pause as a bar.
+	void speak(const string&in text, bool interrupt) { spoken += (interrupt ? ">" : "|") + text; }
+	void stop() { stops++; }
+	void sound(ui_form@ f, ui_sound_type type) { sounds += type + " "; }
+	void queue(int code, int modifiers = 0) {
+		ui_key key(code, modifiers & ui_shift != 0, modifiers & ui_ctrl != 0, modifiers & (ui_alt | ui_altgr) != 0);
+		key.right_alt = modifiers & ui_altgr != 0;
+		key.repeated = modifiers & ui_held != 0;
+		keys.insert_last(key);
+	}
+}
+ui_test_device@ ui_device;
+ui_form@ ui_test_form(const string&in title = "") {
+	@ui_device = ui_test_device();
+	ui_form f(title);
+	@f.input = ui_device;
+	@f.speaker = ui_device;
+	return f;
+}
+string ui_said() {
+	string result = ui_device.spoken;
+	ui_device.spoken = "";
+	return result;
+}
+string ui_press(ui_form@ f, int code, int modifiers = 0) {
+	ui_device.spoken = "";
+	ui_device.queue(code, modifiers);
+	f.update();
+	return ui_said();
+}
+string ui_type(ui_form@ f, const string&in text) {
+	ui_device.spoken = "";
+	ui_device.text = text;
+	f.update();
+	return ui_said();
+}
+void ui_same(const string&in found, const string&in expected) { assert(found == expected, "[" + found + "] instead of [" + expected + "]"); }
+
+int ui_events;
+string ui_event_log;
+void ui_log_focus(ui_control@ c) { ui_event_log += "focus " + c.label + ";"; }
+void ui_log_blur(ui_control@ c) { ui_event_log += "blur " + c.label + ";"; }
+void ui_log_change(ui_control@ c) { ui_event_log += "change " + c.label + ";"; }
+void ui_log_activate(ui_control@ c) { ui_event_log += "activate " + c.label + ";"; }
+
+void test_ui_dialog() {
+	ui_form@ f = ui_test_form("Login");
+	f.description = "Welcome.";
+	ui_text_field@ name = f.add_text_field("&Name:");
+	ui_checkbox@ keep = f.add_checkbox("&Remember me", true);
+	ui_button@ ok = f.add_button("&OK", ui_button_default), cancel = f.add_button("Cancel", ui_button_cancel), help = f.add_button("Help");
+	assert(!f.is_open);
+	assert(f.update() and f.is_open and ui_device.flushes == 1);
+	ui_same(ui_said(), ">Login, Dialog, Welcome. Name: Edit, Blank, Alt+N");
+	assert(f.focused_control is name and name.focused and !ok.focused);
+	ui_same(ui_type(f, "J"), ">Capital J");
+	ui_type(f, "o");
+	assert(name.text == "Jo" and name.was_changed() and !name.was_changed());
+	ui_same(ui_press(f, KEY_TAB), ">Remember me, Check Box, Checked, Alt+R");
+	ui_same(ui_press(f, KEY_TAB), ">OK, Button, Alt+O");
+	ui_same(ui_press(f, KEY_TAB), ">Cancel, Button");
+	ui_same(ui_press(f, KEY_TAB), ">Help, Button");
+	assert(f.update()); // Nothing happens without a key.
+	ui_same(ui_said(), "");
+	ui_press(f, KEY_SPACE);
+	assert(help.was_activated() and !help.was_activated() and f.is_open); // An ordinary button doesn't close the form.
+	ui_same(ui_press(f, KEY_TAB), ">Name: Edit, Jo Selected, Alt+N");
+	ui_same(ui_press(f, KEY_TAB, ui_shift), ">Help, Button");
+	ui_same(ui_press(f, KEY_TAB, ui_alt), "");
+	keep.focus();
+	ui_device.queue(KEY_RETURN);
+	assert(!f.update() and !f.is_open);
+	assert(ok.was_activated() and !cancel.was_activated() and f.result is ok);
+	assert(!f.update()); // Stays closed until it is opened again.
+	f.open(name);
+	assert(f.result is null);
+	ui_device.queue(KEY_ESCAPE);
+	assert(!f.update());
+	assert(f.result is cancel);
+	f.open();
+	f.close();
+	assert(f.result is null);
+}
+
+void test_ui_run() {
+	ui_form@ f = ui_test_form("Run");
+	ui_button@ yes = f.add_button("Yes", ui_button_default);
+	f.speaker.stop();
+	// The keys must arrive after the form has been opened, which forgets the earlier ones.
+	@f.on_sound = function(ui_form@ f, ui_sound_type type) { if (type == ui_sound_open) ui_device.queue(KEY_RETURN); };
+	assert(f.run() is yes);
+}
+
+void test_ui_enter_and_escape() {
+	ui_form@ f = ui_test_form();
+	ui_checkbox@ box = f.add_checkbox("Box");
+	ui_button@ other = f.add_button("Other"), hidden = f.add_button("Hidden", ui_button_cancel);
+	hidden.visible = false;
+	f.open();
+	ui_press(f, KEY_RETURN); // Without a default button, enter activates what is focused.
+	assert(box.was_activated() and !box.checked and f.is_open);
+	ui_button@ ok = f.add_button("OK", ui_button_default);
+	ok.enabled = false;
+	ui_press(f, KEY_RETURN);
+	assert(!ok.was_activated() and !box.was_activated() and f.is_open);
+	ok.enabled = true;
+	other.focus();
+	ui_press(f, KEY_RETURN); // The focused button is pressed rather than the default one.
+	assert(other.was_activated() and !ok.was_activated());
+	ui_press(f, KEY_RETURN, ui_held);
+	ui_press(f, KEY_SPACE, ui_held);
+	ui_press(f, KEY_ESCAPE, ui_held);
+	assert(!other.was_activated() and f.is_open);
+	// Escape reaches a hidden button, but not a disabled one.
+	hidden.enabled = false;
+	ui_press(f, KEY_ESCAPE);
+	assert(f.is_open);
+	hidden.enabled = true;
+	ui_press(f, KEY_ESCAPE);
+	assert(!f.is_open and f.result is hidden);
+	f.open();
+	ui_press(f, KEY_AC_BACK);
+	assert(!f.is_open);
+	// Whatever was pressed after the key that closed the form is dropped.
+	f.open(ok);
+	ui_device.queue(KEY_SPACE);
+	ui_device.queue(KEY_SPACE);
+	f.update();
+	assert(ok.was_activated() and !f.is_open);
+}
+
+void test_ui_empty_form() {
+	ui_form@ f = ui_test_form("Nothing");
+	f.open();
+	ui_same(ui_said(), ">Nothing, Dialog");
+	int[] keys = {KEY_TAB, KEY_RETURN, KEY_ESCAPE, KEY_SPACE, KEY_UP, KEY_F3, KEY_PAGEUP};
+	for (uint i = 0; i < keys.length(); i++) {
+		ui_press(f, keys[i]);
+		ui_press(f, keys[i], ui_ctrl);
+		ui_press(f, keys[i], ui_alt);
+	}
+	ui_type(f, "abc");
+	assert(f.update() and f.focused_control is null);
+	ui_button@ b = f.add_button("New");
+	f.update(); // Takes the first control that can be focused.
+	assert(b.focused);
+	b.visible = false;
+	f.update();
+	assert(f.focused_control is null);
+}
+
+void test_ui_labels_and_shortcuts() {
+	ui_button b("Save && &quit");
+	assert(b.label == "Save & quit" and b.shortcut == "q");
+	b.label = "&\u00c9diter";
+	assert(b.label == "\u00c9diter" and b.shortcut == "\u00e9");
+	b.label = "end&";
+	assert(b.label == "end" and b.shortcut == "");
+	b.label = "";
+	assert(b.label == "" and b.shortcut == "");
+	ui_form@ f = ui_test_form();
+	ui_text_field@ field = f.add_text_field("&Text");
+	ui_checkbox@ box = f.add_checkbox("&Box");
+	ui_button@ go = f.add_button("&Go"), first = f.add_button("&Double"), second = f.add_button("&Double"), hidden = f.add_button("&Hidden"), disabled = f.add_button("&Off");
+	hidden.visible = false;
+	disabled.enabled = false;
+	f.open();
+	ui_same(ui_press(f, KEY_B, ui_alt), ">Box, Check Box, Checked, Alt+B"); // The only control with this shortcut is used at once.
+	assert(box.checked and box.focused and box.was_changed());
+	ui_press(f, KEY_B, ui_alt | ui_held);
+	assert(box.checked);
+	ui_same(ui_press(f, KEY_G, ui_alt), ">Go, Button, Alt+G");
+	assert(go.was_activated());
+	ui_press(f, KEY_D, ui_alt); // Several controls share this one, so it only moves the focus.
+	assert(first.focused and !first.was_activated());
+	ui_press(f, KEY_D, ui_alt);
+	assert(second.focused);
+	ui_press(f, KEY_D, ui_alt);
+	assert(first.focused and !first.was_activated() and !second.was_activated());
+	ui_press(f, KEY_H, ui_alt);
+	ui_press(f, KEY_O, ui_alt);
+	ui_press(f, KEY_G, ui_alt | ui_ctrl);
+	assert(first.focused and !hidden.was_activated() and !disabled.was_activated() and !go.was_activated());
+	// The right alt key types characters in a text field, and is a normal alt key elsewhere.
+	ui_press(f, KEY_G, ui_altgr);
+	assert(go.was_activated());
+	field.focus();
+	ui_press(f, KEY_G, ui_altgr);
+	assert(field.focused and !go.was_activated());
+	// The keys of the layout count, not their position.
+	go.label = "&\u0416go";
+	ui_key key(KEY_SEMICOLON, alt: true);
+	key.character = "\u0436";
+	ui_device.keys.insert_last(key);
+	f.update();
+	assert(go.was_activated());
+	ui_key command(KEY_C, ctrl: true);
+	command.character = "\u0441";
+	assert(command.matches("c") and command.matches("\u0441") and !command.matches("") and !command.matches("d"));
+	f.speak_shortcuts = false;
+	ui_said();
+	field.focus();
+	ui_same(ui_said(), "|Text, Edit, Blank");
+	// The shortcut of something that can't be focused leads to what follows it.
+	ui_label@ note = f.add_label("&Note");
+	note.focusable = false;
+	ui_button@ last = f.add_button("Last");
+	ui_press(f, KEY_N, ui_alt);
+	assert(last.focused);
+}
+
+void test_ui_events() {
+	ui_form@ f = ui_test_form();
+	ui_checkbox@ a = f.add_checkbox("a");
+	ui_button@ b = f.add_button("b");
+	ui_control@[] all = {a, b};
+	for (uint i = 0; i < all.length(); i++) {
+		@all[i].on_focus = ui_log_focus;
+		@all[i].on_blur = ui_log_blur;
+		@all[i].on_change = ui_log_change;
+		@all[i].on_activate = ui_log_activate;
+	}
+	@f.on_close = function(c) { ui_event_log += "close;"; };
+	ui_event_log = "";
+	f.open();
+	ui_press(f, KEY_SPACE);
+	ui_press(f, KEY_TAB);
+	ui_press(f, KEY_SPACE);
+	a.checked = false; // Changes by the script are no events.
+	f.close();
+	f.close();
+	ui_same(ui_event_log, "focus a;change a;blur a;focus b;activate b;close;");
+	assert(a.was_changed() and !a.was_changed() and b.was_activated() and !a.was_activated());
+	// What a callback says waits until the control has been spoken.
+	@a.on_change = function(c) { c.say("Changed"); };
+	f.open(a);
+	ui_same(ui_press(f, KEY_SPACE), ">Checked|Changed");
+	// So does what the script says when it finds out by itself, unless nothing has been spoken yet.
+	ui_press(f, KEY_F5);
+	f.speak("one");
+	f.speak("two");
+	ui_same(ui_said(), ">one|two");
+	ui_press(f, KEY_F5);
+	f.update();
+	f.speak("later");
+	ui_same(ui_said(), "|later");
+	// A callback can move the focus, close the form and open it again.
+	@a.on_change = function(c) { c.form.speak("Go on"); c.form.move_focus(); };
+	ui_same(ui_press(f, KEY_SPACE), ">Not Checked|Go on|b, Button");
+	@b.on_activate = function(c) { ui_form@ f = c.form; f.close(); f.open(); };
+	ui_press(f, KEY_SPACE);
+	assert(f.is_open and a.focused);
+	@a.on_blur = function(c) { c.form.close(); };
+	ui_press(f, KEY_TAB);
+	assert(!f.is_open and !b.focused);
+	// The first keys go to the script.
+	@f.on_key = function(ui_form@ f, ui_key@ key) { return key.code == KEY_TAB; };
+	f.open(a);
+	ui_press(f, KEY_TAB);
+	assert(a.focused);
+	ui_press(f, KEY_LCTRL);
+	assert(ui_device.stops == 1);
+}
+
+void test_ui_disabled_and_removed_controls() {
+	ui_form@ f = ui_test_form();
+	ui_button@ a = f.add_button("a"), b = f.add_button("b"), c = f.add_button("c");
+	f.open();
+	b.enabled = false;
+	ui_press(f, KEY_TAB);
+	assert(c.focused);
+	assert(!b.focus() and !b.can_focus());
+	b.activate();
+	assert(!b.was_activated());
+	f.skip_disabled = false;
+	ui_same(ui_press(f, KEY_TAB, ui_shift), ">b, Button, Unavailable");
+	ui_press(f, KEY_SPACE);
+	ui_press(f, KEY_RETURN);
+	assert(!b.was_activated());
+	b.enabled = true;
+	// The focused control is disabled in its own callback.
+	f.skip_disabled = true;
+	@b.on_activate = function(c) { c.enabled = false; c.say("Done"); };
+	ui_same(ui_press(f, KEY_SPACE), ">Done|c, Button");
+	assert(c.focused);
+	c.visible = false; // The last one, so the focus goes back.
+	f.update();
+	ui_same(ui_said(), "|a, Button");
+	c.visible = b.enabled = true;
+	// Or removed there.
+	@b.on_activate = function(c) { cast<ui_group>(c.parent).remove(c); };
+	b.closes = true;
+	b.focus();
+	ui_device.queue(KEY_SPACE);
+	assert(!f.update()); // The button still closes the form.
+	assert(b.parent is null and b.form is null and !b.focus() and f.control_count == 2);
+	f.open(c);
+	assert(f.remove(c) and !f.remove(c));
+	f.update();
+	assert(a.focused);
+	// The one behind a removed control is next, and may disappear as well.
+	ui_button@ d = f.add_button("d"), e = f.add_button("e"), g = f.add_button("g");
+	d.focus();
+	f.remove(d);
+	f.remove(e);
+	f.update();
+	assert(g.focused);
+	f.clear();
+	assert(f.control_count == 0);
+	assert(f.update() and f.focused_control is null);
+	assert(f.add(d, 0) and f.add(e, 0) and f.get_control(0) is e and f.index_of(d) == 1);
+	assert(!f.add(d) and !f.add(null) and !f.add(f) and !f.add(ui_form("x")));
+	assert(f.get_control(-1) is null and f.get_control(2) is null);
+	f.update();
+	assert(e.focused);
+	ui_checkbox@ box = f.add_checkbox("box");
+	box.read_only = true;
+	ui_said();
+	box.focus();
+	ui_same(ui_said(), "|box, Check Box, Read Only, Not Checked");
+	ui_press(f, KEY_SPACE);
+	assert(!box.checked and !box.was_changed());
+}
+
+void test_ui_groups() {
+	ui_form@ f = ui_test_form("Options");
+	ui_button@ first = f.add_button("first");
+	ui_group@ noise = f.add_group("&Sound");
+	ui_checkbox@ music = noise.add_checkbox("Music"), effects = noise.add_checkbox("Effects");
+	ui_group@ inner = noise.add_group("Speech");
+	ui_slider@ rate = inner.add_slider("Rate");
+	ui_group@ plain = f.add_group("");
+	ui_button@ last = plain.add_button("last");
+	f.open();
+	assert(!noise.add(noise) and !inner.add(noise) and !inner.add(f));
+	assert(rate.form is f and rate.parent is inner and rate.is_inside(noise) and !rate.is_inside(plain));
+	ui_same(ui_press(f, KEY_TAB), ">Sound, Group, Alt+S, Music, Check Box, Not Checked");
+	ui_same(ui_press(f, KEY_TAB), ">Effects, Check Box, Not Checked");
+	ui_same(ui_press(f, KEY_TAB), ">Speech, Group, Rate, Slider, 50");
+	ui_same(ui_press(f, KEY_TAB, ui_shift), ">Effects, Check Box, Not Checked");
+	ui_press(f, KEY_TAB);
+	ui_same(ui_press(f, KEY_TAB), ">last, Button");
+	ui_same(ui_press(f, KEY_TAB, ui_shift), ">Sound, Group, Alt+S, Speech, Group, Rate, Slider, 50");
+	ui_press(f, KEY_TAB);
+	ui_press(f, KEY_S, ui_alt);
+	assert(music.focused);
+	noise.enabled = false;
+	assert(!music.is_enabled() and !rate.is_enabled() and music.enabled);
+	f.update();
+	assert(last.focused);
+	noise.enabled = true;
+	rate.focus();
+	inner.visible = false;
+	f.update();
+	assert(last.focused and !rate.is_shown());
+	inner.visible = true;
+	rate.focus();
+	f.remove(noise); // With everything in it.
+	f.update();
+	assert(last.focused and rate.form is null and music.parent is noise);
+	ui_press(f, KEY_TAB);
+	assert(first.focused);
+}
+
+void test_ui_tabs_control() {
+	ui_form@ f = ui_test_form("Settings");
+	ui_tabs@ tabs = f.add_tabs();
+	assert(tabs.index == -1 and tabs.page is null and !tabs.can_focus() and !tabs.move(1));
+	ui_page@ noise = tabs.add_page("&Sound"), keys = tabs.add_page("Keys"), game = tabs.add_page("&Game");
+	ui_slider@ volume = noise.add_slider("Volume");
+	ui_checkbox@ repeat = keys.add_checkbox("Repeat");
+	ui_button@ ok = f.add_button("OK");
+	f.open();
+	ui_same(ui_said(), ">Settings, Dialog, Sound, Tab, 1 of 3");
+	ui_same(ui_press(f, KEY_TAB), ">Volume, Slider, 50");
+	ui_press(f, KEY_TAB);
+	assert(ok.focused);
+	ui_same(ui_press(f, KEY_TAB, ui_shift), ">Sound, Page, Alt+S, Volume, Slider, 50");
+	ui_same(ui_press(f, KEY_TAB, ui_ctrl), ">Keys, Tab, 2 of 3"); // From within a page as well.
+	assert(tabs.focused and tabs.index == 1 and tabs.was_changed() and !volume.is_shown() and !volume.focus());
+	ui_press(f, KEY_TAB);
+	assert(repeat.focused);
+	ui_same(ui_press(f, KEY_TAB, ui_ctrl | ui_shift), ">Sound, Tab, 1 of 3");
+	ui_same(ui_press(f, KEY_LEFT), "");
+	ui_same(ui_press(f, KEY_PAGEUP, ui_ctrl), ">Game, Tab, 3 of 3");
+	ui_same(ui_press(f, KEY_RIGHT), "");
+	tabs.wrap = true;
+	ui_same(ui_press(f, KEY_RIGHT), ">Sound, Tab, 1 of 3");
+	ui_press(f, KEY_END);
+	assert(tabs.index == 2);
+	ui_press(f, KEY_HOME);
+	assert(tabs.index == 0);
+	keys.enabled = false;
+	ui_press(f, KEY_RIGHT);
+	assert(tabs.page is game);
+	ok.focus();
+	ui_press(f, KEY_S, ui_alt); // Shortcuts also reach the pages that aren't shown.
+	assert(tabs.page is noise and tabs.focused);
+	volume.focus();
+	assert(tabs.remove_page(0) and !tabs.remove_page(5) and tabs.count == 2 and tabs.index == 0);
+	f.update();
+	assert(!volume.focused and f.focused_control !is null);
+	tabs.remove_page(0);
+	tabs.remove_page(0);
+	f.update();
+	assert(tabs.index == -1 and ok.focused);
+}
+
+void test_ui_list() {
+	ui_form@ f = ui_test_form();
+	ui_list@ l = f.add_list("Items");
+	f.open();
+	ui_same(ui_said(), ">Items, List, Empty");
+	int[] keys = {KEY_UP, KEY_DOWN, KEY_HOME, KEY_END, KEY_PAGEUP, KEY_PAGEDOWN};
+	for (uint i = 0; i < keys.length(); i++) ui_same(ui_press(f, keys[i]), ">Empty");
+	ui_press(f, KEY_SPACE);
+	ui_type(f, "a");
+	assert(l.index == -1 and l.item is null and l.text == "" and l.id == "" and l.get_selected_items().length() == 0 and !l.remove_item(0));
+	l.add_items({"Sword", "shield", "bow", "Armor", "\u00c9p\u00e9e", "shovel"});
+	l.search_timeout = 40;
+	assert(l.index == 0 and l.count == 6 and l.text == "Sword" and l.get_selected_items()[0] == 0);
+	ui_same(ui_press(f, KEY_DOWN), ">shield, 2 of 6");
+	assert(l.was_changed());
+	ui_same(ui_press(f, KEY_END), ">shovel, 6 of 6");
+	ui_same(ui_press(f, KEY_DOWN), "");
+	l.repeat_at_edge = true;
+	ui_same(ui_press(f, KEY_DOWN), ">shovel, 6 of 6");
+	l.wrap = true;
+	ui_same(ui_press(f, KEY_DOWN), ">Sword, 1 of 6");
+	ui_same(ui_press(f, KEY_UP), ">shovel, 6 of 6");
+	ui_press(f, KEY_PAGEDOWN); // Doesn't wrap.
+	assert(l.index == 5);
+	f.speak_positions = false;
+	ui_same(ui_press(f, KEY_HOME), ">Sword");
+	// First letters. The same one again goes to the next item.
+	ui_same(ui_type(f, "s"), ">shield");
+	ui_same(ui_type(f, "S"), ">shovel");
+	ui_same(ui_type(f, "s"), ">Sword");
+	wait(60);
+	ui_type(f, "s");
+	ui_type(f, "h");
+	assert(l.text == "shield"); // It still fits, so it stays.
+	ui_type(f, "o");
+	assert(l.text == "shovel");
+	wait(60);
+	ui_same(ui_type(f, "\u00e9"), ">\u00c9p\u00e9e");
+	wait(60);
+	ui_same(ui_type(f, "x"), "");
+	assert(l.text == "\u00c9p\u00e9e");
+	wait(60);
+	// Changes by the script keep the focus on the same item.
+	l.was_changed();
+	assert(l.add_item("first", "id1", false, 0) == 0 and l.index == 5 and l.find_id("id1") == 0 and l.find_id("no") == -1);
+	assert(l.remove_item(0) and l.text == "\u00c9p\u00e9e");
+	assert(l.remove_item(4) and l.text == "shovel");
+	assert(l.remove_item(4) and l.text == "Armor" and !l.was_changed());
+	l.index = 100;
+	assert(l.index == 3);
+	l.index = -1;
+	assert(l.item is null);
+	ui_same(ui_press(f, KEY_DOWN), ">Sword");
+	l.index = -1;
+	ui_same(ui_press(f, KEY_UP), ">Armor");
+	assert(l.get_item(0).text == "Sword" and l.get_item(4) is null and l.get_item(-1) is null);
+	l.clear();
+	assert(l.index == -1 and l.count == 0);
+	// Enter is left to the default button, unless the list has a use for it.
+	l.add_item("one");
+	ui_press(f, KEY_RETURN);
+	assert(l.was_activated());
+	ui_button@ ok = f.add_button("OK", ui_button_default);
+	ok.closes = false;
+	ui_press(f, KEY_RETURN);
+	assert(!l.was_activated() and ok.was_activated());
+	@l.on_activate = ui_log_activate;
+	ui_event_log = "";
+	ui_press(f, KEY_RETURN);
+	assert(ui_event_log == "activate Items;" and !ok.was_activated());
+}
+
+void test_ui_list_search_with_spaces() {
+	ui_form@ f = ui_test_form();
+	ui_list@ l = f.add_list("", {"a b", "a c", "aa", "b"});
+	l.checkable = true;
+	l.search_timeout = 5000;
+	f.open();
+	ui_type(f, "a");
+	assert(l.index == 1);
+	ui_device.text = " ";
+	ui_press(f, KEY_SPACE); // A part of the name rather than a command.
+	ui_type(f, "b");
+	assert(l.index == 0 and l.get_checked_items().length() == 0);
+	ui_press(f, KEY_END); // Moving ends the search.
+	ui_device.text = " ";
+	ui_same(ui_press(f, KEY_SPACE), ">Checked");
+	ui_type(f, "a");
+	ui_type(f, "a");
+	assert(l.text == "aa"); // This item begins with both.
+}
+
+void test_ui_list_checking_and_selecting() {
+	ui_form@ f = ui_test_form();
+	ui_list@ l = f.add_list("Toppings", {"a1", "b2", "c3", "d4"});
+	l.checkable = true;
+	l.check(3);
+	l.check(9);
+	f.open();
+	ui_same(ui_said(), ">Toppings, List, a1, Not Checked, 1 of 4");
+	ui_same(ui_press(f, KEY_SPACE), ">Checked");
+	assert(l.was_changed() and l.item.checked);
+	ui_press(f, KEY_SPACE, ui_held);
+	assert(l.item.checked);
+	ui_same(ui_press(f, KEY_END), ">d4, Checked, 4 of 4");
+	int[]@ checked = l.get_checked_items();
+	assert(checked.length() == 2 and checked[0] == 0 and checked[1] == 3);
+	ui_same(ui_press(f, KEY_SPACE), ">Not Checked");
+	l.checkable = false;
+	l.multiselect = true;
+	l.index = 0;
+	f.speak_positions = false;
+	ui_same(ui_press(f, KEY_DOWN, ui_shift), ">b2, Selected");
+	ui_press(f, KEY_DOWN, ui_shift);
+	assert(l.get_selected_items().length() == 3);
+	ui_press(f, KEY_UP, ui_shift);
+	assert(l.get_selected_items().length() == 2 and l.index == 1);
+	ui_same(ui_press(f, KEY_END, ui_ctrl), ">d4, Unselected");
+	ui_same(ui_press(f, KEY_SPACE, ui_ctrl), ">Selected");
+	assert(l.get_selected_items().length() == 3);
+	ui_same(ui_press(f, KEY_UP, ui_ctrl), ">c3, Unselected");
+	ui_same(ui_press(f, KEY_UP), ">b2"); // Without control, only this one is selected.
+	assert(l.get_selected_items().length() == 1 and l.get_selected_items()[0] == 1);
+	ui_same(ui_press(f, KEY_A, ui_ctrl), ">All items selected");
+	assert(l.get_selected_items().length() == 4);
+	l.index = 2;
+	assert(l.remove_item(2) and l.index == 2 and l.get_selected_items().length() == 1);
+}
+
+void test_ui_slider_and_progress() {
+	ui_form@ f = ui_test_form();
+	ui_slider@ s = f.add_slider("Volume", 50, 0, 100, 5);
+	s.suffix = " Percent";
+	f.open();
+	ui_same(ui_said(), ">Volume, Slider, 50 Percent");
+	ui_same(ui_press(f, KEY_RIGHT), ">55 Percent");
+	ui_press(f, KEY_UP);
+	assert(s.value == 60 and s.was_changed());
+	ui_press(f, KEY_LEFT);
+	ui_press(f, KEY_DOWN);
+	assert(s.value == 50);
+	ui_press(f, KEY_PAGEUP);
+	assert(s.value == 60);
+	ui_press(f, KEY_PAGEDOWN);
+	ui_press(f, KEY_HOME);
+	assert(s.value == 0);
+	s.was_changed();
+	ui_same(ui_press(f, KEY_LEFT), ">0 Percent");
+	assert(!s.was_changed());
+	ui_same(ui_press(f, KEY_END), ">100 Percent");
+	ui_press(f, KEY_RIGHT);
+	assert(s.value == 100);
+	s.value = 500;
+	assert(s.value == 100);
+	s.value = -1;
+	assert(s.value == 0);
+	s.maximum = 1;
+	s.step = 0.1;
+	s.suffix = "";
+	ui_press(f, KEY_RIGHT);
+	ui_press(f, KEY_RIGHT);
+	ui_same(ui_press(f, KEY_RIGHT), ">0.3");
+	@s.formatter = function(value) { return value > 0.35 ? "high" : "low"; };
+	ui_same(ui_press(f, KEY_RIGHT), ">high");
+	ui_progress@ p = f.add_progress("Loading");
+	ui_said();
+	p.value = 5;
+	ui_same(ui_said(), "");
+	p.value = 12.7;
+	ui_same(ui_said(), "|12 Percent");
+	p.announce_every = 0;
+	p.value = 200;
+	ui_same(ui_said(), "");
+	assert(p.value == 100);
+	p.focus();
+	ui_same(ui_said(), "|Loading, Progress Bar, 100 Percent");
+}
+
+void test_ui_label_control() {
+	ui_form@ f = ui_test_form();
+	ui_label@ l = f.add_label("Status", "ready");
+	f.open();
+	ui_same(ui_said(), ">Status, ready");
+	ui_same(ui_press(f, KEY_UP), ">ready");
+	l.text = "busy";
+	ui_same(ui_said(), "");
+	l.live = true;
+	l.text = "done";
+	l.text = "done";
+	ui_same(ui_said(), "|done");
+	l.visible = false;
+	l.text = "hidden";
+	ui_same(ui_said(), "");
+}
+
+void test_ui_text_typing() {
+	ui_form@ f = ui_test_form();
+	ui_text_field@ t = f.add_text_field("Text");
+	f.open();
+	ui_same(ui_type(f, "a"), ">a");
+	ui_same(ui_type(f, " "), ">Space");
+	ui_same(ui_type(f, "\u00e9"), ">\u00e9");
+	ui_same(ui_type(f, "\u00c9"), ">Capital \u00c9");
+	ui_same(ui_type(f, "."), ">Dot");
+	ui_same(ui_type(f, "xyz"), ">xyz"); // Several at once.
+	assert(t.text == "a \u00e9\u00c9.xyz" and t.cursor == 8 and t.length == 8);
+	t.text = "";
+	t.echo = ui_echo_none;
+	ui_same(ui_type(f, "ab"), "");
+	t.echo = ui_echo_words;
+	ui_same(ui_type(f, "c"), "");
+	ui_same(ui_type(f, " "), ">abc");
+	ui_same(ui_type(f, " "), "");
+	t.echo = ui_echo_characters_and_words;
+	ui_type(f, "d");
+	ui_same(ui_type(f, ","), ">Comma|d");
+	// Limits count characters and not bytes.
+	t.echo = ui_echo_characters;
+	t.text = "";
+	t.max_length = 3;
+	ui_type(f, "\u00e9\u00e9\u00e9\u00e9");
+	assert(t.text == "\u00e9\u00e9\u00e9");
+	ui_same(ui_type(f, "x"), ">Maximum length reached");
+	assert(!t.insert("x"));
+	t.select(1, 2);
+	ui_type(f, "xy"); // What replaces the selection must fit.
+	assert(t.text == "\u00e9x\u00e9" and t.cursor == 2);
+	t.text = "12345";
+	assert(t.text == "123");
+	t.max_length = 0;
+	t.text = "";
+	t.allowed_characters = "0123456789\u00e9";
+	ui_same(ui_type(f, "a"), ">Not allowed");
+	ui_type(f, "4\u00e9");
+	ui_type(f, "\u00e8"); // Shares its first byte with an allowed one.
+	assert(t.text == "4\u00e9");
+	t.allowed_characters = "";
+	t.disallowed_characters = "4";
+	ui_type(f, "4");
+	ui_type(f, "5");
+	assert(t.text == "4\u00e95" and !t.insert("14") and t.insert("1"));
+	t.text = "a\r\nb\nc";
+	assert(t.text == "a b c" and t.line_count == 1);
+	t.read_only = true;
+	t.was_changed();
+	ui_type(f, "x");
+	ui_press(f, KEY_BACK);
+	ui_press(f, KEY_DELETE);
+	ui_press(f, KEY_X, ui_ctrl);
+	ui_press(f, KEY_V, ui_ctrl);
+	ui_press(f, KEY_Z, ui_ctrl);
+	assert(t.text == "a b c" and !t.was_changed());
+	ui_said();
+	t.focus();
+	ui_same(ui_said(), ">Text, Edit, Read Only, a b c Selected");
+}
+
+void test_ui_text_moving() {
+	ui_form@ f = ui_test_form();
+	ui_text_field@ t = f.add_text_field("Text");
+	f.open();
+	int[] keys = {KEY_LEFT, KEY_RIGHT, KEY_HOME, KEY_END, KEY_UP, KEY_DOWN};
+	for (uint i = 0; i < keys.length(); i++) {
+		ui_same(ui_press(f, keys[i]), ">Blank");
+		ui_press(f, keys[i], ui_ctrl);
+		ui_press(f, keys[i], ui_shift);
+		ui_press(f, keys[i], ui_shift | ui_ctrl);
+	}
+	int[] edits = {KEY_BACK, KEY_DELETE};
+	for (uint i = 0; i < edits.length(); i++) {
+		ui_same(ui_press(f, edits[i]), "");
+		ui_same(ui_press(f, edits[i], ui_ctrl), "");
+	}
+	ui_same(ui_press(f, KEY_A, ui_ctrl), ">nothing to select");
+	assert(t.text == "" and t.cursor == 0 and !t.has_selection);
+	t.text = "Caf\u00e9, don't  stop";
+	assert(t.cursor == 17);
+	ui_same(ui_press(f, KEY_HOME), ">Capital C");
+	ui_same(ui_press(f, KEY_LEFT), ">Capital C");
+	ui_same(ui_press(f, KEY_RIGHT), ">a");
+	ui_same(ui_press(f, KEY_RIGHT, ui_ctrl), ">Comma"); // To the end of the word, as the comma is one of its own.
+	assert(t.cursor == 4);
+	ui_same(ui_press(f, KEY_LEFT), ">\u00e9");
+	ui_same(ui_press(f, KEY_RIGHT), ">Comma");
+	ui_same(ui_press(f, KEY_RIGHT, ui_ctrl), ">don't");
+	ui_same(ui_press(f, KEY_RIGHT, ui_ctrl), ">stop");
+	ui_same(ui_press(f, KEY_RIGHT, ui_ctrl), ">Blank");
+	ui_same(ui_press(f, KEY_LEFT, ui_ctrl), ">stop");
+	ui_same(ui_press(f, KEY_LEFT, ui_ctrl), ">don't");
+	ui_same(ui_press(f, KEY_LEFT, ui_ctrl), ">Comma");
+	ui_same(ui_press(f, KEY_LEFT, ui_ctrl), ">Caf\u00e9");
+	assert(t.cursor == 0);
+	ui_same(ui_press(f, KEY_DOWN), ">Caf\u00e9, don't  stop"); // Reads the only line and doesn't move.
+	assert(t.cursor == 0);
+	ui_same(ui_press(f, KEY_END), ">Blank");
+	t.cursor = 100;
+	assert(t.cursor == 17);
+	t.cursor = -5;
+	assert(t.cursor == 0);
+}
+
+void test_ui_text_lines() {
+	ui_form@ f = ui_test_form();
+	ui_text_field@ t = f.add_text_field("Story", "first \u00e9t\u00e9\r\n\r\nthird line\rx", ui_multiline);
+	f.open();
+	ui_same(ui_said(), ">Story, Edit, Multi Line, first \u00e9t\u00e9");
+	assert(t.multiline and t.text == "first \u00e9t\u00e9\n\nthird line\nx" and t.line_count == 4 and t.cursor == 0);
+	t.cursor = 8;
+	ui_same(ui_press(f, KEY_DOWN), ">Blank");
+	assert(t.line == 2 and t.column == 1);
+	ui_same(ui_press(f, KEY_DOWN), ">third line");
+	assert(t.line == 3 and t.column == 9); // The column is remembered across short lines.
+	ui_same(ui_press(f, KEY_DOWN), ">x");
+	assert(t.column == 2);
+	ui_same(ui_press(f, KEY_DOWN), ">x");
+	assert(t.line == 4);
+	ui_press(f, KEY_UP);
+	assert(t.column == 9);
+	ui_same(ui_press(f, KEY_HOME), ">t");
+	ui_same(ui_press(f, KEY_END), ">Blank");
+	ui_same(ui_press(f, KEY_RIGHT), ">x");
+	assert(t.line == 4 and t.column == 1);
+	ui_same(ui_press(f, KEY_HOME, ui_ctrl), ">first \u00e9t\u00e9");
+	ui_same(ui_press(f, KEY_UP), ">first \u00e9t\u00e9");
+	ui_same(ui_press(f, KEY_PAGEDOWN), ">x");
+	ui_same(ui_press(f, KEY_PAGEUP), ">first \u00e9t\u00e9");
+	ui_same(ui_press(f, KEY_END, ui_ctrl), ">x");
+	assert(t.cursor == t.length);
+	assert(t.move_to(3, 3) and t.cursor == 13 and !t.move_to(5) and !t.move_to(0) and t.cursor == 13);
+	assert(t.get_line(1) == "first \u00e9t\u00e9" and t.get_line(2) == "" and t.get_line(4) == "x" and t.get_line(5) == "");
+	assert(t.move_to(1, 99) and t.column == 10);
+	// Words stop at the ends of lines.
+	ui_same(ui_press(f, KEY_RIGHT, ui_ctrl), ">Blank");
+	ui_same(ui_press(f, KEY_RIGHT, ui_ctrl), ">third");
+	ui_same(ui_press(f, KEY_LEFT, ui_ctrl), ">Blank");
+	ui_press(f, KEY_LEFT, ui_ctrl);
+	ui_same(ui_press(f, KEY_LEFT, ui_ctrl), ">\u00e9t\u00e9");
+	// Enter
+	t.text = "ab";
+	t.cursor = 1;
+	ui_same(ui_press(f, KEY_RETURN), ">New Line");
+	assert(t.text == "a\nb" and t.line == 2 and t.column == 1);
+	ui_same(ui_press(f, KEY_BACK), ">Blank");
+	assert(t.text == "ab");
+	ui_button@ ok = f.add_button("OK", ui_button_default);
+	ok.closes = false;
+	ui_press(f, KEY_RETURN, ui_ctrl);
+	assert(ok.was_activated() and t.text == "ab");
+	t.enter_inserts_line = false;
+	ui_press(f, KEY_RETURN);
+	assert(ok.was_activated() and t.text == "ab");
+	ui_press(f, KEY_RETURN, ui_shift);
+	assert(t.text == "a\nb");
+	t.enter_inserts_line = true;
+	t.read_only = true;
+	ui_press(f, KEY_RETURN);
+	assert(ok.was_activated() and t.text == "a\nb");
+	// The last line can be empty.
+	t.text = "a\n";
+	ui_same(ui_press(f, KEY_DOWN), ">Blank");
+	assert(t.line == 2 and t.line_count == 2);
+}
+
+void test_ui_text_selection() {
+	ui_form@ f = ui_test_form();
+	ui_text_field@ t = f.add_text_field("Text", "one two three", ui_multiline);
+	f.open();
+	ui_same(ui_press(f, KEY_RIGHT, ui_shift), ">o Selected");
+	ui_same(ui_press(f, KEY_RIGHT, ui_shift | ui_ctrl), ">ne  Selected");
+	assert(t.selected_text == "one " and t.selection_start == 0 and t.selection_end == 4 and t.cursor == 4);
+	ui_same(ui_press(f, KEY_LEFT, ui_shift), ">Space Unselected");
+	ui_same(ui_press(f, KEY_END, ui_shift), ">" + " two three Selected");
+	ui_same(ui_press(f, KEY_HOME, ui_shift), ">one two three Unselected");
+	assert(!t.has_selection);
+	ui_same(ui_press(f, KEY_LEFT, ui_shift), "");
+	t.select(4, 7);
+	ui_same(ui_press(f, KEY_HOME, ui_shift), ">two Unselected, one  Selected"); // Across the point where it began.
+	assert(t.selected_text == "one ");
+	t.select(4, 7);
+	ui_same(ui_press(f, KEY_RIGHT), ">Space"); // Goes to the end of the selection, and left to its start.
+	assert(t.cursor == 7 and !t.has_selection);
+	t.select(4, 7);
+	ui_same(ui_press(f, KEY_LEFT), ">t");
+	assert(t.cursor == 4);
+	t.select(4, 7);
+	ui_same(ui_type(f, "2"), ">2");
+	assert(t.text == "one 2 three");
+	t.select(4, 6);
+	ui_same(ui_press(f, KEY_BACK), ">selection deleted");
+	assert(t.text == "one three" and t.cursor == 4);
+	ui_same(ui_press(f, KEY_A, ui_ctrl), ">one three Selected");
+	ui_same(ui_press(f, KEY_DELETE), ">selection deleted");
+	assert(t.text == "");
+	t.text = "ab\ncd\nef";
+	t.cursor = 4;
+	ui_same(ui_press(f, KEY_UP, ui_shift), ">b\nc Selected");
+	ui_press(f, KEY_UP, ui_shift);
+	assert(t.selected_text == "ab\nc");
+	t.cursor = 7;
+	ui_press(f, KEY_DOWN, ui_shift);
+	assert(t.selected_text == "f");
+	t.text = string("x") * 2000;
+	ui_same(ui_press(f, KEY_A, ui_ctrl), ">2000 characters Selected");
+	ui_text_field@ single = f.add_text_field("Single", "one two");
+	single.focus();
+	assert(single.selected_text == "one two");
+	ui_press(f, KEY_DOWN);
+	assert(single.has_selection);
+	single.cursor = 3;
+	ui_press(f, KEY_UP, ui_shift);
+	assert(single.selected_text == "one");
+	single.cursor = 3;
+	ui_press(f, KEY_DOWN, ui_shift);
+	assert(single.selected_text == " two");
+	single.select_on_focus = false;
+	single.cursor = 0;
+	single.focus();
+	assert(!single.has_selection);
+}
+
+void test_ui_text_deleting_and_undo() {
+	ui_form@ f = ui_test_form();
+	ui_text_field@ t = f.add_text_field("Text", "caf\u00e9 noir, tr\u00e8s");
+	f.open(); // Everything is selected.
+	t.cursor = 100;
+	ui_same(ui_press(f, KEY_BACK, ui_ctrl), ">tr\u00e8s");
+	ui_same(ui_press(f, KEY_BACK), ">Space");
+	ui_same(ui_press(f, KEY_BACK), ">Comma");
+	assert(t.text == "caf\u00e9 noir");
+	t.cursor = 3;
+	ui_same(ui_press(f, KEY_DELETE), ">Space"); // What is now at the cursor.
+	assert(t.text == "caf noir" and t.cursor == 3);
+	ui_same(ui_press(f, KEY_DELETE, ui_ctrl), ">n");
+	assert(t.text == "cafnoir");
+	ui_press(f, KEY_DELETE, ui_ctrl);
+	assert(t.text == "caf");
+	ui_same(ui_press(f, KEY_DELETE), "");
+	t.was_changed();
+	ui_same(ui_press(f, KEY_Z, ui_ctrl), ">Undone, cafnoir");
+	assert(t.was_changed());
+	ui_press(f, KEY_Z, ui_ctrl);
+	ui_press(f, KEY_Z, ui_ctrl);
+	assert(t.text == "caf\u00e9 noir" and t.cursor == 3);
+	ui_press(f, KEY_Z, ui_ctrl); // Both presses of backspace.
+	assert(t.text == "caf\u00e9 noir, ");
+	ui_press(f, KEY_Z, ui_ctrl);
+	assert(t.text == "caf\u00e9 noir, tr\u00e8s" and !t.can_undo);
+	ui_same(ui_press(f, KEY_Z, ui_ctrl), ">Nothing to undo");
+	for (int i = 0; i < 5; i++) ui_press(f, i % 2 == 0 ? KEY_Y : KEY_Z, i % 2 == 0 ? ui_ctrl : ui_ctrl | ui_shift);
+	assert(t.text == "caf" and !t.can_redo);
+	ui_same(ui_press(f, KEY_Y, ui_ctrl), ">Nothing to redo");
+	// Typing is undone word by word, and new input ends what can be redone.
+	t.text = "";
+	string typed = "ab cd";
+	for (uint i = 0; i < typed.length(); i++) ui_type(f, typed.substr(i, 1));
+	assert(t.undo() and t.text == "ab " and t.undo() and t.text == "" and t.redo() and t.text == "ab ");
+	ui_type(f, "x");
+	assert(!t.can_redo and t.text == "ab x");
+	t.select(0, 2);
+	ui_type(f, "y");
+	assert(t.text == "y x" and t.undo() and t.text == "ab x" and t.selected_text == "ab");
+	t.text = "new";
+	assert(!t.can_undo and !t.undo() and !t.redo());
+}
+
+void test_ui_text_clipboard() {
+	ui_form@ f = ui_test_form();
+	ui_text_field@ t = f.add_text_field("Text", "h\u00e9llo world");
+	f.open();
+	t.cursor = 0;
+	ui_same(ui_press(f, KEY_C, ui_ctrl), ">Nothing selected");
+	t.select(0, 5);
+	ui_same(ui_press(f, KEY_C, ui_ctrl), ">Copied to clipboard");
+	assert(ui_device.clipboard == "h\u00e9llo" and t.has_selection);
+	ui_same(ui_press(f, KEY_X, ui_ctrl), ">Cut Selected");
+	assert(t.text == " world" and t.was_changed());
+	ui_press(f, KEY_END);
+	ui_same(ui_press(f, KEY_V, ui_ctrl), ">Text Pasted");
+	assert(t.text == " worldh\u00e9llo" and t.cursor == 11);
+	t.select(0, 1);
+	ui_press(f, KEY_DELETE, ui_shift);
+	assert(ui_device.clipboard == " " and t.text == "worldh\u00e9llo");
+	t.select(0, 5);
+	ui_press(f, KEY_INSERT, ui_ctrl);
+	ui_press(f, KEY_END);
+	ui_press(f, KEY_INSERT, ui_shift);
+	assert(t.text == "worldh\u00e9lloworld");
+	ui_device.clipboard = "a\r\nb";
+	t.select(0);
+	ui_press(f, KEY_V, ui_ctrl);
+	assert(t.text == "a b");
+	ui_device.clipboard = "";
+	ui_same(ui_press(f, KEY_V, ui_ctrl), ">clipboard empty");
+	ui_device.clipboard = "12345";
+	t.max_length = 6;
+	ui_same(ui_press(f, KEY_V, ui_ctrl), ">clipboard data can't fit");
+	t.max_length = 0;
+	t.disallowed_characters = "3";
+	ui_same(ui_press(f, KEY_V, ui_ctrl), ">Not allowed");
+	assert(t.text == "a b");
+	ui_press(f, KEY_V, ui_ctrl | ui_alt); // Typed with the right alt key in some layouts.
+	assert(t.text == "a b");
+}
+
+void test_ui_password() {
+	ui_form@ f = ui_test_form();
+	ui_text_field@ t = f.add_text_field("Password", "", ui_password);
+	t.echo = ui_echo_characters_and_words;
+	f.open();
+	ui_same(ui_said(), ">Password, Edit, Protected, Blank");
+	string all = ui_type(f, "s") + ui_type(f, "\u00e9") + ui_type(f, " ") + ui_type(f, "Q");
+	ui_same(all, ">Star>Star>Star>Star");
+	assert(t.text == "s\u00e9 Q");
+	int[] keys = {KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_HOME, KEY_END, KEY_A, KEY_C, KEY_X, KEY_Z, KEY_Y, KEY_BACK, KEY_Z, KEY_DELETE};
+	string spoken;
+	for (int m = 0; m < 4; m++) {
+		for (uint i = 0; i < keys.length(); i++) spoken += ui_press(f, keys[i], m);
+		t.text = "s\u00e9 Q";
+		t.focus();
+		spoken += ui_said();
+	}
+	assert(ui_device.clipboard == "");
+	spoken = spoken.replace("Star", "").replace("Selected", "").replace("Unselected", "").replace("selection deleted", "").replace("Password, Edit, Protected", "").replace("Nothing selected", "");
+	assert(spoken.find("\u00e9") < 0 and spoken.find("Q") < 0 and spoken.find("Space") < 0, spoken); // The content is never spoken.
+	t.text = "s\u00e9 Q";
+	t.cursor = 4;
+	ui_same(ui_press(f, KEY_LEFT, ui_ctrl), ">Star"); // The start, as words would give away where the spaces are.
+	assert(t.cursor == 0);
+	ui_same(ui_press(f, KEY_UP), ">4 characters");
+	ui_press(f, KEY_DELETE, ui_ctrl);
+	assert(t.text == "");
+}
+
+void test_ui_unicode_characters() {
+	// A letter with a combining accent, a thumb with a skin tone, a family, a heart with a variation selector and two flags.
+	string accent = "e\u0301", thumb = "\U0001F44D\U0001F3FD", family = "\U0001F468\u200D\U0001F469\u200D\U0001F467", heart = "\u2764\uFE0F", flags = "\U0001F1EB\U0001F1F7\U0001F1E9\U0001F1EA";
+	string all = "a" + accent + thumb + family + "b" + heart + flags + "\u4F60";
+	assert(all.length() == 1 + 3 + 8 + 18 + 1 + 6 + 16 + 3);
+	assert(ui_character_count(all) == 9 and ui_character_count("") == 0);
+	ui_form@ f = ui_test_form();
+	ui_text_field@ t = f.add_text_field("Text", all);
+	f.open();
+	t.cursor = 0;
+	string[] order = {accent, thumb, family, "b", heart, flags.substr(0, 8), flags.substr(8), "\u4F60"};
+	for (uint i = 0; i < order.length(); i++) ui_same(ui_press(f, KEY_RIGHT), ">" + order[i]);
+	ui_same(ui_press(f, KEY_RIGHT), ">Blank");
+	assert(t.cursor == 9);
+	for (int i = int(order.length()) - 1; i >= 0; i--) ui_same(ui_press(f, KEY_LEFT), ">" + order[i]);
+	ui_same(ui_press(f, KEY_LEFT), ">a");
+	assert(t.cursor == 0);
+	t.cursor = 9;
+	for (int i = int(order.length()) - 1; i >= 0; i--) ui_same(ui_press(f, KEY_BACK), ">" + order[i]);
+	assert(t.text == "a");
+	// Damaged text must not break anything.
+	t.text = "\xc3";
+	ui_press(f, KEY_LEFT);
+	ui_press(f, KEY_RIGHT);
+	t.text = "a\xe2\x82" + "b\x80\x80";
+	for (int i = 0; i < 8; i++) ui_press(f, KEY_LEFT);
+	for (int i = 0; i < 8; i++) ui_press(f, KEY_RIGHT);
+	for (int i = 0; i < 8; i++) ui_press(f, KEY_BACK);
+	assert(t.text == "");
+}
+
+void test_ui_find() {
+	ui_form@ f = ui_test_form();
+	ui_text_field@ t = f.add_text_field("Text", "Un \u00c9T\u00c9\ndeux\nun \u00e9t\u00e9", ui_multiline);
+	ui_list@ l = f.add_list("List", {"Red apple", "Pear", "Green Apple"});
+	assert(t.find("\u00e9t\u00e9") and t.line == 1 and t.column == 4);
+	assert(t.find("\u00e9t\u00e9") and t.line == 3);
+	assert(t.find("un", -1) and t.line == 3 and t.column == 1);
+	assert(t.find("un", -1) and t.cursor == 0);
+	assert(t.find("un", -1) and t.line == 3); // Continues at the other end.
+	assert(!t.find("deus") and !t.find("") and t.line == 3);
+	assert(l.find("apple") and l.index == 2 and l.find("APPLE") and l.index == 0 and !l.find("red") and !l.find("x"));
+	t.cursor = 0;
+	f.open();
+	ui_same(ui_press(f, KEY_F, ui_ctrl), ">Find, Dialog, search text, Edit, Blank");
+	ui_form@ d = f.open_dialog;
+	assert(d !is null and d.is_open);
+	ui_same(ui_press(f, KEY_RETURN), ">enter some text to search for|search text, Edit, Blank");
+	ui_type(f, "zzz");
+	ui_same(ui_press(f, KEY_RETURN), ">nothing found|search text, Edit, zzz Selected");
+	ui_type(f, "deux");
+	ui_same(ui_press(f, KEY_RETURN), ">Text, Edit, Multi Line, deux");
+	assert(f.open_dialog is null and t.focused and t.line == 2);
+	ui_same(ui_press(f, KEY_F3), ">nothing found");
+	f.last_search = "\u00e9t\u00e9";
+	ui_same(ui_press(f, KEY_F3), ">un \u00e9t\u00e9");
+	ui_same(ui_press(f, KEY_F3, ui_shift), ">Un \u00c9T\u00c9");
+	ui_press(f, KEY_F, ui_ctrl);
+	ui_same(ui_press(f, KEY_ESCAPE), ">Text, Edit, Multi Line, Un \u00c9T\u00c9");
+	ui_press(f, KEY_TAB);
+	f.last_search = "pear";
+	ui_same(ui_press(f, KEY_F3), ">Pear, 2 of 3");
+	l.searchable = false;
+	ui_press(f, KEY_F, ui_ctrl);
+	assert(f.open_dialog is null);
+}
+
+void test_ui_dialogs_on_top() {
+	ui_form@ f = ui_test_form("Main");
+	ui_button@ erase = f.add_button("Erase");
+	ui_button@ other = f.add_button("Other");
+	ui_form d("Sure?");
+	ui_button@ yes = d.add_button("Yes", ui_button_default);
+	d.add_button("No", ui_button_cancel);
+	f.show_dialog(d);
+	assert(!d.is_open); // Not before the form itself.
+	f.open();
+	f.show_dialog(f);
+	assert(f.open_dialog is null);
+	ui_said();
+	f.show_dialog(d);
+	ui_same(ui_said(), "|Sure? Dialog, Yes, Button");
+	assert(d.speaker is ui_device);
+	ui_same(ui_press(f, KEY_TAB), ">No, Button");
+	assert(erase.focused and !other.focused);
+	ui_same(ui_press(f, KEY_ESCAPE), ">Erase, Button");
+	assert(f.is_open and !d.is_open and f.open_dialog is null and d.result !is yes);
+	f.show_dialog(d);
+	@d.on_close = function(c) { c.say("Erased"); };
+	ui_same(ui_press(f, KEY_RETURN), ">Erased|Erase, Button");
+	assert(d.result is yes);
+	f.show_dialog(d);
+	f.close();
+	assert(!d.is_open);
+}
+
+class ui_test_dial : ui_control {
+	int number = 5;
+	ui_test_dial(const string&in label) { super(label); }
+	string describe_role() override { return "Dial"; }
+	string describe_value() override { return number; }
+	bool handle_key(ui_key@ key) override {
+		if (key.code != KEY_EQUALS) return false;
+		number++;
+		speak_value();
+		fire_change();
+		return true;
+	}
+}
+void test_ui_custom_control() {
+	ui_form@ f = ui_test_form();
+	ui_test_dial dial("&Channel");
+	dial.description = "Use plus";
+	f.add(dial);
+	f.open();
+	ui_same(ui_said(), ">Channel, Dial, 5, Use plus, Alt+C");
+	ui_same(ui_press(f, KEY_EQUALS), ">6");
+	assert(dial.was_changed());
+	ui_button@ b = f.add_button("Site");
+	b.role = "Link";
+	b.focus();
+	ui_same(ui_said(), "|Site, Link");
+}
+
+string ui_test_translate(const string&in text) {
+	if (text == "Alt+%0") return "Alt et %0";
+	if (text == "%0 of %1") return "%0 sur %1";
+	return "<" + text + ">";
+}
+void test_ui_translation() {
+	ui_form@ f = ui_test_form("Titre");
+	ui_list@ l = f.add_list("&Liste", {"%0 un"});
+	l.checkable = true;
+	ui_text_field@ t = f.add_text_field("Texte", "a.");
+	@form_text_translator = ui_test_translate;
+	f.open();
+	string first = ui_said(), second = ui_press(f, KEY_TAB), third = ui_press(f, KEY_END), fourth = ui_press(f, KEY_LEFT);
+	@form_text_translator = null;
+	ui_same(first, ">Titre, <Dialog>, Liste, <List>, %0 un, <Not Checked>, 1 sur 1, Alt et L");
+	ui_same(second, ">Texte, <Edit>, a. <Selected>");
+	ui_same(third, "><Blank>");
+	ui_same(fourth, "><Dot>");
+	default_translator.load_string("fr", """{"ui": {"Button": "Bouton", "Dialog": "Dialogue"}}""");
+	default_translator.set_language("fr");
+	@form_text_translator = tr_ui;
+	ui_form@ g = ui_test_form("Titre");
+	g.add_button("Valider");
+	g.open();
+	string spoken = ui_said();
+	@form_text_translator = null;
+	default_translator = translator();
+	ui_same(spoken, ">Titre, Dialogue, Valider, Bouton");
+}
+
+void test_ui_sounds() {
+	ui_form@ f = ui_test_form();
+	@f.on_sound = ui_sound_callback(ui_device.sound);
+	ui_checkbox@ box = f.add_checkbox("box");
+	ui_list@ l = f.add_list("list", {"a", "b"});
+	f.add_button("ok", ui_button_default);
+	f.open();
+	ui_press(f, KEY_SPACE);
+	ui_press(f, KEY_SPACE);
+	ui_press(f, KEY_TAB);
+	ui_press(f, KEY_DOWN);
+	ui_press(f, KEY_DOWN);
+	l.wrap = true;
+	ui_press(f, KEY_DOWN);
+	ui_press(f, KEY_RETURN);
+	int[] expected = {ui_sound_open, ui_sound_check, ui_sound_uncheck, ui_sound_focus, ui_sound_move, ui_sound_edge, ui_sound_wrap, ui_sound_activate, ui_sound_close};
+	string text;
+	for (uint i = 0; i < expected.length(); i++) text += expected[i] + " ";
+	ui_same(ui_device.sounds, text);
+}
+
+void test_ui_defaults() {
+	assert(ui_get_speaker() !is null and ui_get_input() !is null);
+	ui_test_device device;
+	ui_speaker@ old_speaker = ui_default_speaker;
+	ui_input@ old_input = ui_default_input;
+	@ui_default_speaker = device;
+	@ui_default_input = device;
+	ui_form f("Title");
+	f.open();
+	f.close();
+	@ui_default_speaker = old_speaker;
+	@ui_default_input = old_input;
+	ui_same(device.spoken, ">Title, Dialog");
+	// Keys that are held when a form opens don't reach it.
+	ui_keyboard keyboard;
+	keyboard.flush();
+	assert(keyboard.get_keys().length() == 0 and keyboard.get_text() == "");
+}
+
+// Keys are only simulated within this process, as in the tests of form.nvgt.
+void ui_simulate(int key, bool down) {
+	if (down) simulate_key_down(key);
+	else simulate_key_up(key);
+	refresh_window();
+}
+void test_ui_real_keyboard() {
+	clipboard_get_text(); // Initializes the input system without a window.
+	bool old_mode = legacy_input_mode;
+	for (int mode = 0; mode < 2; mode++) {
+		legacy_input_mode = mode == 1;
+		ui_form@ f = ui_test_form("Keys");
+		@f.input = ui_keyboard();
+		ui_text_field@ t = f.add_text_field("&Text", "abc");
+		ui_button@ b = f.add_button("Button");
+		ui_simulate(KEY_TAB, true); // Opens the form, so it must not see it.
+		f.open();
+		f.update();
+		refresh_window();
+		f.update();
+		assert(t.focused);
+		ui_simulate(KEY_TAB, false);
+		f.update();
+		ui_simulate(KEY_TAB, true);
+		f.update();
+		assert(b.focused);
+		refresh_window();
+		f.update();
+		assert(b.focused); // Once for each press.
+		ui_simulate(KEY_TAB, false);
+		ui_simulate(KEY_LSHIFT, true);
+		ui_simulate(KEY_TAB, true);
+		f.update();
+		assert(t.focused);
+		ui_simulate(KEY_TAB, false);
+		ui_simulate(KEY_LSHIFT, false);
+		t.cursor = 0;
+		// Whichever key types an a.
+		int a = KEY_A;
+		while (a <= KEY_Z and get_key_character(a, true) != "a") a++;
+		ui_simulate(KEY_RCTRL, true);
+		ui_simulate(a, true);
+		f.update();
+		assert(t.selected_text == "abc");
+		ui_simulate(a, false);
+		ui_simulate(KEY_RCTRL, false);
+		f.update();
+		f.close();
+	}
+	legacy_input_mode = old_mode;
+}

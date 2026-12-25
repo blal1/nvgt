@@ -161,7 +161,8 @@ NVGT looks for an include first in the directory of the script that contains the
 
 * speech.nvgt: speaking with or without a screen reader.
 * menu.nvgt: menus.
-* form.nvgt: dialogs with input fields, lists and buttons.
+* audio_ui.nvgt: dialogs with text fields, lists and buttons.
+* form.nvgt: the older version of such dialogs.
 * sound_pool.nvgt: many sounds at positions in the game world.
 * settings.nvgt: saving the player's preferences.
 

@@ -279,7 +279,7 @@ void main() {
 
 The limit is counted in bytes, not in letters, since a letter with an accent takes more than one byte.
 
-This is fine for a chat line. If the player should be able to move a cursor, select, copy and paste, use an input box of form.nvgt instead of extending this function.
+This is fine for a chat line. If the player should be able to move a cursor, select, copy and paste, use a text field of audio_ui.nvgt instead of extending this function.
 
 ### Double tap
 A double tap is a second press shortly after the first. The class remembers when the last press was and compares.

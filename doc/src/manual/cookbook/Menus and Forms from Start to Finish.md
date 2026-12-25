@@ -12,6 +12,7 @@ NVGT offers several ways to ask the player something. They aren't rivals, and mo
 
 * **menu.nvgt** is for choosing one thing from a list: the main menu, options, an inventory. It has sounds, searching by letter and an escape key without any work from you.
 * **form.nvgt**, with its class `audio_form`, is for a screen with several controls between which the player moves with tab: text fields, lists, check boxes, sliders, buttons. You create the controls and write the loop, so you decide everything.
+* **audio_ui.nvgt**, with its class `ui_form`, is the successor of form.nvgt and recommended for new scripts. Its controls are objects, and it has tabs, callbacks and dialogs on top of each other. This page uses form.nvgt, but the ideas are the same. See Audio Forms Tutorial.
 * **input_forms.nvgt** is for a form that only collects answers. You describe the fields, and it creates the controls, checks that the required ones are filled in, and returns a dictionary.
 * **virtual_dialogs.nvgt** contains ready-made questions and messages that are spoken by the game itself and look the same on every system.
 * **The built-in dialogs** `alert`, `question` and `input_box` are windows of the operating system. They work before the game has a window of its own, which makes them right for an error at startup. While one is open your script stops, so don't use them in the middle of a multiplayer match.
