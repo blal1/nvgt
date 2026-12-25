@@ -13,6 +13,8 @@ bool: true if the file could be opened, false otherwise.
 ## Remarks:
 Streaming uses very little memory however long the file is, which makes it right for music and long ambiences. It costs a little more processing while playing than a sound loaded with `load()`, and seeking can be slower.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 void main() {

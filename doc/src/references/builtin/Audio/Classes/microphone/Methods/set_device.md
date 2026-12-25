@@ -8,3 +8,6 @@ Switch to recording from another input device.
 
 ## Returns:
 bool: true if the device could be opened and started.
+
+## Remarks:
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.

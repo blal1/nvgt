@@ -8,6 +8,7 @@
 		bool: true if the file was written, false otherwise.
 	## Remarks:
 		Silence at the beginning and end is removed. This returns false if the engine cannot provide its audio, which is the case for the speechd engine on Linux.
+		If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
 */
 
 // Example:

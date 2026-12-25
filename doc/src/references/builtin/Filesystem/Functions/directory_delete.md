@@ -15,6 +15,8 @@ Be careful: unless you pass false as the second argument, all the files and subd
 
 With false, the function only deletes the directory if it is empty, and returns false otherwise. This is the safe choice when there should be nothing left in it.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 void main() {

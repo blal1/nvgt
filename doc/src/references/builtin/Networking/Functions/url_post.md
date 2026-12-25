@@ -16,6 +16,8 @@ This blocks the script until the request finishes. To keep the game running duri
 
 In BGT, the returned string contained an error message if the request failed. Here it is empty, and the status of the response tells what happened.
 
+If no response arrives, `get_last_error()` and `get_last_error_text()` tell you why. A response with an error status such as 404 doesn't count as a failure here.
+
 ## Example:
 ```NVGT
 void main() {

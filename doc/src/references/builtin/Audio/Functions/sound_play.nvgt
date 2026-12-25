@@ -16,6 +16,7 @@
 		This is the same as `audio_engine::play()` on the default engine. The sound has `autoclose` turned on, so it plays to its end and then frees itself even if you don't keep the handle, which makes this the easiest way to play one off sound effects. Keep the handle if you need to stop or move the sound.
 		Passing the mixer of the object making the sound positions it with the object, see the remarks of the mixer class.
 		This function returns straight away while the sound plays, so a script that ends right after calling it is not heard. A null handle is returned for a missing file, so check it before using the sound.
+		If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
 */
 
 // Example:

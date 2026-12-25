@@ -12,6 +12,8 @@ bool: true if the file was deleted, false otherwise, for example if it doesn't e
 ## Remarks:
 The file is deleted for good, it doesn't go to the recycle bin. If the path is that of an empty directory, that directory is deleted. A file that your script has open can't be deleted on Windows, so close it first.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 void main() {

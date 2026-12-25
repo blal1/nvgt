@@ -11,6 +11,7 @@
 		Each stream is independent of the pack_file object, so you can read several files at once, and a stream stays readable after the pack is closed. The stream supports seeking, and its positions are relative to the start of the file inside the pack.
 		Data is read from disk as you read from the stream rather than all at once, so this is suitable for large files.
 		Each stream keeps the pack file open on disk until the stream is closed or destroyed. On some platforms, including Windows, this means the pack can't be deleted or replaced while any of its streams are still in use.
+		If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
 */
 
 // Example:

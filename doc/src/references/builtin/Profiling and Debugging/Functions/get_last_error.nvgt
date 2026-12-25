@@ -1,19 +1,26 @@
 /**
-	Returns the last error code set by certain functions of NVGT, and resets it.
+	Returns the code of the last error in the current thread, and resets it.
 	int get_last_error();
 	## Returns:
-		int: the error code, or 0 if no error was set since the last call.
+		int: one of the last_error_code values, or 0 (`LAST_ERROR_NONE`) if nothing failed since the last call.
 	## Remarks:
-		Some functions can't report a failure through their return value, or have more to say about it than false. For example `input_box()` returns a string, so it sets this code if the user cancels. More serious errors throw exceptions instead.
-		Reading the code sets it back to 0, so store it in a variable if you need it more than once. A function that succeeds doesn't clear the code of an earlier one. If you want to be sure that an error comes from a certain call, call get_last_error once before it.
-		At this time only a few functions use this code. In BGT many more did, so when you port a BGT game, look at the documentation of each function to see how it reports errors in NVGT.
+		Many functions only return false, null or an empty string when they fail. Call this function or `get_last_error_text()` right after such a failure to learn the reason. The functions that support this say so in their documentation.
+		These are the rules:
+		* Every failure replaces the one before it, so read the error before you call anything else that could fail.
+		* A function that succeeds doesn't change the error. So first look at what the function returned, and only then ask for the error. If the return value can't tell a failure from a success, call get_last_error once before the function to forget earlier errors.
+		* Reading the code sets it back to 0, so store it in a variable if you need it more than once. The text of the same error remains available from `get_last_error_text()` until get_last_error is called again.
+		* An ordinary answer isn't an error. For example, `file_exists()` returning false, the end of a file or a search without results change nothing.
+		* Neither does using an object that isn't open or loaded, such as calling `play()` on a sound that could not be loaded. The error of the load remains available.
+		* An exception thrown by a function of NVGT is recorded too, so that you can read its code in the `catch` block. Exceptions thrown by scripts are not.
+		* Each thread has its own error, and one that starts has none. Coroutines run in the same thread and share it, so read the error before you call `yield()`.
+		Codes other than 0 and -12 are specific to NVGT, so games from BGT that compare them with other numbers must be adapted.
 */
 
 // Example:
 void main() {
-	get_last_error(); // Forget any earlier error.
-	string name = input_box("Name", "Enter your name, or cancel to cause an error");
+	file f;
+	if (f.open("no_such_folder/save.dat", "rb")) return;
 	int error = get_last_error();
-	if (error != 0) alert("Canceled", "The error code is " + error);
-	else alert("Hello", name);
+	if (error == LAST_ERROR_NOT_FOUND) alert("Example", "There is no saved game yet."); // Displayed here, since the folder doesn't exist.
+	else alert("Error", "The saved game can't be opened. " + get_last_error_text());
 }

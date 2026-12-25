@@ -11,6 +11,7 @@
 	## Remarks:
 		Never pass text that comes from the internet or from other players to this function, as it could be used to run anything on the user's computer.
 		To open a website or a document in the program the user prefers, use `urlopen()` instead.
+		If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
 */
 
 // Example:

@@ -28,6 +28,8 @@ On Windows, the search doesn't distinguish uppercase and lowercase letters. On t
 
 An empty pattern finds nothing, unlike in BGT. Write `*` to find everything in the current directory.
 
+To tell an error from an empty result, call `get_last_error()` once before this function and again after it. If that returns something other than 0, `get_last_error_text()` tells you why it failed.
+
 ## Example:
 ```NVGT
 void main() {

@@ -11,6 +11,7 @@
 		The whole text must match. To look for the regular expression anywhere in the text, use regexp_search.
 		If you would like a lower level interface to regular_expressions in NVGT, check out the regexp class which this function more or less wraps.
 		To learn more about regular expressions, visit: https://en.wikipedia.org/wiki/Regular_expression
+		If the pattern is invalid, the result is the same as without a match, but `get_last_error()` returns `LAST_ERROR_INVALID_ARGUMENT` and `get_last_error_text()` describes the mistake.
 */
 
 // Example:

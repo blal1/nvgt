@@ -5,6 +5,8 @@
 		* const string&in path: path to the directory to create (relative or absolute). If it is nested, all the missing directories on the way are created too.
 	## Returns:
 		bool: true if the directory was successfully created or already exists, false otherwise.
+	## Remarks:
+		If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
 */
 
 // Example:

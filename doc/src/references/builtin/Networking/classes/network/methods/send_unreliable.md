@@ -17,3 +17,5 @@ This is the same as calling send() with the reliable argument set to false.
 Because any of these messages can get lost, each should make sense on its own. Send "the player is at 10, 5" rather than "the player took one step north".
 
 A message that is too large for one packet, somewhat above 1300 bytes, is sent reliably instead.
+
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.

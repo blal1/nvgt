@@ -7,6 +7,7 @@
 		int64: the size of the file in bytes, or -1 if the file doesn't exist or no pack is open.
 	## Remarks:
 		This works for packs opened with either `create()` or `open()`.
+		If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
 */
 
 // Example:

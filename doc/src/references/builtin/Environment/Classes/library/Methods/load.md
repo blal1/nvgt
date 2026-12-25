@@ -16,6 +16,8 @@ The filename can be an absolute path, a relative path, or just the name of the l
 
 The library must be made for the same processor architecture as NVGT: a 32 bit DLL can't be loaded into a 64 bit game.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 void main() {

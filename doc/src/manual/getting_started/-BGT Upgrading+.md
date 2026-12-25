@@ -129,8 +129,8 @@ void main() {
 * assert: the same name, see above. A text to show can be given as a second argument.
 * generate_profile: returns the text instead of writing it to a file. Compat adds the version that takes a filename.
 * get_call_stack, get_call_stack_size: the same.
-* get_last_error: exists, but hardly any function sets it. The only value you will see is -12 after the user cancelled an input box. For other functions check the return value, and for sounds `SOUNDSYSTEM_LAST_ERROR_TEXT`.
-* get_last_error_text: compat, always returns an empty string.
+* get_last_error: exists, but the codes are different, see the last_error_code enum. Only -12, after the user cancelled an input box, is the same.
+* get_last_error_text: exists, and describes the same error. If your script defines a function with this name itself, remove it.
 * set_error_output: gone. Errors are written to the console if there is one, otherwise shown in a window. To log errors yourself, enclose your main function in `try` and `catch`.
 * start_profiling, stop_profiling: the same, return nothing.
 

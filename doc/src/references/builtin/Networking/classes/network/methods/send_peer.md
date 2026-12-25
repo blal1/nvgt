@@ -16,3 +16,5 @@ bool: true if the message was accepted for sending, false otherwise. An address 
 
 ## Remarks:
 Nothing in NVGT currently gives a script such an address, so there is no reason to call these methods. Use send(), send_reliable() and send_unreliable(), which take the peer IDs that events and connect() provide.
+
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.

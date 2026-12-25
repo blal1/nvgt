@@ -9,6 +9,7 @@
 	## Remarks:
 		This fails if the pack was not opened with `create()`, if the file on disk can't be read, or if the pack already contains a file with the given internal name. Files cannot be replaced or removed once added.
 		The internal name can be anything, including a path such as `sounds/step.ogg`. Slashes have no special meaning inside a pack, they are simply part of the name.
+		If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
 */
 
 // Example:

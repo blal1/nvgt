@@ -1,0 +1,15 @@
+/**
+	Describes the last error in the current thread.
+	string get_last_error_text();
+	## Returns:
+		string: the reason of the error, or an empty string if there is none.
+	## Remarks:
+		This describes the error whose code `get_last_error()` returned last, or if it wasn't called since the error happened, the one it would return next. You can thus read the code and the text in any order. Reading the text doesn't reset anything.
+		The text usually begins with what the error is about, such as the name of a file, followed by a colon and the reason. Reasons that come from the operating system are often in the language of the user, while those of NVGT are in English. The wording can differ between platforms and versions, so show the text or write it to a log, but use the code to make decisions.
+		The documentation of `get_last_error()` explains when an error is recorded and when it is reset.
+*/
+
+// Example:
+void main() {
+	if (!file_copy("no_such_file.txt", "copy.txt", false)) alert("The file can't be copied", get_last_error_text());
+}

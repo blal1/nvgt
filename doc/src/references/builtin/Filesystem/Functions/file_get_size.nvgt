@@ -5,6 +5,8 @@
 		* const string&in path: the path of the file.
 	## Returns:
 		int64: the size of the file, or -1 if it doesn't exist or can't be accessed.
+	## Remarks:
+		If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
 */
 
 // Example:

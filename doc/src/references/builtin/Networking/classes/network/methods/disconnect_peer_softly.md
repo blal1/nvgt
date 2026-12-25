@@ -14,6 +14,8 @@ Use this to tell a peer why it is being disconnected. Send the message reliably,
 
 The ID stops working for sending at once, but the disconnection itself takes place during later calls to request(), so keep calling it. An event_disconnect with the peer's ID arrives when the disconnection is complete. Until then the peer may still send messages, which request() returns as usual. A server should therefore ignore messages from peers that it has already removed from its list.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 void kick(network@ server, uint64 peer_id, const string&in reason) {

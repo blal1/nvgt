@@ -11,6 +11,7 @@
 		Check the returned value and not whether the text is empty, because an empty text can be encrypted too.
 		The function can't tell you whether the key or the data is the problem.
 		It is as slow as string_encrypt_authenticated, on purpose. See its page for the details.
+		If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
 */
 
 // Example:

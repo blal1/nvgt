@@ -150,17 +150,17 @@ Don't put the names of players, their messages or their passwords in a log. Peop
 
 Files fail for reasons that have nothing to do with your code. The disk is full, an antivirus holds the file, the player removed a USB key, the game is installed where it isn't allowed to write. NVGT doesn't stop your game with an exception in these cases. The functions simply return false or an empty string, so nothing warns you if you don't look.
 
-There is no function that tells you why a file could not be opened, but a few questions narrow it down. This is enough for a useful message:
+Right after a failure, `get_last_error()` returns a code for the reason, and `get_last_error_text()` a description that you can show or write to a log. The code lets the game react to the cases that it knows:
 
 ```nvgt
 #pragma console
 
-string explain_open_failure(const string&in path, bool writing) {
-	if (directory_exists(path)) return "This is a folder and not a file.";
-	string folder = spec::path(path).parent.to_string();
-	if (!folder.empty() and !directory_exists(folder)) return "The folder " + folder + " doesn't exist.";
-	if (!writing and !file_exists(path)) return "There is no such file.";
-	return "The system refuses access. Another program may be using the file, or you may not have the right to " + (writing ? "write" : "read") + " here.";
+string explain_open_failure(const string&in path) {
+	int error = get_last_error(); // Reading the code resets it, so keep it.
+	if (error == LAST_ERROR_NOT_FOUND) return "The file " + path + " or its folder doesn't exist.";
+	if (error == LAST_ERROR_IN_USE) return "Another program is using " + path + ".";
+	if (error == LAST_ERROR_ACCESS_DENIED) return "The system doesn't let the game use " + path + ".";
+	return get_last_error_text(); // Whatever else can happen.
 }
 
 void main() {
@@ -168,13 +168,15 @@ void main() {
 	string[] paths = {"folder_example", "folder_example/missing.txt", "no_such_folder/file.txt"};
 	for (uint i = 0; i < paths.length(); i++) {
 		file f;
-		if (!f.open(paths[i], "r")) println(paths[i] + ": " + explain_open_failure(paths[i], false));
+		if (!f.open(paths[i], "r")) println(explain_open_failure(paths[i]));
 	}
 	directory_delete("folder_example");
 }
 ```
 
-When you write, opening is only the first thing that can fail. A full disk is noticed later. For a file, write returns the number of bytes that were written, so compare it with the length of your data. If you write many small values, check the good property once at the end instead, after a call to flush. It stays false once something went wrong.
+Two rules matter most. First look at what the function returned, because a success doesn't erase an earlier error. And ask for the error immediately, because the next failure replaces it. This works in the same way for packs, sounds, the network and much more. The reference of `get_last_error()` has all the rules, and the last_error_code enum lists the codes.
+
+When you write, opening is only the first thing that can fail. A full disk is noticed later. For a file, write returns the number of bytes that were written, so compare it with the length of your data. If you write many small values, check the good property once at the end instead, after a call to flush. It stays false once something went wrong. `get_last_error()` tells you then whether the disk was full.
 
 Decide what each failure means for the player. A missing log is not worth a word. A saved game that could not be written is worth a clear message, before the game closes.
 

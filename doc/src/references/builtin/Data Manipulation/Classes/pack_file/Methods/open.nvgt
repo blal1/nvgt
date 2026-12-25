@@ -12,6 +12,7 @@
 		Opening fails if the file doesn't exist, isn't a pack created by `pack_file`, if its table of contents is damaged, or if the key is wrong or missing. If this object already had a pack open, that pack is closed first, even if opening the new one fails.
 		To open a pack embedded with `#pragma embed`, prefix its name with an asterisk, for example `open("*sounds.dat")`. Only the name of the file counts, without its directory: a pack embedded with `#pragma embed "data/sounds.dat"` is opened with `*sounds.dat`. A filename of just `*` opens an embedded pack without naming it, for BGT compatibility. Only use it if you embed a single pack. An empty filename never opens an embedded pack. If the pack was created with a key, pass it here too, as embedding doesn't change anything to the encryption.
 		The pack_offset and pack_size arguments let you read a pack that is stored inside some other file. The data in that range must be an entire pack exactly as `create()` wrote it.
+		If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
 */
 
 // Example:

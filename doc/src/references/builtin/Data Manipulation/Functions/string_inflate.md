@@ -12,7 +12,7 @@ string: the decompressed data, or an empty string if deflated is empty.
 ## Remarks:
 This function decompresses data that was compressed using `string_deflate()` or any other zlib-compatible deflate compressor.
 
-If the data is not valid, an exception is thrown. If only its end is missing, no error happens and you receive the part that could be decompressed. So for data that comes from a file or from the network, use a try block, and store the original length or a checksum with it if you need to be sure that it is complete.
+If the data is not valid, an exception is thrown, and `get_last_error()` returns `LAST_ERROR_INVALID_DATA`. If only its end is missing, no error happens and you receive the part that could be decompressed. So for data that comes from a file or from the network, use a try block, and store the original length or a checksum with it if you need to be sure that it is complete.
 
 A few kilobytes of data prepared on purpose can decompress to gigabytes. For data from people you don't trust, use the inflating_reader stream instead, which lets you stop when the result becomes too big.
 

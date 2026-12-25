@@ -17,6 +17,8 @@ Resolving a host name can block the script for a moment. An IP address needs no 
 
 An object can connect to several servers at once if the max_peers argument of setup_client() allows it. Each connection gets its own ID.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 void main() {

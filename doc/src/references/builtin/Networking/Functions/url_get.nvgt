@@ -9,6 +9,7 @@
 	## Remarks:
 		This blocks the script until the request finishes, so it is best for small requests where waiting is acceptable. To keep the game running during a request, use the http class, which this function uses.
 		In BGT, the returned string contained an error message if the request failed. Here it is empty, and the status of the response tells what happened. An empty string alone doesn't mean an error, because a page can be empty too.
+		If no response arrives, `get_last_error()` and `get_last_error_text()` tell you why. A response with an error status such as 404 doesn't count as a failure here.
 */
 
 // Example:

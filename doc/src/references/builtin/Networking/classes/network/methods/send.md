@@ -19,6 +19,8 @@ A client can't send anything before its event_connect has arrived.
 
 See the network class for when to use reliable and unreliable messages, and for what channels do.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 void main() {

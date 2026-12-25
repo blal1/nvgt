@@ -17,3 +17,5 @@ Always check the result. The most common cause of failure is a second copy of th
 The server listens on every network interface of the computer. For players on the internet to reach it, the port must be open for UDP in the firewall, and forwarded if the computer is behind a router.
 
 Once max_peers clients are connected, further ones get no answer, and their attempts to connect time out. To be able to tell them that the server is full, allow a few more peers than there are places in the game, and disconnect the extra ones with a message.
+
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.

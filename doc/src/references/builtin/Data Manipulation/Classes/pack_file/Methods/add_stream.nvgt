@@ -9,6 +9,7 @@
 	## Remarks:
 		The stream is read from its current position until its end, so anything before the current position is not included. This lets you add any kind of datastream to a pack, such as a file, a decoder, or a stream from another pack, without loading all of it into memory first.
 		This fails if the pack was not opened with `create()`, if the stream is null or can't be read from, or if the pack already contains a file with the given internal name.
+		If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
 */
 
 // Example:

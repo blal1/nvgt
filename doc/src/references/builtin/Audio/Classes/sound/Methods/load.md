@@ -19,6 +19,8 @@ WAV, OGG Vorbis, Opus, MP3 and FLAC files are supported, as are formats provided
 
 If a pack is used, only the pack is searched, not the disk as well. URLs are not accepted, use `stream_url()` for those.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 void main() {

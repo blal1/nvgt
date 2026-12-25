@@ -419,6 +419,10 @@ void main() {
 
 A second queue in the other direction can bring results back. The main loop takes them out with `dequeue`, which never waits. This is also the best way for a thread to make something happen that only the main thread may do, such as speaking or changing a menu: it sends a message to the main thread instead.
 
+### Errors in threads
+
+`get_last_error()` and `get_last_error_text()` only know the failures of the thread that calls them, and a thread begins without any. So ask for the reason in the function that runs in the thread, and pass it on together with your result. If you hand a function of NVGT itself, such as `file_copy`, to `async`, its error stays in the other thread. Write a small function of your own that calls it if you need the reason.
+
 ### Golden rules of threads
 
 * Only use threads if you need them. They rarely make a game faster by themselves.

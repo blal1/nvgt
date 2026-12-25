@@ -9,6 +9,7 @@
 		The string is written as it is, without a length or a line ending. To store strings that you want to read back one by one, use write_string, or write a separator between them.
 		For files and plain datastreams, the write worked if the returned value is the length of the data. Streams that have no position, such as encoders, compressors and discarding_writer, return 0 even when everything went well. Check their good property instead.
 		If the position is not at the end, existing data is replaced.
+		If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
 */
 
 // Example:

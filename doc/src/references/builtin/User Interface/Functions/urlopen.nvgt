@@ -8,6 +8,7 @@
 	## Remarks:
 		What application this function opens depends on what the user has set on their system; there's no way for you to control it. It usually opens in front of your game, so only call this function when the user asks for it, for example by choosing a menu item.
 		Don't open addresses received from the internet or from other players without asking the user first.
+		If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
 */
 
 // Example:

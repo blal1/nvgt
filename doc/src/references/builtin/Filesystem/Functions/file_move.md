@@ -22,6 +22,8 @@ A directory can be moved or renamed in the same way.
 
 For copying a file while keeping the original, use `file_copy()` instead.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 void main() {

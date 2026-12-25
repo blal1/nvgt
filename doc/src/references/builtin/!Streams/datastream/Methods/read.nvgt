@@ -11,6 +11,7 @@
 		The count is a number of bytes, not of characters. In UTF-8 an accented letter takes 2 bytes, and it can be cut in two if a read stops in the middle of it.
 		With a count of 0 the whole rest of the stream goes into memory. Read big files in pieces if you don't need them all at once.
 		Don't confuse this function with read_string, which reads a string written by write_string.
+		If the data can't be read because of an error, rather than because the end was reached, `get_last_error()` and `get_last_error_text()` tell you why.
 */
 
 // Example:

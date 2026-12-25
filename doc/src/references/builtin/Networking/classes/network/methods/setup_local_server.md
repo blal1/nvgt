@@ -13,3 +13,5 @@ bool: true on success, false if the object is already set up or the port could n
 
 ## Remarks:
 The server listens on the loopback address, 127.0.0.1 or ::1 if IPV6enabled is true, so clients should connect to that address. This is useful for testing, and for programs that talk to each other on one computer. To accept connections from other computers use setup_server().
+
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.

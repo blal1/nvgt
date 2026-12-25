@@ -15,6 +15,8 @@ This function is similar to the Unix `touch` command, but it only updates the mo
 
 The file must already exist for this function to succeed. To create a file if it doesn't exist, use a file stream or `file_put_contents()` first.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 void main() {

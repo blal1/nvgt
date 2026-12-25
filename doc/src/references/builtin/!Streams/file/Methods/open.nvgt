@@ -19,6 +19,7 @@
 		A letter b, as in "rb", is accepted and changes nothing. It comes from BGT, where it was needed to stop line endings from being converted. Files are never converted here.
 		Opening fails if the path is wrong, if the folder doesn't exist, or if the system doesn't let you use the file. For example, a game installed in Program Files usually can't write in its own folder. Save the files of the player in `DIRECTORY_PREFERENCES()` instead. To create a missing folder, call directory_create first.
 		Write paths with the slash (/), which works on every platform. The backslash only works on Windows.
+		If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
 */
 
 // Example:

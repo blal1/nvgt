@@ -18,6 +18,8 @@ If the source is a directory, it is copied with everything in it.
 
 The function returns when the copy is complete, and your game waits meanwhile. The page Files and Streams in Depth shows how to copy a big file in small pieces and to announce the progress.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 void main() {

@@ -17,6 +17,7 @@
 		* Nothing proves that the pack was not modified. Changing bytes in an encrypted or unencrypted pack is not detected, except in its table of contents, which has a checksum against accidental damage.
 		* Unless the player types it, the key must be somewhere in your game for it to open the pack. It can be extracted by somebody who takes the time, so don't put anything truly secret in a pack.
 		`open()` recognizes by itself how the pack was created. Versions of NVGT before 0.90.0 can't open packs that were created with key_is_password.
+		If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
 */
 
 // Example:

@@ -15,3 +15,5 @@ The peer is told about the disconnection, and gets an event_disconnect. The noti
 The ID stops working for sending at once, without waiting for that event.
 
 To send a last message first, such as the reason for a kick, use disconnect_peer_softly(). To close a connection without waiting for anything, use disconnect_peer_forcefully().
+
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.

@@ -11,3 +11,5 @@ bool: true if the device was changed, false if it is already in use, the index i
 
 ## Remarks:
 Playing sounds continue on the new device.
+
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.

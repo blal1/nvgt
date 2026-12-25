@@ -14,3 +14,5 @@ bool: true on success, false if the object is already set up or the socket could
 This doesn't connect to anything yet, that is what connect() is for. A client can't accept incoming connections.
 
 To use an object that has already been set up again, call destroy() first.
+
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.

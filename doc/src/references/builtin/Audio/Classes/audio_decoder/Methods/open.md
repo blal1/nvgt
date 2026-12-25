@@ -16,3 +16,5 @@ bool: true if the audio could be opened, false otherwise.
 
 ## Remarks:
 Anything that was open before is closed first. A stream that can't seek, such as a live connection, can still be decoded.
+
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.

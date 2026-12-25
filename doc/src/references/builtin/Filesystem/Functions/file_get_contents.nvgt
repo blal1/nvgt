@@ -10,6 +10,7 @@
 		The contents are returned exactly as they are, including the carriage returns that end lines in files made on Windows.
 		Close the file first if your script is writing to it with a file object, otherwise you may receive an empty string.
 		Be careful to avoid reading files that are too large with this function, as the entire file will be in memory in order to return it as a contiguous string.
+		To tell an error from an empty result, call `get_last_error()` once before this function and again after it. If that returns something other than 0, `get_last_error_text()` tells you why it failed.
 */
 
 // Example:

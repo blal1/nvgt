@@ -21,6 +21,8 @@ Hard links have several characteristics:
 
 This function may fail if the filesystem doesn't support hard links, if you lack permissions, or if the paths are on different filesystems.
 
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
+
 ## Example:
 ```NVGT
 void main() {

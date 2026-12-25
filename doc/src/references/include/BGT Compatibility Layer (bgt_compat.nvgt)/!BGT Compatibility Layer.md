@@ -115,7 +115,6 @@ None of them change the string that you pass; they return a new one.
 * `double string_to_number(const string&in num)`: parse_double. White space and a plus sign in front of the number are ignored, while parse_double itself refuses a plus sign. Text that isn't a number results in 0.
 * `string string_compress(string str)`: string_deflate.
 * `string string_decompress(string str)`: string_inflate. It can't read data that BGT compressed.
-* `string get_last_error_text()`: always returns an empty string. NVGT reports most errors through return values and exceptions.
 
 ```NVGT
 #pragma console

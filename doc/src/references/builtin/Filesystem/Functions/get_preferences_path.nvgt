@@ -12,6 +12,7 @@
 		Both the company and product name are expected to contain only spaces and alphanumeric characters if you wish to be as platform agnostic as possible.
 		You should not assume that DIRECTORY_APPDATA + "/" + company_name + "/" + product_name will be the same as the directory returned by this function, or even that both the company and product names will be used all the time. On android, for example, this function always just returns the app's internal storage path.
 		This function is also registered as the alias DIRECTORY_PREFERENCES, for those who prefer the old style of directory constants naming.
+		If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
 */
 
 // Example:
