@@ -53,6 +53,7 @@ std::string apple_find_font(const std::string& name); // Path to the file of an 
 #endif
 void register_native_tts(); // Actual function exists in either android.cpp, apple.mm, linux.cpp or win.cpp, of which only one will be built.
 #ifndef NVGT_STUB
+std::string get_nvgt_executable_path(); // Without symbolic links, as the includes, stubs and libraries are next to the real file.
 void determine_compile_platform();
 void xplatform_correct_path_to_stubs(Poco::Path& stubpath);
 std::string get_nvgt_lib_directory(const std::string& platform);

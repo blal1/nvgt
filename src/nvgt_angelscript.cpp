@@ -783,7 +783,7 @@ static void define_platform_words(CScriptBuilder& builder) {
 }
 int CompileScript(asIScriptEngine *engine, const string &scriptFile) {
 	g_pending_plugins.clear();
-	Path global_include(Path(Path::self()).parent().append("include"));
+	Path global_include(Path(get_nvgt_executable_path()).parent().append("include"));
 	g_include_dirs.push_back(global_include.toString());
 	if (!g_debug)
 		engine->SetEngineProperty(asEP_BUILD_WITHOUT_LINE_CUES, true);
