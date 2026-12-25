@@ -1,0 +1,2 @@
+# physics_hinge_constraint
+A constraint that only lets two bodies turn against each other around one axis, such as a door, a lever or a wheel. It can have limits, friction and a motor. It is derived from physics_constraint and has all of its properties and methods, as well as those listed here. Create one with `physics_world::create_hinge_constraint()`.

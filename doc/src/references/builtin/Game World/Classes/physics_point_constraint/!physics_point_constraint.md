@@ -1,0 +1,2 @@
+# physics_point_constraint
+A constraint that holds two bodies together at one point, around which they can turn in all directions. It is derived from physics_constraint and has all of its properties and methods. Create one with `physics_world::create_point_constraint()`.

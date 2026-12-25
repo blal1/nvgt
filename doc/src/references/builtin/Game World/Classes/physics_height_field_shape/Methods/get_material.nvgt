@@ -1,0 +1,20 @@
+/**
+	Get the material of the ground at a position.
+	physics_material@ physics_height_field_shape::get_material(float x, float y) const;
+	## Arguments:
+		* float x: the position from left to right.
+		* float y: the position from back to front.
+	## Returns:
+		physics_material@: the material, or null if it is the default one, or if the position is outside of the height field or in a hole.
+	## Remarks:
+		As with `get_height()`, the position is one in the shape and not in the world. This is useful to choose the sound of footsteps. For a physics_character, `physics_character::ground_material` gives the same information about whatever the character stands on.
+*/
+
+// Example:
+void main() {
+	float[] heights(6, 0); // 3 columns and 2 rows, so there are two cells.
+	physics_material@[] materials = {physics_material_get("grass"), physics_material_get("water")};
+	uint[] cells = {0, 1};
+	physics_height_field_shape@ ground = physics_height_field_shape_create(heights, 3, 2, 10, vector(0, 0, 0), materials, cells);
+	alert("Ground", "At 5: " + ground.get_material(5, 5).name + ", at 15: " + ground.get_material(15, 5).name); // grass, water
+}

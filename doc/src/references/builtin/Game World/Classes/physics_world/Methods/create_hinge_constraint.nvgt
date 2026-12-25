@@ -1,0 +1,39 @@
+/**
+	Connect two bodies so that they can only turn against each other around an axis.
+	physics_hinge_constraint@ physics_world::create_hinge_constraint(const physics_body_id&in body1, const physics_body_id&in body2, const vector&in point, const vector&in axis, float min_limit = -3.14159265f, float max_limit = 3.14159265f);
+	## Arguments:
+		* const physics_body_id&in body1: the first body, as returned by `create_and_add_body()`, or an invalid id, `physics_body_id()`, for the world itself.
+		* const physics_body_id&in body2: the second body, or an invalid id for the world itself.
+		* const vector&in point: a point on the axis, as a position in the world.
+		* const vector&in axis: the direction of the axis, such as `vector(0, 0, 1)` for a door. Its length doesn't matter.
+		* float min_limit = -3.14159265f: the lowest angle in radians, from -pi to 0.
+		* float max_limit = 3.14159265f: the highest angle in radians, from 0 to pi.
+	## Returns:
+		physics_hinge_constraint@: the new constraint.
+	## Remarks:
+		The angle is 0 in the position the bodies have at the moment of the call. It grows when the second body turns counterclockwise around the axis, as seen from the side the axis points to. Without limits the bodies can turn without end, like a wheel.
+		An exception is thrown if both ids are invalid or the same, if a body is not in the world, or if the point, the axis or a limit is not valid.
+*/
+
+// Example:
+void main() {
+	physics_world world;
+	// A door 1 meter wide, with its hinges on the left at x 0. It opens away from us.
+	physics_box_shape@ shape = physics_box_shape_create(vector(0.5, 0.03, 1));
+	shape.density = 500;
+	physics_body_id door = world.create_and_add_body(shape, vector(0.5, 0, 1), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	physics_hinge_constraint@ hinge = world.create_hinge_constraint(physics_body_id(), door, vector(0, 0, 1), vector(0, 0, 1), 0, 1.5);
+	world.add_impulse(door, vector(0, 40, 0)); // Kick it open.
+	int step = 0;
+	while (hinge.angle < 1.49 and step < 600) {
+		world.update(1.0 / 60);
+		step++;
+	}
+	alert("Door", "It hit its limit after " + round(step / 60.0, 1) + " seconds.");
+	// A door closer, which is a weak motor.
+	hinge.max_motor_torque = 50;
+	hinge.target_angle = 0;
+	hinge.motor_state = PHYSICS_MOTOR_POSITION;
+	for (int i = 0; i < 300; i++) world.update(1.0 / 60);
+	alert("Door", "It has closed again, its angle is " + round(abs(hinge.angle), 1));
+}

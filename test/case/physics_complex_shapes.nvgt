@@ -1,0 +1,266 @@
+// AI generated tests for the mesh, height field and compound shapes.
+physics_mesh_shape@ physics_complex_box_mesh(float size) { // The surface of a box from 0 to size, seen from the outside.
+	vector[] corners;
+	for (int i = 0; i < 8; i++) corners.insert_last(vector((i & 1) != 0 ? size : 0, (i & 2) != 0 ? size : 0, (i & 4) != 0 ? size : 0));
+	return physics_mesh_shape_create(corners, uint[] = {0, 2, 3, 0, 3, 1, 4, 5, 7, 4, 7, 6, 0, 1, 5, 0, 5, 4, 2, 6, 7, 2, 7, 3, 0, 4, 6, 0, 6, 2, 1, 3, 7, 1, 7, 5});
+}
+bool physics_complex_mesh_throws(const vector[]@ vertices, const uint[]@ indices, physics_material@[]@ materials = null, const uint[]@ material_indices = null) {
+	try {
+		physics_mesh_shape_create(vertices, indices, materials, material_indices);
+	} catch {
+		return true;
+	}
+	return false;
+}
+bool physics_complex_height_field_throws(const float[]@ heights, uint columns, uint rows, float spacing = 1, physics_material@[]@ materials = null, const uint[]@ material_indices = null) {
+	try {
+		physics_height_field_shape_create(heights, columns, rows, spacing, vector(0, 0, 0), materials, material_indices);
+	} catch {
+		return true;
+	}
+	return false;
+}
+bool physics_complex_compound_throws(physics_shape@[]@ shapes, const vector[]@ positions) {
+	try {
+		physics_compound_shape_create(shapes, positions);
+	} catch {
+		return true;
+	}
+	return false;
+}
+vector physics_complex_drop(physics_shape@ ground, float x, float y, float z, float radius = 0.25) { // Where a ball comes to rest.
+	physics_world world;
+	assert(!world.create_and_add_body(ground, vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING).is_invalid, "ground");
+	physics_body_id ball = world.create_and_add_body(physics_sphere_shape_create(radius), vector(x, y, z), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	for (int i = 0; i < 180; i++) world.update(1.0 / 60);
+	return world.get_position(ball);
+}
+void test_physics_mesh_shape() {
+	physics_mesh_shape@ box = physics_complex_box_mesh(4);
+	assert(box.num_triangles == 12 and box.type == PHYSICS_SHAPE_MESH and box.sub_type == PHYSICS_SHAPE_MESH_SUBTYPE, "box mesh");
+	assert(box.must_be_static and box.mass == 0 and abs(box.local_bounds.max.x - 4) < 0.01 and abs(box.local_bounds.min.z) < 0.01, "mesh properties");
+	physics_shape@ s = box;
+	assert(cast<physics_mesh_shape>(s) !is null and cast<physics_convex_shape>(s) is null and cast<physics_height_field_shape>(s) is null and cast<physics_compound_shape>(s) is null, "mesh casts");
+	assert(box.contains_point(vector(2, 2, 1.5)) and !box.contains_point(vector(2, 2, 5)), "contains_point of a closed mesh");
+	assert((box.closest_point(vector(6, 1, 1)) - vector(4, 1, 1)).length() < 0.01, "closest point " + box.closest_point(vector(6, 1, 1)));
+	float fraction;
+	assert(box.cast_ray(vector(1, 1, 8), vector(0, 0, -8), fraction) and abs(fraction - 0.5) < 0.001, "ray at a mesh, " + fraction);
+	vector pos = physics_complex_drop(box, 1, 1, 6);
+	assert(abs(pos.z - 4.25) < 0.03, "the ball should lie on the mesh at 4.25, but is at " + pos);
+	// Only bodies that aren't dynamic can have such a shape.
+	physics_world world;
+	assert(world.create_and_add_body(box, vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC).is_invalid, "a dynamic mesh should fail");
+	physics_body_id platform = world.create_and_add_body(box, vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_KINEMATIC), crate = world.create_and_add_body(physics_box_shape_create(vector(0.5, 0.5, 0.5)), vector(2, 2, 4.5), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	assert(!platform.is_invalid, "a kinematic mesh");
+	world.set_motion_type(platform, PHYSICS_BODY_DYNAMIC);
+	assert(world.get_motion_type(platform) == PHYSICS_BODY_KINEMATIC, "a mesh can't become dynamic");
+	world.set_shape(crate, box);
+	for (int i = 1; i <= 60; i++) {
+		world.move_kinematic(platform, vector(0, 0, i / 60.0), IDENTITY_QUATERNION, 1.0 / 60);
+		world.update(1.0 / 60);
+	}
+	assert(abs(world.get_position(crate).z - 5.5) < 0.05, "a crate on a rising mesh should be at 5.5, but is at " + world.get_position(crate));
+}
+void test_physics_mesh_materials() {
+	// Two halves of a floor, of ice and rubber.
+	vector[] v = {vector(-10, -10, 0), vector(0, -10, 0), vector(10, -10, 0), vector(-10, 10, 0), vector(0, 10, 0), vector(10, 10, 0)};
+	uint[] triangles = {0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4};
+	physics_material@[] materials = {physics_material_get("ice"), physics_material_get("rubber")};
+	physics_mesh_shape@ floor = physics_mesh_shape_create(v, triangles, materials, uint[] = {0, 0, 1, 1});
+	physics_world world;
+	physics_body_id body = world.create_and_add_body(floor, vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
+	assert(abs(world.get_friction(body) - materials[0].friction) < 0.0001 and abs(world.get_restitution(body) - materials[0].restitution) < 0.0001, "a body takes its friction from the first material");
+	physics_character left(world, 1.8, 0.3, vector(-5, 0, 0)), right(world, 1.8, 0.3, vector(5, 0, 0));
+	for (int i = 0; i < 30; i++) world.update(1.0 / 60);
+	assert(left.ground_material !is null and left.ground_material.name == "ice" and right.ground_material !is null and right.ground_material.name == "rubber", "the ground under the characters");
+	assert(physics_mesh_shape_create(v, triangles).num_triangles == 4, "without materials");
+	assert(physics_mesh_shape_create(v, triangles, physics_material@[] = {null}).num_triangles == 4, "a null material is the default one");
+	assert(physics_complex_mesh_throws(v, triangles, materials), "several materials need indices");
+	assert(physics_complex_mesh_throws(v, triangles, materials, uint[] = {0, 1}), "too few material indices");
+	assert(physics_complex_mesh_throws(v, triangles, materials, uint[] = {0, 1, 2, 0}), "material index out of range");
+	assert(physics_complex_mesh_throws(v, triangles, null, uint[] = {0, 0, 0, 0}), "material indices without materials");
+	physics_material@[] many(33);
+	assert(physics_complex_mesh_throws(v, triangles, many, uint[] = {0, 0, 0, 0}), "too many materials");
+}
+void test_physics_mesh_errors() {
+	vector[] v = {vector(0, 0, 0), vector(1, 0, 0), vector(0, 1, 0), vector(2, 0, 0)};
+	assert(physics_complex_mesh_throws(null, null) and physics_complex_mesh_throws(v, null) and physics_complex_mesh_throws(null, uint[] = {0, 1, 2}), "null arrays");
+	assert(physics_complex_mesh_throws(vector[] = {}, uint[] = {}) and physics_complex_mesh_throws(v, uint[] = {}), "an empty mesh");
+	assert(physics_complex_mesh_throws(v, uint[] = {0, 1}), "part of a triangle");
+	assert(physics_complex_mesh_throws(v, uint[] = {0, 1, 4}) and physics_complex_mesh_throws(v, uint[] = {0, 1, 0xffffffff}), "index out of range");
+	assert(physics_complex_mesh_throws(v, uint[] = {0, 1, 3}) and physics_complex_mesh_throws(v, uint[] = {1, 1, 2}), "only triangles without a surface");
+	assert(physics_mesh_shape_create(v, uint[] = {0, 1, 2, 0, 1, 3, 0, 1, 2}).num_triangles == 1, "triangles without a surface and duplicates are left out");
+	v[2].y = sqrt(-1.0);
+	assert(physics_complex_mesh_throws(v, uint[] = {0, 1, 2}), "not a number");
+	v[2].y = 1.0e20;
+	assert(physics_complex_mesh_throws(v, uint[] = {0, 1, 2}), "too far away");
+}
+float physics_complex_hill(float x, float y) { return sin(x * 0.5) + y * 0.25; }
+void test_physics_height_field_shape() {
+	const uint columns = 21, rows = 12;
+	float[] heights;
+	for (uint y = 0; y < rows; y++) {
+		for (uint x = 0; x < columns; x++) heights.insert_last(physics_complex_hill(x, y));
+	}
+	physics_height_field_shape@ hills = physics_height_field_shape_create(heights, columns, rows, 2, vector(-20, 5, 100));
+	assert(hills.columns == columns and hills.rows == rows and hills.type == PHYSICS_SHAPE_HEIGHT_FIELD and hills.sub_type == PHYSICS_SHAPE_HEIGHT_FIELD_SUBTYPE and hills.must_be_static, "properties");
+	physics_shape@ s = hills;
+	assert(cast<physics_height_field_shape>(s) !is null and cast<physics_mesh_shape>(s) is null, "casts");
+	aabb bounds = hills.local_bounds;
+	assert((bounds.min - vector(-20, 5, 99)).length() < 0.2 and (bounds.max - vector(20, 27, 103.75)).length() < 0.3, "bounds from " + bounds.min + " to " + bounds.max);
+	float h;
+	for (uint y = 0; y < rows; y++) {
+		for (uint x = 0; x < columns; x++) {
+			bool found = hills.get_height(-20.0 + x * 2.0, 5 + y * 2.0, h);
+			assert(found and abs(h - 100 - physics_complex_hill(x, y)) < 0.01, "height of column " + x + ", row " + y + " is " + h + (found ? "" : ", not found"));
+		}
+	}
+	assert(!hills.get_height(-21, 6, h) and !hills.get_height(0, 28, h) and !hills.get_height(sqrt(-1.0), 6, h), "outside of the height field");
+	// A plane that rises to the north, on which positions between the points are known exactly.
+	float[] slope;
+	for (uint y = 0; y < 8; y++) {
+		for (uint x = 0; x < 5; x++) slope.insert_last(y * 0.5 - x * 0.25);
+	}
+	physics_height_field_shape@ ramp = physics_height_field_shape_create(slope, 5, 8);
+	assert(ramp.get_height(2.3, 4.6, h) and abs(h - (4.6 * 0.5 - 2.3 * 0.25)) < 0.001, "height on a slope " + h);
+	// A flat one of 3 by 3 points, the ball must come to rest exactly on top of it.
+	float[] flat(9, 1.5);
+	physics_height_field_shape@ field = physics_height_field_shape_create(flat, 3, 3, 5, vector(-5, -5, 0));
+	vector pos = physics_complex_drop(field, 1, 2, 4);
+	assert(abs(pos.z - 1.75) < 0.03 and abs(pos.x - 1) < 0.05, "the ball should lie at 1.75, but is at " + pos);
+	assert(physics_complex_drop(field, 7, 0, 4).z < -10, "a ball next to the field should fall");
+	assert((field.closest_point(vector(1, 1, 5)) - vector(1, 1, 1.5)).length() < 0.02 and (field.closest_point(vector(1, 1, -5)) - vector(1, 1, 1.5)).length() < 0.02, "closest point from both sides");
+	float fraction;
+	assert(field.cast_ray(vector(1, 1, 3.5), vector(0, 0, -4), fraction) and abs(fraction - 0.5) < 0.001, "ray at " + fraction);
+	// In a valley between two slopes, the ball ends up at the bottom.
+	pos = physics_complex_drop(physics_height_field_shape_create(float[] = {4, 0, 4, 4, 0, 4}, 3, 2, 4), 2, 2, 5);
+	assert(abs(pos.x - 4) < 0.1 and abs(pos.z - 0.25 * sqrt(2.0)) < 0.05, "the ball should lie in the valley, but is at " + pos);
+	physics_world world;
+	assert(world.create_and_add_body(field, vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC).is_invalid, "a dynamic height field should fail");
+	physics_shape@ wide = field.scaled(vector(2, 2, 1));
+	assert(wide !is null and abs(wide.local_bounds.max.x - 10) < 0.01, "a scaled height field");
+	assert(abs(physics_complex_drop(wide, 8, 8, 4).z - 1.75) < 0.03, "a ball on a scaled height field");
+}
+void test_physics_height_field_holes_and_materials() {
+	float[] heights(16, 0);
+	heights[5] = FLOAT_MAX; // Column 1, row 1: the four cells around it are missing.
+	physics_material@[] materials = {physics_material_get("grass"), physics_material_get("water")};
+	uint[] cells(9, 0);
+	cells[2 * 3 + 0] = 1; // The cell in column 0, row 2.
+	physics_height_field_shape@ field = physics_height_field_shape_create(heights, 4, 4, 2, vector(0, 0, 0), materials, cells);
+	float h;
+	assert(!field.get_height(1.9, 1.9, h) and field.get_height(5, 5, h) and abs(h) < 0.001, "a hole");
+	assert(physics_complex_drop(field, 1.9, 1.9, 3).z < -10, "a ball should fall through the hole");
+	assert(abs(physics_complex_drop(field, 5, 5, 3).z - 0.25) < 0.03, "a ball next to the hole");
+	assert(field.get_material(1, 5).name == "water" and field.get_material(3, 5).name == "grass" and field.get_material(5, 1).name == "grass" and field.get_material(1.9, 1.9) is null and field.get_material(-1, 0) is null, "materials");
+	physics_world world;
+	physics_body_id body = world.create_and_add_body(field, vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
+	assert(abs(world.get_friction(body) - materials[0].friction) < 0.0001, "friction of the first material");
+	physics_character who(world, 1.8, 0.3, vector(1, 5.3, 0));
+	for (int i = 0; i < 30; i++) world.update(1.0 / 60);
+	assert(who.ground_state == PHYSICS_GROUND_STATE_ON_GROUND and who.ground_material !is null and who.ground_material.name == "water", "the character should stand in the water");
+	assert(physics_height_field_shape_create(heights, 4, 4).get_material(5, 5) is null, "no material");
+}
+void test_physics_height_field_errors() {
+	float[] heights(12, 0);
+	assert(physics_complex_height_field_throws(null, 2, 2), "null");
+	assert(physics_complex_height_field_throws(heights, 4, 4) and physics_complex_height_field_throws(heights, 3, 3) and physics_complex_height_field_throws(heights, 0x10000003, 0x10000000), "wrong size");
+	assert(physics_complex_height_field_throws(heights, 12, 1) and physics_complex_height_field_throws(heights, 0, 0) and physics_complex_height_field_throws(float[] = {}, 0, 5), "too small");
+	assert(physics_complex_height_field_throws(heights, 4, 3, 0) and physics_complex_height_field_throws(heights, 4, 3, -1) and physics_complex_height_field_throws(heights, 4, 3, sqrt(-1.0)), "spacing");
+	assert(physics_complex_height_field_throws(heights, 4, 3, 1, physics_material@[] = {null, null}, uint[] = {0, 1}), "wrong number of cells");
+	assert(!physics_complex_height_field_throws(heights, 4, 3) and !physics_complex_height_field_throws(heights, 2, 6), "correct sizes");
+	heights[7] = sqrt(-1.0);
+	assert(physics_complex_height_field_throws(heights, 4, 3), "not a number");
+	heights[7] = -FLOAT_MAX;
+	assert(physics_complex_height_field_throws(heights, 4, 3), "too low");
+	assert(physics_complex_height_field_throws(float[](12, FLOAT_MAX), 4, 3), "nothing but holes");
+}
+void test_physics_compound_shape() {
+	physics_box_shape@ light = physics_box_shape_create(vector(1, 1, 1)), heavy = physics_box_shape_create(vector(1, 1, 1));
+	light.density = 100; // 800 kilograms.
+	heavy.density = 300; // 2400 kilograms.
+	physics_shape@[] parts = {light, heavy};
+	physics_compound_shape@ pair = physics_compound_shape_create(parts, vector[] = {vector(0, 0, 0), vector(4, 0, 0)});
+	assert(abs(pair.mass - 3200) < 0.1 and abs(pair.volume - 16) < 0.01, "mass " + pair.mass + ", volume " + pair.volume);
+	assert((pair.center_of_mass - vector(3, 0, 0)).length() < 0.001, "the center of mass should be at 3, three quarters of the way, but is at " + pair.center_of_mass);
+	assert(pair.type == PHYSICS_SHAPE_COMPOUND and !pair.must_be_static and pair.num_shapes == 2, "properties");
+	physics_shape@ s = pair;
+	assert(cast<physics_compound_shape>(s) !is null and cast<physics_convex_shape>(s) is null, "casts");
+	assert(cast<physics_box_shape>(cast<physics_convex_shape>(pair.get_shape(1))).density == 300 and (pair.get_transform(1).position - vector(4, 0, 0)).length() < 0.001, "parts");
+	assert(pair.contains_point(vector(0, 0, 0)) and pair.contains_point(vector(4.5, 0, 0)) and !pair.contains_point(vector(2, 0, 0)), "contains_point");
+	assert((pair.closest_point(vector(2.5, 0, 0)) - vector(3, 0, 0)).length() < 0.01, "closest point " + pair.closest_point(vector(2.5, 0, 0)));
+	bool thrown = false;
+	try { pair.get_shape(2); } catch { thrown = true; }
+	assert(thrown, "index out of bounds");
+	// A table: the top and four legs, dropped onto a floor. It must stand on its legs, with a ball beneath it.
+	physics_box_shape@ leg = physics_box_shape_create(vector(0.05, 0.05, 0.4));
+	physics_shape@[] table_parts = {physics_box_shape_create(vector(1, 0.5, 0.05)), leg, leg, leg, leg};
+	physics_compound_shape@ table = physics_compound_shape_create(table_parts, vector[] = {vector(0, 0, 0.85), vector(-0.9, -0.4, 0.4), vector(0.9, -0.4, 0.4), vector(-0.9, 0.4, 0.4), vector(0.9, 0.4, 0.4)});
+	physics_world world;
+	world.create_and_add_body(physics_box_shape_create(vector(10, 10, 0.5)), vector(0, 0, -0.5), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
+	physics_body_id first = world.create_and_add_body(table, vector(0, 0, 0.5), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC), second = world.create_and_add_body(table, vector(5, 0, 0), quaternion_from_axis_angle(vector(0, 0, 1), 1), PHYSICS_BODY_DYNAMIC); // The same shape for two bodies.
+	physics_body_id ball = world.create_and_add_body(physics_sphere_shape_create(0.2), vector(0, 0, 0.2), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	@table = null;
+	for (int i = 0; i < 180; i++) world.update(1.0 / 60);
+	assert(abs(world.get_position(first).z) < 0.03 and abs(world.get_position(second).z) < 0.03, "the tables should stand on the floor, but are at " + world.get_position(first) + " and " + world.get_position(second));
+	assert(world.get_position(ball).length() < 0.25, "the ball should still be under the table, but is at " + world.get_position(ball));
+	physics_body_id hit;
+	float fraction;
+	assert(world.cast_ray(vector(0, 0, 3), vector(0, 0, -3), hit, fraction) and hit == first and abs(3 - fraction * 3 - 0.9) < 0.03, "a ray from above should hit the top at 0.9, but hits at " + (3 - fraction * 3));
+}
+void test_physics_compound_transforms() {
+	physics_capsule_shape@ pole = physics_capsule_shape_create(1, 0.1);
+	quaternion upright = quaternion_from_axis_angle(vector(1, 0, 0), 1.5707964);
+	physics_shape@[] one = {pole};
+	physics_compound_shape@ standing = physics_compound_shape_create(one, physics_transform[] = {physics_transform(vector(0, 0, 1.1), upright)});
+	assert(standing.num_shapes == 1 and standing.type == PHYSICS_SHAPE_COMPOUND and abs(standing.local_bounds.max.z - 2.2) < 0.02 and abs(standing.local_bounds.min.z) < 0.02, "a single part, bounds " + standing.local_bounds.max);
+	assert((standing.center_of_mass - vector(0, 0, 1.1)).length() < 0.001 and (standing.get_transform(0).position - vector(0, 0, 1.1)).length() < 0.001, "the place of the part");
+	assert(standing.contains_point(vector(0, 0, 2)) and !standing.contains_point(vector(0, 0.8, 1.1)), "the pole should stand");
+	assert(abs(physics_complex_drop(standing, 0, 0, 4).z - 2.45) < 0.2 or physics_complex_drop(standing, 0, 0, 4).z < 0, "a ball on a pole");
+	// Compounds in compounds, and with a mesh, which makes the whole static.
+	physics_shape@[] nested = {standing, physics_complex_box_mesh(1)};
+	physics_compound_shape@ scene = physics_compound_shape_create(nested, vector[] = {vector(5, 0, 0), vector(0, 0, 0)});
+	assert(scene.must_be_static, "a compound with a mesh must be static");
+	physics_world world;
+	assert(world.create_and_add_body(scene, vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC).is_invalid, "a dynamic one should fail");
+	assert(abs(physics_complex_drop(scene, 0.5, 0.5, 3).z - 1.25) < 0.03, "a ball on the mesh in the compound");
+	physics_shape@ stretched = physics_compound_shape_create(one, physics_transform[] = {physics_transform(vector(0, 0, 0), upright)}).scaled(vector(2, 2, 2));
+	assert(stretched !is null and abs(stretched.local_bounds.max.z - 2.2) < 0.05, "a scaled compound");
+}
+void test_physics_compound_errors() {
+	physics_shape@[] parts = {physics_sphere_shape_create(1), null};
+	assert(physics_complex_compound_throws(null, null) and physics_complex_compound_throws(physics_shape@[] = {}, vector[] = {}), "no shapes");
+	assert(physics_complex_compound_throws(parts, vector[] = {vector(0, 0, 0)}) and physics_complex_compound_throws(parts, null), "too few positions");
+	assert(physics_complex_compound_throws(parts, vector[] = {vector(0, 0, 0), vector(1, 0, 0)}), "a null shape");
+	@parts[1] = parts[0];
+	assert(physics_complex_compound_throws(parts, vector[] = {vector(0, 0, 0), vector(sqrt(-1.0), 0, 0)}), "not a number");
+	bool thrown = false;
+	try { physics_compound_shape_create(parts, physics_transform[] = {physics_transform(), physics_transform(vector(0, 0, 0), quaternion(0, 0, 0, 0))}); } catch { thrown = true; }
+	assert(thrown, "an invalid rotation");
+	assert(!physics_complex_compound_throws(parts, vector[] = {vector(0, 0, 0), vector(0, 0, 0)}), "the same shape twice in the same place is fine");
+}
+void test_physics_complex_shape_cycles() {
+	physics_world world;
+	for (int i = 0; i < 2000; i++) {
+		physics_shape@ s;
+		if (i % 3 == 0) @s = physics_complex_box_mesh(2);
+		else if (i % 3 == 1) @s = physics_height_field_shape_create(float[](16, 1), 4, 4);
+		else @s = physics_compound_shape_create(physics_shape@[] = {physics_sphere_shape_create(1), physics_box_shape_create(vector(1, 1, 1))}, vector[] = {vector(0, 0, 0), vector(0, 0, 2)});
+		physics_body_id body = world.create_and_add_body(s, vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
+		@s = null;
+		if (i % 50 == 0) world.update(1.0 / 60);
+		world.remove_and_destroy_body(body);
+	}
+	assert(world.num_bodies == 0, "every body should be gone");
+}
+void test_physics_complex_shapes_occlusion() { // Shapes that surround a listener or are asked about from the mixer are covered by closest_point, this makes sure that overlap queries and casts work with them.
+	physics_world world;
+	physics_body_id mesh = world.create_and_add_body(physics_complex_box_mesh(4), vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
+	physics_shape@[] parts = {physics_sphere_shape_create(0.5), physics_sphere_shape_create(0.5)};
+	physics_compound_shape@ dumbbell = physics_compound_shape_create(parts, vector[] = {vector(-1, 0, 0), vector(1, 0, 0)});
+	physics_body_id hit;
+	float fraction;
+	assert(world.cast_shape(dumbbell, vector(2, 2, 10), IDENTITY_QUATERNION, vector(0, 0, -10), hit, fraction) and hit == mesh and abs(fraction - 0.55) < 0.01, "a compound falling onto the mesh hits at " + fraction);
+	assert(world.get_overlapping_bodies(dumbbell, vector(2, 2, 4.3)).length() == 1 and world.get_overlapping_bodies(dumbbell, vector(2, 2, 5)).length() == 0, "overlaps");
+	assert(!world.cast_shape(physics_complex_box_mesh(1), vector(0, 0, 9), IDENTITY_QUATERNION, vector(0, 0, -9), hit, fraction) and world.get_overlapping_bodies(physics_complex_box_mesh(1), vector(0, 0, 0)).length() == 0, "meshes can't be tested against each other");
+}

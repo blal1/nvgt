@@ -1,0 +1,40 @@
+/**
+	Create a shape from a grid of heights, such as terrain.
+	physics_height_field_shape@ physics_height_field_shape_create(const float[]@ heights, uint columns, uint rows, float spacing = 1.0f, const vector&in offset = vector(), physics_material@[]@ materials = null, const uint[]@ material_indices = null);
+	## Arguments:
+		* const float[]@ heights: the height of each point, one row after the other. The point in column x and row y is `heights[y * columns + x]`. A height of `FLOAT_MAX` makes a hole.
+		* uint columns: the number of points from left to right, from 2 to 4096.
+		* uint rows: the number of points from back to front, from 2 to 4096.
+		* float spacing = 1.0f: the distance between two points that are next to each other.
+		* const vector&in offset = vector(): where the first point is in the shape. Its z is added to all heights.
+		* physics_material@[]@ materials = null: up to 256 materials for the ground, where null stands for the default material. If there is only one, the entire ground has it.
+		* const uint[]@ material_indices = null: one number for each cell, which is the index of its material in the materials array. A cell is the square between four points, so there are `(columns - 1) * (rows - 1)` of them, one row after the other. Needed if there is more than one material.
+	## Returns:
+		physics_height_field_shape@: the new shape.
+	## Remarks:
+		This is the best shape for hills and valleys, as it takes far less memory than a mesh. It has only one height at each place, so caves and overhangs need further bodies. It can only be used by static and kinematic bodies.
+		The columns go along the x axis and the rows along the y axis. The first point is at the origin of the shape, not its center. Give an offset if the center of the terrain should be there.
+		Each cell consists of two triangles. A hole removes the four cells around its point. Heights are rounded to about a 65000th of the difference between the lowest and the highest one.
+		The ground is a surface with nothing below it, so an object that got under it keeps falling.
+		If the number of columns and rows differ or are odd, `physics_world::get_world_space_bounds()` gives a larger box than that of the ground, as the engine fills the grid up to a square with holes. `local_bounds` is exact.
+		An exception is thrown if the size of an array is wrong, if there are less than 2 or more than 4096 columns or rows, if the spacing is not positive, if a height is not a number or further than 1000000 from 0, if there is nothing but holes, or if a material index is out of range.
+*/
+
+// Example:
+void main() {
+	// A valley that runs from south to north, 40 by 40 meters large, with a point every 2 meters.
+	const uint size = 21;
+	float[] heights;
+	for (uint y = 0; y < size; y++) {
+		for (uint x = 0; x < size; x++) heights.insert_last(abs(x - 10.0) * 0.5);
+	}
+	physics_height_field_shape@ terrain = physics_height_field_shape_create(heights, size, size, 2, vector(-20, -20, 0));
+	physics_world world;
+	world.create_and_add_body(terrain, vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
+	float height;
+	if (terrain.get_height(10, 0, height)) alert("Terrain", "10 meters to the east the ground is at a height of " + round(height, 2));
+	physics_body_id ball = world.create_and_add_body(physics_sphere_shape_create(0.5), vector(10, 0, 5), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	for (int i = 0; i < 1200; i++) world.update(1.0 / 60);
+	vector pos = world.get_position(ball);
+	alert("Terrain", "The ball rolled into the valley, to x " + round(pos.x, 1) + " and a height of " + round(pos.z, 1));
+}

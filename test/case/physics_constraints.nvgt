@@ -1,0 +1,395 @@
+// AI generated tests for the constraints of physics_world. Positions are compared with what geometry and Newton's laws predict.
+float physics_constraints_distance(const vector&in a, const vector&in b) { return (a - b).length(); }
+void physics_constraints_run(physics_world@ world, int steps) { for (int i = 0; i < steps; i++) world.update(1.0 / 60); }
+bool physics_constraints_throws(dictionary@ context, const string&in which) { // Whether an invalid call throws, rather than being accepted or crashing.
+	physics_world@ w = cast<physics_world>(context["world"]);
+	physics_body_id a(uint(context["a"])), b(uint(context["b"])), none;
+	float nan = sqrt(-1.0);
+	try {
+		if (which == "no bodies") w.create_fixed_constraint(none, none);
+		else if (which == "same body") w.create_fixed_constraint(a, a);
+		else if (which == "missing body") w.create_fixed_constraint(a, physics_body_id(900));
+		else if (which == "nan point") w.create_point_constraint(a, b, vector(nan, 0, 0));
+		else if (which == "zero axis") w.create_hinge_constraint(a, b, vector(0, 0, 0), vector(0, 0, 0));
+		else if (which == "nan axis") w.create_slider_constraint(a, b, vector(0, nan, 0));
+		else if (which == "hinge limits") w.create_hinge_constraint(a, b, vector(0, 0, 0), vector(0, 0, 1), 0.5, 1);
+		else if (which == "nan limit") w.create_hinge_constraint(a, b, vector(0, 0, 0), vector(0, 0, 1), nan, 1);
+		else if (which == "slider limits") w.create_slider_constraint(a, b, vector(0, 0, 1), 1, -1);
+		else if (which == "distances") w.create_distance_constraint(a, b, vector(0, 0, 0), vector(0, 0, 1), 3, 2);
+		else if (which == "break force") w.create_fixed_constraint(a, b).break_force = -1;
+		else if (which == "friction") w.create_slider_constraint(a, b, vector(0, 0, 1)).max_friction_force = nan;
+		else if (which == "target") w.create_slider_constraint(a, b, vector(0, 0, 1)).target_position = nan;
+		else if (which == "frequency") w.create_distance_constraint(a, b, vector(0, 0, 0), vector(0, 0, 1)).frequency = -2;
+		else if (which == "motor state") w.create_slider_constraint(a, b, vector(0, 0, 1)).motor_state = physics_motor_state(7);
+	} catch {
+		return true;
+	}
+	return false;
+}
+void test_physics_rotation_direction() { // Bodies must turn counterclockwise around their angular velocity. A Jolt library built by some versions of MSVC with /fp:fast turned them the other way, which also breaks every constraint.
+	physics_world world;
+	world.gravity = vector(0, 0, 0);
+	physics_body_id body = world.create_and_add_body(physics_box_shape_create(vector(0.5, 0.5, 0.5)), vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	world.set_angular_velocity(body, vector(0, 0, 1));
+	physics_constraints_run(world, 30);
+	vector side = world.get_rotation(body) * vector(1, 0, 0);
+	assert(side.y > 0.4 and side.x > 0.8, "turning around the z axis moved the x axis to " + side);
+}
+void test_physics_hinge() {
+	physics_world world;
+	physics_body_id nothing;
+	// A door 1 meter wide whose hinges are at the origin.
+	physics_body_id door = world.create_and_add_body(physics_box_shape_create(vector(0.5, 0.05, 1)), vector(0.5, 0, 1), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	physics_hinge_constraint@ hinge = world.create_hinge_constraint(nothing, door, vector(0, 0, 1), vector(0, 0, 1), 0, 1.5);
+	assert(hinge.type == PHYSICS_CONSTRAINT_HINGE and hinge.has_limits and hinge.min_limit == 0 and hinge.max_limit == 1.5 and abs(hinge.angle) < 0.001, "new hinge");
+	assert(hinge.body1.is_invalid and hinge.body2 == door and hinge.world is world and world.num_constraints == 1, "bodies of the hinge");
+	world.add_angular_impulse(door, vector(0, 0, 100));
+	float highest = 0;
+	for (int i = 0; i < 180; i++) {
+		world.update(1.0 / 60);
+		vector pos = world.get_position(door);
+		assert(abs(sqrt(pos.x * pos.x + pos.y * pos.y) - 0.5) < 0.01 and abs(pos.z - 1) < 0.01, "the door left its hinge, it is at " + pos);
+		assert(abs(atan2(pos.y, pos.x) - hinge.angle) < 0.03, "angle " + hinge.angle + " at " + pos);
+		assert(hinge.angle > -0.05 and hinge.angle < 1.55, "the door went past its limits, to " + hinge.angle);
+		highest = fmax(highest, hinge.angle);
+	}
+	assert(highest > 1.4, "the door only opened to " + highest);
+	assert(physics_constraints_distance(hinge.point1, vector(0, 0, 1)) < 0.001 and physics_constraints_distance(hinge.point2, vector(0, 0, 1)) < 0.01, "points of the hinge");
+	assert(abs(hinge.force - 200 * 9.81) < 20, "the hinge should carry the weight of 200 kilograms, but the force is " + hinge.force);
+	// The motor closes the door to an angle, turns it at a speed, and is held within the limits.
+	hinge.motor_state = PHYSICS_MOTOR_POSITION;
+	hinge.target_angle = 0.4;
+	physics_constraints_run(world, 240);
+	assert(abs(hinge.angle - 0.4) < 0.02, "the motor should have moved the door to 0.4, but it is at " + hinge.angle);
+	hinge.target_angle = 3;
+	assert(hinge.target_angle == 1.5, "targets are kept within the limits");
+	hinge.set_limits(-3.14159265, 3.14159265);
+	assert(!hinge.has_limits, "a full turn is no limit");
+	hinge.motor_state = PHYSICS_MOTOR_VELOCITY;
+	hinge.target_angular_velocity = 0.5;
+	physics_constraints_run(world, 60);
+	assert(abs(world.get_angular_velocity(door).z - 0.5) < 0.02, "the motor should turn the door at 0.5, but does at " + world.get_angular_velocity(door));
+	// A motor that is too weak is stopped by friction, which also stops the door once the motor is off.
+	hinge.motor_state = PHYSICS_MOTOR_OFF;
+	hinge.max_friction_torque = 100;
+	physics_constraints_run(world, 120);
+	assert(world.get_angular_velocity(door).length() < 0.001, "friction should have stopped the door");
+	assert(hinge.max_friction_torque == 100, "friction getter");
+}
+void test_physics_slider() {
+	physics_world world;
+	physics_body_id nothing;
+	physics_body_id lift = world.create_and_add_body(physics_box_shape_create(vector(1, 1, 0.1)), vector(2, 3, 0), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC); // 800 kilograms.
+	physics_slider_constraint@ slider = world.create_slider_constraint(nothing, lift, vector(0, 0, 1), 0, 4);
+	physics_body_id crate = world.create_and_add_body(physics_box_shape_create(vector(0.25, 0.25, 0.25)), vector(2.6, 3, 0.35), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC); // Off center, so that it tries to tilt the lift.
+	physics_constraints_run(world, 60);
+	assert(abs(slider.position) < 0.02, "the lower limit should hold the lift, but it is at " + slider.position);
+	assert(abs(slider.force - 925 * 9.81) < 200, "the limit should carry 925 kilograms, but the force is " + slider.force);
+	slider.target_velocity = 1;
+	slider.motor_state = PHYSICS_MOTOR_VELOCITY;
+	for (int i = 0; i < 180; i++) {
+		world.update(1.0 / 60);
+		vector pos = world.get_position(lift);
+		assert(abs(pos.x - 2) < 0.01 and abs(pos.y - 3) < 0.01, "the lift left its axis, it is at " + pos);
+		assert(abs((world.get_rotation(lift) * vector(0, 0, 1)).z - 1) < 0.001, "the lift tilted");
+	}
+	assert(abs(slider.position - 3) < 0.1 and abs(world.get_position(lift).z - slider.position) < 0.01, "after 3 seconds at 1 meter per second the lift is at " + slider.position);
+	assert(abs(world.get_position(crate).z - slider.position - 0.35) < 0.03, "the crate should have come along, but is at " + world.get_position(crate));
+	physics_constraints_run(world, 120);
+	assert(abs(slider.position - 4) < 0.02, "the upper limit should stop the lift, but it is at " + slider.position);
+	slider.max_motor_force = 1000; // Not enough to carry it.
+	physics_constraints_run(world, 180);
+	assert(slider.position < 0.1, "a motor with too little force should let the lift go down, but it is at " + slider.position);
+	slider.max_motor_force = 100000;
+	slider.motor_state = PHYSICS_MOTOR_POSITION;
+	slider.motor_frequency = 1;
+	slider.target_position = 2;
+	physics_constraints_run(world, 300);
+	assert(abs(slider.position - 1.75) < 0.05, "a spring of 1 Hz gives way by g / (2 pi)^2 = 0.25 under a weight, so the lift should be at 1.75, but is at " + slider.position);
+}
+void test_physics_distance_constraint() {
+	physics_world world;
+	physics_body_id nothing;
+	// A rope: up to 2 meters.
+	physics_body_id ball = world.create_and_add_body(physics_sphere_shape_create(0.1), vector(0, 0, 10), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	physics_distance_constraint@ rope = world.create_distance_constraint(nothing, ball, vector(0, 0, 10), vector(0, 0, 10), 0, 2);
+	physics_constraints_run(world, 20);
+	assert(rope.distance > 0.3 and rope.distance < 1 and rope.force == 0, "a loose rope lets the ball fall, distance " + rope.distance + ", force " + rope.force);
+	physics_constraints_run(world, 240);
+	assert(abs(rope.distance - 2) < 0.02 and abs(world.get_position(ball).z - 8) < 0.02, "the ball should hang at 8, but is at " + world.get_position(ball));
+	rope.set_limits(1, 1);
+	assert(rope.min_distance == 1 and rope.max_distance == 1, "limits");
+	physics_constraints_run(world, 240);
+	assert(abs(rope.distance - 1) < 0.02, "the rope was shortened, but the distance is " + rope.distance);
+	// A spring: a frequency f gives way by g / (2 pi f)^2.
+	physics_body_id weight = world.create_and_add_body(physics_sphere_shape_create(0.1), vector(5, 0, 5), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	physics_distance_constraint@ spring = world.create_distance_constraint(nothing, weight, vector(5, 0, 7), vector(5, 0, 5));
+	assert(spring.min_distance == 2 and spring.max_distance == 2, "without limits the distance is the current one");
+	spring.frequency = 1;
+	spring.damping = 0;
+	float lowest = 5;
+	int passes = 0;
+	bool below = false;
+	for (int i = 0; i < 300; i++) { // 5 seconds.
+		world.update(1.0 / 60);
+		float z = world.get_position(weight).z;
+		lowest = fmin(lowest, z);
+		if ((z < 4.7515) != below) {
+			below = !below;
+			passes++;
+		}
+	}
+	assert(lowest < 4.6 and lowest > 4.45, "a spring without damping should swing down to about 4.5, but got to " + lowest);
+	assert(passes >= 9 and passes <= 11, "it should swing about once a second, but passed the middle " + passes + " times in 5 seconds");
+	spring.damping = 1;
+	physics_constraints_run(world, 300);
+	assert(abs(world.get_position(weight).z - 4.7515) < 0.01, "the spring should rest at 4.75, but is at " + world.get_position(weight));
+}
+void test_physics_fixed_and_point() {
+	physics_world world;
+	physics_body_id nothing;
+	physics_box_shape@ cube = physics_box_shape_create(vector(0.5, 0.5, 0.5));
+	physics_body_id left = world.create_and_add_body(cube, vector(0, 0, 5), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC), right = world.create_and_add_body(cube, vector(1.2, 0, 5), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	physics_fixed_constraint@ glue = world.create_fixed_constraint(left, right);
+	world.set_angular_velocity(left, vector(1, 2, 3));
+	for (int i = 0; i < 60; i++) {
+		world.update(1.0 / 60);
+		vector offset = world.get_rotation(left) * vector(1.2, 0, 0);
+		assert(physics_constraints_distance(world.get_position(left) + offset, world.get_position(right)) < 0.02, "glued bodies came apart in step " + i);
+	}
+	assert(world.get_position(left).z < 2, "glued bodies should still fall");
+	// A pendulum keeps its distance and turns freely.
+	physics_body_id bob = world.create_and_add_body(physics_sphere_shape_create(0.2), vector(10, 0, 10), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	physics_point_constraint@ joint = world.create_point_constraint(nothing, bob, vector(8, 0, 10));
+	float lowest = 10, farthest = 10;
+	for (int i = 0; i < 180; i++) {
+		world.update(1.0 / 60);
+		vector pos = world.get_position(bob);
+		assert(abs(physics_constraints_distance(pos, vector(8, 0, 10)) - 2) < 0.02, "the pendulum is at " + pos);
+		lowest = fmin(lowest, pos.z);
+		farthest = fmin(farthest, pos.x);
+	}
+	assert(lowest < 8.05 and farthest < 6.5, "the pendulum should swing through its lowest point to the other side, but got to " + lowest + " and " + farthest);
+	assert(joint.torque == 0 and joint.force > 0, "a point constraint has a force but no torque");
+}
+void test_physics_constraint_casts() {
+	physics_world world;
+	physics_box_shape@ cube = physics_box_shape_create(vector(0.5, 0.5, 0.5));
+	physics_body_id a = world.create_and_add_body(cube, vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC), b = world.create_and_add_body(cube, vector(2, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	physics_constraint@[] all = {world.create_fixed_constraint(a, b), world.create_point_constraint(a, b, vector(1, 0, 0)), world.create_hinge_constraint(a, b, vector(1, 0, 0), vector(0, 0, 1)), world.create_slider_constraint(a, b, vector(1, 0, 0)), world.create_distance_constraint(a, physics_body_id(), vector(1, 0, 0), vector(2, 0, 0))};
+	assert(all[0].type == PHYSICS_CONSTRAINT_FIXED and cast<physics_fixed_constraint>(all[0]) !is null and cast<physics_hinge_constraint>(all[0]) is null, "fixed");
+	assert(all[1].type == PHYSICS_CONSTRAINT_POINT and cast<physics_point_constraint>(all[1]) !is null and cast<physics_fixed_constraint>(all[1]) is null, "point");
+	assert(all[2].type == PHYSICS_CONSTRAINT_HINGE and cast<physics_hinge_constraint>(all[2]) !is null and cast<physics_slider_constraint>(all[2]) is null, "hinge");
+	assert(all[3].type == PHYSICS_CONSTRAINT_SLIDER and cast<physics_slider_constraint>(all[3]) !is null and cast<physics_distance_constraint>(all[3]) is null, "slider");
+	assert(all[4].type == PHYSICS_CONSTRAINT_DISTANCE and cast<physics_distance_constraint>(all[4]) !is null and cast<physics_point_constraint>(all[4]) is null, "distance");
+	assert(world.num_constraints == 5 and world.get_constraints().length() == 5 and world.get_constraints(b).length() == 4, "constraints of the world and of a body");
+	bool found = false;
+	physics_constraint@[]@ of_b = world.get_constraints(b);
+	for (uint i = 0; i < of_b.length(); i++) found = found or of_b[i] is all[2];
+	assert(found, "the world should give the same handles that were created");
+}
+void test_physics_constraint_removal() {
+	physics_world@ world = physics_world();
+	physics_body_id nothing;
+	physics_box_shape@ cube = physics_box_shape_create(vector(0.5, 0.5, 0.5));
+	physics_body_id a = world.create_and_add_body(cube, vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC), b = world.create_and_add_body(cube, vector(2, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC), c = world.create_and_add_body(cube, vector(4, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	world.create_fixed_constraint(nothing, a); // Without a handle, the world keeps it.
+	physics_hinge_constraint@ ab = world.create_hinge_constraint(a, b, vector(1, 0, 0), vector(0, 1, 0), -0.1, 0.1);
+	physics_slider_constraint@ bc = world.create_slider_constraint(b, c, vector(1, 0, 0), 0, 0);
+	physics_constraints_run(world, 300);
+	assert(abs(world.get_position(a).z) < 0.02, "the first cube should hang where it is, but is at " + world.get_position(a));
+	assert(!world.is_active(c) or world.get_linear_velocity(c).length() < 0.1, "the chain should be still");
+	world.remove_and_destroy_body(b); // Takes both constraints along, and the last cube must wake up and fall.
+	assert(!ab.is_valid and !bc.is_valid and !ab.broken and world.num_constraints == 1 and ab.world is null, "constraints of a destroyed body");
+	assert(ab.angle == 0 and ab.body1.is_invalid and ab.point1.length() == 0 and ab.force == 0 and ab.torque == 0 and !ab.enabled and ab.motor_state == PHYSICS_MOTOR_OFF and ab.motor_frequency == 0 and bc.position == 0 and !bc.has_limits, "a removed constraint has nothing to tell");
+	ab.motor_state = PHYSICS_MOTOR_POSITION;
+	ab.target_angle = 1;
+	ab.enabled = true;
+	ab.collide_connected = true;
+	ab.set_limits(-1, 1);
+	ab.limits_frequency = 3;
+	ab.remove();
+	bc.remove();
+	float before = world.get_position(c).z;
+	physics_constraints_run(world, 60);
+	assert(world.get_position(c).z < before - 3, "the last cube should have fallen");
+	// A body that was only removed, which can't be activated anymore.
+	physics_body_id d = world.create_and_add_body(cube, vector(0, 5, 0), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	physics_point_constraint@ ad = world.create_point_constraint(a, d, vector(0, 2.5, 0));
+	world.remove_body(d);
+	assert(!ad.is_valid, "constraint of a removed body");
+	physics_constraints_run(world, 10);
+	world.destroy_body(d);
+	// Disabling lets go for a while.
+	physics_constraint@ hold = world.get_constraints()[0];
+	hold.enabled = false;
+	physics_constraints_run(world, 30);
+	assert(world.get_position(a).z < -0.5 and hold.is_valid and hold.force == 0, "a disabled constraint should let the cube fall");
+	hold.enabled = true;
+	physics_constraints_run(world, 120);
+	assert(abs(world.get_position(a).z) < 0.02, "the enabled constraint should have pulled the cube back, but it is at " + world.get_position(a));
+	// The world goes first.
+	@world = null;
+	assert(!hold.is_valid and hold.world is null and hold.body2.is_invalid, "constraint of a destroyed world");
+	hold.remove();
+}
+void test_physics_constraint_characters() { // A character destroys its body itself.
+	physics_world world;
+	physics_character@ who = physics_character(world, 1.8, 0.3, vector(0, 0, 0));
+	physics_body_id cart = world.create_and_add_body(physics_box_shape_create(vector(0.5, 0.5, 0.5)), vector(0, 2, 1), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	physics_distance_constraint@ leash = world.create_distance_constraint(who.body, cart, vector(0, 0, 1), vector(0, 1.5, 1), 0, 2);
+	who.set_shape(physics_sphere_shape_create(0.4));
+	physics_constraints_run(world, 10);
+	@who = null;
+	assert(!leash.is_valid and world.num_constraints == 0, "constraint of a destroyed character");
+	physics_constraints_run(world, 10);
+}
+physics_constraint@[] physics_constraints_broken;
+physics_world@ physics_constraints_world;
+void physics_constraints_on_broken(physics_constraint@ constraint) {
+	physics_constraints_broken.insert_last(constraint);
+	assert(constraint.broken and !constraint.is_valid, "state in the callback");
+	// Anything is allowed here.
+	physics_constraint@[]@ rest = physics_constraints_world.get_constraints();
+	for (uint i = 0; i < rest.length(); i++) rest[i].remove();
+	physics_constraints_world.set_constraint_listener(null);
+}
+void test_physics_constraint_breaking() {
+	@physics_constraints_world = physics_world();
+	physics_world@ world = physics_constraints_world;
+	physics_constraints_broken.resize(0);
+	physics_body_id nothing;
+	physics_body_id crate = world.create_and_add_body(physics_box_shape_create(vector(0.5, 0.5, 0.5)), vector(0, 0, 10), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC); // 1000 kilograms, a weight of 9810 newtons.
+	physics_point_constraint@ rope = world.create_point_constraint(nothing, crate, vector(0, 0, 10.5));
+	rope.break_force = 12000;
+	assert(rope.break_force == 12000 and rope.break_torque == 0, "break settings");
+	physics_constraints_run(world, 120);
+	assert(rope.is_valid and !rope.broken and abs(rope.force - 9810) < 100, "the rope should hold 9810 newtons, and has " + rope.force);
+	world.set_constraint_listener(physics_constraints_on_broken);
+	physics_body_id other = world.create_and_add_body(physics_box_shape_create(vector(0.5, 0.5, 0.5)), vector(5, 0, 10), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	physics_fixed_constraint@ other_rope = world.create_fixed_constraint(nothing, other);
+	physics_body_id load = world.create_and_add_body(physics_box_shape_create(vector(0.4, 0.4, 0.4)), vector(0, 0, 10.95), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC); // 512 kilograms more.
+	for (int i = 0; i < 120 and rope.is_valid; i++) world.update(1.0 / 60);
+	assert(rope.broken and !rope.is_valid, "the rope should have broken");
+	assert(physics_constraints_broken.length() == 1 and physics_constraints_broken[0] is rope, "callback");
+	assert(!other_rope.is_valid and !other_rope.broken and world.num_constraints == 0, "the callback removed the other rope");
+	physics_constraints_run(world, 60);
+	assert(world.get_position(crate).z < 6, "the crate should have fallen");
+	// A torque: a door forced open against its limit.
+	physics_body_id door = world.create_and_add_body(physics_box_shape_create(vector(0.5, 0.05, 1)), vector(20.5, 0, 1), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	world.set_gravity_factor(door, 0);
+	physics_hinge_constraint@ hinge = world.create_hinge_constraint(nothing, door, vector(20, 0, 1), vector(0, 0, 1), 0, 0);
+	hinge.break_torque = 500;
+	for (int i = 0; i < 30; i++) {
+		world.add_torque(door, vector(0, 0, 400));
+		world.update(1.0 / 60);
+	}
+	assert(hinge.is_valid and abs(hinge.torque - 400) < 20, "the lock should hold 400, and has " + hinge.torque);
+	for (int i = 0; i < 30; i++) {
+		world.add_torque(door, vector(0, 0, 700));
+		world.update(1.0 / 60);
+	}
+	assert(hinge.broken, "the lock should have broken");
+	physics_constraints_broken.resize(0);
+	@physics_constraints_world = null;
+}
+void physics_constraints_drop_world(physics_constraint@ constraint) {
+	@physics_constraints_world = null; // While its update() is still running.
+	physics_constraints_broken.insert_last(constraint);
+}
+void test_physics_constraint_world_dropped_in_callback() {
+	@physics_constraints_world = physics_world();
+	physics_constraints_broken.resize(0);
+	physics_body_id crate = physics_constraints_world.create_and_add_body(physics_box_shape_create(vector(0.5, 0.5, 0.5)), vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	for (int i = 0; i < 2; i++) physics_constraints_world.create_fixed_constraint(physics_body_id(), crate).break_force = 1;
+	physics_constraints_world.set_constraint_listener(physics_constraints_drop_world);
+	for (int i = 0; i < 10 and physics_constraints_world !is null; i++) physics_constraints_world.update(1.0 / 60);
+	assert(physics_constraints_world is null and physics_constraints_broken.length() > 0, "the constraints should have broken");
+	physics_constraints_broken.resize(0);
+}
+void test_physics_collide_connected() {
+	physics_world world;
+	physics_body_id nothing;
+	physics_box_shape@ cube = physics_box_shape_create(vector(0.5, 0.5, 0.5));
+	physics_body_id floor = world.create_and_add_body(physics_box_shape_create(vector(5, 5, 0.5)), vector(0, 0, -0.5), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING), crate = world.create_and_add_body(cube, vector(0, 0, 0.5), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	physics_constraints_run(world, 120);
+	assert(abs(world.get_position(crate).z - 0.5) < 0.03, "the crate rests on the floor");
+	physics_slider_constraint@ slider = world.create_slider_constraint(floor, crate, vector(0, 0, 1), -3, 3), second = world.create_slider_constraint(floor, crate, vector(0, 0, 1), -3, 3);
+	assert(!slider.collide_connected, "default");
+	physics_constraints_run(world, 120);
+	assert(abs(slider.position + 3) < 0.05, "a crate connected to the floor should pass through it, but is at " + slider.position);
+	world.set_position(crate, vector(0, 0, 0.5));
+	slider.collide_connected = true;
+	physics_constraints_run(world, 10);
+	assert(slider.position < -0.05, "the second constraint still keeps them from colliding, position " + slider.position);
+	world.set_position(crate, vector(0, 0, 0.5));
+	world.set_linear_velocity(crate, vector(0, 0, 0));
+	second.remove();
+	physics_constraints_run(world, 120);
+	assert(abs(world.get_position(crate).z - 0.5) < 0.03, "now they should collide, but the crate is at " + world.get_position(crate));
+}
+void test_physics_constraint_set_shape() { // The constraint must stay where it is on the body when the center of mass moves.
+	physics_world world;
+	physics_body_id nothing;
+	physics_body_id body = world.create_and_add_body(physics_sphere_shape_create(0.5), vector(0, 0, 5), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	physics_point_constraint@ joint = world.create_point_constraint(nothing, body, vector(0, 0, 5));
+	physics_shape@[] parts = {physics_sphere_shape_create(0.5)};
+	world.set_shape(body, physics_compound_shape_create(parts, vector[] = {vector(0, 0, -1)}));
+	assert(physics_constraints_distance(joint.point2, vector(0, 0, 5)) < 0.001, "the constraint moved to " + joint.point2);
+	physics_constraints_run(world, 60);
+	assert(physics_constraints_distance(world.get_position(body), vector(0, 0, 5)) < 0.01, "the body moved to " + world.get_position(body));
+}
+void test_physics_constraint_errors() {
+	physics_world@ world = physics_world();
+	physics_box_shape@ cube = physics_box_shape_create(vector(0.5, 0.5, 0.5));
+	physics_body_id a = world.create_and_add_body(cube, vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC), b = world.create_and_add_body(cube, vector(2, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	dictionary context;
+	@context["world"] = @world;
+	context["a"] = a.raw;
+	context["b"] = b.raw;
+	string[] mistakes = {"no bodies", "same body", "missing body", "nan point", "zero axis", "nan axis", "hinge limits", "nan limit", "slider limits", "distances", "break force", "friction", "target", "frequency", "motor state"};
+	for (uint i = 0; i < mistakes.length(); i++) assert(physics_constraints_throws(context, mistakes[i]), mistakes[i] + " should throw an exception");
+	physics_constraints_run(world, 10);
+	assert(vector(world.get_position(a)).z == world.get_position(a).z, "the simulation should still be sound");
+	// Bodies that can't move, or no longer.
+	physics_body_id wall = world.create_and_add_body(cube, vector(0, 9, 0), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING), wall2 = world.create_and_add_body(cube, vector(0, 12, 0), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING), platform = world.create_and_add_body(physics_plane_shape_create(plane()), vector(0, 0, -50), IDENTITY_QUATERNION, PHYSICS_BODY_KINEMATIC);
+	world.create_fixed_constraint(wall, wall2);
+	world.create_slider_constraint(wall, platform, vector(0, 0, 1));
+	physics_slider_constraint@ s = world.create_slider_constraint(platform, a, vector(0, 0, 1));
+	physics_constraints_run(world, 10);
+	assert(world.get_position(a).z < 0 and s.position < 0, "a slider on a kinematic body, position " + s.position);
+	world.set_motion_type(wall2, PHYSICS_BODY_DYNAMIC);
+	physics_constraints_run(world, 60);
+	assert(abs(world.get_position(wall2).z) < 0.02, "a wall that becomes dynamic should be held");
+}
+void test_physics_constraint_cycles() {
+	physics_world world;
+	physics_box_shape@ cube = physics_box_shape_create(vector(0.5, 0.5, 0.5));
+	physics_body_id anchor = world.create_and_add_body(cube, vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
+	physics_constraint@ kept;
+	for (int i = 0; i < 5000; i++) {
+		physics_body_id body = world.create_and_add_body(cube, vector(2, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+		physics_constraint@ c;
+		switch (i % 5) {
+			case 0: @c = world.create_fixed_constraint(anchor, body); break;
+			case 1: @c = world.create_point_constraint(anchor, body, vector(1, 0, 0)); break;
+			case 2: @c = world.create_hinge_constraint(anchor, body, vector(1, 0, 0), vector(0, 0, 1)); break;
+			case 3: @c = world.create_slider_constraint(anchor, body, vector(0, 0, 1)); break;
+			default: @c = world.create_distance_constraint(anchor, body, vector(1, 0, 0), vector(2, 0, 0)); break;
+		}
+		if (i % 100 == 0) {
+			world.update(1.0 / 60);
+			@kept = c;
+		}
+		if (i % 3 == 0) c.remove();
+		world.remove_and_destroy_body(body);
+	}
+	assert(world.num_constraints == 0 and world.num_bodies == 1 and !kept.is_valid, "everything should be gone");
+	for (int i = 0; i < 100; i++) { // Worlds with constraints in them.
+		physics_world w(16);
+		physics_body_id body = w.create_and_add_body(cube, vector(2, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+		@kept = w.create_fixed_constraint(physics_body_id(), body);
+		w.update(1.0 / 60);
+	}
+	assert(!kept.is_valid, "the world of the last constraint is gone");
+}

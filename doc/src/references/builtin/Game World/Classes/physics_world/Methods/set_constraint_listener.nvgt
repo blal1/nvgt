@@ -1,0 +1,31 @@
+/**
+	Set the function that is called when a constraint breaks.
+	void physics_world::set_constraint_listener(physics_constraint_broken_callback@ on_broken);
+	## Arguments:
+		* physics_constraint_broken_callback@ on_broken: the function, or null for none.
+	## Remarks:
+		The signature of the callback is:
+		> void physics_constraint_broken_callback(physics_constraint@ constraint);
+		Constraints break if their `break_force` or `break_torque` is exceeded. The function is called from `update()` once the simulation step is complete, and can do anything a script can do, including creating and removing constraints and bodies.
+		When it is called the constraint is already removed, so its bodies and points can't be read from it anymore. Compare the handle with those you have kept to find out which constraint it is.
+		The function is not called for constraints that are removed for other reasons. An exception thrown by the callback is ignored without an error message.
+*/
+
+// Example:
+physics_constraint@ rope;
+void snapped(physics_constraint@ constraint) {
+	if (constraint is rope) alert("Rope", "It has snapped!");
+}
+void main() {
+	physics_world world;
+	world.set_constraint_listener(snapped);
+	physics_shape@ crate = physics_box_shape_create(vector(0.25, 0.25, 0.25)); // 125 kilograms.
+	physics_body_id lower = world.create_and_add_body(crate, vector(0, 0, 5), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	@rope = world.create_distance_constraint(physics_body_id(), lower, vector(0, 0, 8), vector(0, 0, 5.25));
+	rope.break_force = 2000; // About 200 kilograms.
+	for (int i = 0; i < 60; i++) world.update(1.0 / 60);
+	alert("Rope", "It holds a force of " + round(rope.force, 0) + " newtons. Now a second crate is tied to the first one.");
+	physics_body_id second = world.create_and_add_body(crate, vector(0, 0, 4.45), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	world.create_fixed_constraint(lower, second);
+	for (int i = 0; i < 60; i++) world.update(1.0 / 60);
+}

@@ -11,7 +11,10 @@ The kinds of shape are:
 * physics_tapered_capsule_shape: a capsule whose ends have a `top_radius` and a `bottom_radius`.
 * physics_tapered_cylinder_shape: a cylinder whose ends have a `top_radius` and a `bottom_radius`.
 * physics_plane_shape: a flat surface with a `plane`, that is solid behind it, which is good for floors.
+* physics_mesh_shape: a surface made of triangles, for anything else that doesn't move.
+* physics_height_field_shape: a grid of heights, which is good for terrain.
+* physics_compound_shape: several other shapes in one, such as a table.
 
-All of these but the plane are convex, meaning that they have no dents, and are derived from physics_convex_shape. A plane shape can only be used for static and kinematic bodies. Any shape can also be stretched into a new physics_shape with `scaled()`, and given to `mixer::set_shape()` so that a sound fills it. Shapes are measured in meters. Shapes whose size is described along an axis, the capsule and cylinders, are aligned with the y axis of the shape, and a body that is to stand up in the world, where z is up, needs a rotation to do so, such as `quaternion_from_axis_angle(vector(1, 0, 0), 1.5707964)`.
+All but the last four are convex, meaning that they have no dents, and are derived from physics_convex_shape. Planes, meshes and height fields can only be used for static and kinematic bodies. Any shape can also be stretched into a new physics_shape with `scaled()`, and given to `mixer::set_shape()` so that a sound fills it. Shapes are measured in meters. Shapes whose size is described along an axis, the capsule and cylinders, are aligned with the y axis of the shape, and a body that is to stand up in the world, where z is up, needs a rotation to do so, such as `quaternion_from_axis_angle(vector(1, 0, 0), 1.5707964)`.
 
 The properties that are specific to each kind of shape are listed in the documentation of the creation function of that kind.

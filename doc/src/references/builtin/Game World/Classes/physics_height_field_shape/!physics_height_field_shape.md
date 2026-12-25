@@ -1,0 +1,2 @@
+# physics_height_field_shape
+A grid of heights, for terrain such as hills and valleys. It is derived from physics_shape and has all of its properties, as well as those listed here. It can only be used by static and kinematic bodies. Create one with `physics_height_field_shape_create()`, see physics_shape for an overview of the shapes.

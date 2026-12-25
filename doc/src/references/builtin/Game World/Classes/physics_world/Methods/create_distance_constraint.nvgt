@@ -1,0 +1,38 @@
+/**
+	Keep the distance between a point on one body and a point on another within a range.
+	physics_distance_constraint@ physics_world::create_distance_constraint(const physics_body_id&in body1, const physics_body_id&in body2, const vector&in point1, const vector&in point2, float min_distance = -1.0f, float max_distance = -1.0f);
+	## Arguments:
+		* const physics_body_id&in body1: the first body, as returned by `create_and_add_body()`, or an invalid id, `physics_body_id()`, for the world itself.
+		* const physics_body_id&in body2: the second body, or an invalid id for the world itself.
+		* const vector&in point1: the point on the first body, as a position in the world.
+		* const vector&in point2: the point on the second body, as a position in the world.
+		* float min_distance = -1.0f: the shortest distance in meters. If negative, the current distance is used, or the maximum if that is shorter.
+		* float max_distance = -1.0f: the longest distance in meters. If negative, the current distance is used, or the minimum if that is longer.
+	## Returns:
+		physics_distance_constraint@: the new constraint.
+	## Remarks:
+		With a minimum of 0 this is a rope, which can be loose. With the same minimum and maximum it is a rod. Set the `frequency` of the constraint to make it a spring.
+		The rope has no body of its own, so nothing collides with it.
+		An exception is thrown if both ids are invalid or the same, if a body is not in the world, or if a point is not valid or the minimum is greater than the maximum.
+*/
+
+// Example:
+void main() {
+	physics_world world;
+	physics_shape@ ball = physics_sphere_shape_create(0.1);
+	physics_body_id nothing;
+	// A rope of 3 meters, with the ball next to the point it is attached to.
+	physics_body_id climber = world.create_and_add_body(ball, vector(0, 0, 10), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	world.create_distance_constraint(nothing, climber, vector(0, 0, 10), vector(0, 0, 10), 0, 3);
+	// A bungee cord.
+	physics_body_id jumper = world.create_and_add_body(ball, vector(5, 0, 10), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	physics_distance_constraint@ cord = world.create_distance_constraint(nothing, jumper, vector(5, 0, 10), vector(5, 0, 10), 0, 3);
+	cord.frequency = 0.5;
+	cord.damping = 0.2;
+	float lowest = 10;
+	for (int i = 0; i < 300; i++) {
+		world.update(1.0 / 60);
+		lowest = fmin(lowest, world.get_position(jumper).z);
+	}
+	alert("Ropes", "The rope holds the ball at " + round(world.get_position(climber).z, 1) + ". The bungee jumper got down to " + round(lowest, 1));
+}

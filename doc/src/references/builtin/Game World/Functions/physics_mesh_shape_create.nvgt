@@ -1,0 +1,29 @@
+/**
+	Create a shape from triangles.
+	physics_mesh_shape@ physics_mesh_shape_create(const vector[]@ vertices, const uint[]@ indices, physics_material@[]@ materials = null, const uint[]@ material_indices = null);
+	## Arguments:
+		* const vector[]@ vertices: the corners of the triangles. A corner that several triangles share only needs to be in here once.
+		* const uint[]@ indices: three numbers for each triangle, which are the indices of its corners in the vertices array.
+		* physics_material@[]@ materials = null: up to 32 materials that the triangles are made of, where null stands for the default material. If there is only one, all the triangles have it.
+		* const uint[]@ material_indices = null: one number for each triangle, which is the index of its material in the materials array. Needed if there is more than one material.
+	## Returns:
+		physics_mesh_shape@: the new shape.
+	## Remarks:
+		Use a mesh for things in a level that are neither flat nor round, such as stairs, caves or a model that was made in another program. A mesh can only be used by static and kinematic bodies. For something that falls or is pushed around, build a compound of boxes and other shapes, see `physics_compound_shape_create()`.
+		A mesh is a surface and has no inside, so an object that got behind it isn't pushed out. Bodies collide with the front of a triangle, which is the side from which its corners go counterclockwise.
+		Triangles without a surface, such as those with two corners in the same place, and triangles that are given twice are left out.
+		An exception is thrown if an array is null or empty, if the number of indices is not a multiple of 3, if an index is out of range, if a coordinate is not a number or further than 60000 from 0, if no triangle has a surface, or if the materials don't fit the triangles.
+*/
+
+// Example:
+void main() {
+	// A ramp that is 4 meters wide and 10 meters long, and rises by 3 meters.
+	vector[] vertices = {vector(-2, 0, 0), vector(2, 0, 0), vector(2, 10, 3), vector(-2, 10, 3)};
+	uint[] indices = {0, 1, 2, 0, 2, 3};
+	physics_mesh_shape@ ramp = physics_mesh_shape_create(vertices, indices);
+	physics_world world;
+	world.create_and_add_body(ramp, vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
+	physics_body_id ball = world.create_and_add_body(physics_sphere_shape_create(0.25), vector(0, 8, 4), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	for (int i = 0; i < 90; i++) world.update(1.0 / 60);
+	alert("Ramp", "After one and a half seconds the ball has rolled down to y " + round(world.get_position(ball).y, 1));
+}

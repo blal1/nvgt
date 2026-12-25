@@ -1,0 +1,34 @@
+/**
+	Create a shape that consists of several others.
+	1. physics_compound_shape@ physics_compound_shape_create(physics_shape@[]@ shapes, const vector[]@ positions);
+	2. physics_compound_shape@ physics_compound_shape_create(physics_shape@[]@ shapes, const physics_transform[]@ transforms);
+	## Arguments:
+		* physics_shape@[]@ shapes: the parts, at least one. The same shape may be in here several times.
+		* const vector[]@ positions (1): where each part is in the new shape.
+		* const physics_transform[]@ transforms (2): where each part is in the new shape and how it is turned.
+	## Returns:
+		physics_compound_shape@: the new shape.
+	## Remarks:
+		Use a compound for a single object that no simple shape fits, such as a table, a car or a barbell. Its parts don't move against each other. To connect bodies that do, such as a door and its frame, use a constraint, for example with `physics_world::create_hinge_constraint()`.
+		A dynamic body turns around its center of mass, which is calculated from the volume and the density of the parts. A higher density for the wheels of a car thus makes it harder to tip over. The position of the body remains the origin of the compound and not its center of mass.
+		Each part keeps its own material. The friction and the restitution of the body come from the first part.
+		If a part must be static, such as a mesh, so must the compound. Parts may overlap, but the overlap then counts twice for the mass. A compound can also be a part of another one.
+		An exception is thrown if there are no shapes, if one is null, if the arrays have different sizes, or if a position or rotation is not valid.
+*/
+
+// Example:
+void main() {
+	// A table with the floor at 0 of its z axis.
+	physics_shape@ top = physics_box_shape_create(vector(1, 0.5, 0.05)), leg = physics_box_shape_create(vector(0.05, 0.05, 0.4));
+	physics_shape@[] parts = {top, leg, leg, leg, leg};
+	vector[] positions = {vector(0, 0, 0.85), vector(-0.9, -0.4, 0.4), vector(0.9, -0.4, 0.4), vector(-0.9, 0.4, 0.4), vector(0.9, 0.4, 0.4)};
+	physics_compound_shape@ table = physics_compound_shape_create(parts, positions);
+	physics_world world;
+	world.create_and_add_body(physics_plane_shape_create(plane(vector(0, 0, 1), 0)), vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
+	world.create_and_add_body(table, vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	// One ball on the table and one below it.
+	physics_shape@ ball = physics_sphere_shape_create(0.1);
+	physics_body_id upper = world.create_and_add_body(ball, vector(0, 0, 1.5), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC), lower = world.create_and_add_body(ball, vector(0, 0, 0.3), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	for (int i = 0; i < 120; i++) world.update(1.0 / 60);
+	alert("Table", "The balls are at heights of " + round(world.get_position(upper).z, 1) + " and " + round(world.get_position(lower).z, 1));
+}

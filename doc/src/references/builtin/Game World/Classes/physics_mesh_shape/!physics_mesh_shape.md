@@ -1,0 +1,2 @@
+# physics_mesh_shape
+A surface made of triangles, for parts of a level that no other shape fits. It is derived from physics_shape and has all of its properties, as well as those listed here. It can only be used by static and kinematic bodies. Create one with `physics_mesh_shape_create()`, see physics_shape for an overview of the shapes.

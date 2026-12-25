@@ -96,6 +96,9 @@ These functions create the shapes that are available:
 * `physics_cylinder_shape_create()`: a cylinder, such as a barrel.
 * `physics_tapered_capsule_shape_create()` and `physics_tapered_cylinder_shape_create()`: the same with ends of different sizes.
 * `physics_plane_shape_create()`: a flat surface with everything behind it solid. Good for the ground, as nothing can fall through it.
+* `physics_height_field_shape_create()`: terrain, given by a grid of heights.
+* `physics_mesh_shape_create()`: any other surface, given by triangles.
+* `physics_compound_shape_create()`: several of these shapes in one, such as a table.
 
 Capsules and cylinders lie along the y axis. To stand one up, rotate it by a quarter turn around the x axis when you create the body, with `quaternion_from_axis_angle(vector(1, 0, 0), 1.5708)` in place of `IDENTITY_QUATERNION`.
 
@@ -305,6 +308,57 @@ Set the speed in every step while a key is held. As soon as you stop, friction s
 Slopes steeper than `max_slope_angle` can't be stood on. The default is 50 degrees, given in radians. There is no special support for stairs. Low steps are no problem, as the round bottom of the capsule slides over their edge, but with a radius of 0.3 meters, steps of 0.3 meters are a wall. The easiest solution is to put an invisible ramp where the player hears stairs.
 
 A character doesn't know which way it is facing. Keep the direction in a variable of your own. The functions in the rotation.nvgt include help you with that.
+
+## Doors, Ropes and Terrain
+
+So far, bodies only touch each other. With constraints you can connect them, or attach one of them to a place in the world. The world has a method for each kind:
+
+* `create_hinge_constraint()`: a body turns around an axis, like a door.
+* `create_slider_constraint()`: it moves along an axis, like a drawer or a lift.
+* `create_distance_constraint()`: it hangs from a rope or a spring.
+* `create_point_constraint()`: it is held at one point, like a pendulum.
+* `create_fixed_constraint()`: it is glued on.
+
+Each of them takes two bodies. To attach a body to the world itself, give `physics_body_id()` in place of the other. Points and axes are given as they are in the world at that moment.
+
+For a landscape with hills, there is the height field. You give it the height of the ground at the points of a grid, and it makes a surface out of them.
+
+This program has both. A ball rolls down a hill and pushes open a door that stands at the bottom:
+
+```NVGT
+void main() {
+	physics_world world;
+	// The ground: 5 points from left to right and 21 from back to front, 1 meter apart. It falls until y 10 and is flat from there on.
+	float[] heights;
+	for (int y = 0; y < 21; y++) {
+		for (int x = 0; x < 5; x++) heights.insert_last(y < 10 ? (10 - y) * 0.3 : 0.0);
+	}
+	physics_shape@ ground = physics_height_field_shape_create(heights, 5, 21, 1, vector(-2, 0, 0));
+	world.create_and_add_body(ground, vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
+	// The door: 1 meter wide and 2 meters high, 1 centimeter above the ground. Its hinges are at x -0.5.
+	physics_box_shape@ door_shape = physics_box_shape_create(vector(0.5, 0.05, 1));
+	door_shape.density = 100; // 20 kilograms.
+	physics_body_id door = world.create_and_add_body(door_shape, vector(0, 12, 1.01), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	physics_hinge_constraint@ hinge = world.create_hinge_constraint(physics_body_id(), door, vector(-0.5, 12, 1.01), vector(0, 0, 1), -1.5, 1.5);
+	hinge.max_friction_torque = 2; // So that it doesn't keep swinging.
+	// The ball, at the top of the hill.
+	physics_body_id ball = world.create_and_add_body(physics_sphere_shape_create(0.25), vector(0.2, 1, 3.1), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	string result;
+	bool opened = false;
+	for (int i = 1; i <= 300; i++) {
+		world.update(1.0 / 60);
+		if (!opened and hinge.angle > 0.05) {
+			opened = true;
+			result += "After " + round(i / 60.0, 1) + " seconds the ball hits the door.\n";
+		}
+	}
+	result += "The door is open by " + round(hinge.angle * 180 / 3.14159, 0) + " degrees.\n";
+	result += "The ball is at y " + round(world.get_position(ball).y, 1) + ".";
+	alert("Hill", result);
+}
+```
+
+Hinges and sliders can have a motor, for example to close a door by itself or to move a lift. A constraint can also break: set its `break_force`, and give a function to `set_constraint_listener()` to be told about it. See `physics_constraint` in the reference for all of this.
 
 ## Collision Events
 

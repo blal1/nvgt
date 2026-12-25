@@ -1,0 +1,28 @@
+/**
+	Hold two bodies together at one point, around which they can turn freely.
+	physics_point_constraint@ physics_world::create_point_constraint(const physics_body_id&in body1, const physics_body_id&in body2, const vector&in point);
+	## Arguments:
+		* const physics_body_id&in body1: the first body, as returned by `create_and_add_body()`, or an invalid id, `physics_body_id()`, for the world itself.
+		* const physics_body_id&in body2: the second body, or an invalid id for the world itself.
+		* const vector&in point: the point, as a position in the world. It does not need to be inside of the bodies.
+	## Returns:
+		physics_point_constraint@: the new constraint.
+	## Remarks:
+		Use this for a pendulum, a swing or the links of a chain.
+		An exception is thrown if both ids are invalid or the same, if a body is not in the world, or if the point is not valid.
+*/
+
+// Example:
+void main() {
+	physics_world world;
+	// A chain of five links that hangs from a height of 10 meters.
+	physics_shape@ link = physics_box_shape_create(vector(0.05, 0.05, 0.25));
+	physics_body_id previous; // Invalid, so the first link hangs from the world.
+	for (int i = 0; i < 5; i++) {
+		physics_body_id next = world.create_and_add_body(link, vector(0, 0, 9.75 - i * 0.5), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+		world.create_point_constraint(previous, next, vector(0, 0, 10 - i * 0.5));
+		previous = next;
+	}
+	for (int i = 0; i < 120; i++) world.update(1.0 / 60);
+	alert("Chain", "The last link is at a height of " + round(world.get_position(previous).z, 2)); // 7.75
+}

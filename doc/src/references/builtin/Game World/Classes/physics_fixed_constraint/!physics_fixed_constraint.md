@@ -1,0 +1,2 @@
+# physics_fixed_constraint
+A constraint that holds two bodies together as if they were glued, so that they move as one. It is derived from physics_constraint and has all of its properties and methods. Create one with `physics_world::create_fixed_constraint()`.

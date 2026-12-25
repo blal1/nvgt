@@ -1,0 +1,2 @@
+# physics_distance_constraint
+A constraint that keeps the distance between a point on one body and a point on another within a range. Depending on its settings it is a rope, a rod or a spring. It is derived from physics_constraint and has all of its properties and methods, as well as those listed here. Create one with `physics_world::create_distance_constraint()`.

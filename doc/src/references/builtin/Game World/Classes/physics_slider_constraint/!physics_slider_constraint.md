@@ -1,0 +1,2 @@
+# physics_slider_constraint
+A constraint that only lets two bodies move against each other along one axis, such as a lift, a drawer or a sliding door. It can have limits, friction and a motor. It is derived from physics_constraint and has all of its properties and methods, as well as those listed here. Create one with `physics_world::create_slider_constraint()`.

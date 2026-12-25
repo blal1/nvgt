@@ -1,0 +1,26 @@
+/**
+	Hold two bodies together as if they were glued.
+	physics_fixed_constraint@ physics_world::create_fixed_constraint(const physics_body_id&in body1, const physics_body_id&in body2);
+	## Arguments:
+		* const physics_body_id&in body1: the first body, as returned by `create_and_add_body()`, or an invalid id, `physics_body_id()`, for the world itself.
+		* const physics_body_id&in body2: the second body, or an invalid id for the world itself.
+	## Returns:
+		physics_fixed_constraint@: the new constraint.
+	## Remarks:
+		The bodies keep the position and rotation they have to each other at the moment of the call. For objects that never come apart, a compound shape is faster and stiffer, see `physics_compound_shape_create()`. A constraint is the right choice for something that can break off or that is picked up for a while.
+		An exception is thrown if both ids are invalid or the same, or if a body is not in the world.
+*/
+
+// Example:
+void main() {
+	physics_world world;
+	physics_shape@ crate = physics_box_shape_create(vector(0.5, 0.5, 0.5));
+	physics_body_id magnet = world.create_and_add_body(crate, vector(0, 0, 5), IDENTITY_QUATERNION, PHYSICS_BODY_KINEMATIC);
+	physics_body_id load = world.create_and_add_body(crate, vector(0, 0, 3.9), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	physics_constraint@ hold = world.create_fixed_constraint(magnet, load);
+	for (int i = 0; i < 60; i++) world.update(1.0 / 60);
+	string result = "Held at " + round(world.get_position(load).z, 1);
+	hold.remove(); // Turn off the magnet.
+	for (int i = 0; i < 30; i++) world.update(1.0 / 60);
+	alert("Crane", result + ", then fell to " + round(world.get_position(load).z, 1));
+}

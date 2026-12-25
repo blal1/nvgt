@@ -1,0 +1,22 @@
+/**
+	Get the height of the ground at a position.
+	bool physics_height_field_shape::get_height(float x, float y, float&out height) const;
+	## Arguments:
+		* float x: the position from left to right.
+		* float y: the position from back to front.
+		* float&out height: receives the height.
+	## Returns:
+		bool: true if there is ground at the position, false if it is outside of the height field or in a hole.
+	## Remarks:
+		The position and the height are those in the shape, not in the world. If the body that uses the shape is not at the origin of the world, subtract its position before the call and add it to the result.
+		Between the points of the grid, the height is that of the triangle the position is on.
+*/
+
+// Example:
+void main() {
+	float[] heights = {0, 1, 2, 0, 1, 2}; // 3 columns and 2 rows, rising to the east.
+	physics_height_field_shape@ slope = physics_height_field_shape_create(heights, 3, 2);
+	float height;
+	if (slope.get_height(1.5, 0.5, height)) alert("Height", round(height, 2)); // 1.5
+	if (!slope.get_height(5, 0, height)) alert("Height", "There is no ground.");
+}

@@ -12,7 +12,7 @@ A physics_world is a simulation of rigid bodies, solid objects that fall, collid
 The three limits are reserved when the world is created, so there is no point in making them much larger than you need, but if they are too low bodies will be missing or will pass through each other with no error. Worlds that model a few characters and a level are fine with the defaults, while a world with thousands of objects needs a lot more.
 
 ### The basics
-A world is made of bodies. A body is a shape (a sphere, box, capsule or cylinder, see for example `physics_box_shape_create()`) that has a position and rotation and a motion type from the `physics_body_type` enum:
+A world is made of bodies. A body is a shape (such as a sphere, box or capsule, see physics_shape for a list) that has a position and rotation and a motion type from the `physics_body_type` enum:
 * PHYSICS_BODY_STATIC bodies never move, which makes them cheap and is what you want for floors, walls and other parts of a level.
 * PHYSICS_BODY_DYNAMIC bodies are moved by the simulation, which pulls them down with gravity and pushes them around when they collide. Use them for crates, balls, debris and anything else that should obey physics.
 * PHYSICS_BODY_KINEMATIC bodies are moved only by your script, with `move_kinematic()` or `set_position()`, but they push dynamic bodies out of the way. Use them for things such as moving platforms and doors.
@@ -28,6 +28,9 @@ Distances are in meters, time in seconds and mass in kilograms, though you are f
 Nothing moves until you call `update()` with the time that has passed, normally once per frame of your game loop. For stable results the time should be small, so a delta of more than about 1/60th of a second should be split over multiple collision steps, or the update called several times. Bodies that come to rest go to sleep and cost almost nothing until something touches them, see the `num_active_bodies` property.
 
 To find out when bodies hit each other, call `set_contact_listener()`, whose callbacks run during `update()` on the thread that called it. To find what is in a direction from a point, use `cast_ray()`.
+
+### Connecting bodies
+Bodies can be connected with constraints, such as hinges for doors, sliders for lifts, ropes and springs. They are created with methods such as `create_hinge_constraint()`, see physics_constraint for an overview.
 
 ## Example:
 ```NVGT

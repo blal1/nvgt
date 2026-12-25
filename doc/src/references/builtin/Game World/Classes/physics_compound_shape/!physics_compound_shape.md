@@ -1,0 +1,2 @@
+# physics_compound_shape
+A shape that consists of several others, such as a table or a car. It is derived from physics_shape and has all of its properties, as well as those listed here. Create one with `physics_compound_shape_create()`, see physics_shape for an overview of the shapes.
