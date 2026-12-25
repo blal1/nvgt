@@ -60,6 +60,8 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
     * On Windows, physics bodies turned in the opposite direction of their angular velocity. They now turn the right way, so remove any minus sign that a script used to make up for this.
     * physics_shape::local_bounds is always relative to the origin of the shape.
 * Command line and compiling:
+    * NVGT finds its includes, stubs and libraries when started through a symbolic link on Linux and macOS.
+    * Error messages no longer contain paths of the computer that built NVGT.
     * Sounds, packs and other data that hardly gets smaller are stored uncompressed in Android packages, so that seeking in them is fast.
     * Compiling a script that uses a plugin for iOS is an error, as the game couldn't start.
     * Compiled games verify the libraries of their plugins before loading them, and refuse to start if one was replaced, damaged or is missing. Signing the libraries after compiling is fine, but compile again after any other change to them. Set build.verify_plugins to 0 to turn this off.
@@ -74,6 +76,8 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 * legacy_sound: sound::pitch_lower_limit is 5 with a sound loaded, which is the lowest pitch that was ever accepted.
 
 ### Added
+* dialog_socket, which receives whole lines and status replies of text protocols such as SMTP, IRC and those of MUDs.
+* Releases include a Debian package, and scripts make an apt repository and the files for winget, Scoop and Homebrew. See Packaging NVGT for Package Managers.
 * Files bundled with #pragma asset can be used on Android with the same paths as elsewhere, including streaming, seeking, packs, find_files and chdir. This hasn't been tried on a device yet. The app.asset_directory option treats a directory like the assets of an Android package, to test this on a computer.
 * touch_button_interface in touch_gestures.nvgt, a button on the screen that is held as long as a finger touches it.
 * NVGT can be built as a shared library (nvgt.dll, libnvgt.so or libnvgt.dylib) with the CMake option NVGT_LIBRARY, so that programs in C, Python and other languages can run scripts, offer functions to them, and use objects, sounds, packs and speech. See Using NVGT from Other Languages.
@@ -142,6 +146,13 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 * The reference documents every function, class and property of the engine and its includes with the signature it really has, and the licenses of all libraries that NVGT ships are listed.
 
 ### Fixed
+* get_last_error also covers http_server, tls_certificate, tts_voice, screen readers, file dialogs, script_module, the functions that decode text, images, layered_configuration, the packs of legacy_sound, and the nvgt_curl, git2nvgt and redis plugins. After a file dialog, LAST_ERROR_CANCELED means that the user has canceled it.
+* An uncaught exception or exit() in a thread now ends the program even while the main thread waits for something.
+* The compiler's errors are no longer lost after a script_module was compiled or loaded, or after the e command of the debugger.
+* async: an object that passes this to a handle or a reference is no longer copied, and copying that would never end is an exception instead of a crash.
+* script_module: set_bytecode refuses what a mask chosen with set_access_mask doesn't allow. What a plugin registers without choosing a subsystem needs NVGT_SUBSYSTEM_UNCLASSIFIED in such a mask, while modules without a chosen mask can use it as before.
+* nvgt_curl no longer crashes if debug_file can't be opened.
+* Opening an audio_encoder with a sample rate or number of channels that can't be converted made the program hang.
 * touch.nvgt: keys stayed pressed if interfaces changed during a gesture and after compound swipes, and a callback that removed interfaces caused an exception. Flicks and compound swipes can also be mapped for more than one finger.
 * The bundler could wait forever for a tool that printed a lot.
 * The half_height of a capsule shape created with a half height of 0 was wrong.
