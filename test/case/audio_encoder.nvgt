@@ -20,3 +20,12 @@ void test_audio_encoder_channel_conversion() { // Frames are given in the engine
 	wav.close();
 	assert(wav.read().length() == 44 + 441 * 4, "a mono float wav of 441 frames");
 }
+void test_audio_encoder_too_many_channels() { // Any number was once accepted, and a large one took all memory.
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+	audio_wav_encoder wav(e);
+	assert(!wav.open(44100, 1000, AUDIO_ENCODER_WAV_S16), "no sound can have this many channels");
+	assert(get_last_error() != 0, "the reason should be known");
+	assert(!wav.active, "the encoder must not be open");
+	assert(wav.open(44100, 1, AUDIO_ENCODER_WAV_S16), "the encoder should still be usable");
+	wav.close();
+}

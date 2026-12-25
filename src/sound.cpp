@@ -1071,6 +1071,22 @@ protected:
 	virtual bool open_impl(const string& filename, datastream* ds, unsigned int sample_rate, unsigned int channels, unsigned int flags) { return false; } // Override in subclasses to initialize encoder state, one of either ds or filename will be set.
 	virtual unsigned int write_impl(const void* buffer, unsigned int size) { return 0; } // Override in subclasses, send given buffer to encoder.
 	virtual bool close_impl() { return true; } // override in subclasses, free any encoder state.
+	static bool check_channels(unsigned int channels) {
+		if (channels <= MA_MAX_CHANNELS) return true;
+		set_last_error(LAST_ERROR_INVALID_ARGUMENT, "a sound can't have more than " + to_string(MA_MAX_CHANNELS) + " channels");
+		return false;
+	}
+	bool close_encoder() { // The caller must hold the lock.
+		if (!close_impl()) return false;
+		if (dc) {
+			ma_data_converter_uninit(&*dc, nullptr);
+			dc.reset();
+		}
+		if (output_stream && output_stream != pull_stream) output_stream->release();
+		output_stream = nullptr;
+		frames_written = sample_rate = channels = 0;
+		return true;
+	}
 	bool postsetup(unsigned int target_sample_rate, unsigned int target_channels, ma_format target_format = ma_format_f32) {
 		// Encoder subclasses should usually return from open overrides by calling this funcction.
 		if (get_active()) return false;
@@ -1083,7 +1099,8 @@ protected:
 			cfg.resampling.pBackendVTable = &wdl_resampler_backend_vtable;
 			if ((g_soundsystem_last_error = ma_data_converter_init(&cfg, nullptr, &*dc)) != MA_SUCCESS) {
 				set_last_sound_error(g_soundsystem_last_error, "the conversion for the encoder");
-				close();
+				dc.reset(); // It was never initialized.
+				close_encoder(); // Not close, as our caller holds the lock.
 				return false;
 			}
 		}
@@ -1100,6 +1117,7 @@ public:
 	unsigned int get_default_open_flags() const override { return ENCODER_OVERWRITE; }
 	bool open_file(const string& filename, unsigned int sample_rate, unsigned int channels, unsigned int flags) override {
 		if (get_active()) close();
+		if (!check_channels(channels)) return false; // Before an existing file is deleted.
 		unique_lock<mutex> lock(write_mtx);
 		if (flags & ENCODER_DEFAULTS) flags = (flags & ~ENCODER_DEFAULTS) | get_default_open_flags();
 		if (flags & ENCODER_OVERWRITE && FileExists(filename)) FileDelete(filename);
@@ -1113,7 +1131,7 @@ public:
 		if (get_active()) close();
 		unique_lock<mutex> lock(write_mtx);
 		if (flags & ENCODER_DEFAULTS) flags = (flags & ~ENCODER_DEFAULTS) | get_default_open_flags();
-		if (!open_impl("", ds, sample_rate, channels, flags)) {
+		if (!check_channels(channels) || !open_impl("", ds, sample_rate, channels, flags)) {
 			ds->release();
 			return false;
 		}
@@ -1130,15 +1148,7 @@ public:
 	}
 	bool close() override {
 		unique_lock<mutex> lock(write_mtx);
-		if (!close_impl()) return false;
-		if (dc) {
-			ma_data_converter_uninit(&*dc, nullptr);
-			dc.reset();
-		}
-		if (output_stream && output_stream != pull_stream) output_stream->release();
-		output_stream = nullptr;
-		frames_written = sample_rate = channels = 0;
-		return true;
+		return close_encoder();
 	}
 	bool get_active() const override { return sample_rate && channels; }
 	unsigned long long get_frames_written() const override { return frames_written; }

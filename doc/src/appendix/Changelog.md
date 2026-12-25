@@ -152,7 +152,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 * async: an object that passes this to a handle or a reference is no longer copied, and copying that would never end is an exception instead of a crash.
 * script_module: set_bytecode refuses what a mask chosen with set_access_mask doesn't allow. What a plugin registers without choosing a subsystem needs NVGT_SUBSYSTEM_UNCLASSIFIED in such a mask, while modules without a chosen mask can use it as before.
 * nvgt_curl no longer crashes if debug_file can't be opened.
-* Opening an audio_encoder with a sample rate or number of channels that can't be converted made the program hang.
+* An audio_encoder can no longer be opened with more channels than NVGT supports, which could take all memory, and the program no longer hangs if the conversion of the sound can't be prepared.
 * touch.nvgt: keys stayed pressed if interfaces changed during a gesture and after compound swipes, and a callback that removed interfaces caused an exception. Flicks and compound swipes can also be mapped for more than one finger.
 * The bundler could wait forever for a tool that printed a lot.
 * The half_height of a capsule shape created with a half height of 0 was wrong.
