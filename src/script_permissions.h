@@ -24,6 +24,7 @@ void script_permissions_plugin_begin();
 void script_permissions_plugin_end(const std::string& name);
 
 bool script_permissions_limited(asIScriptModule* mod);
+const asDWORD UNCLASSIFIED_PLUGIN_MASK = 0x40000000; // Belongs to no subsystem. Lets modules whose access mask was never chosen keep using plugins that don't choose a subsystem, as games may rely on this.
 void script_permissions_enforce_mask(asIScriptModule* mod); // Lets the access mask of a module also count for bytecode, which must be called when a script chooses the mask.
 void script_permissions_set(asIScriptModule* mod, const std::vector<std::string>& rules); // Throws if a rule means nothing.
 void script_permissions_clear(asIScriptModule* mod);

@@ -272,7 +272,9 @@ void test_access_mask_for_plugins() { // What a plugin added counted as harmless
 	for (uint i = 0; i < codes.length(); i++) {
 		string[] errors;
 		script_module@ m = script_get_module("script_mask_plugins", 2);
-		m.set_access_mask(0xffffffff);
+		m.add_section("test", codes[i]);
+		assert(m.build(errors) >= 0, codes[i] + "\n" + join(errors, "\n")); // Without a mask, as games may rely on this.
+		assert(m.set_access_mask(0xffffffff) == 1);
 		m.add_section("test", codes[i]);
 		assert(m.build(errors) >= 0, codes[i] + "\n" + join(errors, "\n"));
 		m.discard();

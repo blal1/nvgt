@@ -995,7 +995,7 @@ public:
 	uint32_t set_access_mask(uint32_t mask) {
 		if (!get_mod()) return 0;
 		script_permissions_enforce_mask(get_mod());
-		return get_mod()->SetAccessMask(mask);
+		return get_mod()->SetAccessMask(mask & ~UNCLASSIFIED_PLUGIN_MASK) & ~UNCLASSIFIED_PLUGIN_MASK;
 	}
 	void set_permissions(CScriptArray* rules) {
 		if (!get_mod()) return;
@@ -1129,6 +1129,7 @@ script_module* script_get_module(const std::string& name, int mode) {
 		set_last_error(LAST_ERROR_NOT_FOUND, "there is no module " + name);
 		return NULL;
 	}
+	if (!exists) mod->SetAccessMask(NVGT_SUBSYSTEM_GENERAL | UNCLASSIFIED_PLUGIN_MASK);
 	return new script_module(mod, exists);
 }
 void RegisterScripting(asIScriptEngine* engine) {
