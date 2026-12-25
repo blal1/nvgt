@@ -12,7 +12,7 @@ string: the name of the key, or an empty string if the code is invalid or the ke
 ## Remarks:
 The names are in English, such as "A", "Space" or "Left Shift". Use `set_key_name()` to change them, for example to translate them.
 
-The name describes the position of the key on a US keyboard, not what the user's keyboard types. On a French AZERTY keyboard, the key that types an a is called "Q".
+The name describes the position of the key on a US keyboard, not what the user's keyboard types. On a French AZERTY keyboard, the key that types an a is called "Q". See `get_key_character()` for what it types.
 
 ## Example:
 ```NVGT

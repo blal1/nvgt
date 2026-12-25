@@ -202,6 +202,19 @@ std::string GetKeyName(int key) {
 		return "";
 	return result;
 }
+// Returns what a key types without modifiers in the user's keyboard layout. If command is true, letter and digit keys that type something else give a Latin letter or a digit, so that control+c works in a Russian layout, for example.
+std::string GetKeyCharacter(int key, bool command) {
+	if (key < 0 || key >= SDL_SCANCODE_COUNT)
+		return "";
+	SDL_Scancode scancode = static_cast<SDL_Scancode>(key);
+	SDL_Keycode code = SDL_GetKeyFromScancode(scancode, SDL_KMOD_NONE, false);
+	if (command && scancode >= SDL_SCANCODE_A && scancode <= SDL_SCANCODE_Z && code > 0x7f) code = 'a' + (scancode - SDL_SCANCODE_A);
+	else if (command && scancode >= SDL_SCANCODE_1 && scancode <= SDL_SCANCODE_0) code = scancode == SDL_SCANCODE_0 ? '0' : '1' + (scancode - SDL_SCANCODE_1);
+	if (code <= 0x20 || code == 0x7f || code > 0x10ffff) return "";
+	char buffer[5] = {0};
+	SDL_UCS4ToUTF8(code, buffer);
+	return buffer;
+}
 bool SetKeyName(int key, const std::string& name) {
 	if (key < 0 || key >= SDL_SCANCODE_COUNT || name.empty())
 		return false;
@@ -1109,6 +1122,7 @@ void RegisterInput(asIScriptEngine* engine) {
 	engine->RegisterGlobalFunction(_O("bool get_KEYBOARD_AVAILABLE() property"), asFUNCTION(SDL_HasKeyboard), asCALL_CDECL);
 	engine->RegisterGlobalFunction(_O("int get_key_code(const string&in name)"), asFUNCTION(GetKeyCode), asCALL_CDECL);
 	engine->RegisterGlobalFunction(_O("string get_key_name(int key)"), asFUNCTION(GetKeyName), asCALL_CDECL);
+	engine->RegisterGlobalFunction(_O("string get_key_character(int key, bool command = false)"), asFUNCTION(GetKeyCharacter), asCALL_CDECL);
 	engine->RegisterGlobalFunction(_O("bool set_key_name(int key, const string&in name)"), asFUNCTION(SetKeyName), asCALL_CDECL);
 	engine->RegisterGlobalProperty(_O("bool legacy_input_mode"), &g_LegacyInputMode);
 	engine->RegisterGlobalFunction(_O("bool key_pressed(int key)"), asFUNCTION(KeyPressed), asCALL_CDECL);

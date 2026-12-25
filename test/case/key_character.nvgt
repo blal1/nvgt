@@ -1,0 +1,10 @@
+// Tests what keys type in the keyboard layout of the user. AI-generated.
+void test_get_key_character() {
+	clipboard_get_text(); // Initializes the input system without a window.
+	// The layout decides about the letters, so only what is true for all of them is checked.
+	for (int i = KEY_A; i <= KEY_Z; i++) assert(get_key_character(i, true).length() == 1);
+	for (int i = 0; i < 9; i++) assert(get_key_character(KEY_1 + i, true) == "" + (i + 1));
+	assert(get_key_character(KEY_0, true) == "0");
+	int[] none = {-1, 100000, KEY_RETURN, KEY_SPACE, KEY_TAB, KEY_DELETE, KEY_F1, KEY_LEFT, KEY_LSHIFT};
+	for (uint i = 0; i < none.length(); i++) assert(get_key_character(none[i]) == "" and get_key_character(none[i], true) == "");
+}
