@@ -1,0 +1,266 @@
+// AI generated tests for get_last_error() and get_last_error_text(), with failures that really happen.
+void last_error_expect(int code, const string&in what, const string&in contains = "") {
+	int got = get_last_error();
+	string text = get_last_error_text();
+	assert(got == code, what + ": expected " + code + ", got " + got + " \"" + text + "\"");
+	assert(!text.is_empty(), what + ": no text");
+	assert(contains.is_empty() or text.find(contains) > -1, what + ": \"" + contains + "\" isn't in \"" + text + "\"");
+	assert(get_last_error() == LAST_ERROR_NONE, what + ": the code should be gone after it was read");
+	assert(get_last_error_text().is_empty(), what + ": there is no error that the text could describe any more");
+}
+void last_error_expect_none(const string&in what) {
+	int got = get_last_error();
+	assert(got == 0, what + ": unexpected error " + got + " \"" + get_last_error_text() + "\"");
+}
+string last_error_folder() {
+	string folder = "tmp/last_error";
+	if (directory_exists(folder)) directory_delete(folder);
+	assert(directory_create(folder));
+	get_last_error();
+	return folder + "/";
+}
+void test_last_error_order_and_success() {
+	string folder = last_error_folder();
+	file f;
+	assert(!f.open(folder + "missing.txt", "rb"));
+	assert(!get_last_error_text().is_empty()); // Reading the text first doesn't lose the code.
+	assert(file_put_contents(folder + "a.txt", "text")); // A success doesn't change anything.
+	assert(!file_exists(folder + "missing.txt"));
+	last_error_expect(LAST_ERROR_NOT_FOUND, "missing file", "missing.txt");
+	assert(!f.open(folder + "missing.txt", "rb"));
+	assert(!f.open(folder + "a.txt", "nonsense")); // The last one counts.
+	last_error_expect(LAST_ERROR_INVALID_ARGUMENT, "invalid mode", "nonsense");
+}
+void test_last_error_answers() { // None of these are failures.
+	string folder = last_error_folder();
+	assert(!file_exists(folder + "missing.txt"));
+	assert(!directory_exists(folder + "missing"));
+	assert(find_files(folder + "*").is_empty());
+	assert(find_directories(folder + "*").is_empty());
+	assert(file_put_contents(folder + "a.txt", "1\n2"));
+	file f;
+	assert(f.open(folder + "a.txt", "rb"));
+	assert(f.read() == "1\n2" and f.read().is_empty());
+	f.close();
+	assert(f.open(folder + "a.txt", "rb"));
+	while (!f.eof) f.read_line();
+	f.read_line();
+	f.read_int();
+	f.close();
+	assert(file_put_contents(folder + "empty.txt", "") and file_get_contents(folder + "empty.txt").is_empty());
+	assert(!regexp_match("abc", "^[0-9]+$"));
+	assert(string_inflate(string_deflate("text")) == "text");
+	last_error_expect_none("answers");
+}
+void test_last_error_files() {
+	string folder = last_error_folder();
+	assert(file_get_contents(folder + "missing.txt").is_empty());
+	last_error_expect(LAST_ERROR_NOT_FOUND, "file_get_contents", "missing.txt");
+	assert(!file_put_contents(folder + "missing/a.txt", "text"));
+	last_error_expect(LAST_ERROR_NOT_FOUND, "file_put_contents in a missing folder");
+	assert(!file_put_contents(folder, "text"));
+	assert(get_last_error() != 0, "a folder can't be written like a file");
+	assert(file_get_size(folder + "missing.txt") == -1);
+	last_error_expect(LAST_ERROR_NOT_FOUND, "file_get_size");
+	assert(!file_delete(folder + "missing.txt"));
+	last_error_expect(LAST_ERROR_NOT_FOUND, "file_delete");
+	assert(!file_copy(folder + "missing.txt", folder + "b.txt", true));
+	last_error_expect(LAST_ERROR_NOT_FOUND, "file_copy");
+	assert(!file_move(folder + "missing.txt", folder + "b.txt"));
+	last_error_expect(LAST_ERROR_NOT_FOUND, "file_move");
+	assert(file_put_contents(folder + "a.txt", "a") and file_put_contents(folder + "b.txt", "b"));
+	assert(!file_copy(folder + "a.txt", folder + "b.txt", false));
+	last_error_expect(LAST_ERROR_ALREADY_EXISTS, "file_copy without overwriting", "b.txt");
+	assert(!file_move(folder + "a.txt", folder + "b.txt"));
+	last_error_expect(LAST_ERROR_ALREADY_EXISTS, "file_move to an existing file");
+	assert(find_files(folder + "missing/*").is_empty());
+	last_error_expect(LAST_ERROR_NOT_FOUND, "find_files in a missing folder");
+	assert(!directory_create(folder + "a.txt/b"));
+	assert(get_last_error() != 0, "a file isn't a folder");
+	assert(directory_create(folder + "full/inside"));
+	assert(!directory_delete(folder + "full", false));
+	last_error_expect(LAST_ERROR_NOT_EMPTY, "directory_delete");
+	assert(!chdir(folder + "missing"));
+	last_error_expect(LAST_ERROR_NOT_FOUND, "chdir");
+}
+void test_last_error_locked_file() {
+	if (!PLATFORM.starts_with("Windows")) return; // Other systems let several programs write to a file.
+	string folder = last_error_folder();
+	process@ p = run({"cmd.exe", "/c", "(echo ready & set /p x=) > " + folder.replace("/", "\\") + "locked.txt"}, PROCESS_PIPE_STDIN | PROCESS_BACKGROUND);
+	assert(@p != null);
+	timer t;
+	while (file_get_size(folder + "locked.txt") <= 0 and t.elapsed < 10000) wait(5);
+	get_last_error();
+	bool deleted = file_delete(folder + "locked.txt");
+	int code = get_last_error();
+	string text = get_last_error_text();
+	p.kill();
+	p.wait();
+	assert(!deleted and code == LAST_ERROR_IN_USE, "got " + code + " " + text);
+}
+void test_last_error_disk_full() {
+	if (PLATFORM != "Linux" or !file_exists("/dev/full")) return; // The one way to fill a disk without filling a disk.
+	get_last_error();
+	assert(!file_put_contents("/dev/full", "text"));
+	last_error_expect(LAST_ERROR_DISK_FULL, "file_put_contents");
+	file f;
+	assert(f.open("/dev/full", "wb"));
+	f.write(string(100000, "a"[0]));
+	f.close();
+	last_error_expect(LAST_ERROR_DISK_FULL, "datastream.write");
+}
+void test_last_error_packs() {
+	string folder = last_error_folder();
+	pack_file p;
+	assert(!p.open(folder + "missing.dat"));
+	last_error_expect(LAST_ERROR_NOT_FOUND, "missing pack", "missing.dat");
+	assert(p.create(folder + "a.dat", "key"));
+	assert(p.add_memory("a.txt", "text"));
+	assert(!p.add_memory("a.txt", "text"));
+	last_error_expect(LAST_ERROR_ALREADY_EXISTS, "same name twice", "a.txt");
+	assert(!p.add_file(folder + "missing.txt", "b.txt"));
+	last_error_expect(LAST_ERROR_NOT_FOUND, "add_file");
+	assert(p.close());
+	assert(!p.open(folder + "a.dat", "wrong"));
+	last_error_expect(LAST_ERROR_DECRYPTION, "wrong key");
+	assert(!p.open(folder + "a.dat"));
+	last_error_expect(LAST_ERROR_INVALID_DATA, "no key");
+	assert(file_put_contents(folder + "text.dat", "this is not a pack, but it is long enough to have a header, which is 64 bytes"));
+	assert(!p.open(folder + "text.dat"));
+	last_error_expect(LAST_ERROR_INVALID_DATA, "not a pack");
+	assert(p.open(folder + "a.dat", "key"));
+	assert(!p.get_file("b.txt").active);
+	last_error_expect(LAST_ERROR_NOT_FOUND, "get_file", "b.txt");
+	assert(p.get_file_size("b.txt") == -1);
+	last_error_expect(LAST_ERROR_NOT_FOUND, "get_file_size");
+	assert(!p.extract_file("a.txt", folder + "missing/a.txt"));
+	last_error_expect(LAST_ERROR_NOT_FOUND, "extract_file to a missing folder");
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+	sound@ s = e.sound();
+	assert(!s.load("b.ogg", p));
+	last_error_expect(LAST_ERROR_NOT_FOUND, "sound in a pack", "b.ogg");
+	assert(p.close());
+	last_error_expect_none("closing the pack");
+}
+void test_last_error_sounds() {
+	string folder = last_error_folder();
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+	sound@ s = e.sound();
+	assert(!s.load(folder + "missing.ogg"));
+	last_error_expect(LAST_ERROR_NOT_FOUND, "sound.load", "missing.ogg");
+	assert(!s.play()); // It isn't loaded, which must not hide why.
+	last_error_expect_none("sound.play");
+	assert(!s.stream(folder + "missing.ogg"));
+	last_error_expect(LAST_ERROR_NOT_FOUND, "sound.stream", "missing.ogg");
+	assert(@e.play(folder + "missing.ogg") == null);
+	last_error_expect(LAST_ERROR_NOT_FOUND, "audio_engine.play", "missing.ogg");
+	assert(file_put_contents(folder + "text.ogg", "this is no sound"));
+	assert(!s.stream(folder + "text.ogg"));
+	last_error_expect(LAST_ERROR_INVALID_DATA, "a text as a sound", "text.ogg");
+	audio_decoder d;
+	assert(!d.open(folder + "missing.ogg"));
+	last_error_expect(LAST_ERROR_NOT_FOUND, "audio_decoder.open", "missing.ogg");
+	assert(!d.open(folder + "text.ogg"));
+	last_error_expect(LAST_ERROR_INVALID_DATA, "audio_decoder.open with a text");
+}
+void test_last_error_network() {
+	network a, b;
+	assert(a.setup_local_server(0, 2, 4) or a.setup_local_server(28741, 2, 4));
+	assert(!a.setup_client(2, 4));
+	last_error_expect(LAST_ERROR_INVALID_STATE, "already set up");
+	assert(!a.send(12345, "text", 0));
+	last_error_expect(LAST_ERROR_NOT_FOUND, "unknown peer", "12345");
+	assert(!a.send(0, "text", 9));
+	last_error_expect(LAST_ERROR_INVALID_ARGUMENT, "unknown channel", "9");
+	assert(!a.disconnect_peer(12345));
+	last_error_expect(LAST_ERROR_NOT_FOUND, "disconnect_peer");
+}
+void test_last_error_network_port_in_use() {
+	network a, b;
+	uint16 port = 28742;
+	while (!a.setup_local_server(port, 2, 4) and port < 28760) port++;
+	assert(a.active);
+	get_last_error();
+	assert(!b.setup_local_server(port, 2, 4));
+	last_error_expect(LAST_ERROR_IN_USE, "port in use", "" + port);
+}
+void test_last_error_http() {
+	uint16 port;
+	{
+		server_socket free;
+		assert(free.bind("127.0.0.1:0"));
+		free.listen();
+		port = free.address.port;
+		free.close();
+	}
+	http h;
+	h.max_retries = 1;
+	h.connect_timeout = 5000;
+	get_last_error();
+	assert(!h.get("nonsense://127.0.0.1/"));
+	last_error_expect(LAST_ERROR_NOT_SUPPORTED, "http with another scheme");
+	assert(h.get("http://127.0.0.1:" + port + "/")); // The request can begin, only its result is a failure.
+	h.wait();
+	assert(h.status_code == 0);
+	last_error_expect(LAST_ERROR_CONNECTION_FAILED, "http without a server");
+	assert(h.error_code == LAST_ERROR_CONNECTION_FAILED and !h.error_text.is_empty());
+	assert(h.complete); // Reported once only.
+	last_error_expect_none("http.complete");
+	h.reset();
+	assert(h.error_code == LAST_ERROR_NONE and h.error_text.is_empty());
+	assert(url_get("http://127.0.0.1:" + port + "/").is_empty());
+	last_error_expect(LAST_ERROR_CONNECTION_FAILED, "url_get without a server");
+}
+void test_last_error_other_areas() {
+	string folder = last_error_folder();
+	library lib;
+	assert(!lib.load(folder + "missing_library"));
+	assert(get_last_error_text().find("missing_library") > -1);
+	last_error_expect(LAST_ERROR_NOT_FOUND, "library.load");
+	string text;
+	assert(!string_decrypt_authenticated(string_encrypt_authenticated("text", "right"), "wrong", text));
+	last_error_expect(LAST_ERROR_DECRYPTION, "string_decrypt_authenticated");
+	assert(string_aes_decrypt("short", "key").is_empty());
+	last_error_expect(LAST_ERROR_DECRYPTION, "string_aes_decrypt");
+	assert(!regexp_match("text", "("));
+	last_error_expect(LAST_ERROR_INVALID_ARGUMENT, "regexp_match");
+	assert(@run({folder + "missing_program"}) == null);
+	last_error_expect(LAST_ERROR_NOT_FOUND, "run");
+}
+void test_last_error_exceptions() {
+	string info;
+	try {
+		string_inflate("this isn't compressed");
+	} catch {
+		info = get_exception_info();
+	}
+	assert(info == "I/O error: data error", info);
+	last_error_expect(LAST_ERROR_INVALID_DATA, "string_inflate", "data error");
+	get_last_error();
+	bool caught = false;
+	try {
+		parse_json("{nonsense");
+	} catch {
+		caught = true;
+		last_error_expect(LAST_ERROR_INVALID_DATA, "parse_json");
+	}
+	assert(caught);
+}
+int last_error_in_thread;
+void last_error_thread() {
+	last_error_in_thread = get_last_error(); // Nothing failed in this thread yet.
+	file f;
+	f.open("tmp/last_error/no_such_folder/a.txt", "rb");
+}
+void test_last_error_threads() {
+	string folder = last_error_folder();
+	file f;
+	assert(!f.open(folder + "missing.txt", "nonsense"));
+	last_error_in_thread = -1;
+	for (int i = 0; i < 3; i++) { // The threads of the pool are used again.
+		async<void> other(last_error_thread);
+		other.wait();
+		assert(last_error_in_thread == LAST_ERROR_NONE, "a thread begins without an error");
+	}
+	last_error_expect(LAST_ERROR_INVALID_ARGUMENT, "the error of this thread", "nonsense");
+}

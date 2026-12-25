@@ -50,6 +50,7 @@
 #include "input.h"
 #include "internet.h"
 #include "layered_configuration.h"
+#include "last_error.h"
 #include "library.h"
 #include "map.h"
 #include "misc_functions.h"
@@ -126,7 +127,6 @@ bool g_debug = true;         // Whether script has been compiled with extra debu
 bool g_ASDebugBreak = false; // If the angelscript debugger is in use, user can ctrl+c to perform a manual break.
 asIScriptEngine* g_ScriptEngine = NULL;
 std::string g_command_line;
-int g_LastError;
 int g_retcode = 0;
 bool g_initialising_globals = true;
 bool g_shutting_down = false;
@@ -392,8 +392,10 @@ void TranslateException(asIScriptContext *ctx, void* /*userParam*/) {
 	try {
 		throw;
 	} catch (Exception &e) {
+		set_last_error(e);
 		ctx->SetException(e.displayText().c_str());
 	} catch (std::exception &e) {
+		set_last_error(e);
 		ctx->SetException(e.what());
 	} catch (...) {
 	}

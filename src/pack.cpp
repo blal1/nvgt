@@ -20,6 +20,7 @@
 #include "hash.h"
 #include <Poco/BinaryWriter.h>
 #include <Poco/BinaryReader.h>
+#include "last_error.h"
 #include "misc_functions.h" // is_valid_utf8
 #include <angelscript.h>
 #include <Poco/Path.h>
@@ -156,11 +157,11 @@ pack::read_mode_internals::read_mode_internals(std::istream& file, const std::st
 		this->pack_offset = pack_offset;
 		this->pack_size = pack_size;
 		if (!load())
-			throw std::runtime_error("Unable to load this pack file.");
+			throw error_code_exception(LAST_ERROR_INVALID_DATA, "this isn't a pack file, it is damaged, or it needs a key");
 	} catch (std::exception& e) {
 		delete this->file;
 		this->file = nullptr;
-		throw e;
+		throw;
 	}
 }
 pack::read_mode_internals::~read_mode_internals() {
@@ -225,7 +226,7 @@ pack::write_mode_internals::write_mode_internals(std::ostream& file, const std::
 	} catch (std::exception& e) {
 		delete this->file;
 		this->file = nullptr;
-		throw e;
+		throw;
 	}
 }
 pack::write_mode_internals::~write_mode_internals() {
@@ -240,12 +241,13 @@ const pack::toc_entry* pack::write_mode_internals::get(const std::string& filena
 bool pack::write_mode_internals::put(std::istream& in_file, const std::string& internal_name) {
 	try {
 		if (toc.find(internal_name) != toc.end()) {
-			return false; // Duplicate.
+			set_last_error(LAST_ERROR_ALREADY_EXISTS, internal_name + ": the pack already contains a file with this name");
+			return false;
 		}
-		if (!is_valid_utf8(internal_name))
+		if (!is_valid_utf8(internal_name) || internal_name.length() > 65535) {
+			set_last_error(LAST_ERROR_INVALID_ARGUMENT, "the name of a file in a pack must be valid UTF-8 without control characters, and not longer than 65535 bytes");
 			return false;
-		if (internal_name.length() > 65535)
-			return false;
+		}
 		toc_entry entry;
 		entry.filename = internal_name;
 		// We need to insert a copy of the TOC entry into the map, then insert a pointer to that into the list.
@@ -260,7 +262,7 @@ bool pack::write_mode_internals::put(std::istream& in_file, const std::string& i
 		toc_map::iterator i = toc.find(internal_name);
 		if (i != toc.end()) {
 			// This is a file system error, out of disk space, etc. Throw here and don't bother trying to fix bookkeeping, because your pack is almost certainly corrupt at this point anyway.
-			throw std::runtime_error("Critical error while writing data to pack.");
+			throw error_code_exception(LAST_ERROR_WRITE, "Critical error while writing data to pack.");
 		}
 		return false;
 	}
@@ -293,7 +295,10 @@ pack::~pack() {
 }
 bool pack::create(const std::string& filename, const std::string& key, bool key_is_password) {
 	close();
-	if (key_is_password && key.empty()) return false; // Otherwise the pack would silently not be encrypted.
+	if (key_is_password && key.empty()) { // Otherwise the pack would silently not be encrypted.
+		set_last_error(LAST_ERROR_INVALID_ARGUMENT, "the password must not be blank");
+		return false;
+	}
 	sdl_file_output_stream* file = NULL;
 	try {
 		file = new sdl_file_output_stream(filename);
@@ -312,7 +317,8 @@ bool pack::create(const std::string& filename, const std::string& key, bool key_
 			writer.flush();
 		}
 		write = std::make_shared<write_mode_internals>(*file, actual_key);
-	} catch (std::exception&) {
+	} catch (std::exception& e) {
+		set_last_error(e, filename);
 		// Don't delete here; internals may have chained several mutations onto the stream before it failed, so trust that it cleaned up.
 		return false;
 	}
@@ -357,10 +363,12 @@ bool pack::open(const std::string& filename, const std::string& key, uint64_t pa
 		file = new sdl_file_input_stream(pack_filename);
 		if (!read_password_header(*file, actual_key, pack_offset, pack_size)) {
 			delete file;
+			set_last_error(LAST_ERROR_INVALID_DATA, pack_filename + ": the pack is damaged");
 			return false;
 		}
 		read = std::make_shared<read_mode_internals>(*file, actual_key, pack_offset, pack_size);
-	} catch (std::exception&) {
+	} catch (std::exception& e) {
+		set_last_error(e, pack_filename);
 		// Don't delete here; internals may have chained several mutations onto the stream before it failed, so trust that it cleaned up.
 		return false;
 	}
@@ -374,7 +382,7 @@ bool pack::close() {
 		case OPEN_NOT:
 			return false;
 		case OPEN_WRITE:
-			write->finalize();
+			if (!write->finalize()) set_last_error(LAST_ERROR_WRITE, pack_name + ": the pack could not be written completely");
 			write = nullptr;
 			break;
 		case OPEN_READ:
@@ -390,7 +398,10 @@ bool pack::add_file(const std::string& filename, const std::string& internal_nam
 	try {
 		sdl_file_input_stream fs(filename);
 		return write->put(fs, internal_name);
-	} catch (std::exception& e) { return false; }
+	} catch (std::exception& e) {
+		set_last_error(e, filename);
+		return false;
+	}
 }
 bool pack::add_stream(const std::string& internal_name, datastream* ds) {
 	if (open_mode != OPEN_WRITE || !ds || !ds->get_istr())
@@ -410,18 +421,24 @@ bool pack::file_exists(const std::string& filename) {
 		return write->exists(filename);
 	return false;
 }
+static void not_in_pack(const std::string& filename) { set_last_error(LAST_ERROR_NOT_FOUND, filename + ": the pack doesn't contain this file"); }
 int64_t pack::get_file_size(const std::string& filename) {
 	if (open_mode == OPEN_NOT) return -1;
 	const toc_entry* e = open_mode == OPEN_READ ? read->get(filename) : write->get(filename);
-	if (!e) return -1;
+	if (!e) {
+		not_in_pack(filename);
+		return -1;
+	}
 	return e->size;
 }
 std::istream* pack::get_file(const std::string& filename) const {
 	if (open_mode != OPEN_READ)
 		return nullptr;
 	const toc_entry* entry = read->get(filename);
-	if (entry == nullptr)
+	if (entry == nullptr) {
+		not_in_pack(filename);
 		return nullptr;
+	}
 	std::istream* fis = nullptr;
 	try {
 		fis = new sdl_file_input_stream(pack_name);
@@ -430,7 +447,8 @@ std::istream* pack::get_file(const std::string& filename) const {
 		if (!key.empty())
 			fis = &(new chacha_istream(*fis, key))->own_source(true);
 		return new section_istream(*fis, entry->offset, entry->size);
-	} catch (std::exception&) {
+	} catch (std::exception& e) {
+		set_last_error(e, pack_name);
 		delete fis;
 		return nullptr;
 	}
@@ -443,7 +461,8 @@ datastream* pack::get_file_script(const std::string& filename, const std::string
 		return new datastream();
 	try {
 		return new datastream(str, encoding, byteorder);
-	} catch (const std::exception&) {
+	} catch (const std::exception& e) {
+		set_last_error(e);
 		// Expect this if script supplies bogus encoding or byteorder.
 		delete str;
 		return nullptr;
@@ -486,8 +505,10 @@ bool pack::extract_file(const std::string& internal_name, const std::string& fil
 	try {
 		sdl_file_output_stream fos(file_on_disk);
 		Poco::StreamCopier::copyStream(*fis, fos);
-		result = true;
-	} catch (std::exception&) {
+		fos.flush();
+		result = fos.good(); // Otherwise the stream has set the last error.
+	} catch (std::exception& e) {
+		set_last_error(e, file_on_disk);
 		result = false;
 	}
 	delete fis;

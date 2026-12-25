@@ -43,16 +43,20 @@
 #include "bl_number_to_words.h"
 #include "obfuscate.h"
 #include "input.h"
+#include "last_error.h"
 #include "misc_functions.h"
 #include <fast_float/fast_float.h>
 #include <system_error>
 
 bool ChDir(const std::string& d) {
 	#ifdef _WIN32
-	return _chdir(d.c_str()) == 0;
+	clear_system_error();
+	if (_chdir(d.c_str()) == 0) return true;
 	#else
-	return chdir(d.c_str()) == 0;
+	if (chdir(d.c_str()) == 0) return true;
 	#endif
+	set_last_system_error(get_system_error(), d, "the directory can't be used", LAST_ERROR_NOT_FOUND);
+	return false;
 }
 asBYTE character_to_ascii(const std::string& character) {
 	if (character == "") return 0;
@@ -207,7 +211,10 @@ public:
 
 // windows_cmdline, when not empty, is handed to CreateProcess untouched instead of joining args (see the string form of run below). Other platforms ignore it.
 static process* run_process(const std::vector<std::string>& args, int flags, const std::string& workdir, const std::string& windows_cmdline) {
-	if (args.empty()) return nullptr;
+	if (args.empty()) {
+		set_last_error(LAST_ERROR_INVALID_ARGUMENT, "no program to run was given");
+		return nullptr;
+	}
 	// Expand convenience flags and auto-pipe stdout/stderr when no console is available (e.g. GUI subsystem on Windows, where DuplicateHandle on invalid stdio handles would otherwise cause CreateProcessWithProperties to fail).
 	if ((flags & PROCESS_CAPTURE) || !is_console_available()) flags |= PROCESS_PIPE_STDOUT | PROCESS_PIPE_STDERR;
 	std::vector<const char*> argv;
@@ -226,10 +233,13 @@ static process* run_process(const std::vector<std::string>& args, int flags, con
 	if (flags & PROCESS_PIPE_STDERR) SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDERR_NUMBER, SDL_PROCESS_STDIO_APP);
 	if ((flags & PROCESS_STDERR_TO_STDOUT) && !(flags & PROCESS_PIPE_STDERR)) SDL_SetBooleanProperty(props, SDL_PROP_PROCESS_CREATE_STDERR_TO_STDOUT_BOOLEAN, true);
 	if (flags & PROCESS_BACKGROUND) SDL_SetBooleanProperty(props, SDL_PROP_PROCESS_CREATE_BACKGROUND_BOOLEAN, true);
+	clear_system_error();
 	SDL_Process* proc = SDL_CreateProcessWithProperties(props);
+	const int system_error = proc ? 0 : get_sdl_system_error();
 	SDL_DestroyProperties(props);
 	if (!proc) {
-		if (flags & PROCESS_FAIL_EXCEPTION) throw Poco::RuntimeException("process launch failed", SDL_GetError());
+		set_last_system_error(system_error, args[0], SDL_GetError());
+		if (flags & PROCESS_FAIL_EXCEPTION) throw Poco::RuntimeException("process launch failed", SDL_GetError(), system_error);
 		return nullptr;
 	}
 	process* result = new process(proc);
@@ -311,11 +321,6 @@ std::string number_to_words(asINT64 number, bool include_and) {
 	}
 	output.resize(size - 1); // It appears bl_number_to_words includes a trailing null byte in it's size calculation.
 	return number < 0 ? "negative " + output : output;
-}
-int get_last_error() {
-	int e = g_LastError;
-	g_LastError = 0;
-	return e;
 }
 asQWORD get_process_id() {
 	#ifdef _WIN32
@@ -580,7 +585,9 @@ void RegisterMiscFunctions(asIScriptEngine* engine) {
 	engine->RegisterGlobalFunction(_O("process@ run(const string[]& in args, int flags = 0, const string& in workdir = \"\")"), asFUNCTION(run_script), asCALL_CDECL);
 	engine->RegisterGlobalFunction(_O("bool run(const string& in filename, const string& in arguments, bool wait_for_completion, bool background)"), asFUNCTIONPR(run, (const std::string&, const std::string&, bool, bool), bool), asCALL_CDECL);
 	engine->RegisterGlobalFunction(_O("bool is_debugger_present()"), asFUNCTION(debugger_present), asCALL_CDECL);
-	engine->RegisterGlobalFunction(_O("int get_last_error()"), asFUNCTION(get_last_error), asCALL_CDECL);
+	engine->SetDefaultAccessMask(NVGT_SUBSYSTEM_OS | NVGT_SUBSYSTEM_GENERAL); // Whatever a module may use, it can find out why that failed.
+	RegisterLastError(engine);
+	engine->SetDefaultAccessMask(NVGT_SUBSYSTEM_OS);
 	engine->RegisterGlobalFunction(_O("uint64 get_process_id()"), asFUNCTION(get_process_id), asCALL_CDECL);
 	engine->SetDefaultAccessMask(NVGT_SUBSYSTEM_GENERAL);
 	engine->RegisterGlobalFunction(_O("double round(double number, int place)"), asFUNCTION(Round), asCALL_CDECL);

@@ -13,6 +13,7 @@
 #include <istream>
 #include <memory>
 #include <mutex>
+#include "last_error.h"
 typedef std::shared_ptr<const void> directive_t;
 struct sound_service_vfs;
 struct vfs_args {
@@ -21,6 +22,7 @@ struct vfs_args {
 	directive_t protocol_directive;
 	size_t filter_slot = 0;
 	directive_t filter_directive;
+	last_error error; // Why the source could not be opened, which may happen on another thread than the one that wants to know.
 };
 class sound_service {
 public:
@@ -108,6 +110,8 @@ public:
 	 * Don't forget to call this or you leak.
 	 */
 	virtual bool cleanup_triplet(const std::string &triplet) = 0;
+	// Why open_triplet failed. Returns false if it didn't, so that the source was opened but isn't playable for example. Call this before cleanup_triplet.
+	virtual bool get_open_error(const std::string &triplet, last_error &error) = 0;
 	// The VFS is how Miniaudio itself communicates with this.
 	virtual sound_service_vfs *get_vfs() = 0;
 	static std::unique_ptr<sound_service> make();

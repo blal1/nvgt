@@ -160,6 +160,42 @@ typedef struct {
 typedef bool nvgt_plugin_entry(nvgt_plugin_shared*);
 typedef int nvgt_plugin_version_func();
 
+// The codes of get_last_error(). Scripts see these values and they are documented, so never change one. They are positive because the codes of BGT were negative, of which only -12 is still used.
+enum last_error_code {
+	LAST_ERROR_CANCELED = -12,
+	LAST_ERROR_NONE = 0,
+	LAST_ERROR_UNKNOWN = 1,
+	LAST_ERROR_INVALID_ARGUMENT = 2,
+	LAST_ERROR_INVALID_STATE = 3,
+	LAST_ERROR_NOT_SUPPORTED = 4,
+	LAST_ERROR_OUT_OF_MEMORY = 5,
+	LAST_ERROR_NOT_FOUND = 6,
+	LAST_ERROR_ALREADY_EXISTS = 7,
+	LAST_ERROR_ACCESS_DENIED = 8,
+	LAST_ERROR_IN_USE = 9,
+	LAST_ERROR_NOT_EMPTY = 10,
+	LAST_ERROR_INVALID_PATH = 11,
+	LAST_ERROR_DISK_FULL = 12,
+	LAST_ERROR_READ = 13,
+	LAST_ERROR_WRITE = 14,
+	LAST_ERROR_INVALID_DATA = 15,
+	LAST_ERROR_DECRYPTION = 16,
+	LAST_ERROR_TIMEOUT = 17,
+	LAST_ERROR_HOST_NOT_FOUND = 18,
+	LAST_ERROR_CONNECTION_FAILED = 19,
+	LAST_ERROR_CONNECTION_LOST = 20,
+	LAST_ERROR_TLS = 21,
+	LAST_ERROR_NETWORK = 22,
+	LAST_ERROR_AUDIO_DEVICE = 23
+};
+
+// Functions of a plugin that fail without throwing can call this so that scripts find out why with get_last_error() and get_last_error_text(). It isn't among the shared functions above so that plugins built with it work in earlier versions of NVGT too, where it does nothing.
+#define NVGT_SET_LAST_ERROR_USERDATA 0x4e564c45
+typedef void nvgt_set_last_error_func(int code, const char* text);
+inline void nvgt_set_last_error(asIScriptEngine* engine, int code, const std::string& text) {
+	if (nvgt_set_last_error_func* function = (nvgt_set_last_error_func*)engine->GetUserData(NVGT_SET_LAST_ERROR_USERDATA)) function(code, text.c_str());
+}
+
 #ifndef NVGT_BUILDING
 // If this macro is not defined, this header is being included from within a plugin that will receive pointers to needed functions from the main NVGT application.
 #ifndef NVGT_PLUGIN_STATIC // Code that only executes for dll plugins.

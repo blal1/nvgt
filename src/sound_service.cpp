@@ -78,8 +78,9 @@ class sound_service_impl : public sound_service {
 			try {
 				stream = new sdl_file_input_stream(uri);
 				return stream;
-			} catch (std::exception &) {
-				return NULL; // Likely out of memory.
+			} catch (std::exception &e) {
+				set_last_error(e, uri);
+				return NULL;
 			}
 		}
 		virtual const std::string get_suffix(const directive_t &directive) const {
@@ -281,10 +282,15 @@ public:
 		if (!get_temp_args(triplet, args))
 			return nullptr;
 		const protocol *proto = protocols[args.protocol_slot]->get();
+		const unsigned int errors = last_error_count();
 		std::istream *result = proto->open_uri(args.name.c_str(), args.protocol_directive);
 
 		if (result)
 			return apply_filter(result, args.filter_slot, args.filter_directive);
+		if (last_error_count() == errors) set_last_error(LAST_ERROR_UNKNOWN, args.name + ": the sound can't be opened"); // Such as a pack from a plugin.
+		std::unique_lock<std::mutex> lock(temp_args_mtx);
+		temp_args_t::iterator i = temp_args.find(triplet);
+		if (i != temp_args.end()) i->second.error = peek_last_error();
 		return nullptr;
 	}
 	bool cleanup_triplet(const std::string &triplet) {
@@ -293,6 +299,13 @@ public:
 		if (i == temp_args.end())
 			return false;
 		temp_args.erase(i);
+		return true;
+	}
+	bool get_open_error(const std::string &triplet, last_error &error) {
+		vfs_args args;
+		if (!get_temp_args(triplet, args) || args.error.code == LAST_ERROR_NONE)
+			return false;
+		error = args.error;
 		return true;
 	}
 	std::istream *apply_filter(std::istream *source, size_t filter_slot = 0, const directive_t filter_directive = nullptr) {
@@ -602,11 +615,14 @@ std::istream* open_http_netstream(Poco::URI uri, unsigned int timeout_ms, bool& 
 			authorized = true;
 			continue;
 		}
-		if (status < 200 || status >= 300) return nullptr;
+		if (status < 200 || status >= 300) {
+			const int code = status == 404 || status == 410 ? LAST_ERROR_NOT_FOUND : status == 401 || status == 403 ? LAST_ERROR_ACCESS_DENIED : LAST_ERROR_NETWORK;
+			throw error_code_exception(code, "the server answered with status " + std::to_string(int(status)) + " " + response.getReason());
+		}
 		length_known = response.getContentLength64() != Poco::Net::HTTPMessage::UNKNOWN_CONTENT_LENGTH;
 		return new http_session_istream(rs, std::move(session));
 	}
-	return nullptr;
+	throw error_code_exception(LAST_ERROR_NETWORK, "the server redirects too often");
 }
 
 // Connects to a URI. cancel receives a function that wakes a thread blocked reading from the stream if that is possible, and finite whether the stream is known to end, unlike a radio station.
@@ -636,7 +652,7 @@ std::istream *netstream_protocol::open_uri(const char *uri, const directive_t di
 		});
 		owned.release();
 		return prebuf;
-	} catch(std::exception&) {} // Again figure out how to let user see exception details.
+	} catch(std::exception& e) { set_last_error(e, uri); }
 	return nullptr;
 }
 const std::string netstream_protocol::get_suffix(const directive_t &directive) const { return "URI"; }

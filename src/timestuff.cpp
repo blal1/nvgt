@@ -10,6 +10,7 @@
  * 3. This notice may not be removed or altered from any source distribution.
 */
 
+#include "last_error.h"
 #include "timestuff.h"
 
 #include <Poco/Clock.h>
@@ -571,6 +572,7 @@ DateTime* parse_datetime_wrapper1(const std::string &fmt, const std::string &str
 	try {
 		return angelscript_refcounted_factory<DateTime>(DateTimeParser::parse(fmt, str, tzd));
 	} catch (const Poco::Exception& e) {
+		set_last_error(e);
 		asGetActiveContext()->SetException(e.displayText().c_str());
 		return nullptr;
 	}
@@ -584,6 +586,7 @@ DateTime* parse_datetime_wrapper2(const std::string &str, int& tzd) {
 	try {
 		return angelscript_refcounted_factory<DateTime>(DateTimeParser::parse(str, tzd));
 	} catch (const Poco::Exception& e) {
+		set_last_error(e);
 		asGetActiveContext()->SetException(e.displayText().c_str());
 		return nullptr;
 	}

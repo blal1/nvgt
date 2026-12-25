@@ -12,6 +12,7 @@
 
 #ifdef __ANDROID__
 #include "android.h"
+#include "last_error.h"
 #include "UI.h"
 #include <jni.h>
 #include <time.h>
@@ -23,7 +24,6 @@
 #include <memory>
 
 // Define global error variable so linker can find it
-extern int g_LastError;
 
 static jclass TTSClass = nullptr;
 static jclass DialogUtilsClass = nullptr;
@@ -149,7 +149,7 @@ std::string android_input_box(const std::string& title, const std::string& text,
 	
 	// FIX: Check for UTF-8 encoded 'ÿ' (\xC3\xBF) which is returned on cancel
 	if (result == "\xC3\xBF") {
-		g_LastError = -12;
+		set_last_error(LAST_ERROR_CANCELED, "the user canceled the dialog");
 		return "";
 	}
 	return result;

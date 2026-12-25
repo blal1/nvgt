@@ -12,8 +12,11 @@
 
 #include <chrono>
 #include <enet6/time.h>
+#include <Poco/Net/DatagramSocket.h>
+#include <Poco/Net/SocketAddress.h>
 #include <obfuscate.h>
 #include "nvgt_angelscript.h" // get_array_type
+#include "last_error.h"
 #include "network.h"
 
 // Milliseconds on a steady clock, for the keeper thread's idea of how long the script has gone without calling request().
@@ -103,11 +106,35 @@ void network::destroy(bool flush) {
 	reset_totals();
 }
 
+static bool already_active() {
+	set_last_error(LAST_ERROR_INVALID_STATE, "this network object is already set up");
+	return false;
+}
+// Enet doesn't keep the reason, so ask the system again.
+static bool host_failed(const char* address = nullptr, unsigned short port = 0) {
+	try {
+		if (address) Poco::Net::DatagramSocket(Poco::Net::SocketAddress(address, port), false);
+		set_last_error(LAST_ERROR_NETWORK, address ? "port " + std::to_string(port) + ": the server can't start" : "the client can't start");
+	} catch (std::exception& e) { set_last_error(e, "port " + std::to_string(port)); }
+	return false;
+}
+static bool peer_missing(asQWORD peer_id) {
+	set_last_error(LAST_ERROR_NOT_FOUND, "there is no peer " + std::to_string(peer_id));
+	return false;
+}
+static bool channel_missing(unsigned char channel) {
+	set_last_error(LAST_ERROR_INVALID_ARGUMENT, "there is no channel " + std::to_string(channel));
+	return false;
+}
+static bool packet_refused(bool accepted) {
+	if (!accepted) set_last_error(LAST_ERROR_NETWORK, "the peer isn't connected, or the message is too large");
+	return accepted;
+}
 bool network::setup_client(unsigned char max_channels, unsigned short max_peers) {
 	host_lock lock(mutex);
-	if (host) return false;
+	if (host) return already_active();
 	host = enet_host_create(IPv6enabled? ENET_ADDRESS_TYPE_ANY : ENET_ADDRESS_TYPE_IPV4, NULL, max_peers, max_channels, 0, 0);
-	if (!host) return false;
+	if (!host) return host_failed();
 	is_client = true;
 	channel_count = max_channels;
 	start_keeper();
@@ -116,12 +143,12 @@ bool network::setup_client(unsigned char max_channels, unsigned short max_peers)
 
 bool network::setup_server(unsigned short port, unsigned char max_channels, unsigned short max_peers) {
 	host_lock lock(mutex);
-	if (host) return false;
+	if (host) return already_active();
 	ENetAddress address;
 	enet_address_build_any(&address, IPv6enabled? ENET_ADDRESS_TYPE_IPV6 : ENET_ADDRESS_TYPE_IPV4);
 	address.port = port;
 	host = enet_host_create(IPv6enabled? ENET_ADDRESS_TYPE_ANY : ENET_ADDRESS_TYPE_IPV4, &address, max_peers, max_channels, 0, 0);
-	if (!host) return false;
+	if (!host) return host_failed(IPv6enabled ? "::" : "0.0.0.0", port);
 	channel_count = max_channels;
 	start_keeper();
 	return true;
@@ -129,12 +156,12 @@ bool network::setup_server(unsigned short port, unsigned char max_channels, unsi
 
 bool network::setup_local_server(unsigned short port, unsigned char max_channels, unsigned short max_peers) {
 	host_lock lock(mutex);
-	if (host) return false;
+	if (host) return already_active();
 	ENetAddress address;
 	enet_address_build_loopback(&address, IPv6enabled? ENET_ADDRESS_TYPE_IPV6 : ENET_ADDRESS_TYPE_IPV4);
 	address.port = port;
 	host = enet_host_create(IPv6enabled? ENET_ADDRESS_TYPE_ANY : ENET_ADDRESS_TYPE_IPV4, &address, max_peers, max_channels, 0, 0);
-	if (!host) return false;
+	if (!host) return host_failed(IPv6enabled ? "::1" : "127.0.0.1", port);
 	channel_count = max_channels;
 	start_keeper();
 	return true;
@@ -144,10 +171,16 @@ asQWORD network::connect(const std::string& hostname, unsigned short port) {
 	host_lock lock(mutex);
 	if (!host || !is_client) return 0;
 	ENetAddress addr;
-	if (enet_address_set_host(&addr, IPv6enabled? ENET_ADDRESS_TYPE_ANY : ENET_ADDRESS_TYPE_IPV4, hostname.c_str()) < 0) return false;
+	if (enet_address_set_host(&addr, IPv6enabled? ENET_ADDRESS_TYPE_ANY : ENET_ADDRESS_TYPE_IPV4, hostname.c_str()) < 0) {
+		set_last_error(LAST_ERROR_HOST_NOT_FOUND, hostname + ": there is no such host");
+		return 0;
+	}
 	addr.port = port;
 	ENetPeer* svr = enet_host_connect(host, &addr, channel_count, 0);
-	if (!svr) return 0;
+	if (!svr) {
+		set_last_error(LAST_ERROR_NETWORK, hostname + ": no more connections are possible");
+		return 0;
+	}
 	peers[next_peer] = svr;
 	svr->data = reinterpret_cast<void*>(next_peer);
 	next_peer += 1;
@@ -245,9 +278,10 @@ unsigned int network::get_peer_average_round_trip_time(asQWORD peer_id) {
 
 bool network::send(asQWORD peer_id, const std::string& message, unsigned char channel, bool reliable) {
 	host_lock lock(mutex);
-	if (!host || channel >= host->channelLimit) return false;
+	if (!host) return false;
+	if (channel >= host->channelLimit) return channel_missing(channel);
 	ENetPeer* peer = get_peer(peer_id);
-	if (peer_id && !peer) return false;
+	if (peer_id && !peer) return peer_missing(peer_id);
 	ENetPacket* packet = enet_packet_create(message.c_str(), message.size(), (reliable ? ENET_PACKET_FLAG_RELIABLE : 0));
 	if (!packet) return false;
 	bool r = true;
@@ -255,19 +289,20 @@ bool network::send(asQWORD peer_id, const std::string& message, unsigned char ch
 	else enet_host_broadcast(host, channel, packet);
 	if (!r) enet_packet_destroy(packet);
 	if (send_immediately) flush();
-	return r;
+	return packet_refused(r);
 }
 bool network::send_peer(asQWORD peer, const std::string& message, unsigned char channel, bool reliable) {
 	host_lock lock(mutex);
-	if (!host || channel >= host->channelLimit) return false;
+	if (!host) return false;
+	if (channel >= host->channelLimit) return channel_missing(channel);
 	ENetPeer* peer_obj = reinterpret_cast<ENetPeer*>(peer);
-	if (peer < asQWORD(host->peers) || peer >= asQWORD(host->peers + host->peerCount) || (peer - asQWORD(host->peers)) % sizeof(ENetPeer) != 0) return false;
+	if (peer < asQWORD(host->peers) || peer >= asQWORD(host->peers + host->peerCount) || (peer - asQWORD(host->peers)) % sizeof(ENetPeer) != 0) return peer_missing(peer);
 	ENetPacket* packet = enet_packet_create(message.c_str(), message.size(), (reliable ? ENET_PACKET_FLAG_RELIABLE : 0));
 	if (!packet) return false;
 	bool r = enet_peer_send(peer_obj, channel, packet) == 0;
 	if (!r) enet_packet_destroy(packet);
 	if (send_immediately) flush();
-	return r;
+	return packet_refused(r);
 }
 
 bool network::flush() {
@@ -281,7 +316,7 @@ bool network::disconnect_peer_softly(asQWORD peer_id) {
 	host_lock lock(mutex);
 	if (!host) return false;
 	ENetPeer* peer = get_peer(peer_id);
-	if (!peer) return false;
+	if (!peer) return peer_missing(peer_id);
 	enet_peer_disconnect_later(peer, 0);
 	peers.erase(peer_id);
 	return true;
@@ -290,7 +325,7 @@ bool network::disconnect_peer(asQWORD peer_id) {
 	host_lock lock(mutex);
 	if (!host) return false;
 	ENetPeer* peer = get_peer(peer_id);
-	if (!peer) return false;
+	if (!peer) return peer_missing(peer_id);
 	enet_peer_disconnect(peer, 0);
 	peers.erase(peer_id);
 	return true;
@@ -299,7 +334,7 @@ bool network::disconnect_peer_forcefully(asQWORD peer_id) {
 	host_lock lock(mutex);
 	if (!host) return false;
 	ENetPeer* peer = get_peer(peer_id);
-	if (!peer) return false;
+	if (!peer) return peer_missing(peer_id);
 	enet_peer_disconnect_now(peer, 0);
 	peers.erase(peer_id);
 	return true;

@@ -18,6 +18,7 @@
 #include <SDL3/SDL.h>
 #include <sstream>
 #include "library.h"
+#include "last_error.h"
 #include "nvgt.h" // g_ScriptEngine, NVGT_SUBSYSTEM_DLLCALL
 #include "pocostuff.h"
 #include "serialize.h" // g_StringTypeid
@@ -210,8 +211,19 @@ void library::add_ref() { asAtomicInc(ref_count); }
 void library::release() { if (asAtomicDec(ref_count) < 1) { unload(); delete this; } }
 
 bool library::load(const std::string& filename) {
-	if (shared_object) return false;
+	if (shared_object) {
+		set_last_error(LAST_ERROR_INVALID_STATE, "this object already has a library loaded");
+		return false;
+	}
+	clear_system_error();
 	shared_object = SDL_LoadObject(filename.c_str());
+	if (!shared_object) {
+		#ifdef _WIN32
+		set_last_sdl_error(filename);
+		#else // The loader only gives a text and leaves nothing useful in errno.
+		set_last_error(filename.find('/') != std::string::npos && !SDL_GetPathInfo(filename.c_str(), nullptr) ? LAST_ERROR_NOT_FOUND : LAST_ERROR_UNKNOWN, SDL_GetError());
+		#endif
+	}
 	return shared_object != nullptr;
 }
 

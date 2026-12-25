@@ -46,6 +46,7 @@
 #include <sstream>
 #include <string>
 #include "datastreams.h"
+#include "last_error.h"
 #include "nvgt.h"          // subsystems.
 #include "crypto.h" //Custom asset encryption stream.
 
@@ -59,8 +60,9 @@ void sdl_file_stream_buf::open(const std::string& path, const std::string& mode)
 	resetBuffers();
 	_owns_handle = true;
 	_path = path;
+	clear_system_error();
 	_handle = SDL_IOFromFile(path.c_str(), mode.c_str());
-	if (!_handle) throw FileException("Cannot open file: " + path);
+	if (!_handle) throw FileException("Cannot open file: " + path, get_sdl_system_error());
 	// Parse the mode string just to the extent that we can disable read or write features on the bidirectional buffer depending on stream type.
 	std::ios::openmode new_mode{};
 	for (char c : mode) {
@@ -105,13 +107,17 @@ std::streamsize sdl_file_stream_buf::readFromDevice(char* buffer, std::streamsiz
 	if (!_handle) return -1;
 	size_t bytes_read = SDL_ReadIO(_handle, buffer, length);
 	if (bytes_read > 0) return bytes_read;
-	return SDL_GetIOStatus(_handle) == SDL_IO_STATUS_EOF? 0 : -1;
+	if (SDL_GetIOStatus(_handle) == SDL_IO_STATUS_EOF) return 0;
+	if (SDL_GetIOStatus(_handle) == SDL_IO_STATUS_ERROR) set_last_sdl_error("", LAST_ERROR_READ);
+	return -1;
 }
 std::streamsize sdl_file_stream_buf::writeToDevice(const char* buffer, std::streamsize length) {
 	if (!_handle) return -1;
 	size_t bytes_written = SDL_WriteIO(_handle, buffer, length);
 	if (bytes_written > 0) return bytes_written;
-	return SDL_GetIOStatus(_handle) != SDL_IO_STATUS_ERROR? 0 : -1;
+	if (SDL_GetIOStatus(_handle) != SDL_IO_STATUS_ERROR) return 0;
+	set_last_sdl_error("", LAST_ERROR_WRITE);
+	return -1;
 }
 std::streampos sdl_file_stream_buf::seekoff(std::streamoff off, std::ios::seekdir dir, std::ios::openmode mode) {
 	if (!_handle) return std::streampos(std::streamoff(-1));
@@ -464,6 +470,33 @@ bool datastream::open(std::istream* istr, std::ostream* ostr, const std::string&
 	if (obj && obj->handles) handles->sources.push_back(obj->handles);
 	return true;
 }
+// Does something with a stream. Standard streams swallow the exceptions of their buffers and only become bad, so if that happens now, this has the exception thrown again to record it. Nothing else changes for the caller.
+template <class F>
+static void record_stream_error(std::ios& stream, int code, F&& function) {
+	const std::ios::iostate mask = stream.exceptions();
+	if (stream.bad() || mask & std::ios::badbit) {
+		function();
+		return;
+	}
+	const unsigned int errors = last_error_count();
+	stream.exceptions(mask | std::ios::badbit);
+	try {
+		function();
+	} catch (const std::exception& e) {
+		stream.exceptions(mask);
+		if (!stream.bad()) throw; // Something other than the stream failed.
+		if (!dynamic_cast<const std::ios_base::failure*>(&e)) {
+			last_error error = describe_exception(e);
+			if (error.code == LAST_ERROR_UNKNOWN) error.code = code;
+			set_last_error(error);
+		} else if (last_error_count() == errors) set_last_error(code, code == LAST_ERROR_READ ? "the stream can't be read" : "the stream can't be written to");
+		return;
+	} catch (...) {
+		stream.exceptions(mask);
+		throw;
+	}
+	stream.exceptions(mask);
+}
 bool datastream::close(bool close_all) {
 	if (no_close || (!r && !w))
 		return false; // Nothing opened or stream was marked unclosable, the only fail case.
@@ -478,7 +511,7 @@ bool datastream::close(bool close_all) {
 	r = nullptr;
 	w = nullptr;
 	handles->owned = true;
-	if (_ostr && handles.use_count() > 1) _ostr->flush(); // Another stream still uses this one, so it only gets deleted along with that.
+	if (_ostr && (handles.use_count() > 1 || dynamic_cast<FileStream*>(_ostr))) record_stream_error(*_ostr, LAST_ERROR_WRITE, [&] { _ostr->flush(); }); // Another stream may still use this one, so that it only gets deleted along with that. And what is left to write to a file can fail, for example if the disk is full.
 	handles.reset();
 	_istr = nullptr;
 	_ostr = nullptr;
@@ -605,10 +638,15 @@ std::string datastream::read(unsigned int size) {
 	try {
 		if (size > 0) {
 			output.resize(size);
-			r->readRaw(&output[0], size);
+			record_stream_error(*_istr, LAST_ERROR_READ, [&] { r->readRaw(&output[0], size); });
 			output.resize(r->stream().gcount());
-		} else
-			StreamCopier::copyToString(*_istr, output);
+		} else {
+			std::vector<char> buffer(8192);
+			do {
+				record_stream_error(*_istr, LAST_ERROR_READ, [&] { _istr->read(buffer.data(), buffer.size()); });
+				output.append(buffer.data(), _istr->gcount());
+			} while (_istr->good());
+		}
 	} catch (std::exception) {
 		return "";
 	}
@@ -618,22 +656,22 @@ std::string datastream::read_line() {
 	if (!_istr) return "";
 	if (skip_eof && eof()) stream()->clear();
 	std::string result;
-	std::getline(*_istr, result);
+	record_stream_error(*_istr, LAST_ERROR_READ, [&] { std::getline(*_istr, result); });
 	return result;
 }
 UInt64 datastream::read_7bit_encoded() {
 	if (!_istr) return 0;
 	UInt64 integer;
-	r->read7BitEncoded(integer);
+	record_stream_error(*_istr, LAST_ERROR_READ, [&] { r->read7BitEncoded(integer); });
 	return integer;
 }
 void datastream::read_7bit_encoded(UInt64& integer) {
 	if (_istr)
-		r->read7BitEncoded(integer);
+		record_stream_error(*_istr, LAST_ERROR_READ, [&] { r->read7BitEncoded(integer); });
 }
 void datastream::write_7bit_encoded(UInt64 integer) {
 	if (_ostr)
-		w->write7BitEncoded(integer);
+		record_stream_error(*_ostr, LAST_ERROR_WRITE, [&] { w->write7BitEncoded(integer); });
 }
 bool datastream::can_write() {
 	if (!w)
@@ -645,7 +683,7 @@ bool datastream::can_write() {
 }
 void datastream::flush() {
 	if (!_ostr) return;
-	_ostr->flush();
+	record_stream_error(*_ostr, LAST_ERROR_WRITE, [&] { _ostr->flush(); });
 	sdl_file_ios* sdlio = dynamic_cast<sdl_file_ios*>(_ostr);
 	if (sdlio) sdlio->flushToDisk();
 }
@@ -654,7 +692,7 @@ unsigned int datastream::write(const std::string& data) {
 		return 0;
 	std::streamsize pos = _ostr->tellp();
 	try {
-		w->writeRaw(data);
+		record_stream_error(*_ostr, LAST_ERROR_WRITE, [&] { w->writeRaw(data); });
 		if (r && w && sync_rw_cursors)
 			_istr->seekg(_ostr->tellp()); // Make sure that read and write pointers are in sync.
 	} catch (std::exception) {
@@ -667,7 +705,7 @@ template <typename T>
 datastream& datastream::read(T& value) {
 	if (!r) return *this;
 	if (skip_eof && eof()) stream()->clear();
-	binary ? (*r) >> value : (*_istr) >> value;
+	record_stream_error(*_istr, LAST_ERROR_READ, [&] { binary ? (*r) >> value : (*_istr) >> value; });
 	return *this;
 }
 template <typename T>
@@ -677,14 +715,14 @@ T datastream::read() {
 	else value = 0;
 	if (!r) return value;
 	if (skip_eof && eof()) stream()->clear();
-	binary ? (*r) >> value : (*_istr) >> value;
+	record_stream_error(*_istr, LAST_ERROR_READ, [&] { binary ? (*r) >> value : (*_istr) >> value; });
 	return value;
 }
 template <typename T>
 datastream& datastream::write(T value) {
 	if (!can_write())
 		return *this;
-	binary ? (*w) << value : (*_ostr) << value;
+	record_stream_error(*_ostr, LAST_ERROR_WRITE, [&] { binary ? (*w) << value : (*_ostr) << value; });
 	if (autoflush) flush();
 	return *this;
 }
@@ -694,15 +732,17 @@ std::string datastream::read_until(const std::string& text, bool require_full) {
 	if (skip_eof && eof()) stream()->clear();
 	std::string result;
 	if (!require_full || text.size() == 1) {
-		std::getline(*_istr, result, text[0]);
+		record_stream_error(*_istr, LAST_ERROR_READ, [&] { std::getline(*_istr, result, text[0]); });
 		if (_istr->good()) result += text[0];
 		return result;
 	}
-	char c;
-	while (_istr->get(c)) {
-		result += c;
-		if (c == text.back() && endsWith(result, text)) break;
-	}
+	record_stream_error(*_istr, LAST_ERROR_READ, [&] {
+		char c;
+		while (_istr->get(c)) {
+			result += c;
+			if (c == text.back() && endsWith(result, text)) break;
+		}
+	});
 	return result;
 }
 
@@ -1002,14 +1042,18 @@ bool file_stream_open(datastream* ds, const std::string& path, const std::string
 		else if (c == '+')
 			m |= std::ios::in | std::ios::out | std::ios::ate;
 	}
-	if ((m & std::ios::in) == 0 && (m & std::ios::out) == 0)
-		return false; // invalid mode.
+	if ((m & std::ios::in) == 0 && (m & std::ios::out) == 0) {
+		set_last_error(LAST_ERROR_INVALID_ARGUMENT, "\"" + mode + "\" isn't a mode to open a file with");
+		return false;
+	}
 	try {
 		return open_new_stream(ds, new script_file_stream(path, m), (m & std::ios::in) != 0, (m & std::ios::out) != 0, p_streamargs);
 	} catch (FileException& e) {
-		return false; // Todo: get_last_error or similar.
-	} catch (PathSyntaxException& e) {
-		return false; // The filename contains characters that the system doesn't allow.
+		set_last_error(e, path);
+		return false;
+	} catch (PathSyntaxException& e) { // The filename contains characters that the system doesn't allow.
+		set_last_error(e, path);
+		return false;
 	}
 }
 datastream* file_stream_factory(const std::string& path, const std::string& mode, f_streamargs) {

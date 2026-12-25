@@ -13,6 +13,7 @@
 
 #include "crypto.h"
 #include "aes.hpp"
+#include "last_error.h"
 #include <cstdio>
 #include <string>
 #include <cstring>
@@ -30,15 +31,16 @@ void string_pad(std::string& str, int blocksize = 16) {
 	if (remainder == 0) remainder = 16;
 	str += std::string(remainder, (char)remainder);
 }
-void string_unpad(std::string& str) {
-	if (str.empty()) return;
+bool string_unpad(std::string& str) {
+	if (str.empty()) return true;
 	// Every version of string_pad wrote between 1 and 16 bytes that all contain their count, so anything else means a wrong key or damaged data.
 	size_t count = (unsigned char)str.back();
 	if (count < 1 || count > 16 || count > str.size() || str.compare(str.size() - count, count, std::string(count, (char)count)) != 0) {
 		str.resize(0);
-		return;
+		return false;
 	}
 	str.resize(str.size() - count);
+	return true;
 }
 std::string string_aes_encrypt(const std::string& original_text, std::string key) {
 	if (original_text.empty()) return "";
@@ -66,7 +68,11 @@ std::string string_aes_encrypt_r(const std::string& text, std::string& key) {
 	return t;
 }
 std::string string_aes_decrypt(const std::string& original_text, std::string key) {
-	if (original_text.empty() || original_text.size() % 16 != 0) return "";
+	if (original_text.empty()) return "";
+	if (original_text.size() % 16 != 0) {
+		set_last_error(LAST_ERROR_DECRYPTION, "the data is damaged or isn't encrypted");
+		return "";
+	}
 	std::string text = original_text;
 	Poco::SHA2Engine hash;
 	hash.update(key);
@@ -81,7 +87,7 @@ std::string string_aes_decrypt(const std::string& original_text, std::string key
 	AES_CBC_decrypt_buffer(&crypt, (uint8_t*)&text.front(), text.size());
 	memset(iv, 0, sizeof(iv));
 	memset(&crypt, 0, sizeof(AES_ctx));
-	string_unpad(text);
+	if (!string_unpad(text)) set_last_error(LAST_ERROR_DECRYPTION, "the key is wrong or the data is damaged");
 	return text;
 }
 std::string string_aes_decrypt_r(const std::string& text, std::string& key) {
@@ -116,7 +122,11 @@ std::string string_encrypt_authenticated(const std::string& text, const std::str
 }
 bool string_decrypt_authenticated(const std::string& encrypted, const std::string& key, std::string& text) {
 	text.clear();
-	if (key.empty() || encrypted.size() < authenticated_text || memcmp(encrypted.data(), authenticated_header, sizeof(authenticated_header)) != 0) return false;
+	if (key.empty() || encrypted.size() < authenticated_text || memcmp(encrypted.data(), authenticated_header, sizeof(authenticated_header)) != 0) {
+		if (key.empty()) set_last_error(LAST_ERROR_INVALID_ARGUMENT, "the key must not be blank");
+		else set_last_error(LAST_ERROR_DECRYPTION, "the data is damaged or wasn't encrypted by this function");
+		return false;
+	}
 	const uint8_t* data = (const uint8_t*)encrypted.data();
 	std::string result(encrypted.size() - authenticated_text, '\0');
 	uint8_t derived_key[32];
@@ -124,6 +134,7 @@ bool string_decrypt_authenticated(const std::string& encrypted, const std::strin
 	bool success = crypto_aead_unlock((uint8_t*)&result[0], data + authenticated_mac, derived_key, data + authenticated_nonce, data, authenticated_nonce, data + authenticated_text, result.size()) == 0;
 	crypto_wipe(derived_key, sizeof(derived_key));
 	if (success) text = std::move(result);
+	else set_last_error(LAST_ERROR_DECRYPTION, "the key is wrong or the data is damaged");
 	return success;
 }
 
@@ -255,8 +266,10 @@ bool password_verify(const std::string& password, const std::string& hash) {
 std::string random_bytes(asUINT len) {
 	if (len < 1) return "";
 	std::string ret(len, '\0');
-	if (rng_get_bytes((unsigned char *)&ret[0], len) != len)
+	if (rng_get_bytes((unsigned char *)&ret[0], len) != len) {
+		set_last_error(LAST_ERROR_UNKNOWN, "the system gave no random bytes");
 		return "";
+	}
 	return ret;
 }
 
@@ -351,7 +364,7 @@ chacha_istreambuf::chacha_istreambuf(std::istream &source, const std::string &ke
 	// Consume the nonce directly from the source.
 	source.read((char *)nonce, 24);
 	if (source.gcount() != 24)
-		throw std::invalid_argument("Unexpected error or end of stream during initialization.");
+		throw error_code_exception(LAST_ERROR_DECRYPTION, "Unexpected error or end of stream during initialization.");
 
 	// The source is now positioned at the start of the payload. Capture this offset and use it later to calculate seek positions.
 	source_offset = source.tellg();
@@ -362,7 +375,7 @@ chacha_istreambuf::chacha_istreambuf(std::istream &source, const std::string &ke
 	sgetn((char *)&magic, 4);
 	if (magic != chacha_iostream_magic) {
 		this->source = NULL; // Disown.
-		throw std::invalid_argument("This is not a valid asset stream.");
+		throw error_code_exception(LAST_ERROR_DECRYPTION, "This is not a valid asset stream.");
 	}
 	owns_source = false;
 }

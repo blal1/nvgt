@@ -24,6 +24,7 @@
 #include <obfuscate.h>
 #include "nvgt_angelscript.h"
 #include "tts.h"
+#include "last_error.h"
 #include "misc_functions.h"
 #include "UI.h"
 #include "xplatform.h"
@@ -199,7 +200,8 @@ bool tts_voice::speak_to_file(const string &filename, const string &text) {
 		file.close();
 		datablock->free();
 		return true;
-	} catch (...) {
+	} catch (exception& e) {
+		set_last_error(e, filename);
 		datablock->free();
 		return false;
 	}

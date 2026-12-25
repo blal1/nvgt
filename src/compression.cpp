@@ -20,8 +20,10 @@
 #include <Poco/InflatingStream.h>
 #include <Poco/DeflatingStream.h>
 #include "compression.h"
+#include "last_error.h"
 #include <istream>
 #include <ostream>
+#include <Poco/Exception.h>
 
 std::string string_deflate(const std::string& str, int compressionlevel = -1) {
 	std::stringstream ostr;
@@ -35,7 +37,11 @@ std::string string_inflate(const std::string& str) {
 	std::stringstream ostr;
 	Poco::InflatingOutputStream stream(ostr, Poco::DeflatingStreamBuf::STREAM_ZLIB);
 	stream << str;
-	stream.close();
+	try {
+		stream.close();
+	} catch (Poco::IOException& e) {
+		throw error_code_exception(LAST_ERROR_INVALID_DATA, e.displayText()); // Otherwise the script would get the code of an unknown error.
+	}
 	return ostr.str();
 }
 

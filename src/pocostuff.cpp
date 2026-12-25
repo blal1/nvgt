@@ -49,6 +49,7 @@
 #include <Poco/UTF8Encoding.h>
 #include <Poco/UTF8String.h>
 #include "datastreams.h"
+#include "last_error.h"
 #include "nvgt.h" // subsystem constants
 #include "nvgt_angelscript.h"
 #include "pocostuff.h"
@@ -128,7 +129,8 @@ std::string string_recode(const std::string& text, const std::string& in_encodin
 			*errors = ret;
 		}
 		return output;
-	} catch (Poco::Exception) {
+	} catch (Poco::Exception& e) {
+		set_last_error(e);
 		if (errors) *errors = -1;
 		return "";
 	}
@@ -631,6 +633,7 @@ std::string poco_regular_expression_extract(RegularExpression* exp, const std::s
 	try {
 		if (!exp->extract(subject, offset, str, options)) return "";
 	} catch (RegularExpressionException& e) {
+		set_last_error(e);
 		return "";
 	}
 	return str;
@@ -665,6 +668,7 @@ int poco_regular_expression_subst(RegularExpression* exp, std::string& subject, 
 	try {
 		return regular_expression_subst(*exp, subject, offset, replacement, options);
 	} catch (RegularExpressionException& e) {
+		set_last_error(e);
 		return -1;
 	}
 }
@@ -678,6 +682,7 @@ CScriptArray* poco_regular_expression_split(RegularExpression* exp, const std::s
 	try {
 		if (!exp->split(subject, offset, strings, options)) return array;
 	} catch (RegularExpressionException& e) {
+		set_last_error(e);
 		return array;
 	}
 	array->Resize(strings.size());
@@ -690,7 +695,8 @@ CScriptArray* poco_regular_expression_split(RegularExpression* exp, const std::s
 bool poco_regular_expression_match(const std::string& subject, const std::string& pattern, int options) {
 	try {
 		return RegularExpression::match(subject, pattern, options);
-	} catch (RegularExpressionException) {
+	} catch (RegularExpressionException& e) {
+		set_last_error(e);
 		return false;
 	}
 }
@@ -699,7 +705,8 @@ bool poco_regular_expression_search(const std::string& subject, const std::strin
 		RegularExpression re(pattern, options);
 		RegularExpression::Match tmp;
 		return re.match(subject, tmp, 0) > 0;
-	} catch (RegularExpressionException) {
+	} catch (RegularExpressionException& e) {
+		set_last_error(e);
 		return false;
 	}
 }
@@ -709,7 +716,8 @@ std::string poco_regular_expression_replace(const std::string& subject, const st
 		RegularExpression re(pattern, RegularExpression::RE_UTF8 | options);
 		regular_expression_subst(re, ret, 0, replacement, RegularExpression::RE_GLOBAL);
 		return ret;
-	} catch (RegularExpressionException) {
+	} catch (RegularExpressionException& e) {
+		set_last_error(e);
 		return "";
 	}
 }

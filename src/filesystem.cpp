@@ -22,6 +22,7 @@
 #include <Poco/Timestamp.h>
 #include <Poco/UnicodeConverter.h>
 #include <SDL3/SDL.h>
+#include "last_error.h"
 #include "nvgt_angelscript.h" // nvgt's Angelscript implementation needed for get_array_type
 
 using namespace std;
@@ -32,7 +33,8 @@ using namespace Poco;
 bool FileHardLink(const std::string& source, const std::string& target) {
 	try {
 		Poco::File(source).linkTo(target, Poco::File::LINK_HARD);
-	} catch (Poco::Exception) {
+	} catch (Poco::Exception& e) {
+		set_last_error(e, source + " to " + target);
 		return false;
 	}
 	return true;
@@ -41,7 +43,10 @@ bool FileHardLink(const std::string& source, const std::string& target) {
 bool FNMatch(const std::string& file, const std::string& pattern) {
 	try {
 		return Glob(pattern).match(file);
-	} catch(Exception& e) { return false; }
+	} catch(Exception& e) {
+		set_last_error(e, pattern);
+		return false;
+	}
 }
 
 // Includes below only used for this function, the Angelscript filesystem functions are faster than Poco's directory iterators where we have to repeatedly call GetFileAttributes to determine whether each item is a file or directory.
@@ -69,8 +74,10 @@ CScriptArray* FindFiles(const string& path) {
 
 	WIN32_FIND_DATAW ffd;
 	HANDLE hFind = FindFirstFileExW(bufUTF16.c_str(), FindExInfoStandard, &ffd, FindExSearchNameMatch, NULL, FIND_FIRST_EX_LARGE_FETCH);
-	if (INVALID_HANDLE_VALUE == hFind)
+	if (INVALID_HANDLE_VALUE == hFind) {
+		if (GetLastError() != ERROR_FILE_NOT_FOUND) set_last_system_error(GetLastError(), path); // Otherwise nothing matches, which isn't a failure.
 		return array;
+	}
 
 	do {
 		// Skip directories
@@ -101,7 +108,10 @@ CScriptArray* FindFiles(const string& path) {
 	}
 	dirent* ent = 0;
 	DIR* dir = opendir(currentPath.c_str());
-	if (!dir) return array;
+	if (!dir) {
+		set_last_system_error(get_system_error(), currentPath);
+		return array;
+	}
 	while ((ent = readdir(dir)) != NULL) {
 		const string filename = ent->d_name;
 
@@ -147,8 +157,10 @@ CScriptArray* FindDirectories(const string& path) {
 
 	WIN32_FIND_DATAW ffd;
 	HANDLE hFind = FindFirstFileExW(bufUTF16.c_str(), FindExInfoStandard, &ffd, FindExSearchNameMatch, NULL, FIND_FIRST_EX_LARGE_FETCH);
-	if (INVALID_HANDLE_VALUE == hFind)
+	if (INVALID_HANDLE_VALUE == hFind) {
+		if (GetLastError() != ERROR_FILE_NOT_FOUND) set_last_system_error(GetLastError(), path); // Otherwise nothing matches, which isn't a failure.
 		return array;
+	}
 
 	do {
 		// Skip files
@@ -182,7 +194,10 @@ CScriptArray* FindDirectories(const string& path) {
 	}
 	dirent* ent = 0;
 	DIR* dir = opendir(currentPath.c_str());
-	if (!dir) return array;
+	if (!dir) {
+		set_last_system_error(get_system_error(), currentPath);
+		return array;
+	}
 	while ((ent = readdir(dir)) != NULL) {
 		const string filename = ent->d_name;
 
@@ -219,7 +234,7 @@ CScriptArray* script_glob(const string& pattern, int options) {
 		Glob::glob(pattern, files, options);
 		array->Reserve(files.size());
 		for (const std::string& path : files) array->InsertLast((void*)&path);
-	} catch(Exception&) {}
+	} catch(Exception& e) { set_last_error(e, pattern); }
 	return array;
 }
 bool DirectoryExists(const string& path) {
@@ -260,8 +275,10 @@ asINT64 FileGetSize(const string& path) {
 
 	// Get the size of the file
 	WIN32_FILE_ATTRIBUTE_DATA attrs;
-	if (!GetFileAttributesExW(bufUTF16.c_str(), GetFileExInfoStandard, &attrs))
+	if (!GetFileAttributesExW(bufUTF16.c_str(), GetFileExInfoStandard, &attrs)) {
+		set_last_system_error(GetLastError(), path);
 		return -1;
+	}
 	LARGE_INTEGER size;
 	size.HighPart = attrs.nFileSizeHigh;
 	size.LowPart = attrs.nFileSizeLow;
@@ -269,8 +286,10 @@ asINT64 FileGetSize(const string& path) {
 	#else
 	// Get the size of the file
 	struct stat st;
-	if (stat(path.c_str(), &st) == -1)
+	if (stat(path.c_str(), &st) == -1) {
+		set_last_system_error(get_system_error(), path);
 		return -1;
+	}
 	return asINT64(st.st_size);
 	#endif
 }
@@ -279,6 +298,7 @@ bool DirectoryCreate(const string& path) {
 	try {
 		Poco::File(path).createDirectories();
 	} catch (Poco::Exception& e) {
+		set_last_error(e, path);
 		return false;
 	}
 	return true;
@@ -288,7 +308,10 @@ bool DirectoryDelete(const string& path, bool recursive) {
 	try {
 		File(path).remove(recursive);
 		return true;
-	} catch(Exception& e) { return false; }
+	} catch(Exception& e) {
+		set_last_error(e, path);
+		return false;
+	}
 }
 
 bool FileDelete(const string& path) {
@@ -299,14 +322,20 @@ bool FileCopy(const string& source, const string& target, bool overwrite) {
 	try {
 		File(source).copyTo(target, !overwrite? File::OPT_FAIL_ON_OVERWRITE : 0);
 		return true;
-	} catch(Exception& e) { return false; }
+	} catch(Exception& e) {
+		set_last_error(e, source + " to " + target);
+		return false;
+	}
 }
 
 bool FileMove(const string& source, const string& target, bool overwrite) {
 	try {
 		File(source).renameTo(target, File::OPT_FAIL_ON_OVERWRITE);
 		return true;
-	} catch(Exception& e) { return false; }
+	} catch(Exception& e) {
+		set_last_error(e, source + " to " + target);
+		return false;
+	}
 }
 
 Timestamp FileGetCreated(const string& path) {
@@ -318,37 +347,58 @@ Timestamp FileGetModified(const string& path) {
 }
 
 std::string get_preferences_path(const std::string& org, const std::string& app) {
+	clear_system_error();
 	char* p = SDL_GetPrefPath(org.c_str(), app.c_str());
-	if (!p) return "";
+	if (!p) {
+		set_last_sdl_error("the folder for preferences");
+		return "";
+	}
 	std::string result = p;
 	SDL_free(p);
 	return result;
 }
 std::string file_get_contents(const std::string& filename) {
+	clear_system_error();
 	SDL_IOStream* stream = SDL_IOFromFile(filename.c_str(), "rb");
-	if (!stream) return ""; // sigh we really need to figure out a get_last_error situation or something here.
+	if (!stream) {
+		set_last_sdl_error(filename);
+		return "";
+	}
 	std::array<char, 4096> buffer;
 	std::string result;
 	Sint64 size;
 	while ((size = SDL_ReadIO(stream, buffer.data(), buffer.size())) > 0) result.append(buffer.begin(), buffer.begin() + size);
+	if (SDL_GetIOStatus(stream) == SDL_IO_STATUS_ERROR) set_last_sdl_error(filename, LAST_ERROR_READ);
 	SDL_CloseIO(stream);
 	return result;
 }
 bool file_put_contents(const std::string& filename, const std::string& contents, bool append) {
+	clear_system_error();
 	SDL_IOStream* stream = SDL_IOFromFile(filename.c_str(), append? "ab" : "wb");
-	if (!stream) return false;
+	if (!stream) {
+		set_last_sdl_error(filename);
+		return false;
+	}
 	bool result = SDL_WriteIO(stream, contents.data(), contents.size()) == contents.size();
-	SDL_CloseIO(stream);
+	if (!result) set_last_sdl_error(filename, LAST_ERROR_WRITE);
+	if (!SDL_CloseIO(stream) && result) { // The last part may only be written now.
+		set_last_sdl_error(filename, LAST_ERROR_WRITE);
+		result = false;
+	}
 	return result;
 }
 
 bool FileTouch(const string& filePath, const Timestamp& newTime) {
 	try {
 		Poco::File file(filePath);
-		if (!file.exists()) return false;
+		if (!file.exists()) {
+			set_last_error(LAST_ERROR_NOT_FOUND, filePath + ": the file doesn't exist");
+			return false;
+		}
 		file.setLastModified(newTime);
 		return true;
-	} catch (...) {
+	} catch (std::exception& e) {
+		set_last_error(e, filePath);
 		return false;
 	}
 }

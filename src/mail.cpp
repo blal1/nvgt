@@ -11,6 +11,7 @@
  */
 
 #include "mail.h"
+#include "last_error.h"
 
 #include <Poco/Base64Decoder.h>
 #include <Poco/Base64Encoder.h>
@@ -258,6 +259,7 @@ public:
 			m_message.setSender(address);
 			m_last_error.clear();
 		} catch (const Exception& e) {
+			set_last_error(e);
 			m_last_error = e.displayText();
 		}
 	}
@@ -285,6 +287,7 @@ public:
 			m_message.addRecipient(MailRecipient(recipient.type, recipient.address, recipient.real_name));
 			m_last_error.clear();
 		} catch (const Exception& e) {
+			set_last_error(e);
 			m_last_error = e.displayText();
 		}
 	}
@@ -294,6 +297,7 @@ public:
 			m_message.addRecipient(MailRecipient(static_cast<MailRecipient::RecipientType>(type), address));
 			m_last_error.clear();
 		} catch (const Exception& e) {
+			set_last_error(e);
 			m_last_error = e.displayText();
 		}
 	}
@@ -382,6 +386,7 @@ public:
 			m_message.set("Importance", importance);
 			m_last_error.clear();
 		} catch (const Exception& e) {
+			set_last_error(e);
 			m_last_error = e.displayText();
 		}
 	}
@@ -400,6 +405,7 @@ public:
 			m_message.add(name, value);
 			m_last_error.clear();
 		} catch (const Exception& e) {
+			set_last_error(e);
 			m_last_error = e.displayText();
 		}
 	}
@@ -430,6 +436,7 @@ public:
 			m_message.set("Message-ID", id);
 			m_last_error.clear();
 		} catch (const Exception& e) {
+			set_last_error(e);
 			m_last_error = e.displayText();
 		}
 	}
@@ -439,6 +446,7 @@ public:
 			m_message.set("In-Reply-To", message_id);
 			m_last_error.clear();
 		} catch (const Exception& e) {
+			set_last_error(e);
 			m_last_error = e.displayText();
 		}
 	}
@@ -452,6 +460,7 @@ public:
 			m_message.set("References", references);
 			m_last_error.clear();
 		} catch (const Exception& e) {
+			set_last_error(e);
 			m_last_error = e.displayText();
 		}
 	}
@@ -465,6 +474,7 @@ public:
 			m_message.set("Return-Receipt-To", address);
 			m_last_error.clear();
 		} catch (const Exception& e) {
+			set_last_error(e);
 			m_last_error = e.displayText();
 		}
 	}
@@ -478,6 +488,7 @@ public:
 			m_message.set("Disposition-Notification-To", address);
 			m_last_error.clear();
 		} catch (const Exception& e) {
+			set_last_error(e);
 			m_last_error = e.displayText();
 		}
 	}
@@ -493,6 +504,7 @@ public:
 			m_last_error.clear();
 			return true;
 		} catch (const Exception& e) {
+			set_last_error(e);
 			m_last_error = e.displayText();
 			return false;
 		}
@@ -505,6 +517,7 @@ public:
 			m_last_error.clear();
 			return true;
 		} catch (const Exception& e) {
+			set_last_error(e);
 			m_last_error = e.displayText();
 			return false;
 		}
@@ -523,6 +536,7 @@ public:
 			m_last_error.clear();
 			return cid;
 		} catch (const Exception& e) {
+			set_last_error(e);
 			m_last_error = e.displayText();
 			return "";
 		}
@@ -537,6 +551,7 @@ public:
 			m_last_error.clear();
 			return cid;
 		} catch (const Exception& e) {
+			set_last_error(e);
 			m_last_error = e.displayText();
 			return "";
 		}
@@ -555,6 +570,7 @@ public:
 			m_message.addContent(new StringPartSource(m_html_content, "text/html"));
 			m_has_html_content = false;  // Prevent double processing
 		} catch (const Exception& e) {
+			set_last_error(e);
 			m_last_error = e.displayText();
 		}
 	}
@@ -667,6 +683,7 @@ public:
 			m_last_error.clear();
 			return true;
 		} catch (const Exception& e) {
+			set_last_error(e);
 			m_last_error = e.displayText();
 			close();
 			return false;
@@ -711,6 +728,7 @@ public:
 			m_last_error.clear();
 			return true;
 		} catch (const Exception& e) {
+			set_last_error(e);
 			m_last_error = e.displayText();
 			return false;
 		}
@@ -729,6 +747,7 @@ public:
 			m_last_error.clear();
 			return true;
 		} catch (const Exception& e) {
+			set_last_error(e);
 			m_last_error = e.displayText();
 			return false;
 		}
@@ -744,7 +763,7 @@ public:
 			return false;
 		}
 		if (!msg) {
-			m_last_error = "Invalid message";
+			set_last_error(LAST_ERROR_INVALID_ARGUMENT, m_last_error = "Invalid message");
 			return false;
 		}
 		try {
@@ -752,6 +771,7 @@ public:
 			m_last_error.clear();
 			return true;
 		} catch (const Exception& e) {
+			set_last_error(e);
 			m_last_error = e.displayText();
 			return false;
 		}
@@ -801,6 +821,7 @@ public:
 			m_last_error.clear();
 			return response;
 		} catch (const Exception& e) {
+			set_last_error(e);
 			m_last_error = e.displayText();
 			return "";
 		}
@@ -816,7 +837,7 @@ public:
 			return false;
 		}
 		if (!messages) {
-			m_last_error = "Invalid message array";
+			set_last_error(LAST_ERROR_INVALID_ARGUMENT, m_last_error = "Invalid message array");
 			return false;
 		}
 		try {
@@ -827,6 +848,7 @@ public:
 			m_last_error.clear();
 			return true;
 		} catch (const Exception& e) {
+			set_last_error(e);
 			m_last_error = e.displayText();
 			return false;
 		}

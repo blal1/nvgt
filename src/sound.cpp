@@ -25,6 +25,7 @@
 #include <scripthandle.h>
 #include "filesystem.h" // FileExists, FileDelete
 #include "jolt.h" // vector3
+#include "last_error.h"
 #include "misc_functions.h" // script_memory_buffer
 #include "nvgt.h" // g_ScriptEngine
 #include "nvgt_angelscript.h" // get_array_type
@@ -70,6 +71,36 @@ static size_t g_pack_protocol_slot = 0;
 static size_t g_memory_protocol_slot = 0;
 static size_t g_netstream_protocol_slot = 0;
 static std::vector<ma_decoding_backend_vtable *> g_decoders;
+// Tells scripts why a function failed. Not for the audio thread.
+static void set_last_sound_error(ma_result result, const std::string& subject) {
+	int code = LAST_ERROR_UNKNOWN;
+	switch (result) {
+		case MA_INVALID_ARGS: code = LAST_ERROR_INVALID_ARGUMENT; break;
+		case MA_INVALID_OPERATION: code = LAST_ERROR_INVALID_STATE; break;
+		case MA_OUT_OF_MEMORY: code = LAST_ERROR_OUT_OF_MEMORY; break;
+		case MA_ACCESS_DENIED: code = LAST_ERROR_ACCESS_DENIED; break;
+		case MA_DOES_NOT_EXIST: code = LAST_ERROR_NOT_FOUND; break;
+		case MA_ALREADY_EXISTS: code = LAST_ERROR_ALREADY_EXISTS; break;
+		case MA_PATH_TOO_LONG: case MA_NAME_TOO_LONG: case MA_NOT_DIRECTORY: case MA_IS_DIRECTORY: code = LAST_ERROR_INVALID_PATH; break;
+		case MA_NO_SPACE: code = LAST_ERROR_DISK_FULL; break;
+		case MA_BUSY: case MA_ALREADY_IN_USE: code = LAST_ERROR_IN_USE; break;
+		case MA_IO_ERROR: code = LAST_ERROR_READ; break;
+		case MA_TIMEOUT: code = LAST_ERROR_TIMEOUT; break;
+		case MA_INVALID_FILE: case MA_INVALID_DATA: case MA_CRC_MISMATCH: case MA_FORMAT_NOT_SUPPORTED: case MA_NO_BACKEND: case MA_AT_END: code = LAST_ERROR_INVALID_DATA; break;
+		default: if (result <= MA_DEVICE_TYPE_NOT_SUPPORTED) code = LAST_ERROR_AUDIO_DEVICE; // The device errors all have lower values.
+	}
+	if (code == LAST_ERROR_INVALID_DATA) set_last_error(code, subject + ": the format isn't supported or the data is damaged");
+	else set_last_error(code, subject + ": " + ma_result_description(result));
+}
+static bool unknown_pcm_type() {
+	set_last_error(LAST_ERROR_INVALID_ARGUMENT, "samples must be of type float, int, int16 or uint8");
+	return false;
+}
+static bool no_such_device(int device) {
+	set_last_error(LAST_ERROR_INVALID_ARGUMENT, "there is no sound device " + std::to_string(device));
+	return false;
+}
+static std::string sound_error_subject(const std::string& filename) { return filename.empty() || filename[0] == ':' ? "the sound data" : filename; } // Sounds from memory have names such as :pcm.
 bool add_decoder(ma_decoding_backend_vtable *vtable) {
 	try {
 		g_decoders.push_back(vtable);
@@ -102,8 +133,10 @@ bool init_sound() {
 	#endif
 	ma_context_config cfg = ma_context_config_init();
 	cfg.coreaudio.sessionCategoryOptions = ma_ios_session_category_option_mix_with_others | ma_ios_session_category_option_allow_bluetooth_a2dp | ma_ios_session_category_option_allow_air_play;
-	if ((g_soundsystem_last_error = ma_context_init(nullptr, 0, &cfg, &g_sound_context)) != MA_SUCCESS)
+	if ((g_soundsystem_last_error = ma_context_init(nullptr, 0, &cfg, &g_sound_context)) != MA_SUCCESS) {
+		set_last_sound_error(g_soundsystem_last_error, "the sound system");
 		return false;
+	}
 	g_sound_service = sound_service::make();
 	if (g_sound_service == nullptr) {
 		ma_context_uninit(&g_sound_context);
@@ -382,7 +415,7 @@ public:
 			if (g_soundsystem_last_error != MA_SUCCESS) {
 				engine.reset();
 				device.reset();
-				throw runtime_error(Poco::format("failed to initialize sound engine device %d", int(g_soundsystem_last_error)));
+				throw error_code_exception(LAST_ERROR_AUDIO_DEVICE, Poco::format("failed to initialize sound engine device %d", int(g_soundsystem_last_error)));
 			}
 		}
 
@@ -480,7 +513,8 @@ public:
 		return -1; // couldn't determine device?
 	}
 	bool set_device(int device) override {
-		if (!engine || flags & NO_DEVICE || device < -1 || device >= int(g_sound_output_devices.size())) return false;
+		if (!engine || flags & NO_DEVICE) return false;
+		if (device < -1 || device >= int(g_sound_output_devices.size())) return no_such_device(device);
 		ma_device *old_dev = ma_engine_get_device(&*engine);
 		if (!old_dev || device > -1 && ma_device_id_equal(&old_dev->playback.id, &g_sound_output_devices[device].id)) return false;
 		ma_engine_stop(&*engine);
@@ -934,9 +968,15 @@ public:
 		if (decoder && !close()) return false;
 		ma_decoder_config cfg = decoder_config_init(sample_rate, channels);
 		std::string triplet = g_sound_service->prepare_triplet(filename, pack_file && pack_file->get_is_active()? g_pack_protocol_slot : 0, pack_file && pack_file->get_is_active()? std::shared_ptr < const pack_interface > (pack_file->make_immutable()) : nullptr, 0, nullptr);
-		bool success = (g_soundsystem_last_error = ma_decoder_init_vfs(g_sound_service->get_vfs(), triplet.c_str(), &cfg, &*decoder)) == MA_SUCCESS;
-		if (!success) decoder.reset();
-		else set_ma_data_source((ma_data_source*)&*decoder);
+		const ma_result result = ma_decoder_init_vfs(g_sound_service->get_vfs(), triplet.c_str(), &cfg, &*decoder);
+		g_soundsystem_last_error = result;
+		bool success = result == MA_SUCCESS;
+		if (!success) {
+			decoder.reset();
+			last_error error;
+			if (g_sound_service->get_open_error(triplet, error)) set_last_error(error);
+			else set_last_sound_error(result, filename);
+		} else set_ma_data_source((ma_data_source*)&*decoder);
 		g_sound_service->cleanup_triplet(triplet);
 		return success;
 	}
@@ -949,6 +989,7 @@ public:
 		cursor = make_unique<stream_cursor>();
 		cursor->ds = ds;
 		if ((g_soundsystem_last_error = ma_decoder_init(on_read_datastream, on_seek_datastream, on_tell_datastream, &*cursor, &cfg, &*decoder)) != MA_SUCCESS) { // The tell callback needs NVGT's miniaudio patch until miniaudio 0.12, see vcpkg/ports/miniaudio.
+			set_last_sound_error(g_soundsystem_last_error, "the stream");
 			decoder.reset();
 			cursor.reset();
 			ds->release();
@@ -1119,6 +1160,7 @@ protected:
 		else if (!filename.empty()) result = ma_encoder_init_file(filename.c_str(), &cfg, &*encoder);
 		else throw runtime_error("no encoding output source provided");
 		if ((g_soundsystem_last_error = result) != MA_SUCCESS) {
+			set_last_sound_error(result, filename.empty() ? "the stream" : filename);
 			encoder.reset();
 			return false;
 		}
@@ -1714,7 +1756,10 @@ public:
 		unique_ptr<ma_sound> new_snd = make_unique<ma_sound>(); // Only becomes snd once it is ready, see postload.
 		// The sound service converts our file name into a "tripplet" which includes information about the origin an asset is expected to come from. This guarantees that we don't mistake assets from different origins as the same just because they have the same name.
 		std::string triplet = g_sound_service->prepare_triplet(filename, protocol_slot, protocol_directive, filter_slot, filter_directive);
-		if (triplet.empty()) return false;
+		if (triplet.empty()) {
+			set_last_error(LAST_ERROR_INVALID_ARGUMENT, "the name of the sound isn't valid UTF-8");
+			return false;
+		}
 		ma_sound_config cfg = ma_sound_config_init();
 		ma_resource_manager_pipeline_notifications notifications = ma_resource_manager_pipeline_notifications_init();
 		if (!(ma_flags & MA_SOUND_FLAG_STREAM)) notifications.done.pFence = &fence; // Miniaudio acquires this for streams but never releases it, so that closing a sound loaded asynchronously later on would wait forever.
@@ -1746,6 +1791,11 @@ public:
 
 		g_soundsystem_last_error = result;
 		if (result == MA_SUCCESS) postload(new_snd, filename, (cfg.flags & MA_SOUND_FLAG_ASYNC));
+		else {
+			last_error error;
+			if (g_sound_service->get_open_error(triplet, error)) set_last_error(error);
+			else set_last_sound_error(result, sound_error_subject(filename));
+		}
 		// Sound service has to store data pertaining to our triplet, and this is the earliest point at which it's safe to clean that up.
 		g_sound_service->cleanup_triplet(triplet);
 		return result == MA_SUCCESS;
@@ -1785,14 +1835,14 @@ public:
 		if (!buffer)
 			return false;
 		ma_format format = ma_format_from_angelscript_type(buffer->GetElementTypeId());
-		if (format == ma_format_unknown) return false;
+		if (format == ma_format_unknown) return unknown_pcm_type();
 		return load_pcm(buffer->GetBuffer(), buffer->GetSize() * buffer->GetElementSize(), format, samplerate, channels);
 	}
 	bool load_pcm_script_memory_buffer(script_memory_buffer* buffer, int samplerate, int channels) override {
 		if (!buffer)
 			return false;
 		ma_format format = ma_format_from_angelscript_type(buffer->subtypeid);
-		if (format == ma_format_unknown) return false;
+		if (format == ma_format_unknown) return unknown_pcm_type();
 		return load_pcm(buffer->ptr, buffer->size * buffer->get_element_size(), format, samplerate, channels);
 	}
 	bool stream_pcm(const void* data, unsigned int size_in_frames, ma_format format, unsigned int sample_rate, unsigned int channels, unsigned int buffer_size) override {
@@ -2084,7 +2134,7 @@ public:
 		device_config.pUserData = this;
 		device_config.periodSizeInFrames = SOUNDSYSTEM_FRAMESIZE * 2;
 		device_config.capture.pDeviceID = (device >= 0 && device < g_sound_input_devices.size()) ? &g_sound_input_devices[device_index].id : nullptr;
-		if ((g_soundsystem_last_error = ma_device_init(&g_sound_context, &device_config, &*capture_device)) != MA_SUCCESS) throw std::runtime_error("failed to initialize capture device");
+		if ((g_soundsystem_last_error = ma_device_init(&g_sound_context, &device_config, &*capture_device)) != MA_SUCCESS) throw error_code_exception(LAST_ERROR_AUDIO_DEVICE, "failed to initialize capture device");
 		if ((g_soundsystem_last_error = ma_device_start(&*capture_device)) != MA_SUCCESS) audio_node_impl::set_state(ma_node_state_stopped);
 	}
 	~microphone_impl() {
@@ -2092,7 +2142,7 @@ public:
 	}
 	bool set_device(int device) override {
 		if (device == device_index) return true;
-		if (device < -1 || device >= int(g_sound_input_devices.size())) return false;
+		if (device < -1 || device >= int(g_sound_input_devices.size())) return no_such_device(device);
 		if (capture_device) {
 			ma_device_stop(&*capture_device);
 			ma_device_uninit(&*capture_device);
@@ -2106,11 +2156,13 @@ public:
 		device_config.capture.pDeviceID = (device >= 0 && device < int(g_sound_input_devices.size())) ? &g_sound_input_devices[device].id : nullptr;
 		capture_device = make_unique<ma_device>();
 		if ((g_soundsystem_last_error = ma_device_init(&g_sound_context, &device_config, &*capture_device)) != MA_SUCCESS) {
+			set_last_sound_error(g_soundsystem_last_error, "the capture device");
 			capture_device.reset();
 			return false;
 		}
 		device_index = device;
 		if ((g_soundsystem_last_error = ma_device_start(&*capture_device)) != MA_SUCCESS) {
+			set_last_sound_error(g_soundsystem_last_error, "the capture device");
 			audio_node_impl::set_state(ma_node_state_stopped);
 			device_index = -1;
 			ma_device_uninit(&*capture_device);

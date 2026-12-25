@@ -54,6 +54,7 @@
 #include <entities.h>
 #include "datastreams.h"
 #include "internet.h"
+#include "last_error.h"
 #include "nvgt.h"
 #include "nvgt_angelscript.h"
 #include "pocostuff.h" // angelscript_refcounted
@@ -107,14 +108,20 @@ template <class T> bool message_header_write(MessageHeader* h, datastream* ds) {
 	if (!ds || !ds->get_ostr()) return false;
 	try {
 		h->write(*ds->get_ostr());
-	} catch (Exception&) { return false; }
+	} catch (Exception& e) {
+		set_last_error(e);
+		return false;
+	}
 	return true;
 }
 template <class T> bool message_header_read(MessageHeader* h, datastream* ds) {
 	if (!ds || !ds->get_istr()) return false;
 	try {
 		h->read(*ds->get_istr());
-	} catch (Exception&) { return false; }
+	} catch (Exception& e) {
+		set_last_error(e);
+		return false;
+	}
 	return true;
 }
 template<class T> datastream* http_client_send_request(T* s, HTTPRequest& req, f_streamargs) {
@@ -792,6 +799,8 @@ class http : public RefCountedObject, Runnable, public SynchronizedObject {
 	string _request_body, _response_body, _user_agent;
 	Thread worker;
 	URI _url;
+	last_error _error; // Why the last request got no response.
+	bool _error_reported; // Whether the script's thread already recorded _error.
 	streamsize _bytes_downloaded;
 	atomic<bool> _keepalive;
 	atomic<unsigned int> _max_retries, _retry_delay, _connect_timeout, _send_timeout, _receive_timeout, _keepalive_timeout;
@@ -854,6 +863,12 @@ class http : public RefCountedObject, Runnable, public SynchronizedObject {
 		}
 		return false;
 	}
+	void report_error() {
+		ScopedLock lock(*this);
+		if (_error.code == LAST_ERROR_NONE || _error_reported) return;
+		_error_reported = true;
+		set_last_error(_error);
+	}
 	// Cancels the request and clears it and its response.
 	void clear() {
 		if (worker.isRunning()) {
@@ -867,13 +882,21 @@ class http : public RefCountedObject, Runnable, public SynchronizedObject {
 		_request.set("User-Agent", _user_agent);
 		_response.clear();
 		_bytes_downloaded = 0;
+		_error = last_error();
+		_error_reported = false;
 		tryWait(0); // Try making sure the event is not signaled.
 	}
 public:
-	http() : _session(nullptr), _session_verified(false), _uuid(UUIDGenerator::defaultGenerator().createOne()), _bytes_downloaded(0), _max_retries(10), _retry_delay(0), _keepalive(false), _connect_timeout(30000), _send_timeout(60000), _receive_timeout(60000),  _keepalive_timeout(10000) { set_user_agent(); }
+	http() : _session(nullptr), _session_verified(false), _uuid(UUIDGenerator::defaultGenerator().createOne()), _bytes_downloaded(0), _error_reported(false), _max_retries(10), _retry_delay(0), _keepalive(false), _connect_timeout(30000), _send_timeout(60000), _receive_timeout(60000),  _keepalive_timeout(10000) { set_user_agent(); }
 	bool request(const string& method, const URI& url, const NameValueCollection* headers, const string& body, const HTTPCredentials* creds = nullptr) {
-		if (worker.isRunning()) return false;
-		if (url.getScheme() != "http" && url.getScheme() != "https") return false;
+		if (worker.isRunning()) {
+			set_last_error(LAST_ERROR_INVALID_STATE, "the previous request is still running");
+			return false;
+		}
+		if (url.getScheme() != "http" && url.getScheme() != "https") {
+			set_last_error(LAST_ERROR_NOT_SUPPORTED, "the address must begin with http:// or https://");
+			return false;
+		}
 		ScopedLock lock(*this);
 		clear();
 		_request.setMethod(method);
@@ -959,6 +982,7 @@ public:
 					ScopedLock lock(*this);
 					_response = tmp_response;
 					if (redirect()) {
+						_error = {LAST_ERROR_NETWORK, "the server redirects too often"}; // Forgotten if there is a response in the end.
 						authorize = false;
 						close_session();
 						continue;
@@ -969,6 +993,7 @@ public:
 						if (!response_finished(istr)) close_session();
 						continue;
 					}
+					_error = last_error();
 				};
 				while (istr.good() && !tryWait(0)) {
 					istr.read(download_buffer.data(), download_buffer.size());
@@ -983,6 +1008,7 @@ public:
 				close_session();
 				if (reused && is_repeatable()) tries++; // The server closed the idle connection just as the request was sent, which isn't a failure of the request.
 				ScopedLock lock(*this);
+				_error = describe_exception(e);
 				_response_body.clear();
 				_bytes_downloaded = 0;
 				if (dynamic_cast<SSLContextException*>(&e) || dynamic_cast<InvalidCertificateException*>(&e) || dynamic_cast<CertificateValidationException*>(&e) || (dynamic_cast<SSLException*>(&e) && toLower(e.displayText()).find("certificate") != string::npos)) break; // A rejected certificate or broken TLS setup would only fail the same way again. Poco reports a certificate rejected during the handshake as SSLConnectionUnexpectedlyClosedException, the same as a dropped connection that is worth retrying, so only the message, such as "certificate verify failed", tells them apart.
@@ -1041,11 +1067,21 @@ public:
 	unsigned int get_keepalive_timeout() const { return _keepalive_timeout; }
 	void set_keepalive_timeout(unsigned int timeout) { _keepalive_timeout = timeout; }
 	void wait() {
-		if (!worker.isRunning()) return;
-		return worker.join();
+		if (worker.isRunning()) worker.join();
+		report_error();
 	}
 	bool is_complete() {
-		return !worker.isRunning() || worker.tryJoin(0);
+		if (worker.isRunning() && !worker.tryJoin(0)) return false;
+		report_error();
+		return true;
+	}
+	int get_error_code() {
+		ScopedLock lock(*this);
+		return worker.isRunning() ? int(LAST_ERROR_NONE) : _error.code; // Until then there may be another try.
+	}
+	string get_error_text() {
+		ScopedLock lock(*this);
+		return worker.isRunning() ? "" : _error.text;
 	}
 	bool is_running() const {
 		return worker.isRunning();
@@ -1090,6 +1126,8 @@ void RegisterHTTP(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("http", "void set_receive_timeout(uint timeout) property", asMETHOD(http, set_receive_timeout), asCALL_THISCALL);
 	engine->RegisterObjectMethod("http", "uint get_keepalive_timeout() const property", asMETHOD(http, get_keepalive_timeout), asCALL_THISCALL);
 	engine->RegisterObjectMethod("http", "void set_keepalive_timeout(uint timeout) property", asMETHOD(http, set_keepalive_timeout), asCALL_THISCALL);
+	engine->RegisterObjectMethod("http", "last_error_code get_error_code() property", asMETHOD(http, get_error_code), asCALL_THISCALL);
+	engine->RegisterObjectMethod("http", "string get_error_text() property", asMETHOD(http, get_error_text), asCALL_THISCALL);
 	engine->RegisterObjectMethod("http", "bool get_complete() property", asMETHOD(http, is_complete), asCALL_THISCALL);
 	engine->RegisterObjectMethod("http", "bool get_running() property", asMETHOD(http, is_running), asCALL_THISCALL);
 	engine->RegisterObjectMethod("http", "void wait()", asMETHOD(http, wait), asCALL_THISCALL);

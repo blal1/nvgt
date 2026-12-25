@@ -41,6 +41,7 @@
 #include <scripthelper.h>
 #include <obfuscate.h>
 #include "debug_adapter.h"
+#include "last_error.h"
 #include "nvgt.h"
 #include "nvgt_angelscript.h"
 #include "pocostuff.h"
@@ -72,6 +73,7 @@ int script_thread_execute(asIScriptContext* ctx) {
 		if (g_script_threads_closing) return asEXECUTION_ABORTED;
 		g_script_thread_contexts[ctx] = Thread::current();
 	}
+	clear_last_error(); // A thread of a pool may have run something else before.
 	int result = ctx->Execute();
 	debug_adapter_thread_end();
 	std::lock_guard<std::mutex> l(g_script_threads_mutex);

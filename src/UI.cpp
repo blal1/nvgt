@@ -50,6 +50,7 @@
 #include <Poco/Util/Application.h>
 #include <Poco/Format.h>
 #include "input.h"
+#include "last_error.h"
 #include "misc_functions.h"
 #include "nvgt_angelscript.h"
 #include "scriptstuff.h"
@@ -253,7 +254,10 @@ std::string simple_folder_select_dialog(const std::string& default_location) {
 	return simple_file_dialog("", default_location, DIALOG_TYPE_FOLDER);
 }
 bool urlopen(const std::string& url) {
-	return SDL_OpenURL(url.c_str());
+	clear_system_error();
+	if (SDL_OpenURL(url.c_str())) return true;
+	set_last_sdl_error(url);
+	return false;
 }
 void next_keyboard_layout() {
 	#ifdef _WIN32
@@ -269,7 +273,7 @@ std::string input_box(const std::string& title, const std::string& text, const s
 	Poco::UnicodeConverter::convert(default_value, valueU);
 	InputBoxResult r = InputBox(titleU, textU, valueU);
 	if (g_window) g_window->raise();
-	if (r == InputBoxResult::canceled) g_LastError = -12;
+	if (r == InputBoxResult::canceled) set_last_error(LAST_ERROR_CANCELED, "the user canceled the dialog");
 	if (r != InputBoxResult::accepted) return "";
 	std::string resultA;
 	Poco::UnicodeConverter::convert(valueU, resultA);
@@ -278,7 +282,7 @@ std::string input_box(const std::string& title, const std::string& text, const s
 	std::string r = apple_input_box(title, text, default_value, false, false);
 	if (g_window) g_window->raise();
 	if (r == "\xff") {
-		g_LastError = -12;
+		set_last_error(LAST_ERROR_CANCELED, "the user canceled the dialog");
 		return "";
 	}
 	return r;
@@ -288,7 +292,7 @@ std::string input_box(const std::string& title, const std::string& text, const s
 	std::string r = linux_input_box(title, text, default_value);
 	if (g_window) g_window->raise();
 	if (r == "\xff") {
-		g_LastError = -12;
+		set_last_error(LAST_ERROR_CANCELED, "the user canceled the dialog");
 		return "";
 	}
 	return r;

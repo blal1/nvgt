@@ -29,6 +29,7 @@
 #include <scriptarray.h>
 #include <scriptdictionary.h>
 #include <scripthelper.h>
+#include "last_error.h"
 #include "datastreams.h"
 #include "debug_adapter.h"
 #include "nvgt.h"
@@ -752,6 +753,7 @@ public:
 		int result = build_sections(get_mod(), get_mod());
 		debug_adapter_modules_changed();
 		g_ScriptEngine->ClearMessageCallback();
+		if (result < 0) set_last_error(LAST_ERROR_INVALID_DATA, "the module " + mod_name + " can't be compiled, Angelscript error " + std::to_string(result));
 		if (errors)
 			errors->Release();
 		return result;
