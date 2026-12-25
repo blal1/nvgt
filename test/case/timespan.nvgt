@@ -8,4 +8,5 @@ void test_timespan_totals() {
 	assert(u.hours == 2 and u.minutes == 3 and u.seconds == 4 and u.milliseconds == 5 and u.microseconds == 678 and u.useconds == 5678);
 	assert(u.format() == "1d 02:03:04.005", "format gave " + u.format());
 	assert(timespan(5, 3000000) == 8 * SECONDS);
+	assert(timespan(-5, -3000000) == -8 * SECONDS); // Negative numbers became huge on systems where long has 64 bits.
 }
