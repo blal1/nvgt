@@ -27,6 +27,7 @@ std::vector<std::string> android_get_tts_engine_packages();
 std::string android_input_box(const std::string& title, const std::string& text, const std::string& default_value);
 bool android_info_box(const std::string& title, const std::string& text, const std::string& value);
 bool android_is_window_active();
+std::string android_get_device_id(); // ANDROID_ID, which differs for each signing key and user, or an empty string.
 
 // JNI Helpers
 class JNIException : public std::runtime_error {

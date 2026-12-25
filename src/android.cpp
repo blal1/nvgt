@@ -192,6 +192,26 @@ bool android_is_window_active() {
 	return result;
 }
 
+std::string android_get_device_id() {
+	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
+	if (!env) return "";
+	LocalRef<jobject> activity(env, (jobject)SDL_GetAndroidActivity());
+	if (!activity.get()) return "";
+	LocalRef<jclass> context_class(env, env->GetObjectClass(activity.get()));
+	LocalRef<jclass> settings_class(env, env->FindClass("android/provider/Settings$Secure"));
+	check_jni_exception(env, "FindClass Settings.Secure");
+	jmethodID get_resolver = env->GetMethodID(context_class.get(), "getContentResolver", "()Landroid/content/ContentResolver;");
+	check_jni_exception(env, "GetMethodID getContentResolver");
+	jmethodID get_string = env->GetStaticMethodID(settings_class.get(), "getString", "(Landroid/content/ContentResolver;Ljava/lang/String;)Ljava/lang/String;");
+	check_jni_exception(env, "GetStaticMethodID Settings.Secure.getString");
+	LocalRef<jobject> resolver(env, env->CallObjectMethod(activity.get(), get_resolver));
+	check_jni_exception(env, "CallObjectMethod getContentResolver");
+	LocalRef<jstring> name(env, env->NewStringUTF("android_id"));
+	LocalRef<jstring> id(env, (jstring)env->CallStaticObjectMethod(settings_class.get(), get_string, resolver.get(), name.get()));
+	check_jni_exception(env, "CallStaticObjectMethod Settings.Secure.getString");
+	return from_jstring(env, id.get());
+}
+
 std::vector<std::string> android_get_tts_engine_packages() {
 	try {
 		android_setup_jni();

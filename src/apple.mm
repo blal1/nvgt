@@ -514,6 +514,12 @@ std::string apple_input_box(const std::string& title, const std::string& message
 	while (!done) [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
 	return result;
 }
+std::string apple_get_vendor_id() {
+	@autoreleasepool {
+		NSString* id = [[[UIDevice currentDevice] identifierForVendor] UUIDString];
+		return id? [id UTF8String] : "";
+	}
+}
 #endif
 
 unsigned long long system_running_milliseconds() {

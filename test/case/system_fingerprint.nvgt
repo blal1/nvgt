@@ -1,0 +1,149 @@
+// Tests the functions that identify the computer. Licenses and bans depend on generate_system_fingerprint and generate_system_fingerprint_legacy1, so their algorithms are written again here, checked with made-up facts, and compared with the results of the engine for this computer.
+// Never print or store the real values of a computer in this test, only compare them.
+
+uint byte_at(const string&in data, uint position) { return character_to_ascii(data.substr(position, 1)); }
+
+string encode_fingerprint(const string&in text) {
+	string alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz" + ascii_to_character(0);
+	string digest = string_hash_sha256(text, true);
+	string result;
+	for (uint i = 0; i < 32; i++) {
+		uint value = 0;
+		for (uint j = 0; j < 4; j++) value += byte_at(digest, (i + j) % 32);
+		value = ~value * (i + 1);
+		result += alphabet.substr(value >> 4 & 14, 1) + alphabet.substr(value & 62, 1);
+	}
+	return result;
+}
+
+uint16 sum_words(const string&in bytes) {
+	uint sum = 0;
+	for (uint i = 0; i < bytes.length(); i++) sum += byte_at(bytes, i) << (i % 2 == 1 ? 8 : 0);
+	return uint16(sum);
+}
+
+string number_bytes(uint value) {
+	string result;
+	for (uint i = 0; i < 4; i++) result += ascii_to_character(uint8(value >> (i * 8)));
+	return result;
+}
+
+uint64 read_number(const string&in data, uint position, uint size) {
+	uint64 result = 0;
+	for (uint i = 0; i < size; i++) result |= uint64(byte_at(data, position + i)) << (i * 8);
+	return result;
+}
+
+string system_id(string[]@ identifiers, const string&in application_id) {
+	string text = "nvgt system id 1\n";
+	for (uint i = 0; i < identifiers.length(); i++) text += identifiers[i].length() + ":" + identifiers[i] + "\n";
+	return string_hash_sha256(text + application_id.length() + ":" + application_id);
+}
+
+void test_system_fingerprint_made_up_facts() {
+	assert(sum_words("") == 0);
+	assert(sum_words(hex_to_string("ffff0200")) == 1);
+	assert(sum_words(hex_to_string("010203")) == 0x204);
+	assert(encode_fingerprint("16384" "16 AMD64 made-up 6 0102" "12345" "54321" "my_company/my_game") == "AkAcAgEe6W4208Au0AAgAe4SAkEy6wC06s04EsCGAY4G404G8QEc2" + ascii_to_character(0) + "6u4E0A2iEW");
+	assert(encode_fingerprint("5" "7" "12345" "54321") == "C6AiCOEiCG0K2s6WAiCEAg0GCIEaAy2mEmCO8C6y4UEwAkC0EcCMEq8808Ei8C40");
+	assert(system_id({"a", "bc"}, "x") == "ee566571608a21fb6cdca53a7d618cf448ae1289a3a7fb10f2a57a5a3395f7d0");
+}
+
+string[]@ all_identifiers(const string&in application_id) { return array<string> = {generate_system_fingerprint(application_id), generate_system_fingerprint_legacy1(application_id), generate_system_id(application_id)}; }
+
+string joined_identifiers(const string&in application_id) { return join(all_identifiers(application_id), "|"); }
+
+void test_system_fingerprint_results() {
+	string[]@ first = all_identifiers("nvgt/test");
+	string[]@ other = all_identifiers("nvgt/tesu");
+	string[]@ blank = all_identifiers("");
+	assert(first[0].length() == 64 and first[1].length() == 64 and (first[2].length() == 64 or first[2].empty()));
+	assert(generate_system_fingerprint() == blank[0] and generate_system_fingerprint_legacy1() == blank[1] and generate_system_id() == blank[2]);
+	for (uint i = 0; i < 3; i++) {
+		if (first[i].empty()) {
+			assert(i == 2 and other[i].empty() and blank[i].empty());
+			continue;
+		}
+		assert(first[i] != other[i] and first[i] != blank[i] and other[i] != blank[i]);
+	}
+	assert(first[0] != first[1]);
+	assert(first[2].find_first_not_of("0123456789abcdef") < 0);
+	async<string>@[] threads;
+	for (uint i = 0; i < 8; i++) threads.insert_last(async<string>(joined_identifiers, "nvgt/test"));
+	for (uint i = 0; i < threads.length(); i++) assert(threads[i].value == join(first, "|"));
+}
+
+// Calls a function of Windows that fills a buffer.
+class native_buffer {
+	library kernel;
+	uint64 pointer;
+	native_buffer(uint size) {
+		kernel.load("kernel32.dll");
+		pointer = uint64(kernel.call("uint64 GlobalAlloc(uint, uint64)", 0x40, size));
+		assert(pointer != 0);
+	}
+	~native_buffer() { kernel.call("uint64 GlobalFree(uint64)", pointer); }
+	void write(const string&in data) { kernel.call("void RtlMoveMemory(uint64, char*, uint64)", pointer, data, uint64(data.length())); }
+	string read(uint size) { return string_create_from_pointer(pointer, size); }
+}
+
+void test_system_fingerprint_windows() {
+	if (!system_is_windows) return;
+	library kernel, ip_helper, registry;
+	assert(kernel.load("kernel32.dll") and ip_helper.load("iphlpapi.dll") and registry.load("advapi32.dll"));
+	native_buffer buffer(65536);
+	// generate_system_id
+	string guid, firmware_id;
+	buffer.write(number_bytes(256));
+	if (int(registry.call("int RegGetValueA(uint64, char*, char*, uint, uint64, uint64, uint64)", uint64(0x80000002), "SOFTWARE\\Microsoft\\Cryptography", "MachineGuid", 0x10002, uint64(0), buffer.pointer + 8, buffer.pointer)) == 0) guid = string_create_from_pointer(buffer.pointer + 8, 0).lower();
+	uint size = uint(kernel.call("uint GetSystemFirmwareTable(uint, uint, uint64, uint)", 0x52534d42, 0, buffer.pointer, 65536));
+	string table = size > 8 and size <= 65536 ? buffer.read(size).substr(8) : "";
+	for (uint pos = 0; pos + 24 <= table.length();) {
+		if (byte_at(table, pos) == 1) {
+			firmware_id = table.substr(pos + 8, 16);
+			break;
+		}
+		pos = table.find(ascii_to_character(0) + ascii_to_character(0), pos + byte_at(table, pos + 1)) + 2;
+	}
+	if (firmware_id == hex_to_string("00000000000000000000000000000000") or firmware_id == hex_to_string("ffffffffffffffffffffffffffffffff")) firmware_id = "";
+	if (!guid.empty() or !firmware_id.empty()) assert(generate_system_id("nvgt/test") == system_id({guid, firmware_id}, "nvgt/test"));
+	// The fingerprints. The only fact that a script can't read is the number of the last leaf of the cpuid instruction, so try all that are possible.
+	string processor = expand_environment_variables("%NUMBER_OF_PROCESSORS% %PROCESSOR_ARCHITECTURE% %PROCESSOR_IDENTIFIER% %PROCESSOR_LEVEL% %PROCESSOR_REVISION%");
+	string vendor;
+	if (processor.find("GenuineIntel") > -1) vendor = "GenuineIntel";
+	else if (processor.find("AuthenticAMD") > -1) vendor = "AuthenticAMD";
+	else return;
+	buffer.write(number_bytes(64));
+	assert(int(kernel.call("int GlobalMemoryStatusEx(uint64)", buffer.pointer)) != 0);
+	string memory = read_number(buffer.read(64), 8, 8) / 1048576;
+	buffer.write(number_bytes(0));
+	kernel.call("int GetVolumeInformationA(char*, uint64, uint, uint64, uint64, uint64, uint64, uint)", "c:\\", uint64(0), 0, buffer.pointer, uint64(0), uint64(0), uint64(0), 0);
+	uint16 disk = sum_words(buffer.read(4));
+	uint16[] adapters = {0, 0};
+	buffer.write(number_bytes(32 * 704));
+	if (int(ip_helper.call("int GetAdaptersInfo(uint64, uint64)", buffer.pointer + 8, buffer.pointer)) == 0) {
+		uint64 adapter = buffer.pointer + 8;
+		for (uint i = 0; i < 2 and adapter != 0; i++) {
+			string info = string_create_from_pointer(adapter, 704);
+			adapters[i] = sum_words(info.substr(408, uint(read_number(info, 404, 4))));
+			adapter = read_number(info, 0, 8);
+		}
+	}
+	adapters.sort_ascending();
+	string current = generate_system_fingerprint("nvgt/test"), legacy = generate_system_fingerprint_legacy1("nvgt/test");
+	bool found = false;
+	for (uint leaf = 0; leaf < 256 and !found; leaf++) {
+		uint16 sum = sum_words(number_bytes(leaf) + vendor);
+		if (encode_fingerprint(memory + processor + sum + disk + "nvgt/test") != current) continue;
+		found = true;
+		assert(encode_fingerprint("" + adapters[0] + adapters[1] + sum + disk + "nvgt/test") == legacy);
+	}
+	assert(found);
+}
+
+void test_system_id_linux() {
+	if (PLATFORM != "Linux") return;
+	string id;
+	if (file_exists("/etc/machine-id")) id = file_get_contents("/etc/machine-id").trim_whitespace();
+	if (id.length() == 32 and id.find_first_not_of("0123456789abcdef") < 0 and id.find_first_not_of("0") > -1) assert(generate_system_id("nvgt/test") == system_id({id}, "nvgt/test"));
+}

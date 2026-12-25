@@ -1,4 +1,4 @@
-/* system_fingerprint.h - header for generate_system_fingerprint function
+/* system_fingerprint.h - header for functions that identify the computer
  *
  * NVGT - NonVisual Gaming Toolkit
  * Copyright (c) 2022-2025 Sam Tupy
@@ -12,9 +12,22 @@
 
 #pragma once
 
+#include <cstdint>
 #include <string>
+#include <utility>
+#include <vector>
 #include <angelscript.h>
 
-std::string generate_system_fingerprint(const std::string& identifier);
+std::string generate_system_fingerprint(const std::string& application_id);
+std::string generate_system_fingerprint_legacy1(const std::string& application_id);
+std::string generate_system_id(const std::string& application_id); // Empty if the system has no usable identifier.
+
+// The steps between the facts about a system and the results above.
+uint16_t fingerprint_sum(const std::string& bytes); // Adds the bytes as little endian numbers of 16 bits.
+std::string fingerprint_encode(const std::string& text);
+std::string fingerprint_combine(int memory, const std::string& processor, uint16_t processor_sum, uint16_t disk_sum, const std::string& application_id);
+std::string fingerprint_combine_legacy1(std::pair<uint16_t, uint16_t> adapter_sums, uint16_t processor_sum, uint16_t disk_sum, const std::string& application_id);
+std::string system_id_combine(const std::vector<std::string>& identifiers, const std::string& application_id);
+std::string smbios_find_uuid(const std::string& table); // The 16 bytes of the UUID in an SMBIOS table, or an empty string.
 
 void RegisterSystemFingerprintFunction(asIScriptEngine* engine);

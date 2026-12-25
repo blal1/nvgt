@@ -355,16 +355,20 @@ Tell the player at each start how many days are left. A game that suddenly stops
 
 ## Identifying a computer
 
-You can go one step further and make licenses that only work on one computer. The generate_system_fingerprint function returns a text that depends on the memory, the processor and the disk of the computer. It takes the place of generate_computer_id from BGT.
+You can go one step further and make licenses that only work on one computer. The generate_system_id function returns a text that depends on the identifier that the system or the manufacturer gave to the computer or phone. It is empty on the rare systems that don't have one.
 
-The customer sends you a code, and you sign a license that contains it. The game compares it with the code of the computer it runs on. As the fingerprint has 64 characters, where uppercase and lowercase matter, make something shorter that can be read aloud:
+Older games use generate_system_fingerprint, which takes the place of generate_computer_id from BGT. If you already sold licenses with it, keep it, because the two functions return different texts. In a new game, prefer generate_system_id: the fingerprint is the same on many phones of one model, and changes when somebody adds memory.
+
+The customer sends you a code, and you sign a license that contains it. The game compares it with the code of the computer it runs on. As the identifier has 64 characters, make something shorter that can be read aloud:
 
 ```nvgt
 #pragma console
 
-// A code of 16 letters and digits for this computer, such as ABCD-EFGH-IJKL-MNOP.
+// A code of 16 letters and digits for this computer, such as ABCD-EFGH-IJKL-MNOP, or an empty string if the computer can't be identified.
 string machine_code() {
-	string hash = string_hash_sha256(generate_system_fingerprint("my_company/my_castle"), true);
+	string id = generate_system_id("my_company/my_castle");
+	if (id.empty()) return "";
+	string hash = string_hash_sha256(id, true);
 	string code = string_base32_encode(hash.substr(0, 10));
 	return code.substr(0, 4) + "-" + code.substr(4, 4) + "-" + code.substr(8, 4) + "-" + code.substr(12, 4);
 }
@@ -376,19 +380,23 @@ bool same_code(const string&in a, const string&in b) {
 
 void main() {
 	string code = machine_code();
+	if (code.empty()) {
+		println("This computer can't be identified.");
+		return;
+	}
 	println("The code of this computer is", code);
 	string typed = " " + code.lower().replace("-", " ", true); // As somebody might write it in an email.
 	println("Recognized:", same_code(typed, machine_code())); // true
 }
 ```
 
-To use it, add the code to the payload in make_license.nvgt, read it in the game after the order, and refuse the license if `same_code` says that it belongs to another computer.
+To use it, add the code to the payload in make_license.nvgt, read it in the game after the order, and refuse the license if `same_code` says that it belongs to another computer. Never accept an empty code as equal to another one.
 
 Before you do, think about what it costs:
 
-* The code changes when somebody adds memory, replaces the disk or formats it. Your customer is then locked out of a game that they paid for, often at the worst moment, and has to wait for your answer.
+* The code changes when somebody installs Windows again, resets a phone or buys a new computer. Your customer is then locked out of a game that they paid for, often at the worst moment, and has to wait for your answer.
 * Many people have two computers, and a bought game should work on both. Allow several codes in one license.
-* It isn't unique. Computers of the same model that were prepared from the same image can have the same code.
+* It isn't unique. Virtual machines and Linux systems that were copied from the same image can have the same code.
 * The function runs on the computer of the player. Somebody who changes the game can make it return any value. It stops the friend who receives a copy, and not the person who breaks the game for everyone.
 
 ### Privacy

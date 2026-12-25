@@ -7,12 +7,12 @@ Generate an identifier for the current computer with the algorithm of older vers
 * const string&in application_id = "": a text that is mixed into the result, so that different applications obtain different identifiers on the same computer.
 
 ## Returns:
-string: an identifier of 64 characters.
+string: an identifier of 64 characters, which are digits, letters and sometimes null characters.
 
 ## Remarks:
-Only use this function if you already have a list of players that were registered with it. Use generate_system_fingerprint in a new game.
+Only use this function if you already have a list of players that were registered with it. Use generate_system_id in a new game.
 
-In addition to the information that generate_system_fingerprint uses, this one includes the addresses of the first two network adapters. This makes it change more often: plugging in a network adapter, connecting to a VPN or changing the order of the adapters can be enough.
+This one doesn't use the amount of memory and the environment variables that generate_system_fingerprint does, but it includes the addresses of the first two network adapters. This makes it change more often: plugging in a network adapter, connecting to a VPN or changing the order of the adapters can be enough.
 
 The same limits and advice apply as for generate_system_fingerprint.
 
