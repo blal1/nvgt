@@ -15,3 +15,18 @@ int: the slot of the sound, or -1 if the sound could not be loaded or no slot is
 
 ## Remarks:
 Moving the listener has no effect on a stationary sound, and neither do the update_sound methods that change a position or range. `max_distance` does not apply to it.
+
+## Example:
+```NVGT
+#include "sound_pool.nvgt"
+
+void main() {
+	show_window("Press space to shoot");
+	sound_pool pool;
+	pool.play_stationary("music.ogg", true);
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		if (key_pressed(KEY_SPACE)) pool.play_stationary("shot.ogg", false); // Several shots can overlap.
+	}
+}
+```

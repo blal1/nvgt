@@ -1,8 +1,6 @@
 # script_function
 A function of a script module, which can be called dynamically and inspected.
 
-
-
 ## Remarks:
 script_function objects are returned by the methods of script_module such as get_function_by_decl(), and by script_module::compile_function().
 

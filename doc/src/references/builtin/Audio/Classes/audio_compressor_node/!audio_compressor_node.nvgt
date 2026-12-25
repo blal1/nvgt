@@ -30,8 +30,7 @@ void main() {
 	audio_splitter_node both;
 	both.attach_output_bus(0, sound_default_engine.endpoint, 0); // To be heard,
 	both.attach_output_bus(1, ducking, 1); // and to lower the music.
-	voice.detach_all_output_buses();
-	voice.attach_output_bus(0, both, 0);
+	voice.internal_node_chain.set_endpoint(both); // The voice now goes to the splitter rather than straight to the speakers.
 	music.play_looped();
 	screen_reader_speak("Press space to play the voice, escape to exit.", true);
 	while (!key_pressed(KEY_ESCAPE)) {

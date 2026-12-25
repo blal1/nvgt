@@ -18,7 +18,7 @@ The node has 1 input bus and 1 output bus, accessible with the `node` property (
 ```NVGT
 #pragma plugin nvgt_phonon
 void main() {
-	phonon_binaural_node binaural(sound_default_engine, 2, 44100);
+	phonon_binaural_node binaural(sound_default_engine, 2, sound_default_engine.sample_rate);
 	sound s;
 	s.load("music.ogg");
 	s.set_mixer(null);

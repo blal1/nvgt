@@ -8,6 +8,7 @@
 		string: the body of the response, or an empty string if the request failed.
 	## Remarks:
 		This blocks the script until the request finishes, so it is best for small requests where waiting is acceptable. To keep the game running during a request, use the http class, which this function uses.
+		In BGT, the returned string contained an error message if the request failed. Here it is empty, and the status of the response tells what happened. An empty string alone doesn't mean an error, because a page can be empty too.
 */
 
 // Example:

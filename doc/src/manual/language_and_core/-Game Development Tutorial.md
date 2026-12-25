@@ -14,6 +14,8 @@ Programming is only one of the jobs. Somebody also has to decide the rules of th
 
 Read the chapters in order, since each one builds on the earlier ones. Type the examples yourself, or copy them, and run every one of them. Then change something and run it again: another number, another text, one line removed. You learn far more from breaking a working program and repairing it than from reading.
 
+If you want more practice, the page Exercises with Solutions has tasks for each chapter.
+
 Nobody remembers all of this after reading it once. It is normal to come back to a chapter several times.
 
 ## Your First NVGT Script
@@ -161,7 +163,7 @@ You will meet `uint` often, because functions that count something return it. Be
 
 ### Variables of Type float and double
 
-For numbers with a fraction, use `float` or `double`. They differ in precision: a float keeps about 7 digits, a double about 15. The decimal separator is always a period.
+For numbers with a fraction, use `float` or `double`. They differ in precision: a float keeps about 7 digits, a double about 15. Prefer `double`. The decimal separator is always a period.
 
 ```NVGT
 void main() {
@@ -202,8 +204,46 @@ A string that begins with a quote ends at the next one. So how do you put a quot
 * `\"` is a quote
 * `\n` is a line break
 * `\\` is one backslash
+* `\t` is a tab
 
 So `"She said \"hello\" and left.\nThen it was quiet."` contains two quotes and two lines. You can also put the whole string between single quotes; then double quotes inside need no backslash.
+
+`+=` works with strings too, and attaches something at the end: after `string s = "sun"; s += "light";`, s is "sunlight". The other operators of arithmetic make little sense for text, except that `"ha" * 3` is "hahaha".
+
+If a text is too long for one line, close it, and open a new one on the next line. Two texts in quotes that follow each other without anything between them are joined:
+
+```NVGT
+void main() {
+	alert("The Cave", "It is dark here. You hear water dripping to your left, "
+		"and something breathing to your right.");
+}
+```
+
+### Useful String Methods
+
+A string can tell you things about itself, and make changed copies of itself. You write the name of the variable, a period, and what you want to know:
+
+```NVGT
+void main() {
+	string word = "Dragon";
+	alert("Length", word.length()); // 6
+	alert("Small letters", word.lower()); // dragon
+	alert("First letter", word[0]); // D
+	alert("Part", word.substr(0, 4)); // Drag
+	alert("Position", word.find("gon")); // 3
+	alert("Replaced", word.replace("Dragon", "Wagon")); // Wagon
+	alert("Original", word); // Dragon
+}
+```
+
+* `length()` is the number of characters. Letters such as é count as two or more, because NVGT counts bytes.
+* `lower()` and `upper()` give the text in small or capital letters. Use `lower()` before you compare what a player typed, since "Yes" and "yes" are different texts for NVGT. `trim_whitespace()` removes spaces at both ends, which people type by accident.
+* `word[0]` is the first character. Counting begins at 0, so the last of the six is `word[5]`.
+* `substr(0, 4)` is a part: begin at position 0 and take 4 characters.
+* `find` gives the position of a text inside the other, or -1 if it isn't there.
+* `replace` gives a copy in which one text is replaced by another.
+
+The last line shows that none of them changed the variable. To keep a result, store it: `word = word.lower();`.
 
 ### Asking the Player
 
@@ -216,7 +256,7 @@ void main() {
 }
 ```
 
-What comes back is always a string, even if the player types digits, and you can't calculate with a string. The functions `parse_int` and `parse_float` turn text into numbers:
+What comes back is always a string, even if the player types digits, and you can't calculate with a string. The functions `parse_int`, for whole numbers, and `parse_double`, for numbers with a fraction, turn text into numbers:
 
 ```NVGT
 void main() {
@@ -226,7 +266,7 @@ void main() {
 }
 ```
 
-If the text doesn't begin with a number, `parse_int` returns 0. If the player presses cancel, `input_box` returns an empty string, written as `""`.
+If the text doesn't begin with a number, both functions return 0. You will also meet `parse_float`, which gives the less precise `float`: with it, "0.1" becomes 0.100000001490116 in a double. If the player presses cancel, `input_box` returns an empty string, written as `""`.
 
 ### boolean variables (bool)
 
@@ -263,13 +303,13 @@ It is time for the first version of our calculator. It asks for two numbers and 
 
 ```NVGT
 void main() {
-	double first = parse_float(input_box("Calculator", "First number:"));
-	double second = parse_float(input_box("Calculator", "Second number:"));
+	double first = parse_double(input_box("Calculator", "First number:"));
+	double second = parse_double(input_box("Calculator", "Second number:"));
 	alert("Result", first + " plus " + second + " is " + (first + second));
 }
 ```
 
-Look at the first line. `input_box` is called inside the parentheses of `parse_float`. NVGT works from the inside to the outside: it first shows the box, then passes the answer to parse_float, then stores the number. You could write it as two statements with a variable in between, and this is a good idea whenever a line becomes hard to read.
+Look at the first line. `input_box` is called inside the parentheses of `parse_double`. NVGT works from the inside to the outside: it first shows the box, then passes the answer to parse_double, then stores the number. You could write it as two statements with a variable in between, and this is a good idea whenever a line becomes hard to read.
 
 Exercise: extend the program so that it shows the difference and the product as well.
 
@@ -349,6 +389,22 @@ A bool is a condition by itself, so there is no need to write `if (has_key == tr
 
 Each side of `and` and `or` must be a complete condition. "If the number is 1 or 2" is `if (number == 1 or number == 2)`, not `if (number == 1 or 2)`. If you mix both words in one condition, use parentheses, since `and` is applied before `or`.
 
+NVGT looks at the second side only if it still matters. If the left side of `and` is false, the whole can't be true any more, and the right side is skipped. So `if (players > 0 and coins / players > 5)` never divides by zero.
+
+### Choosing Between Two Values
+
+Sometimes an `if` only decides which of two values to use. For this there is a short form with a question mark and a colon:
+
+```NVGT
+void main() {
+	int lives = 1;
+	string text = lives + (lives == 1 ? " life" : " lives") + " left.";
+	alert("Lives", text); // 1 life left.
+}
+```
+
+Read it as a question: is lives equal to 1? If so, take the value before the colon, otherwise the one after it. The parentheses around the whole are needed here, because `+` would otherwise be applied first.
+
 ### The switch Statement
 
 When you compare one number with many fixed values, `switch` is easier to read than a long chain of `if`:
@@ -373,6 +429,8 @@ void main() {
 ```
 
 NVGT jumps to the case with the matching value, or to `default` if there is none. `break` leaves the switch. If you forget it, the program continues into the next case, and a player who swings the sword also shoots an arrow. `switch` works only with whole numbers, not with strings.
+
+Continuing into the next case is useful when several values should do the same. Write them one after the other: `case 1: case 2: case 3:`, and then the statements for all three.
 
 ## loops
 
@@ -466,6 +524,8 @@ void main() {
 ```
 
 If a block consists of a single statement, the braces can be left out, as in the two lines with `if`. Be careful with this: if you later add a second statement below, it doesn't belong to the `if`.
+
+Inside a loop within a loop, `break` and `continue` concern only the inner one.
 
 A loop with the condition `true` runs until a `break`. You will see this often, for example in the next program.
 
@@ -600,18 +660,68 @@ void main() {
 }
 ```
 
-Two functions may also have the same name if their parameters are different. NVGT chooses the one that fits the arguments. This is called overloading.
+### Several Functions With the Same Name
+
+Two functions may have the same name if their parameters are different. NVGT chooses the one that fits the arguments. This is called overloading.
+
+```NVGT
+void reward(int gold) {
+	alert("Reward", "You find " + gold + " gold coins.");
+}
+
+void reward(string item) {
+	alert("Reward", "You find a " + item + ".");
+}
+
+void main() {
+	reward(20); // Calls the first one.
+	reward("rusty key"); // Calls the second one.
+}
+```
+
+It isn't enough if only the type of the result differs, because the call `reward(20);` wouldn't show which one you mean.
+
+### Functions That Call Themselves
+
+A function can call any function, even itself. This is called recursion, and suits tasks that contain a smaller version of the same task. The number of ways to put 5 books in a row is 5 times the number of ways for 4 books, and so on down to a single book:
+
+```NVGT
+int arrangements(int books) {
+	if (books <= 1) return 1; // The end: one book, one way.
+	return books * arrangements(books - 1);
+}
+
+void main() {
+	alert("Five books", arrangements(5)); // 120
+}
+```
+
+The first line is the important one. Without a case that ends it, the function would call itself forever, and the program would stop with the message "Stack overflow". Most of the time a loop does the job just as well. You will meet recursion again when a game searches a maze or a folder with folders in it.
 
 ### Bonus: Some notes About References (Advanced)
 
-A function normally receives copies. If it changes its parameters, the variables of the caller stay as they were. If you put `&out` after the type, the parameter becomes a way to give something back. This is useful when a function has more than one result:
+A function normally receives copies. If it changes its parameters, the variables of the caller stay as they were:
+
+```NVGT
+void heal(int health) {
+	health += 50; // Changes only the copy.
+}
+
+void main() {
+	int health = 10;
+	heal(health);
+	alert("Health", health); // Still 10.
+}
+```
+
+The simplest remedy is to return the new value and store it: `health = heal(health);`. If you put `&out` after the type, the parameter becomes a way to give something back. This is useful when a function has more than one result:
 
 ```NVGT
 bool read_number(string prompt, double &out number) {
 	number = 0;
 	string answer = input_box("Number", prompt);
 	if (answer == "") return false;
-	number = parse_float(answer);
+	number = parse_double(answer);
 	return true;
 }
 
@@ -647,9 +757,9 @@ void main() {
 	while (true) {
 		string answer = input_box("Calculator", "First number, or nothing to quit:");
 		if (answer == "") break;
-		double first = parse_float(answer);
+		double first = parse_double(answer);
 		string operation = input_box("Calculator", "Operation: +, -, * or /");
-		double second = parse_float(input_box("Calculator", "Second number:"));
+		double second = parse_double(input_box("Calculator", "Second number:"));
 		double result;
 		if (calculate(first, operation, second, result)) {
 			alert("Result", first + " " + operation + " " + second + " = " + result);
@@ -780,6 +890,26 @@ void main() {
 
 Read it as "for each string item in items". In each round, `item` contains the next element. It is a copy, so to change the array itself, use the form with the index.
 
+### Arrays of Arrays
+
+The elements of an array can be arrays themselves. This gives you a map with rows and columns:
+
+```NVGT
+void main() {
+	string[] map = {
+		"#####",
+		"#..k#",
+		"#####"
+	};
+	int[][] visits(3, int[](5)); // 3 rows of 5 numbers, all 0.
+	int x = 3, y = 1;
+	visits[y][x]++;
+	alert("Map", "At column " + x + " of row " + y + " there is a " + map[y][x] + ". Visits: " + visits[y][x]);
+}
+```
+
+The first index chooses the row, the second the place in this row. The list of strings works in the same way, because `map[y]` is a string, and a string has an index of its own. Drawing a map with characters, here `#` for walls, `.` for floor and `k` for a key, is a quick way to design a level, and easy to check with a screen reader or a braille display.
+
 ### Calculator, Third Version
 
 Now the calculator learns to understand a whole line such as `2 + 3 * 4`. The idea is this: split the line at the spaces, which gives an array of numbers and operators. First look for a multiplication or division, calculate it, and replace the three parts by the result. When none is left, do the same with addition and subtraction.
@@ -803,7 +933,7 @@ bool reduce(string[]@ parts, string operation1, string operation2) {
 	while (i + 1 < parts.length()) {
 		if (parts[i] == operation1 or parts[i] == operation2) {
 			double result;
-			if (!calculate(parse_float(parts[i - 1]), parts[i], parse_float(parts[i + 1]), result)) return false;
+			if (!calculate(parse_double(parts[i - 1]), parts[i], parse_double(parts[i + 1]), result)) return false;
 			parts[i - 1] = result; // The result takes the place of the first number.
 			parts.remove_at(i); // Remove the operator.
 			parts.remove_at(i); // The second number has moved to this place.
@@ -1230,7 +1360,7 @@ void main() {
 
 ### Handles
 
-When you write `enemy b = a;`, b becomes a copy. From then on there are two enemies, and hurting one doesn't affect the other. Sometimes you want something else: a second name for the same object. That is a handle, written with an `@` after the type.
+When you write `enemy b = a;`, b becomes a copy. (If the class only has a constructor with parameters, NVGT reports "No default constructor" here, and you need to add one without.) From then on there are two enemies, and hurting one doesn't affect the other. Sometimes you want something else: a second name for the same object. That is a handle, written with an `@` after the type.
 
 You can think of an object as a house, and of a handle as a piece of paper with its address. Several people can have the same address on their papers. Whoever goes there and paints the door green changes it for all of them, because there is only one house.
 
@@ -1373,7 +1503,38 @@ The best part is in main. The array holds handles to enemies of all kinds, and t
 
 Use inheritance when you can say "is a": a wizard is an enemy. A player isn't a sword, but has one, so the sword is a property of the player and not a base class.
 
-Classes can do much more, such as interfaces, private members, and operators for your own types. All of it is in the Language Reference, and you can write complete games without it.
+Always keep such objects in handles. `enemy e = wizard();`, without the `@`, would try to copy the wizard into a new, ordinary enemy. In this program it is an error, because enemy has no constructor without parameters. In a class that has one, you would get an enemy with the health of the wizard that has forgotten how to throw fireballs.
+
+### Interfaces
+
+A door, a monster and a wooden crate have little in common, but all of them can be hit. A base class for such different things would be strange. An interface only says which methods something must have, and nothing about how they work:
+
+```NVGT
+interface hittable {
+	string hit(int strength);
+}
+
+class door : hittable {
+	string hit(int strength) {
+		return strength > 50 ? "The door bursts open!" : "The door doesn't care.";
+	}
+}
+
+class rat : hittable {
+	string hit(int strength) {
+		return "Squeak!";
+	}
+}
+
+void main() {
+	hittable@[] things = {door(), rat()};
+	foreach (hittable@ thing : things) alert("Smash", thing.hit(20));
+}
+```
+
+If a class names an interface but lacks one of its methods, the program doesn't start, and the message says what is missing. A class can have one base class, but as many interfaces as you like, separated by commas.
+
+Classes can do more, such as private members, and operators for your own types. Object Oriented Programming for Games shows how to use all of this in a game that grows step by step. You can also write complete games without it.
 
 ## Datastreams and Files
 
@@ -1797,6 +1958,9 @@ You now know the tools that every game is made of: variables, conditions, loops,
 
 These pages are good next steps:
 
+* Exercises with Solutions has about forty small tasks in the order of these chapters. Solve a few of them after each chapter, or now.
+* The Language Quick Reference shows every element of the language with a tiny example, for the moments when you have forgotten how something is written.
+* Object Oriented Programming for Games continues where the chapter about classes ends.
 * Game Programming in Practice, in the section Projects and Distribution, develops three larger games step by step, with menus and enemies.
 * The Audio and 3D Spatialization Tutorial shows how to build a world of sound around the player.
 * The User Interface and Accessibility Tutorial covers menus and forms.

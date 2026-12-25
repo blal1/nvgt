@@ -300,7 +300,7 @@ Look at how the speed is set. The z part is the speed at which the character fal
 
 Set the speed in every step while a key is held. As soon as you stop, friction slows the character down.
 
-`supported` tells you whether the character has ground under its feet that it can stand on. Check it before a jump, unless you want players to be able to fly. More details are available from `ground_state`, `ground_body`, `ground_normal` and `ground_material`. The last one is useful for footsteps. If you give the floors materials with names, `player.ground_material.name` tells you which sound to play. It can be null, so check for that first.
+`supported` tells you whether the character has ground under its feet. Check it before a jump, unless you want players to be able to fly. It is also true on a slope that is too steep to stand on, so compare `ground_state` with `PHYSICS_GROUND_STATE_ON_GROUND` instead if players shouldn't be able to climb steep walls by jumping. More details are available from `ground_state`, `ground_body`, `ground_normal` and `ground_material`. The last one is useful for footsteps. If you give the floors materials with names, `player.ground_material.name` tells you which sound to play. It can be null, so check for that first.
 
 Slopes steeper than `max_slope_angle` can't be stood on. The default is 50 degrees, given in radians. There is no special support for stairs. Low steps are no problem, as the round bottom of the capsule slides over their edge, but with a radius of 0.3 meters, steps of 0.3 meters are a wall. The easiest solution is to put an invisible ramp where the player hears stairs.
 
@@ -336,7 +336,7 @@ void main() {
 
 The callbacks are called at the end of `update()`, when the bodies have already bounced off each other. This is why the program notes the speed before each step. It is what tells a crash from a light touch, and a game would use it to choose the volume of the sound. Without such a check you will hear a lot of noise, because a body that comes to rest usually touches the ground several times.
 
-Three more things to know:
+Four more things to know:
 
 * You can't rely on the order of the two bodies, so check both.
 * For an area that nothing bumps into, such as a doorway that triggers something, make its body a sensor with `set_sensor()`. The first and third functions then tell you who enters and leaves.

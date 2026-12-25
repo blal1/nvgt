@@ -12,3 +12,24 @@ bool: true if the sound was moved, false if the slot is not in use.
 
 ## Remarks:
 The coordinates are integers, so fractions are dropped, even though the play methods accept them.
+
+## Example:
+```NVGT
+#include "sound_pool.nvgt"
+
+void main() {
+	show_window("Guard");
+	sound_pool pool;
+	int guard_x = -8, direction = 1;
+	int guard = pool.play_2d("whistling.ogg", 0, 0, guard_x, 4, true);
+	timer walk;
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		if (walk.elapsed < 400) continue;
+		walk.restart();
+		guard_x += direction;
+		if (abs(guard_x) >= 8) direction = -direction; // He walks to and fro in front of you.
+		pool.update_sound_2d(guard, guard_x, 4);
+	}
+}
+```

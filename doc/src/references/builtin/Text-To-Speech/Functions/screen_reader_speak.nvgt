@@ -6,6 +6,10 @@
 		* bool interrupt = true: whether to interrupt speech that is still in progress. If false, the text is spoken after it.
 	## Returns:
 		bool: true if the function succeeded, false otherwise.
+	## Remarks:
+		The function returns at once and does not wait for the speech. True means that the text was handed to the screen reader, not that it was heard.
+		If no screen reader is running, nothing is heard. The `speak()` function of the speech.nvgt include uses a text to speech voice in that case.
+		On iOS, texts that arrive within a few milliseconds of each other are joined into one announcement, unless interrupt is true, in which case only the last one is spoken.
 */
 
 // Example:

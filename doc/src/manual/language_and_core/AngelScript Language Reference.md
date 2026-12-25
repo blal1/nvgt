@@ -1,6 +1,6 @@
 # AngelScript Language Reference
 
-This page describes the scripting language that NVGT uses: AngelScript, version 2.40, with the options and the preprocessor that NVGT adds. It is meant to be searched and read by section. If you have never programmed, start with the Game Development Tutorial, which teaches the same things step by step.
+This page describes the scripting language that NVGT uses: AngelScript, version 2.40, with the options and the preprocessor that NVGT adds. It is meant to be searched and read by section. If you have never programmed, start with the Game Development Tutorial, which teaches the same things step by step. If you only want to see how something is written, use the Language Quick Reference.
 
 AngelScript is statically typed: every variable has a type that never changes, and the compiler checks the whole script before the first line runs. The syntax is close to C++, C# and Java, but there are no raw pointers and memory is released for you.
 
@@ -129,6 +129,22 @@ auto speed = 2.5; // double
 auto parts = "a b".split(" "); // string[]@, a handle to an array
 ```
 
+With objects that support handles, such as your own classes, arrays and dictionaries, `auto` creates a handle to the existing object, even without the `@`. It doesn't make a copy as the full type would:
+
+```NVGT
+#pragma console
+
+void main() {
+	int[] original = {1, 2};
+	int[] copy = original;
+	auto same = original; // A handle to the original.
+	same[0] = 50;
+	println(original[0] + " " + copy[0]); // 50 1
+}
+```
+
+Numbers, strings and small value types such as `vector` are copied in both cases.
+
 `auto` can't be the element type of an array: `auto[]` is an error.
 
 If the starting value is a string, an array or another object that is const, the new variable is const too. Numbers don't pass this on.
@@ -208,9 +224,13 @@ float accuracy = float(hits) / shots; // 0.75. Without float(), this would be 0.
 int percent = int(accuracy * 100); // 75
 ```
 
+`cast<type>` doesn't work for numbers. It is only for handles, see Inheritance.
+
 Booleans and numbers aren't converted into each other. Write `count > 0` in one direction and `flag ? 1 : 0` in the other.
 
-Numbers and booleans become text automatically when they are added or assigned to a string. For the other direction use `parse_int` and `parse_float`.
+Numbers and booleans become text automatically when they are added or assigned to a string. For the other direction use `parse_int` and `parse_double`. `parse_float` returns a `float`, whose inaccuracy becomes visible when it is stored in a `double`.
+
+A `double` that becomes text in this way has up to 15 significant digits: `"" + 1.0 / 3` is 0.333333333333333. A `float` is converted to a `double` first, so `"" + 0.1f` gives 0.100000001490116. A `float` passed directly to `print` or `println` is written with 7 digits instead, which hides this, so `println(0.1f)` writes 0.1. Use `round` or `format_float` to choose the number of digits. `format_float(2.5, "", 0, 2)` is 2.50.
 
 ## Strings
 
@@ -289,7 +309,9 @@ void main() {
 }
 ```
 
-A string can be compared with `==`, `!=`, `<` and the like. The order is that of the bytes, so all English capital letters come before the small ones.
+A string can be compared with `==`, `!=`, `<` and the like. The order is that of the bytes, so all English capital letters come before the small ones, and "10" comes before "9".
+
+Brackets give the byte at a position as a string of its own, and can also replace it: `text[0] = "J";`. Unlike those of arrays, the positions can't be negative, and one outside of the string throws the exception "Out of range". Use `text.slice(-1)` for the last character.
 
 ## Enumerations
 
@@ -391,7 +413,7 @@ For a rectangular two-dimensional field there is also the `grid` type, described
 
 ### Initialization Lists
 
-The values between braces are an initialization list. They can be nested, and work for arrays, dictionaries and grids. Where the compiler can't guess the type, put it before the list:
+The values between braces are an initialization list. They can be nested, and work for arrays, dictionaries and grids, but not for your own classes: give these a constructor instead. Where the compiler can't guess the type, put it before the list:
 
 ```NVGT
 #pragma console
@@ -513,6 +535,8 @@ string text = count + (count == 1 ? " coin" : " coins");
 ```
 
 Both sides must have the same type, or types that can be converted into each other. If both are variables, the expression can even be assigned to: `(left ? x : y) = 5;`.
+
+To choose between an object and `null`, write an `@` before the object: `enemy@ target = in_range ? @orc : null;`.
 
 There is no `??` operator. Write `value is null ? other : value`.
 
@@ -703,7 +727,7 @@ void main() {
 }
 ```
 
-As the last call shows, an argument can be given by name. Named arguments come after the ones without a name, and their own order doesn't matter.
+As the last call shows, an argument can be given by name. Named arguments come after the ones without a name, and their own order doesn't matter. Default and named arguments work in methods and constructors as well: `enemy bat(health: 20);`.
 
 A default value can use global variables and functions, but not the other parameters. Once a parameter has one, all of the following ones need one too.
 
@@ -762,7 +786,7 @@ void main() {
 
 When you pass an element of an array to an `&inout` parameter, as in `double_it(scores[0])`, the function must not make that array longer or shorter. The reference points into the memory of the array, which may move, and NVGT can't detect this error.
 
-A function can also return a reference, for example `int& best_score()`. The call can then be used on the left side of an assignment. This works for global variables and properties of objects, but not for local variables, which no longer exist when the function has returned.
+A function can also return a reference, for example `int& best_score()`. The call can then be used on the left side of an assignment. This works for global variables and properties of objects, but not for local variables, which no longer exist when the function has returned. The element of an array can't be returned by reference from a global function either: `return scores[1];` is an error there. Return its index instead.
 
 Arrays, dictionaries and your own classes are usually passed by handle instead, for example `int[]@ list`. See Object Handles.
 
@@ -794,6 +818,8 @@ void main() {
 
 Calling a function handle that is null throws the exception "Unbound function called". Function handles are compared with `is`, not with `==`. Each delegate, described next, is an object of its own, so two of them for the same method aren't identical.
 
+Handles to functions can be put into arrays, as in `operation@[] list = {add, multiply};`, and into dictionaries. To look for one in an array use `find_by_ref`, because `find` compares contents and throws an exception with functions. A delegate is only found if you kept the handle that you put in.
+
 A funcdef can also be declared inside of a class. Outside of it, the name of the class comes first: `button::callback`.
 
 A method of an object can be used too. This is called a delegate, and it keeps the object alive:
@@ -815,6 +841,8 @@ void main() {
 	println(d.open); // true
 }
 ```
+
+The name of the funcdef is necessary here: `callback@ action = d.toggle;` is an error.
 
 ### Lambda Functions (Anonymous Functions)
 
@@ -898,6 +926,8 @@ To create an object, write `enemy bat("Bat", 20, 5);` for a variable, or `enemy(
 A new object can also be made as a copy: in `enemy a = b;` and `enemy a(b);`, when an object is passed to a parameter without `@` or `&`, and when a function returns an object. This is the task of the copy constructor, `enemy(const enemy &in other)`. It doesn't use `opAssign`, so a class that needs special treatment usually needs both.
 
 As long as a class has no constructor at all, the compiler creates the copy constructor. As soon as you write any constructor, you must write the copy constructor yourself if you want such copies. Otherwise the compiler creates an object with the constructor without parameters and assigns the original to it, and if there is no such constructor either, it reports that there is "No default constructor". The other form, `enemy a(b);`, is an error in that case.
+
+If b belongs to a derived class, `enemy a = b;` copies only what an enemy has. The result is an ordinary enemy and no longer behaves like the derived class. The same happens when you put a derived object into an array of the type `enemy[]`. Use handles, `enemy@ a = b;` and `enemy@[]`, to keep the object what it is.
 
 ```NVGT
 #pragma console
@@ -1122,7 +1152,7 @@ These names are available:
 * Between two values: `opAdd`, `opSub`, `opMul`, `opDiv`, `opMod`, `opPow`, `opAnd`, `opOr`, `opXor`, `opShl`, `opShr`, `opUShr`. With `_r` at the end, as in `opMul_r`, the object is on the right side, for example in `2 * p`.
 * Assignment: `opAssign`, and for the short forms `opAddAssign`, `opSubAssign`, `opMulAssign`, `opDivAssign`, `opModAssign`, `opPowAssign`, `opAndAssign`, `opOrAssign`, `opXorAssign`, `opShlAssign`, `opShrAssign`, `opUShrAssign`. They normally return `this` by reference.
 * Comparison: `opEquals` returns a bool and serves `==` and `!=`. `opCmp` returns a negative number, 0 or a positive number if the object is less than, equal to or greater than the other, and serves `<`, `<=`, `>` and `>=`. Arrays use `opEquals` (or `opCmp`) for `find`, and `opCmp` for `sort_ascending` and `sort_descending`.
-* Brackets: `opIndex`, with any number of parameters: `opIndex(int x, int y)` is used as `o[2, 3]`. A class can have several of them with different parameter types. Return a reference, such as `int& opIndex(int i)`, to allow assignments. Or use the pair `get_opIndex` and `set_opIndex`, marked `property`. With that pair, short forms such as `o[1] += 2` don't work.
+* Brackets: `opIndex`, with any number of parameters: `opIndex(int x, int y)` is used as `o[2, 3]`. A class can have several of them with different parameter types. Return a reference, such as `int& opIndex(int i)`, to allow assignments. Or use the pair `get_opIndex` and `set_opIndex`, marked `property`, which allows only one index. With that pair, short forms such as `o[1] += 2` don't work.
 * Parentheses: `opCall` lets an object be called like a function. It can be overloaded too.
 * Conversion to a value: `opConv` for `int(object)`, `opImplConv` when it should also happen by itself. A class can have several, which differ in the return type.
 * Conversion to another handle: `opCast` for `cast<type>(object)`, `opImplCast` when it should also happen by itself.
@@ -1179,8 +1209,61 @@ void main() {
 * Using a member of a null handle throws the exception "Null pointer access".
 * `const player@ p` can only be used to read the object.
 * Returning a local object by handle is safe, since the handle keeps it alive.
+* A handle isn't a condition. `if (target)` is an error, unless the class has an `opConv` to bool. In that case this method is called, and a null handle throws an exception. So always write `if (target !is null)`.
 
 Your own classes, arrays, dictionaries, and most of NVGT's objects, such as `sound` and `timer`, support handles. Primitive types, enums, strings and some small types such as `vector`, `timespan` and `weakref` don't. The page Memory Management Information explains the lifetime of objects, weak references and the garbage collector.
+
+## Template Types and Generic Containers
+
+Some of NVGT's types work with another type, which you write between angle brackets. They are called template types:
+
+* `array<T>`, normally written `T[]`: a list of values.
+* `grid<T>`: a two-dimensional field, used as `g[x, y]`.
+* `weakref<T>` and `const_weakref<T>`: refer to an object without keeping it alive.
+* `async<T>`: runs a function in another thread and holds its result.
+* `memory_buffer<T>`: gives access to raw memory, mostly for audio and plugins.
+
+A variable normally holds only one type. When you don't know the type in advance, there are these:
+
+* `any` holds one value of any type. `store` puts it in, and `retrieve` takes it out into a variable. `retrieve` returns false if the type doesn't fit.
+* `ref` is a handle to an object of any class. `cast<type>(r)` gives the object back, or null if it is something else.
+* `var` holds a number, a string or a boolean, and can be used in calculations.
+* `dictionary` keeps values of any type under names.
+
+```NVGT
+#pragma console
+
+class lamp {
+	int oil = 5;
+}
+
+void main() {
+	grid<int> field(3, 2); // 3 wide, 2 high, all 0.
+	field[2, 1] = 7;
+	println(field.width() + " by " + field.height()); // 3 by 2
+
+	any box("rope");
+	string text;
+	int64 number;
+	println(box.retrieve(number)); // false
+	if (box.retrieve(text)) println(text); // rope
+
+	lamp l;
+	ref@ thing = l;
+	lamp@ back = cast<lamp>(thing);
+	if (back !is null) println(back.oil); // 5
+
+	weakref<lamp> w;
+	{
+		lamp temporary;
+		@w = temporary;
+		println(w.get() !is null); // true
+	}
+	println(w.get() is null); // true, the lamp is gone.
+}
+```
+
+You can't write template types yourself.
 
 ## Interfaces
 
@@ -1310,7 +1393,7 @@ void main() {
 }
 ```
 
-`throw` is a function in NVGT, called with the message in parentheses. To pass an exception on, throw again from the catch block: `throw(get_exception_info());`. The place of the error is then that of the second throw, so store `get_exception_line()` and the like before if you need them. These functions always describe the last exception that occurred, also if it was caught inside of a function that your catch block called. `assert(condition)` throws if the condition is false, and is a good way to state what must be true at a certain point.
+`throw` is a function in NVGT, called with the message in parentheses. To pass an exception on, throw again from the catch block: `throw(get_exception_info());`. The place of the error is then that of the second throw, so store `get_exception_line()` and the like before if you need them. These functions always describe the last exception that occurred, also if it was caught inside of a function that your catch block called. `get_exception_file()` gives the script file, and `last_exception_call_stack` is the list of function calls as text. `assert(condition)` throws if the condition is false, and is a good way to state what must be true at a certain point.
 
 Exceptions are for errors. Where failure is a normal event, for example when a file doesn't exist, test the value that the function returns.
 
@@ -1484,6 +1567,7 @@ Functions that run alternately, called coroutines, are described in the Concurre
 ## Differences from BGT
 
 * Property accessors need the word `property`: `int get_health() const property`.
+* `short`, `ushort`, `long` and `ulong` don't exist. Write `int16`, `uint16`, `int` and `uint`. In BGT `long` had 32 bits, so `int64` isn't necessary. The include bgt_compat.nvgt defines the old names.
 * `foreach`, `auto`, `**`, `try` and `catch`, namespaces, mixins, anonymous functions, named arguments, `using namespace`, and negative array indexes are new.
 * `#if`, `#if_not`, `#define` and `#endif` are new, and so are most pragmas.
 * BGT stopped a script after 10,000 nested function calls. NVGT allows more, see the option `scripting.max_call_stack_size`.

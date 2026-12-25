@@ -1,6 +1,9 @@
 [
 	["!Appendix.md", "Appendix"],
 	["Key Codes and Constants.md", "Key Codes and Constants"],
+	["Glossary.md", "Glossary"],
+	["Frequently Asked Questions.md", "Frequently Asked Questions"],
+	["Error Messages Explained.md", "Error Messages Explained"],
 	["Operator Precedence and CLI Reference.md", "Operator Precedence and CLI Reference"],
 	["Changelog.md", "Changelog"],
 	["Contributors.md", "Contributors"],

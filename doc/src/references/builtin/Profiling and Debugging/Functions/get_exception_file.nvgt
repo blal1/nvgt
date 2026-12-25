@@ -2,7 +2,9 @@
 	Get the name/path of the source file where the exception occurred.
 	string get_exception_file();
 	## Returns:
-		string: the name/path of the file where the exception was thrown.
+		string: the name/path of the file where the exception was thrown, or an empty string if there hasn't been any.
+	## Remarks:
+		In a game compiled in release mode, this is always empty, because the names of the source files aren't included. Compile in debug mode to keep them.
 */
 
 // Example:

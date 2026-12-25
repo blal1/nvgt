@@ -164,6 +164,7 @@ Everything a game needs besides scripts, above all sounds, is called an asset. W
 ## Where to Go from Here
 
 * The Game Development Tutorial teaches programming from the beginning. Read it next.
+* Exercises with Solutions contains tasks for each chapter of that tutorial, from very easy ones to small games.
 * Game Programming in Practice develops complete games step by step.
 * The engine tutorials each treat one subject, such as audio, menus or networking.
 * The references describe every function and class. You don't have to read them from beginning to end, but look something up whenever you meet a name you don't know.

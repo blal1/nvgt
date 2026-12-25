@@ -10,7 +10,7 @@ Sets credentials for HTTP Basic authentication or FTP/SMTP login.
 ## Remarks:
 This method sets the credentials that will be sent with the request for authentication. It supports HTTP Basic authentication, FTP login, and SMTP authentication.
 
-HTTP Basic authentication doesn't encrypt the password. With an `http://` or `ftp://` URL anybody on the way can read it. With `https://` it is encrypted, but as this plugin doesn't check certificates it can still end up with a false server. Use the built-in http class with http_credentials for real passwords.
+HTTP Basic authentication doesn't encrypt the password. With an `http://` or `ftp://` URL anybody on the way can read it. With `https://` it is encrypted, and the certificate of the server is checked before the password is sent. Don't set ssl_verify_certificates to false in a request with a real password, because it could then end up with a false server.
 
 This method has no effect if a request is currently in progress.
 

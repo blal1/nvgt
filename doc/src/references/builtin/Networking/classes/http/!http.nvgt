@@ -8,6 +8,7 @@
 		With an https URL the connection is encrypted and the server's certificate is checked, so the request fails with a status_code of 0 if the certificate is invalid, see ssl_verify_certificates. With an http URL anybody on the way can read and change what is sent and received, so never send a password, a token or personal data that way, and don't run or trust a file downloaded with it.
 		Redirects are also followed to another server and from https to http. Credentials are only sent to the server they were given for: once a redirect leads to another scheme, host or port, the credentials and any Authorization, Proxy-Authorization and Cookie headers of the request are dropped, and they aren't used again even if a later redirect leads back. Other headers do go along, so a token in a header with a name of its own reaches the new server. Check the url property after the request if it matters where the answer came from.
 		A redirect with status 303, or with 301 or 302 in answer to a POST request, is followed with a GET request without the body, or a HEAD request if the first one was HEAD. All other redirects repeat the same request with its body. A redirect is not followed, and becomes the response, if it has no usable Location header, if it leads to anything other than http or https, or if it would send a body that was sent with https over http.
+		If you come from BGT, note that get() and post() return a bool instead of an error message, that an error is shown by status_code instead of get_last_error(), and that progress is a number from 0 to 1, or -1 if the size isn't known, instead of a bool. So a loop such as `while (h.progress)` must become `while (h.running)`.
 		For a one line blocking request, see url_get() and url_post(), which use this class. For complete control over the requests and the connection, see http_client, http_request and http_response.
 */
 
@@ -36,6 +37,7 @@ void main() {
 		if (f.active) f.write(h.response_body);
 		if (key_pressed(KEY_SPACE)) speak(round(h.progress * 100, 2) + "%");
 	}
+	if (f.active) f.write(h.response_body); // What arrived after the last turn of the loop.
 	int keep = question(filename, size_to_string(f.size) + " downloaded, keep file?");
 	f.close();
 	if (keep != 1) file_delete(filename);

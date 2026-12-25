@@ -11,3 +11,12 @@ spec::path&: this path, so calls can be chained.
 
 ## Remarks:
 The `/` operator does the same without changing either path.
+
+## Example:
+```NVGT
+void main() {
+	spec::path p("sounds/");
+	p.append("monsters/wolf.ogg");
+	alert("Path", p.to_string(spec::PATH_STYLE_UNIX)); // Displays sounds/monsters/wolf.ogg.
+}
+```

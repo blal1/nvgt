@@ -2,7 +2,9 @@
 	Get the Angelscript function signature of the function that threw the exception.
 	string get_exception_function();
 	## Returns:
-		string: the Angelscript function signature of the throwing function.
+		string: the Angelscript function signature of the throwing function, for example "void main()", or an empty string if there hasn't been any exception.
+	## Remarks:
+		Unlike the file and the line, this is also known in a game compiled in release mode, so include it in the error reports of your game.
 */
 
 // Example:

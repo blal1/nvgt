@@ -16,7 +16,7 @@
 // Example:
 void main() {
 	string text = "this is a sentence made up of many words, sort of?";
-	string[]@ elements = text.split(" ,?.", false);
+	string[]@ elements = text.replace_characters(",?.", "   ").split(" "); // Punctuation becomes spaces first.
 	int word = elements.find("sort");
 	if (word < 0) alert("Oh no not found", "Someone should probably report this if they ever see it while running an unmodified version of this example...");
 	else alert("found", "The word sort is at index " + word);

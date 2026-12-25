@@ -5,6 +5,8 @@
 		* int index: the index of the voice to get the name of.
 	## Returns:
 		string: the name of the voice, or an empty string if the index is invalid.
+	## Remarks:
+		Index 0 is normally the fallback voice that is built into NVGT, and the voices of the system follow. The index of the selected voice is in the `voice` property.
 */
 
 // Example:
@@ -14,5 +16,5 @@ void main() {
 		alert("Oh no", "Your system does not appear to have any TTS voices.");
 		exit();
 	}
-	alert("The first voice on your system is", v.get_voice_name(0));
+	alert("The selected voice is", v.get_voice_name(v.voice));
 }

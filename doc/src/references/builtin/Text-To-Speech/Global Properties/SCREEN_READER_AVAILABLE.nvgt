@@ -3,6 +3,7 @@
 	const bool SCREEN_READER_AVAILABLE;
 	## Remarks:
 		This is always true on Android and iOS. The value can change while your game runs, if the player starts or closes a screen reader.
+		To find out whether text will be spoken, `screen_reader_has_speech()` is more reliable, as it also works on phones.
 */
 
 // Example:

@@ -17,4 +17,4 @@ void main() {
 }
 ```
 
-The property is global, so it affects every connection made after it is set. Requests made with the nvgt_curl plugin don't use it, and never verify the certificate of a web server.
+The property is global, so it affects every connection made after it is set. Requests made with the nvgt_curl plugin don't use it. They check certificates too, unless the ssl_verify_certificates property of the internet_request object is set to false.

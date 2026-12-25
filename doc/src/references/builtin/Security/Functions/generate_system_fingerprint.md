@@ -16,6 +16,10 @@ The same computer gives the same result each time, until one of these things cha
 
 It isn't guaranteed to be unique either. Two computers of the same model whose disks were copied from the same image can give the same result.
 
+This function takes the place of generate_computer_id from BGT, but it doesn't return the same identifiers.
+
+The page Registration Keys and Protecting a Game shows how to make a shorter code from the result, and what to think about before you tie a license to a computer.
+
 Don't rely on it as a protection. The function runs on the computer of the player, who can change the information it is based on or modify the game. Also, it is not a secret, so it must not be used as an encryption key or as a password.
 
 It identifies a person's computer, so tell your players if your game sends it to a server. Always pass an application_id, so that the identifier can't be compared with those of other games.

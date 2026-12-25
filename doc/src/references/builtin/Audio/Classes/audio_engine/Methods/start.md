@@ -8,3 +8,5 @@ bool: true if the engine started.
 
 ## Remarks:
 Engines start automatically unless AUDIO_ENGINE_NO_AUTO_START was passed to their constructor, or `stop()` was called.
+
+An engine created with AUDIO_ENGINE_NO_DEVICE has nothing to start. This returns false for it, and `read()` keeps working as before.

@@ -1,6 +1,8 @@
 /**
 	The number of the line being executed.
 	const int SCRIPT_CURRENT_LINE;
+	## Remarks:
+		In a game compiled in release mode, this is 0, because line numbers aren't included.
 */
 
 // Example:

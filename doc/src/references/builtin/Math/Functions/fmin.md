@@ -22,7 +22,7 @@ Special cases:
 * fmin(NaN, x) = x
 * fmin(NaN, NaN) = NaN
 
-This differs from choosing with a comparison such as `a > b ? a : b`, whose result with NaN depends on the order of the arguments.
+This differs from choosing with a comparison such as `a < b ? a : b`, whose result with NaN depends on the order of the arguments.
 
 ## Example
 ```NVGT

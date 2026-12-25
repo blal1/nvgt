@@ -23,7 +23,6 @@ void main() {
 	game_window@ win = get_window();
 	if (win is null) @win = show_window("Tinted button");
 	win.render_graphic(button, 10, 10);
-	win.update_surface();
-	wait(2000);
+	wait(2000); // This also shows what was drawn.
 }
 ```

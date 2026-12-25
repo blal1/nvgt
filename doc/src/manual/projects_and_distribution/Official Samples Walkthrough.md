@@ -15,6 +15,15 @@ NVGT comes with a set of small sample programs. They are found in the folder `ex
 * **sqlite_pack** stores files in an encrypted database.
 * **sound environment example** simulates a room with walls of different materials.
 
+There are also four complete games. They need no sound files, and each is explained step by step on a page of its own:
+
+* **card_game** is a card game against the computer, see Card Game Project.
+* **rhythm_game** lets you repeat drum rhythms in time, see Rhythm Game Project.
+* **racing_game** is a car race with three opponents, see Racing Game Project.
+* **text_adventure** is a story that you control by typing commands, see Text Adventure and Interactive Fiction Project.
+
+Each of these games contains tests of its rules, which run without a window: `nvgt card_game.nvgt -- test`.
+
 Some samples use includes from the folder `extra/includes`. These are not part of the includes that every script can use. The samples find them through a relative path such as `../includes/dialog.nvgt`, so keep the two folders next to each other. To use one of these includes in your own project, copy it into the folder of your script and write `#include "dialog.nvgt"`.
 
 ---
@@ -581,4 +590,4 @@ Without `wait`, the program would not receive any key presses, and would keep th
 
 ## Next Steps
 
-These samples are only a few dozen lines long, and each shows one thing. For complete games with explanations, see the other tutorials in this section.
+Apart from the four games, these samples are only a few dozen lines long, and each shows one thing. For complete games with explanations, see the other tutorials in this section.

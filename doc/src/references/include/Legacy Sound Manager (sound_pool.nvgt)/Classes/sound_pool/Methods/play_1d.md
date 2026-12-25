@@ -19,3 +19,25 @@ int: the slot of the sound, or -1 if the sound could not be loaded or no slot is
 Unlike `play_2d()` and `play_3d()`, this method never returns -2. A sound that does not loop is played even when it is further away than `max_distance`.
 
 A looping sound that is too far away to be heard still gets a slot, and starts when the listener comes into range.
+
+## Example:
+```NVGT
+#include "sound_pool.nvgt"
+
+void main() {
+	show_window("Corridor");
+	sound_pool pool;
+	int x = 0;
+	int clock = pool.play_1d("clock.ogg", x, 12, true); // 12 tiles to the right.
+	if (clock < 0) {
+		alert("Error", "clock.ogg could not be played.");
+		return;
+	}
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		if (key_pressed(KEY_LEFT)) x--;
+		if (key_pressed(KEY_RIGHT)) x++;
+		pool.update_listener_1d(x);
+	}
+}
+```

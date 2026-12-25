@@ -68,6 +68,10 @@ A plural rule returns the name of the form for a number. Rules for whole numbers
 ## Remarks
 Language codes are not case sensitive, and `pt_BR` is the same as `pt-BR`.
 
+A text is looked for in the current language, then in the same language without its region, then in the fallback language. A file for `fr-CA` therefore only needs the texts that differ from those in `fr`, if both are loaded.
+
+The tutorial Translating Your Game leads through a whole translation, including numbers, dates and a program that checks the files of translators.
+
 Languages order words differently, so don't join a sentence from several translated parts. Use one text with parameters.
 
 The texts work with every include, for example `menu.add_item(tr("menu.start"), "start")`. After changing the language, menus and forms that already exist must be created again.

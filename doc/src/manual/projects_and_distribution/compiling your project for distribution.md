@@ -37,7 +37,7 @@ nvgt -C mygame.nvgt
 nvgt -c -p linux mygame.nvgt
 ```
 
-The first command makes a release build, the second a debug build, and the third a release build for Linux. All of the arguments are listed in Toolkit Configuration.
+The first command makes a release build, the second a debug build, and the third a release build for Linux. After `-p` you can write windows, windows_arm64, linux, linux_arm64, mac, android or ios. All of the arguments are listed in Toolkit Configuration.
 
 When it's done, NVGT tells you where it saved the result, normally beside the script and with the same name.
 
@@ -114,7 +114,7 @@ Current systems may warn about programs from unknown developers, or refuse to st
 * macOS and iOS: NVGT doesn't sign applications. Use Apple's tools for it.
 * Windows: signing is optional. If you have a certificate, `prepack_command_windows` can sign the executable before it's packaged.
 
-Compiling for Android requires parts of the Android SDK (aapt2, zipalign, apksigner and the android.jar file of a platform) and Java. The options that begin with android in Toolkit Configuration tell NVGT where to find them.
+Compiling for Android requires parts of the Android SDK (aapt2, zipalign, apksigner and the android.jar file of a platform) and Java. The options that begin with android in Toolkit Configuration tell NVGT where to find them. NVGT also looks for the tools in a directory called android-tools inside its own directory.
 
 ## Libraries
 NVGT itself needs no other libraries to run a game. Only plugins do. For each `#pragma plugin` line in your scripts, the bundler copies the library of the plugin and those that it depends on. You don't need to list anything.
@@ -155,7 +155,7 @@ void main() {
 1. Make a release build.
 2. Copy the package to another directory, or better to another computer without NVGT, and extract it there. A forgotten asset isn't noticed on your own computer if the script finds the file in your project directory.
 3. Start the game and play through all of its parts, especially those that load a sound for the first time.
-4. Check that saving works. Players may put the game in a directory that they can't write to, so save in a directory of your own inside `DIRECTORY_APPDATA` rather than beside the program.
+4. Check that saving works. Players may put the game in a directory that they can't write to, so save in a directory of your own rather than beside the program. `DIRECTORY_PREFERENCES("My Company", "My Game")` returns one that is right for the system the game is running on.
 5. Read the documents in the bundle once, and check the version number.
 
 ## Crediting open source libraries

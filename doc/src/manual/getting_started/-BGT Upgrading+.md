@@ -61,6 +61,10 @@ These are the most important differences, because the script compiles and then d
 * `calendar.diff_days` and the other diff methods return whole numbers without a sign, except `diff_years`. To know which date is first, compare the objects with `<`.
 * `get` of a dictionary changes the variable even if the key doesn't exist: a number becomes 0 and a string empty. In BGT the variable kept its value. If it holds a default that you want to keep, pass it a second time, as in `settings.get("volume", volume, volume)`.
 * `get_keys` of a dictionary returns the keys in no particular order. If you relied on the order, sort them or keep an array.
+* `force` changes the elapsed time of a timer but leaves a paused timer paused. In BGT it also resumed the timer. Call `resume` after it, or `restart`, which does both things: it sets the time to 0 and lets the timer run.
+* `calendar.set` throws an exception if the date is impossible, for example month 13, and otherwise returns the calendar itself. In BGT it returned false.
+* `add_years` on February 29 gives February 28 if the new year has no such day. In BGT the result was March 1.
+* `find_files("")` and `find_directories("")` find nothing. BGT treated the empty text like `"*"`, so pass the asterisk yourself.
 * `get_characters` returns UTF-8, so an accented letter is longer than one byte.
 * A sound's default volume scale is the same, 0 to -100, but `position`, `length` and the timer's `elapsed` are whole numbers, and a time before zero can't be represented in the first two. In `sound.length - 5000`, the result for a sound shorter than 5 seconds is a huge number.
 * Reading beyond the end of an array throws the exception "Index out of bounds", and an exception that isn't caught ends the script.
@@ -217,7 +221,7 @@ The following are provided by compat, and became methods of the string:
 * string_is_lower_case, string_is_upper_case: `is_lower`, `is_upper`.
 * string_left(text, n): `text.substr(0, n)`.
 * string_len: `length`.
-* string_mid(text, start, n): `text.substr(start - 1, n)`. BGT counted from 1, methods count from 0.
+* string_mid(text, start, n): `text.substr(start - 1, n)`. BGT counted from 1, methods count from 0. With a count below 0 you get the rest of the text, also from the compat version, where BGT gave an empty string.
 * string_replace: `replace`.
 * string_reverse: `reverse_bytes`, or `reverse` if the text may contain accented letters.
 * string_right(text, n): `text.slice(-n)`.
@@ -229,12 +233,14 @@ The following are provided by compat, and became methods of the string:
 
 Methods that aren't mentioned have the same name and purpose.
 
+A few functions and methods that returned true or false in BGT return nothing now, because they can't fail: `wait`, `mouse_update`, `uninstall_keyhook`, `start_profiling`, `stop_profiling`, `set_sound_master_volume`, `assert`, `set` and `delete_all` of a dictionary, `force` and `restart` of a timer, `reset` of a calendar and of a tone_synth, and `destroy` and `set_bandwidth_limits` of a network. If your script tests the result, as in `if (!data.set("score", 5))`, the compiler reports it. Remove the test and keep the call.
+
 * array: `get_size` is gone; use `length()`, or `size()`. `sort_ascending` and `sort_descending` can be called without arguments. `sort` sorts with a comparison function of your own.
 * calendar: see above for `weekday` and the diff methods. `reset` returns nothing.
 * combination: the same, and it can also generate combinations of several sizes.
 * dictionary: the same, plus access with `[]`.
 * file: `reached_end` is now `eof` and `position` is now `pos`. Reading with `read()` without an argument returns everything up to the end.
-* http: replaced by a different object. `get` and `post` only start the request and return whether that worked. `running` and `complete` tell the state, `progress` is a number from 0 to 1, or -1 if the server didn't say how much it sends, `request` returns the text received since it was last called, `status_code` replaces `return_code`, and `response_headers` replaces `headers`.
+* http: replaced by a different object. `get` and `post` only start the request and return whether that worked. `running` and `complete` tell the state, `progress` is a number from 0 to 1, or -1 if the server didn't say how much it sends, `request` returns the text received since it was last called, `status_code` replaces `return_code`, and `response_headers` replaces `headers`. For `get_headers`, which asked only for the headers of an address, use `head`.
 * instance: in instance.nvgt, which compat includes. Same property `is_already_running`.
 * joystick: only devices that are recognized as gamepads are found. The buttons have a fixed meaning, which is listed in Key Codes and Constants, and the directional pad is usually reported as four buttons rather than as a point of view control. `x` and `y` are the left stick, `r_x` and `r_y` the right stick, `slider_1` and `slider_2` the triggers. `pov_1` to `pov_4` contain a combination of 1 for up, 2 for right, 4 for down and 8 for left instead of an angle. The velocity, acceleration and force properties exist but don't deliver anything useful. New is vibration.
 * library: `call` returns a `var` with the result instead of a dictionary.
@@ -244,7 +250,7 @@ Methods that aren't mentioned have the same name and purpose.
 * settings: in settings.nvgt, which compat includes. It writes a file instead of using the Windows registry, by default in INI format, and can also store booleans. Values stored by the BGT version of your game are not found. Setting a value again only needs `write_number` or `write_string`.
 * sound: `load_from_memory` is now `load_memory`. `pitch_lower_limit` always returns 0. `sample_rate`, `channels` and `bits` are gone; call `get_data_format`. `load` decodes the whole file into memory and returns before this is finished; `stream` reads the file while playing, which is good for long music.
 * string: `get_size` is gone; use `length()`.
-* timer: `force`, `restart`, `pause`, `resume`, `running` and `elapsed` are the same. `elapsed` can be assigned to. The constructor can take the initial time and the unit, for example seconds.
+* timer: `restart`, `pause`, `resume`, `running` and `elapsed` are the same. `force` is the same for a running timer, see above for a paused one. `elapsed` can be assigned to. The constructor can take the initial time and the unit, for example seconds.
 * tone_synth: the reverb properties are gone, and the frequency methods take one number instead of a text with several.
 * tts_voice: `refresh_voice_list` is now `refresh`, and `active` is gone. `rate`, `pitch` and `volume` have the same scales.
 * vector: the same with many more operations.
@@ -279,6 +285,16 @@ Letters, digits, function keys, arrows and most others are the same. These have 
 * KEY_NUMPAD0 to KEY_NUMPAD9: KEY_NUMPAD_0 to KEY_NUMPAD_9
 * KEY_NUMPADENTER: KEY_NUMPAD_ENTER
 * KEY_ADD, KEY_SUBTRACT, KEY_MULTIPLY, KEY_DIVIDE and KEY_DECIMAL: KEY_NUMPAD_PLUS, KEY_NUMPAD_MINUS, KEY_NUMPAD_MULTIPLY, KEY_NUMPAD_DIVIDE and KEY_NUMPAD_PERIOD
+* KEY_NUMPADCOMMA and KEY_NUMPADEQUALS: KEY_NUMPAD_COMMA and KEY_NUMPAD_EQUALS
+* KEY_SYSRQ: KEY_SYSREQ
+* KEY_PLAYPAUSE, KEY_MEDIASTOP, KEY_PREVTRACK, KEY_NEXTTRACK and KEY_MEDIASELECT: KEY_MEDIA_PLAY, KEY_MEDIA_STOP, KEY_MEDIA_PREVIOUS_TRACK, KEY_MEDIA_NEXT_TRACK and KEY_MEDIA_SELECT
+* KEY_WEBHOME, KEY_WEBSEARCH, KEY_WEBFAVORITES, KEY_WEBREFRESH, KEY_WEBSTOP, KEY_WEBFORWARD and KEY_WEBBACK: KEY_AC_HOME, KEY_AC_SEARCH, KEY_AC_BOOKMARKS, KEY_AC_REFRESH, KEY_AC_STOP, KEY_AC_FORWARD and KEY_AC_BACK
+
+These names have no version in compat, so a script that uses them must be changed:
+
+* KEY_OEM_102, the additional key beside the left shift key of many European keyboards: KEY_NONUSBACKSLASH.
+* KEY_KANA, KEY_KANJI, KEY_CONVERT, KEY_NOCONVERT, KEY_YEN, KEY_ABNT_C1, KEY_ABNT_C2 and KEY_AX, found on Japanese and Brazilian keyboards: look among KEY_INTERNATIONAL1 to KEY_INTERNATIONAL9 and KEY_LANG1 to KEY_LANG9. Print what `keys_pressed` returns to learn which one a key is.
+* KEY_CALCULATOR, KEY_MAIL, KEY_MYCOMPUTER, KEY_WAKE, KEY_AT, KEY_COLON, KEY_UNDERLINE and KEY_UNLABELED: gone.
 
 The complete list, including the media keys, is in Key Codes and Constants.
 

@@ -12,3 +12,22 @@ int: the slot of the sound, -1 if the sound could not be loaded or no slot is fr
 
 ## Remarks:
 See `play_extended()`.
+
+## Example:
+```NVGT
+#include "sound_pool.nvgt"
+
+void main() {
+	show_window("Waterfall");
+	sound_pool pool;
+	float height = 0;
+	// The water falls 10 tiles ahead, from a height of 20 down to the ground.
+	pool.play_extended_3d("waterfall.ogg", 0, 0, height, 0, 10, 0, 0, 1, 1, 0, 0, 0, 20, true, 0, 0, 0, 100);
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		if (key_pressed(KEY_PAGEUP)) height++; // Up to 20, the sound stays level with you. Then it is below.
+		if (key_pressed(KEY_PAGEDOWN) and height > 0) height--;
+		pool.update_listener_3d(0, 0, height);
+	}
+}
+```

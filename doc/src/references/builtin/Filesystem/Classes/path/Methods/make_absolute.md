@@ -9,3 +9,12 @@ Make the path absolute by resolving it against a base path, if it is relative.
 
 ## Returns:
 spec::path&: this path, so calls can be chained.
+
+## Example:
+```NVGT
+void main() {
+	spec::path p("levels/cave.map");
+	p.make_absolute();
+	alert("Path", p.to_string()); // Begins with the current directory.
+}
+```

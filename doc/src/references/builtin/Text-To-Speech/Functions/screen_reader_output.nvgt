@@ -6,6 +6,8 @@
 		* bool interrupt = true: whether to interrupt speech that is still in progress. If false, the text is spoken after it.
 	## Returns:
 		bool: true if the function succeeded, false otherwise.
+	## Remarks:
+		On Android and iOS this is the same as `screen_reader_speak()`, because braille output is not supported there.
 */
 
 // Example:

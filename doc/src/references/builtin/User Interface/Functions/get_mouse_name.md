@@ -15,6 +15,7 @@ Use this function in conjunction with `get_mice()` to identify specific mouse de
 ## Example:
 ```NVGT
 void main() {
+	show_window("Mice"); // Without a window, the list is always empty.
 	uint[]@ mice = get_mice();
 	if (mice.length() == 0) {
 		alert("Info", "No mice detected.");

@@ -2,7 +2,9 @@
 	Get the line an exception occurred on.
 	int get_exception_line();
 	## Returns:
-		int: the line number the exception occurred on.
+		int: the line number the exception occurred on, or -1 if there hasn't been any exception.
+	## Remarks:
+		In a game compiled in release mode, this returns 0, because line numbers aren't included. Compile in debug mode to keep them.
 */
 
 // Example:

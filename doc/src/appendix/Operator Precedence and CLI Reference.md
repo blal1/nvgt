@@ -138,6 +138,28 @@ nvgt -c -p linux mygame.nvgt
 
 The first command makes a release build, the second a debug build, and the third a Linux build from any system. Compiling for a platform requires its stub, a file named nvgt_ followed by the platform's name and .bin in the stub directory of the NVGT installation. See Compiling your Project for Distribution.
 
+### Words for Conditional Compilation
+
+Lines between `#if word` and `#endif` are only compiled if the word is defined, and those between `#if_not word` and `#endif` only if it isn't. You can define your own words with `#define word`. NVGT defines these:
+
+* `windows`, `linux`, `mac`, `android` or `ios`: the platform that you compile for, or the one you are using if you just run the script.
+* `arm64`: the platform is windows_arm64 or linux_arm64. The words `windows` or `linux` are then defined too, and so is the full name.
+* `desktop` or `mobile`: `mobile` means Android and iOS, `desktop` everything else.
+* `include`: the file is being included by another script. A file can use `#if_not include` around a `main` function that tests it, which is then ignored by the scripts that include it.
+* `plugin_` followed by a name, such as `plugin_nvgt_curl`: a `#pragma plugin` line earlier in the script has loaded this plugin.
+
+```NVGT
+#pragma console
+void main() {
+	#if desktop
+	println("Use the arrow keys to move.");
+	#endif
+	#if mobile
+	println("Swipe to move.");
+	#endif
+}
+```
+
 ### Bundling Assets
 
 ```

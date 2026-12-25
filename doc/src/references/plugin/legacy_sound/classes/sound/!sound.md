@@ -17,6 +17,7 @@ The sound class of the legacy_sound plugin. It replaces the built-in class of th
 * `bool seek(float position);`: move to a position in milliseconds.
 * `const bool active;`, `const bool playing;` and `const bool paused;`: the state of the sound.
 * `const float length;` and `const float position;`: in milliseconds, or -1 if not available. The position is also -1 at the very beginning of a sound.
+* `void set_length(float length = 0.0);`: set what the `length` property returns, in milliseconds, for sounds whose length can't be found out, such as those that arrive in parts. This doesn't change how long the sound plays. 0 returns to the real length, and negative values are ignored.
 * `const string loaded_filename;`: the file that is loaded.
 
 ## Volume, pan and pitch

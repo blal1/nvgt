@@ -3,6 +3,8 @@
 	bool is_debugger_present();
 	## Returns:
 		bool: true if a debugger is present, false otherwise.
+	## Remarks:
+		This is about debuggers for native programs, such as those of Visual Studio. It returns false if the script runs in the script debugger of NVGT, started with `nvgt -d`.
 */
 
 // Example:

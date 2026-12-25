@@ -27,9 +27,23 @@ These can be changed:
 
 ## Example
 ```NVGT
-// Move with the left thumb while using gestures with the right one.
-touch_joystick_interface stick(touch, 0, 0.5, 0, 1);
-stick.set_keys(KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN);
-touch.add_touch_interface(stick);
-touch.add_touch_interface(touch_gesture_keyboard_interface(touch, {{"single_tap1f", KEY_SPACE}}, 0.5, 1, 0, 1));
+#include "touch_gestures.nvgt"
+#include "speech.nvgt"
+
+touch_gesture_manager touch;
+
+void main() {
+	show_window("Example");
+	// Move with the left thumb while using gestures with the right one.
+	touch_joystick_interface stick(touch, 0, 0.5, 0, 1);
+	stick.set_keys(KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN);
+	touch.add_touch_interface(stick);
+	touch.add_touch_interface(touch_gesture_keyboard_interface(touch, {{"single_tap1f", KEY_SPACE}}, 0.5, 1, 0, 1));
+	while (!key_pressed(KEY_ESCAPE) and !key_pressed(KEY_AC_BACK)) {
+		wait(5);
+		touch.monitor();
+		int[]@ keys = keys_pressed();
+		for (uint i = 0; i < keys.length(); i++) speak(get_key_name(keys[i]));
+	}
+}
 ```

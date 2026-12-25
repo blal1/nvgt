@@ -15,6 +15,7 @@ Use this function in conjunction with `get_keyboards()` to identify specific key
 ## Example:
 ```NVGT
 void main() {
+	show_window("Keyboards"); // Without a window, the list is always empty.
 	uint[]@ keyboards = get_keyboards();
 	if (keyboards.length() == 0) {
 		alert("Info", "No keyboards detected.");

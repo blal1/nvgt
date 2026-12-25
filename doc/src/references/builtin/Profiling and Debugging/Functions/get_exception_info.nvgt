@@ -1,8 +1,11 @@
 /**
-	Get informative information about an exception, for example "index-out-of-bounds".
+	Get the message of the last exception, for example "Index out of bounds".
 	string get_exception_info();
 	## Returns:
-		string: information about the exception currently being caught.
+		string: the message of the last exception that was caught, or an empty string if there hasn't been any.
+	## Remarks:
+		For an exception that a script has thrown, this is the text that was given to `throw()`.
+		The value remains after the `catch` block, until another exception replaces it. This means that you can't use it to find out whether an error has just happened. If the code in your `catch` block could cause an exception too, store the message in a variable first.
 */
 
 // Example:

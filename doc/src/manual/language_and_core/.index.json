@@ -1,6 +1,9 @@
 [
 	["-Game Development Tutorial.md", "Game Development Tutorial"],
+	["Exercises with Solutions.md", "Exercises with Solutions"],
 	["AngelScript Language Reference.md", "AngelScript Language Reference"],
+	["Language Quick Reference.md", "Language Quick Reference"],
+	["Object Oriented Programming for Games.md", "Object Oriented Programming for Games"],
 	["Memory Management Information.md", "Memory Management Information"],
 	["Concurrency Tutorial.md", "Concurrency Tutorial"],
 	["Subscripting Tutorial.md", "Subscripting Tutorial"],

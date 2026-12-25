@@ -5,7 +5,7 @@
 	## Arguments:
 		* float x, float y, float z (1): the new position.
 		* const vector&in position (2): the new position.
-		* uint listener_index = 0: the listener to move. Most games only use listener 0.
+		* uint listener_index = 0: the listener to move. An engine has exactly one, so leave this at 0.
 	## Returns:
 		bool: true if the listener was moved, false if the sound system couldn't be started.
 	## Remarks:

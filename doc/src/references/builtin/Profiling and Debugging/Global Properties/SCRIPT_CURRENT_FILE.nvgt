@@ -1,6 +1,8 @@
 /**
 	The path of the source file that the code being executed is in.
 	const string SCRIPT_CURRENT_FILE;
+	## Remarks:
+		In a game compiled in release mode, this is an empty string. Don't use it to find the files of your game, relative paths work in both cases.
 */
 
 // Example:

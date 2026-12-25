@@ -14,3 +14,25 @@ bool: true if the values were changed, false if the slot is not in use.
 
 ## Remarks:
 Use this to make something audible over a longer or shorter distance than the rest of the map. For example, a volume step below that of the pool makes a sound fade less with distance.
+
+If the pool has a `max_distance`, it applies to this sound as well, whatever its volume step. In addition, a sound is silent from a distance of 50 units on, see `volume_step`.
+
+## Example:
+```NVGT
+#include "sound_pool.nvgt"
+
+void main() {
+	show_window("Lighthouse");
+	sound_pool pool;
+	int y = 0;
+	int horn = pool.play_2d("foghorn.ogg", 0, y, 0, 40, true);
+	pool.update_sound_positioning_values(horn, -1, 0.3); // Audible from far away.
+	pool.play_2d("seagull.ogg", 0, y, 5, 10, true); // This one fades as usual.
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		if (key_pressed(KEY_UP)) y++;
+		if (key_pressed(KEY_DOWN)) y--;
+		pool.update_listener_2d(0, y);
+	}
+}
+```

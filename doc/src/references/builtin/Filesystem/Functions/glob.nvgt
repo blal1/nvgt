@@ -15,6 +15,7 @@
 		* [set] matches any characters between the brackets
 		* [!set] matches any characters that are not listed between the brackets
 		* `\*, \[, \] etc` exactly match a special character usually used as part of the glob expression
+		Uppercase and lowercase letters are distinguished on all systems, even on Windows, unless you pass GLOB_CASELESS. The find_files function behaves differently in this respect.
 		There is no guarantee that the items returned will appear in any particular order in the array.
 		Each result starts with the path that was given in the pattern, so it can be used directly to open the file, and directories end with a separator. The find_files and find_directories functions return only names instead.
 		The following glob_options constants are defined. To combine several of them, write `glob_options(GLOB_IGNORE_HIDDEN | GLOB_CASELESS)`.

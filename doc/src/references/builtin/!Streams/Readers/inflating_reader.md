@@ -19,6 +19,8 @@ Inflating means decompressing, and deflating means compressing. The format must 
 
 If the data is damaged or isn't compressed data at all, reading fails: you receive an empty string and the fail property becomes true.
 
+The fail property is also true when you have simply reached the end. To tell the two cases apart, look at the bad property after the last read: it is only true if the data is damaged or incomplete.
+
 Since the data is decompressed as you read it, you can process a compressed file that would be too big to hold in memory. Be careful with data that comes from other people: a few kilobytes can decompress to gigabytes. Read it in pieces and stop when you have received more than you expect, instead of calling read without an argument.
 
 ## Example:

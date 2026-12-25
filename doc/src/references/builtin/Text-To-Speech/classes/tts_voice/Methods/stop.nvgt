@@ -3,6 +3,8 @@
 	bool tts_voice::stop();
 	## Returns:
 		bool: true if the voice was successfully stopped, false otherwise.
+	## Remarks:
+		Texts that are still waiting for their turn are discarded as well.
 */
 
 // Example:

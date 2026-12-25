@@ -34,4 +34,6 @@ The user moves between the buttons with tab or the arrow keys, and presses enter
 
 If there is no game window, one is created for the dialog and destroyed afterwards. If the window is hidden, it's shown during the dialog.
 
-The functions block your program until the dialog is closed.
+The functions block your program until the dialog is closed. To keep something running meanwhile, such as a network connection or a `touch_gesture_manager`, assign a function to `audioform_default_background_callback` before you open the dialog.
+
+`virtual_input_box` doesn't open the on-screen keyboard of a phone. Use the built-in `input_box` there.

@@ -198,7 +198,7 @@ void main() {
 
 A diagonal step is longer than a straight one, so its cost is multiplied by about 1.414, the square root of 2.
 
-The pathfinder doesn't check the corners. If there is a wall to the north and another one to the east, a path can still slip through between them to the northeast. If that isn't possible in your game, leave diagonals off.
+The pathfinder doesn't check the corners. If there is a wall to the north and another one to the east, a path can still slip through between them to the northeast. If that isn't possible in your game, leave diagonals off, or forbid such steps with an advanced callback, as shown further down.
 
 ## Caching and Changing Maps
 
@@ -298,6 +298,79 @@ void main() {
 ```
 
 The callback is asked about every single step, because a tile can have a different answer for each direction. In an open area, this means several times as many calls as with the simple callback. Use this type only if you need the parent.
+
+### No Cutting of Corners
+
+With the parent you can also recognize diagonal steps, because both x and y differ from it. This callback allows them only if the two tiles beside the step are free:
+
+```NVGT
+string[] map = {
+	"...",
+	".#.",
+	"..#"
+};
+
+bool is_wall(int x, int y) {
+	if (y < 0 or y >= int(map.length()) or x < 0 or x >= int(map[y].length())) return true;
+	return map[y].substr(x, 1) == "#";
+}
+
+int careful_callback(int x, int y, int z, int parent_x, int parent_y, int parent_z, any@ data) {
+	if (z != 0 or is_wall(x, y)) return 10;
+	if (x != parent_x and y != parent_y and (is_wall(x, parent_y) or is_wall(parent_x, y))) return 10;
+	return 0;
+}
+
+void main() {
+	pathfinder pf(1024, false);
+	pf.allow_diagonals = true;
+	pf.set_callback_function(careful_callback);
+	alert("Around the walls", pf.find(1, 2, 0, 2, 1, 0).length() + " steps"); // 6 steps instead of 1
+}
+```
+
+### Side Scrollers
+
+In a side scroller, y is the height, and gravity decides which steps are possible. A character can fall down, but only climbs up where there is a ladder, and can't walk sideways while in the air. All of this depends on the direction, so it is another case for the parent:
+
+```NVGT
+// Written from the top down, so the last string has a y of 0. H is a ladder.
+string[] level = {
+	"..........",
+	".....H....",
+	"#####H###.",
+	".....H#...",
+	"##########"
+};
+
+string tile_at(int x, int y) {
+	int row = int(level.length()) - 1 - y;
+	if (row < 0 or row >= int(level.length()) or x < 0 or x >= int(level[row].length())) return "#";
+	return level[row].substr(x, 1);
+}
+
+int walker_callback(int x, int y, int z, int parent_x, int parent_y, int parent_z, any@ data) {
+	if (z != 0 or tile_at(x, y) == "#") return 10;
+	if (y > parent_y) { // Up, which is only possible on a ladder.
+		bool climbing = tile_at(x, y) == "H" or tile_at(parent_x, parent_y) == "H";
+		return climbing ? 1 : 10;
+	}
+	if (y == parent_y) { // To the side, which needs something to stand on.
+		bool standing = tile_at(parent_x, parent_y - 1) != "." or tile_at(parent_x, parent_y) == "H";
+		if (!standing) return 10;
+	}
+	return 0; // Down, by the ladder or by falling.
+}
+
+void main() {
+	pathfinder pf(1024, false);
+	pf.set_callback_function(walker_callback);
+	alert("There", pf.find(0, 1, 0, 9, 1, 0).length() + " steps"); // 13 steps: up the ladder, along the floor and down through the gap
+	alert("And back", pf.find(9, 1, 0, 0, 1, 0).length() + " steps"); // 0 steps, nobody can jump up through the gap
+}
+```
+
+If your characters can jump, add that as a rule too, for example by allowing a step up when the tile below the parent is solid. Remember that the pathfinder only thinks in single steps. It has no memory of how many tiles the character has already risen, so a jump of three tiles can't be limited in this way.
 
 ## Desperation Factor
 

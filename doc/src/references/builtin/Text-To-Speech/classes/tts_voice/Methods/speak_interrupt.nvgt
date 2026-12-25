@@ -5,6 +5,8 @@
 		* const string&in text: the text to speak.
 	## Returns:
 		bool: true if the speech was generated successfully, false otherwise.
+	## Remarks:
+		This is the same as calling `speak()` with true as the second argument. Texts that are still waiting for their turn are discarded.
 */
 
 // Example:

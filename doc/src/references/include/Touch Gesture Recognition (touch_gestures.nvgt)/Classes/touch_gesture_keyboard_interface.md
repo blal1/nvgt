@@ -23,12 +23,26 @@ Taps are only delayed when a gesture starting with more taps is mapped for the s
 
 ## Example
 ```NVGT
-touch.add_touch_interface(touch_gesture_keyboard_interface(touch, {
-	{"swipe_left1f", KEY_LEFT},
-	{"swipe_right1f", KEY_RIGHT},
-	{"double_tap1f", KEY_RETURN},
-	{"long_press1f", KEY_SPACE}, // Held down for as long as the finger is.
-	{"pinch_in2f", KEY_MINUS},
-	{"circle_clockwise1f", KEY_R}
-}));
+#include "touch_gestures.nvgt"
+#include "speech.nvgt"
+
+touch_gesture_manager touch;
+
+void main() {
+	show_window("Example");
+	touch.add_touch_interface(touch_gesture_keyboard_interface(touch, {
+		{"swipe_left1f", KEY_LEFT},
+		{"swipe_right1f", KEY_RIGHT},
+		{"double_tap1f", KEY_RETURN},
+		{"long_press1f", KEY_SPACE}, // Held down for as long as the finger is.
+		{"pinch_in2f", KEY_MINUS},
+		{"circle_clockwise1f", KEY_R}
+	}));
+	while (!key_pressed(KEY_ESCAPE) and !key_pressed(KEY_AC_BACK)) {
+		wait(5);
+		touch.monitor();
+		int[]@ keys = keys_pressed();
+		for (uint i = 0; i < keys.length(); i++) speak(get_key_name(keys[i]));
+	}
+}
 ```

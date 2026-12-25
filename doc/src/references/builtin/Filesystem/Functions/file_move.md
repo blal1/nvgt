@@ -18,6 +18,8 @@ The operation may fail if:
 * You lack permissions to read the source or write to the destination
 * The destination already exists. This function never replaces a file: delete the old one first if this is what you want.
 
+A directory can be moved or renamed in the same way.
+
 For copying a file while keeping the original, use `file_copy()` instead.
 
 ## Example:

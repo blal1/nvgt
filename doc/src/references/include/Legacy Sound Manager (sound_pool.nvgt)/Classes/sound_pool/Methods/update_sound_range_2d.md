@@ -12,3 +12,20 @@ bool: true if the range was changed, false if the slot is not in use.
 
 ## Remarks:
 See `play_extended()` for what a range does. The ranges for the other directions are set to 0.
+
+## Example:
+```NVGT
+#include "sound_pool.nvgt"
+
+void main() {
+	show_window("Spreading fire");
+	sound_pool pool;
+	int size = 0;
+	int fire = pool.play_2d("fire.ogg", 0, 0, 10, 10, true);
+	while (size < 12) {
+		wait(500);
+		size++;
+		pool.update_sound_range_2d(fire, size, size, size, size);
+	}
+}
+```

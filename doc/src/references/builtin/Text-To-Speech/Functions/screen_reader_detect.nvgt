@@ -3,6 +3,8 @@
 	string screen_reader_detect();
 	## Returns:
 		string: the name of the active screen reader, or a blank string if none was found.
+	## Remarks:
+		The names are those that the speech library or the system uses, for example NVDA on Windows and VoiceOver on iOS. On Android it is the internal identifier of the accessibility service rather than a name. Show the result to the player or write it to a log, but don't make your game depend on particular names. Use `screen_reader_has_speech()` to decide whether to speak.
 */
 
 // Example:

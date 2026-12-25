@@ -1,2 +1,8 @@
 # Getting Started
-Welcome to the Nonvisual Gaming Toolkit! This user manual contains all of the information you will need to get up and running using this powerful engine! whether you are new at programming, someone who used to create games using the Blastbay Game Toolkit or an advanced programmer who just wants an easy, no-hassle method of creating games, you're sure to find what you need in this manual to not only get up and running, but to also develop some confidence in it's usage.
+Welcome to the Nonvisual Gaming Toolkit! The pages of this section get you from the installation to your first running script:
+
+* Fresh Start explains how to install NVGT, choose an editor, and write and run your first scripts. Begin here, whether you are new to programming or not.
+* Upgrading from BGT is for those who have games or experience from the Blastbay Gaming Toolkit.
+* Toolkit Configuration lists all options, command line arguments and directives. You can skip it at first and come back when you need one.
+
+After Fresh Start, the Game Development Tutorial teaches programming from the beginning. If you already program, the AngelScript Language Reference tells you what is particular about this language.

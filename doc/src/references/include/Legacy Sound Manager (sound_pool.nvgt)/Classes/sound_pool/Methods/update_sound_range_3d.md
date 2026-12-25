@@ -12,4 +12,6 @@ Change the area that a sound covers in a world with 3 dimensions.
 bool: true if the range was changed, false if the slot is not in use.
 
 ## Remarks:
-See `play_extended()` for what a range does.
+See `play_extended()` for what a range does, and `update_sound_range_2d()` for an example.
+
+If you want to change both the position and the range of a sound, pass false for update_sound here and then call `update_sound_3d()`. Otherwise the sound is heard at a wrong place for a moment.

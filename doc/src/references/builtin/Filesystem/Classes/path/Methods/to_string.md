@@ -11,3 +11,12 @@ string: the path in the given style.
 
 ## Remarks:
 Converting a path to a string implicitly, such as by concatenating it, uses the native style.
+
+## Example:
+```NVGT
+void main() {
+	spec::path p("sounds/door.ogg");
+	alert("Unix", p.to_string(spec::PATH_STYLE_UNIX)); // Displays sounds/door.ogg.
+	alert("Windows", p.to_string(spec::PATH_STYLE_WINDOWS)); // Displays sounds\door.ogg.
+}
+```

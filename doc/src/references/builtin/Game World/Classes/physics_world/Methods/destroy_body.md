@@ -17,8 +17,7 @@ void main() {
 	physics_world world;
 	physics_body_id crate = world.create_and_add_body(physics_box_shape_create(vector(0.5, 0.5, 0.5)), vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
 	alert("Before", world.num_bodies + " body"); // 1 body
-	world.remove_body(crate); // A body must be removed first. remove_and_destroy_body does both.
-	world.destroy_body(crate);
+	world.destroy_body(crate); // Also takes it out of the world.
 	alert("After", world.num_bodies + " bodies"); // 0 bodies
 }
 ```

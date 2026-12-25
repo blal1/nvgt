@@ -8,4 +8,10 @@ Looping sounds further away than this are closed, and are loaded again when the 
 
 `play_2d()` and `play_3d()` return -2 instead of playing a non-looping sound that is out of range. A non-looping sound that is already playing is not stopped when the listener moves away.
 
-The distance is the sum of the distances on each axis, not a straight line. A sound 3 tiles east and 4 tiles north is 7 tiles away.
+The distance is the sum of the distances on each axis, not a straight line. A sound 3 tiles east and 4 tiles north is 7 tiles away. If the sound has a range, the distance to the nearest edge of its area counts.
+
+With the default `volume_step` of 1, a sound is 35 decibels quieter at 20 tiles and practically silent at 40, so a value from 30 to 40 cuts nothing off that could be heard. At 50 tiles in a straight line, every sound is silent, even with a lower volume step or without a limit here. See `volume_step` for how to change that.
+
+Stationary sounds are never closed.
+
+See `sound_is_active()` for an example.

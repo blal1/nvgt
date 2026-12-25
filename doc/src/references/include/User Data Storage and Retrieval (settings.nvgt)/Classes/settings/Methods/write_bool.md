@@ -9,3 +9,16 @@ Stores a boolean value.
 
 ## Returns:
 bool: true on success, false if the object isn't active or the file could not be saved.
+
+## Example:
+```NVGT
+#include "settings.nvgt"
+
+void main() {
+	settings cfg;
+	cfg.setup("Example company", "Example game", true);
+	cfg.write_bool("music", false);
+	alert("Music", cfg.read_bool("music") ? "on" : "off"); // Displays off.
+	cfg.remove_product(); // Only because this is an example.
+}
+```

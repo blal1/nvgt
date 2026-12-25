@@ -4,18 +4,23 @@
 	## Returns:
 		bool: true if the keyhook was successfully installed, false otherwise or on platforms other than Windows.
 	## Remarks:
-		This keyhook allows NVGT games to properly capture keyboard input while the JAWS for Windows screen reader is running.
+		This keyhook allows NVGT games to properly capture keyboard input while the JAWS for Windows screen reader is running. JAWS normally sees the keys first and keeps some of them for its own commands, so that your game never notices them. With the keyhook, most keys go to your game alone.
+		Call it once, usually right after `show_window()`. It only has an effect while your window is focused and the keyboard helper of JAWS (jhookldr.exe) is running. NVGT removes it when the player leaves the window, puts it back when they return, and also notices if JAWS is started or closed later.
+		The player keeps control of JAWS: insert, caps lock, num lock, control and shift still reach it, and so does any key that is pressed while insert or caps lock is held. This is one more reason not to use insert and caps lock in your game.
+		The function is meant for JAWS only. If players of other screen readers miss a key, choose another key or let them configure it.
 		If the keyhook is already installed, it is uninstalled and then installed again.
-		Note that installing it when JAWS is not running may yield unintended consequences, such as functionality of other screen readers being slightly limited while in your game window.
+		Installing the hook also sends a release of the insert key to the system, so that insert can't remain stuck.
 */
 
 // Example:
 void main() {
-	bool success = install_keyhook();
-	if (success) {
-		alert("Info", "The keyhook was successfully installed!");
-		uninstall_keyhook();
+	show_window("Example");
+	if (!install_keyhook()) screen_reader_output("The keyhook could not be installed.", true); // Normal on platforms other than Windows, so a real game would say nothing.
+	else screen_reader_output("The keyhook is installed. Press some keys to hear their names, or escape to exit.", true);
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		int[]@ pressed = keys_pressed();
+		if (pressed.find(KEY_ESCAPE) >= 0) break; // keys_pressed has used up the press.
+		for (uint i = 0; i < pressed.length(); i++) screen_reader_output(get_key_name(pressed[i]), true);
 	}
-	else
-		alert("Info", "The keyhook was not successfully installed.");
 }

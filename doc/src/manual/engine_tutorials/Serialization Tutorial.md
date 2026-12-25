@@ -49,6 +49,8 @@ The names are what makes this method comfortable. The order in which you store t
 
 The string is not text that you can edit. It contains binary data, so if you use the file class instead of file_put_contents and file_get_contents, open the file with the "wb" and "rb" modes.
 
+Give each file a single dictionary. If you join the strings of two dictionaries, deserialize only returns the first one, whereas BGT merged them. To store several, put them in another dictionary under a name each.
+
 ## Values that are missing
 
 What happens if the file doesn't contain a value that you ask for? The get method returns false, and the variable is set to 0, an empty string or null. In particular, a value that you gave to the variable before the call is not kept. This is different from BGT, where the variable didn't change.

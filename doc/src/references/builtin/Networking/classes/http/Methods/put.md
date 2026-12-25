@@ -14,3 +14,14 @@ bool: true if the request was started, false if the URL's scheme isn't http or h
 
 ## Remarks:
 Any previous request made with this object is reset first. While the request runs, its status_code, response_headers, progress and response_body can be checked, and complete becomes true when it has finished, whether or not it succeeded.
+
+## Example:
+```nvgt
+void main() {
+	http h;
+	if (!h.put("https://example.com/saves/kim", """{"level": 5}""", {{"Content-Type", "application/json"}})) return;
+	h.wait(); // In a game, check the complete property in the main loop instead.
+	if (h.status_code >= 200 && h.status_code < 300) alert("Save", "The save on the server was replaced.");
+	else alert("Error", "The server answered with status " + h.status_code + ".");
+}
+```

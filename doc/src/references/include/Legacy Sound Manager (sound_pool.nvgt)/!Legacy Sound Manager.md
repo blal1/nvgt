@@ -38,6 +38,9 @@ void main() {
 }
 ```
 
+## The listener of the engine
+The pool works out for itself where each sound is as seen from the player, and places it around the point 0, 0, 0. This only works while the listener of the sound engine stays at that point and faces north, which it does by default. So don't call `set_listener_position()` or `set_listener_direction()` of `sound_default_engine` in a game that uses a sound pool: every sound of the pool would be displaced or even inaudible.
+
 ## Slot numbers
 When a sound that does not loop has finished, its slot is free and the next sound may take it. The number you kept then belongs to a different sound. If you need to refer to a non-looping sound after starting it, pass true for the persistent argument. The slot then stays yours until you call `destroy_sound()`. Looping sounds always keep their slot until they are destroyed.
 
@@ -51,3 +54,6 @@ When a sound that does not loop has finished, its slot is free and the next soun
 * The fx arguments are accepted so that older code compiles, but they do nothing with the current sound engine.
 
 For the version of this class that goes with the older BASS sound system, see the legacy_sound_pool.nvgt include.
+
+## Learning more
+The cookbook article Positional Audio with the Sound Pool builds up a small game world step by step, from a corridor to three dimensions, with sounds that it creates itself.

@@ -11,6 +11,6 @@ Move or turn the listener in a world with 3 dimensions.
 * bool refresh_y_is_elevation = true: whether to copy the global `sound_pool_default_y_elevation` property to the `y_is_elevation` property of the pool and of all its sounds.
 
 ## Remarks:
-Call this from your game loop, or at least whenever the player moves or turns.
+Call this from your game loop, or at least whenever the player moves or turns. See `play_3d()` for an example.
 
 If you set `y_is_elevation` on the pool itself, pass false for the last argument. Otherwise this method overwrites it.

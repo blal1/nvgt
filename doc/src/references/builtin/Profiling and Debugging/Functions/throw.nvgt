@@ -4,10 +4,22 @@
 	## Arguments:
 		* const string&in message: the message to include in your exception.
 	## Remarks:
-		This is presently slightly limited, the only value of the exception you can set is the message. There are plans to expand this in the future.
+		The function that is running stops immediately, and so does the one that called it, and so on until a `try` block is found, whose `catch` part then continues. If there is none, NVGT shows the message with the call stack and the program ends with the exit code 70.
+		The message is the only thing that you can put into an exception. In the `catch` block, `get_exception_info()` returns it.
+		Throw an exception when a function can't do its work because it was used wrongly. For something that happens in normal use, such as a file that doesn't exist, returning false or null is easier for the caller. If the compiler demands a `return` after the call to throw, add one, even though it is never reached.
 */
 
 // Example:
+void set_difficulty(int level) {
+	if (level < 1 or level > 3) throw("The difficulty must be from 1 to 3, not " + level);
+	alert("Difficulty", level);
+}
+
 void main() {
-	throw("Something went horribly wrong");
+	set_difficulty(2);
+	try {
+		set_difficulty(7);
+	} catch {
+		alert("Error", get_exception_info());
+	}
 }

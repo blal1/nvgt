@@ -18,6 +18,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
     * Sorting an array keeps the order of equal elements, and places null handles first.
     * Programs that use the constant 0x8000000000000000 must be compiled again, as it was saved as 0.
 * Audio:
+    * tone_synth::write_wave_sound puts the sound into sound_default_mixer, as `sound()` does.
     * tone_synth starts with the sawtooth waveform, as in BGT.
     * sound_pool::set_sounds_amp takes a linear amplitude from 0 to 1, and paused sounds keep their slots in a pool.
     * In soundtrack.nvgt, `&` joins notes into a chord again.
@@ -51,6 +52,10 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
     * Errors and warnings are written to stderr rather than stdout, and `--silent` hides them too.
     * An asset from outside the folder of the script is stored under its own name, and a destination outside of the bundle is an error. The `$folder` form keeps its files uncompressed.
     * A period in the name of a product is kept, so `game 1.2.nvgt` no longer becomes `game 1.zip`.
+* Text:
+    * string::split with full set to false no longer skips short elements if there are 3 or more delimiter characters. With allow_blanks, the same delimiter twice in a row now has a blank element in between.
+    * print and println show up to 15 digits of a double and 7 of a float instead of 6.
+* network::get_peer_address no longer includes the port on Windows.
 * legacy_sound: sound::pitch_lower_limit is 5 with a sound loaded, which is the lowest pitch that was ever accepted.
 
 ### Added
@@ -74,6 +79,8 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 * physics_world::cast_shape, get_overlapping_bodies and get_bodies_at, which find what is in the way of a shape or inside an area. cast_ray can now ignore a body, such as that of the player.
 * audio_pitch_shift_node, which changes the pitch of audio without its speed, or, together with the pitch of a sound, the speed without the pitch.
 * The motion_sensor class for the accelerometer and gyroscope of phones, and joystick::get_motion for those of gamepads.
+* A `sound@` can be used where a `mixer@` is expected, and `cast<sound>()` converts it back.
+* The callback property of joyboard, which keeps the game going while the player types.
 * server_socket, which accepts TCP connections, and datagram_socket, which sends and receives UDP datagrams.
 * http_server, which answers HTTP requests and accepts web sockets from the game loop.
 * `stream_socket::receive_bytes(length)` works without giving the flags.
@@ -83,6 +90,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 * georadius_places and georadiusbymember_places in the redis plugin.
 * The state and time of audio nodes, the device of audio_engine, the mixer of a mixer or sound, and the volume of microphone are usable as properties. The sender, subject and priority of mail_message and the file_type of ftp_client can be assigned.
 * `nvgt -P script.nvgt` includes the plugins of that script in the as.predefined file.
+* The manual has a cookbook with 20 guides, five more game projects, exercises with solutions, a guide to object oriented programming, a quick reference of the language, a glossary, frequently asked questions and an explanation of error messages. Four of the games are also in extra/samples.
 * The reference documents every function, class and property of the engine and its includes with the signature it really has, and the licenses of all libraries that NVGT ships are listed.
 
 ### Fixed
@@ -121,6 +129,8 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
     * A timer_queue survives callbacks that change or destroy it.
 * User interface: renderers, textures, fonts and the menus of tray icons can still be used without a crash after their window or icon is gone.
 * input_box and info_box on Windows were written again, without the code they contained that came from an article under another license. They are now standard dialogs, info_box also accepts lines separated with \n alone, and an input of just "ÿ" is no longer taken for a canceled dialog.
+* array::find is much faster with strings, above all while large dictionaries exist.
+* The channels of soundtrack.nvgt stay together at every tempo, music_manager::upcoming_filename no longer returns the track that is fading out, and forms of input_forms.nvgt say why a character is refused.
 * legacy_sound no longer crashes with sound environments, several mixers or damaged packs.
 * The Windows installer only installs the plugins that were selected, and its context menu works if NVGT is in a folder with spaces. It can download the documentation for a new installation, and uninstalling keeps files of your own in the folder of NVGT.
 * SOUNDSYSTEM_LAST_ERROR is no longer replaced with success by the audio that plays in the background.

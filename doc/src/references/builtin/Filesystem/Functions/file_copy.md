@@ -14,6 +14,10 @@ bool: true if the file was copied, false otherwise.
 ## Remarks:
 Unlike in BGT, the third argument is required. The directory of the destination must exist.
 
+If the source is a directory, it is copied with everything in it.
+
+The function returns when the copy is complete, and your game waits meanwhile. The page Files and Streams in Depth shows how to copy a big file in small pieces and to announce the progress.
+
 ## Example:
 ```NVGT
 void main() {

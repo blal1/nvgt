@@ -229,7 +229,7 @@ void main() {
 }
 ```
 
-The 0 is the number of the listener. There is only one unless you add more for something like a split screen.
+The 0 is the number of the listener. An engine always has exactly one, so this is always 0.
 
 ## Hearing in front and behind with HRTF
 Basic positioning only changes how loud each speaker is, so a sound 5 units ahead and one 5 units behind are identical. HRTF processing imitates how your head and ears change a sound depending on where it comes from, which lets the player tell front from back and above from below. It only works properly on headphones, so offer it as an option.
@@ -606,4 +606,6 @@ Go through these in order:
 6. Is its mixer stopped?
 
 ## Where to go next
+The Audio Cookbook has complete solutions for common needs, such as footsteps, crossfades, muffling doors, reverb in different places and volume options. If you have no sound files yet, Making Sounds Without Files shows how to calculate your own.
+
 The Pathfinder and Physics tutorials show how to move things through a world, and the User Interface and Accessibility Tutorial covers menus and speech. For the details of anything used here, read its reference page.

@@ -10,3 +10,12 @@ Replace the path by parsing a string, without throwing an exception if it isn't 
 
 ## Returns:
 bool: true if the path was valid, false otherwise, in which case the path is unchanged.
+
+## Example:
+```NVGT
+void main() {
+	spec::path p;
+	if (p.parse("levels/cave.map")) alert("Level", p.basename); // Displays cave.
+	else alert("Error", "This is not a valid path.");
+}
+```

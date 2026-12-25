@@ -15,6 +15,8 @@ A plus sign is always encoded, as %2B, because it would otherwise be decoded as 
 
 Characters such as & and = are allowed in URLs, so to encode a value for a query, pass them as reserved, as in `url_encode(value, "&=#")`. spec::uri::add_query_parameter() does this for you.
 
+The function of BGT encoded these characters without being asked, and turned spaces into plus signs instead of %20. So a script from BGT that encodes values this way needs the second argument here. Web servers understand both ways to write a space in a query.
+
 ## Example:
 ```NVGT
 void main() {

@@ -12,7 +12,11 @@ Converts a 32-bit integer to a byte string.
 string: a string containing the byte representation (up to 4 bytes).
 
 ## Remarks:
-When `compress` is less than 4, leading zero bytes are removed to save space. The resulting string is padded to at least `compress` bytes.
+When `compress` is less than 4, leading zero bytes are removed to save space. The resulting string is padded to at least `compress` bytes. With 0, the integer 0 gives an empty string.
+
+Negative numbers always take 4 bytes, because their highest bytes are not zero.
+
+If you use a smaller value than 4, store the length of the string as well, as nothing in it tells where it ends. To write several numbers to a file or to a packet, a datastream with its write_int and read_int functions is usually simpler.
 
 ## Example:
 

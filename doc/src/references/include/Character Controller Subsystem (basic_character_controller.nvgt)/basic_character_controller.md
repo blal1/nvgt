@@ -25,6 +25,14 @@ You will also need to compute delta time. Delta time is the duration between fra
 
 Position is measured in meters, speeds in meters per second and angles in degrees. By default a character reaches a walking speed of 3 meters per second within a second and a half, and makes a step every half meter. It turns by only 11.25 degrees per second, so that a turn to the right angle takes 8 seconds. Most games will want to set `rotation_speed` to a higher value in the constructor of the subclass.
 
+These are the default values. Assign your own in the constructor of your subclass, after the call to `super()`:
+
+* `walk_speed` 3, `run_speed` 15 and `crouch_speed` 1. 15 meters per second is faster than any person can run, so 5 or 6 may suit a realistic game better.
+* `acceleration` 2, `ground_friction` 6 and `air_friction` 0.5, in meters per second gained or lost each second.
+* `air_control` 0.3.
+* `jump_force` 6 and `gravity` 9.81. The character rises by `jump_force * jump_force / (2 * gravity)`, about 1.8 meters, and lands after a second and a quarter.
+* `walk_step_length` 0.5, `run_step_length` 0.7 and `crouch_step_length` 0.3.
+
 ### Running
 
 To let the character run, for example while a key is held, override `should_run`. It is asked in every call to `update()` in which a movement signal is set and the character is not crouching. If you don't override it, you can instead set the field `is_running` from a method of your subclass, and it stays as you set it until the character crouches, which makes it false.
@@ -104,6 +112,57 @@ When implementing callbacks or the constructor of a subclass, many fields are ma
 * `yaw`: Float representing the current rotational angle (yaw) of the character around the vertical axis, in degrees. You should normally not need to change this field; doing so will cause an (unnatural) "snapping" effect, which you may not typically want.
 * `target_yaw`: Float representing the desired yaw toward which the character is currently rotating, in degrees. To naturally rotate the character to a given yaw, set this field and allow the character to reach that yaw over time.
 * `old_yaw`: Float storing the yaw angle from the previous update cycle.
+
+## Walls
+
+The controller knows nothing about your world, so without further work the character walks through everything. The place to stop it is `on_position_changed`. The new position is already in `position`, and the last one is in `old_position`. You could return false for a position inside a wall, but this undoes the whole movement, including the fall, and the character would stick to walls as if they were covered in glue. It feels better to check the two horizontal directions separately and to put back only the one that is blocked:
+
+```NVGT
+#include "basic_character_controller.nvgt"
+
+const int64 SOLID = 1;
+
+class walker : basic_character_controller {
+	coordinate_map@ world;
+	int bumps = 0;
+	walker(coordinate_map@ world) {
+		super();
+		@this.world = world;
+	}
+	bool is_blocked(float x, float z) {
+		return @world.get_area(x, -z, position.y, -1, 0.0, null, SOLID) != null;
+	}
+	bool on_position_changed() override {
+		if (position.y < 0) { // The ground.
+			position.y = 0;
+			grounded = true;
+		}
+		// Look at the two directions one after the other, so that the character slides along a wall.
+		bool bumped = false;
+		if (is_blocked(position.x, old_position.z)) {
+			position.x = old_position.x;
+			bumped = true;
+		}
+		if (is_blocked(position.x, position.z)) {
+			position.z = old_position.z;
+			bumped = true;
+		}
+		if (bumped) bumps++; // A game would play a sound here, but not in every frame.
+		return true;
+	}
+}
+
+void main() {
+	coordinate_map world;
+	world.add_area(-10, 10, 5, 5, 0, 3, 0, null, "wall", "", "", 1, SOLID);
+	walker w(world);
+	w.move_forward = true;
+	for (int i = 0; i < 300; i++) w.update(1.0 / 60);
+	alert("Wall", "Stopped after " + round(-w.position.z, 1) + " meters"); // 5
+}
+```
+
+Overriding `on_position_changed` replaces the default version, so the check for the ground has to be repeated. To support floors at different heights, find out the height of the floor below the character there and use it instead of 0.
 
 ## Example
 

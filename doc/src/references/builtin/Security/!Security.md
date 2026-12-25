@@ -19,3 +19,8 @@ What must not be cheated with, such as the money of the players of an online gam
 If you write an online game with accounts, the server should not store passwords, and neither encrypting them nor passing them to one of the string_hash functions is enough. These hashes are designed to be fast, so somebody who steals the list can try billions of common passwords. Adding a random salt prevents the use of precomputed lists and hides the fact that two players have the same password, but does not make each try slower.
 
 Use password_hash, which is made for passwords, when an account is created, store its result, and call password_verify when the player logs in. The password must also be protected on its way to the server: the network class doesn't encrypt what it sends, whereas an address that starts with https does.
+
+## If you come from BGT:
+The bgt_compat.nvgt include provides string_encrypt, string_decrypt, file_encrypt, file_decrypt, string_hash, file_hash and generate_computer_id, so that older scripts compile. They call the functions of this section, and can't read data that was encrypted by BGT, nor do they return the identifiers of computers that BGT returned. For new scripts, use string_encrypt_authenticated and the string_hash functions directly.
+
+The page Registration Keys and Protecting a Game explains how to use all of this in a game that you sell.

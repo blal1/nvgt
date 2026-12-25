@@ -3,6 +3,8 @@
 	bool screen_reader_has_speech();
 	## Returns:
 		bool: true if the screen reader supports speech, false if not, or if no screen reader is active.
+	## Remarks:
+		This is the best way to decide between the screen reader and a `tts_voice`, on all platforms. Unlike `SCREEN_READER_AVAILABLE`, it is false on Android and iOS while the screen reader is off.
 */
 
 // Example:

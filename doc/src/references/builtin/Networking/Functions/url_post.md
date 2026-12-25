@@ -14,6 +14,8 @@ string: the body of the response, or an empty string if the request failed.
 ## Remarks:
 This blocks the script until the request finishes. To keep the game running during a request, use the http class, which this function uses. The request is sent with a Content-Type of application/x-www-form-urlencoded, url_encode() can encode the values in it.
 
+In BGT, the returned string contained an error message if the request failed. Here it is empty, and the status of the response tells what happened.
+
 ## Example:
 ```NVGT
 void main() {

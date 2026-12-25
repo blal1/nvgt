@@ -12,7 +12,7 @@ int: 0 if both objects refer to the same underlying socket, otherwise a negative
 ## Remarks:
 Only `==` and `!=` are really useful, to find out whether two objects are copies of each other. The order of different sockets depends on where they are in memory, so it means nothing and changes from run to run.
 
-stream_socket and web_socket have the same operator for objects of their own class: `int stream_socket::opCmp(const stream_socket&in other)` and `int web_socket::opCmp(const web_socket&in other)`.
+stream_socket, server_socket, datagram_socket and web_socket have the same operator for objects of their own class, such as `int stream_socket::opCmp(const stream_socket&in other)`.
 
 ## Example:
 ```NVGT

@@ -1,0 +1,794 @@
+// Coast Road, a racing game that is played by ear. It needs no sound files, but stereo headphones or speakers.
+// The manual explains this program step by step in the page Racing Game Project.
+// To test it without a window: nvgt racing_game.nvgt -- test
+#include "menu.nvgt" // Also provides speak().
+
+// The simulation. Nothing in this part speaks, plays sounds or reads keys.
+// Distances are in meters, times in seconds, speeds in meters per second.
+
+const double step_time = 0.01; // The world moves in steps of a hundredth of a second.
+const double max_speed = 60;
+const double acceleration = 11;
+const double braking = 20;
+const double coasting = 3; // Lost per second with neither pedal.
+const double gravel_speed = 14; // Off the road, a car can't go faster than this for long.
+const double steering = 1.2; // Half road widths per second.
+const double push_strength = 2.2; // How hard the sharpest curve pushes outward at full speed.
+const double barrier = 1.6; // How far from the middle the barrier stands. The road ends at 1.
+const double car_length = 5;
+const int lap_count = 3;
+
+// A piece of road with the same curve everywhere.
+class segment {
+	double start;
+	double length;
+	double curve; // -1 is the sharpest left, 0 straight, 1 the sharpest right.
+
+	segment(double start, double length, double curve) {
+		this.start = start;
+		this.length = length;
+		this.curve = curve;
+	}
+}
+
+class track {
+	string name;
+	segment@[] segments;
+	double length = 0; // Of one lap.
+
+	// The road is given as pairs of a length and a curve.
+	track(string name, double[]@ road) {
+		this.name = name;
+		for (uint i = 0; i + 1 < road.length(); i += 2) {
+			segments.insert_last(segment(length, road[i], road[i + 1]));
+			length += road[i];
+		}
+	}
+
+	// Which piece of road is at a distance from the start, after any number of laps.
+	int find_segment(double distance) {
+		double position = distance - floor(distance / length) * length;
+		for (uint i = 1; i < segments.length(); i++) {
+			if (position < segments[i].start) {
+				return i - 1;
+			}
+		}
+		return segments.length() - 1;
+	}
+
+	double curve_at(double distance) {
+		return segments[find_segment(distance)].curve;
+	}
+}
+
+track@[] tracks = {
+	track("Harbor Ring", {300, 0, 140, 0.35, 160, 0, 120, -0.6, 200, 0, 110, 0.8, 150, 0, 160, -0.35, 140, 0}),
+	track("Cliff Road", {250, 0, 130, -0.5, 60, 0, 110, 0.5, 220, 0, 90, 1, 120, 0, 100, -0.8, 180, 0, 200, 0.3, 90, 0, 120, -0.6, 160, 0})
+};
+
+// What a driver does at a moment. The player and the computer drive with the same three things.
+class controls {
+	double steer = 0; // From -1 for left to 1 for right.
+	bool gas = false;
+	bool brake = false;
+}
+
+class car {
+	string name;
+	double distance; // From the starting line, over all laps.
+	double x; // 0 is the middle of the road, -1 its left edge, 1 its right edge.
+	double speed = 0;
+	double lane = 0; // Where a computer driver would like to be.
+	double skill = 1; // How much of what is possible a computer driver dares.
+	double finish_time = -1;
+	controls pedals;
+
+	car(string name, double distance, double x, double skill) {
+		this.name = name;
+		this.distance = distance;
+		this.x = x;
+		this.lane = x;
+		this.skill = skill;
+	}
+
+	bool on_gravel() {
+		return abs(x) > 1;
+	}
+
+	void move(track@ road) {
+		double push = outward_push(road.curve_at(distance), speed);
+		double grip = speed < 10 ? speed / 10 : 1; // A standing car can't turn.
+		x += (clamp(pedals.steer, -1.0, 1.0) * steering * grip - push) * step_time;
+		if (pedals.brake) {
+			speed -= braking * step_time;
+		} else if (pedals.gas) {
+			speed += acceleration * (1 - speed * speed / (max_speed * max_speed)) * step_time;
+		} else {
+			speed -= coasting * step_time;
+		}
+		if (on_gravel() and speed > gravel_speed) {
+			speed -= 25 * step_time;
+		}
+		if (speed < 0) {
+			speed = 0;
+		}
+		distance += speed * step_time;
+	}
+}
+
+// A right curve pushes the car to the left, and the other way around. Twice the speed pushes four times as hard.
+double outward_push(double curve, double speed) {
+	double part = speed / max_speed;
+	return curve * push_strength * part * part;
+}
+
+// The speed at which steering is just enough to stay on the road, with a little left over.
+double safe_speed(double curve) {
+	if (curve == 0) {
+		return max_speed;
+	}
+	double speed = max_speed * sqrt(0.9 * steering / (abs(curve) * push_strength));
+	return speed < max_speed ? speed : max_speed;
+}
+
+// Where the car would be in a moment if nobody steered, seen from the middle of the road. This is what the player hears.
+double drift(track@ road, car@ c) {
+	double push = outward_push(road.curve_at(c.distance + c.speed * 0.4), c.speed);
+	return c.x - push * 0.6;
+}
+
+// The gap from one car to another on the lap: positive if the other is ahead.
+double gap_between(track@ road, car@ from, car@ to) {
+	double gap = to.distance - from.distance;
+	return gap - round(gap / road.length, 0) * road.length;
+}
+
+enum race_event_kind { CURVE_AHEAD, LAP_FINISHED, PLACE_CHANGED, CARS_TOUCHED, BARRIER_HIT, RACE_FINISHED }
+
+class race_event {
+	race_event_kind kind;
+	double value; // The curve, the time or the place.
+
+	race_event(race_event_kind kind, double value = 0) {
+		this.kind = kind;
+		this.value = value;
+	}
+}
+
+class race {
+	track@ road;
+	car@[] cars; // The first one is the player's.
+	double time = 0;
+	double best_lap = -1;
+	int laps_done = 0;
+	bool finished = false;
+	race_event@[] events; // The interface empties this list when it has read it.
+	private double lap_start = 0;
+	private int last_place;
+	private int announced = 0; // The segment that was announced last, counted over all laps.
+	private int steps = 0;
+	private double touch_pause = 0;
+
+	race(track@ road) {
+		@this.road = road;
+		// Everybody starts behind the line, the player at the back.
+		cars.insert_last(car("You", -40, 0.4, 1));
+		cars.insert_last(car("the red car", -30, -0.4, 0.82));
+		cars.insert_last(car("the blue car", -20, 0.4, 0.87));
+		cars.insert_last(car("the green car", -10, -0.4, 0.92));
+		last_place = place();
+	}
+
+	car@ player {
+		get { return cars[0]; }
+	}
+
+	// Moves the world by one step of time. The controls of the player's car have to be set before.
+	void step() {
+		if (finished) {
+			return;
+		}
+		time += step_time;
+		for (uint i = 1; i < cars.length(); i++) {
+			if ((steps + i) % 10 == 0) { // Drivers don't think a hundred times per second.
+				drive(cars[i]);
+			}
+		}
+		steps++;
+		for (uint i = 0; i < cars.length(); i++) {
+			cars[i].move(road);
+			check_barrier(cars[i]);
+			if (cars[i].finish_time < 0 and cars[i].distance >= road.length * lap_count) {
+				cars[i].finish_time = time;
+			}
+		}
+		check_contacts();
+		announce_curve();
+		check_lap();
+		int now = place();
+		if (now != last_place and !finished) {
+			last_place = now;
+			events.insert_last(race_event(PLACE_CHANGED, now));
+		}
+	}
+
+	// The place of the player, from 1.
+	int place() {
+		int result = 1;
+		for (uint i = 1; i < cars.length(); i++) {
+			bool ahead = cars[i].distance > player.distance;
+			if (player.finish_time >= 0) {
+				ahead = cars[i].finish_time >= 0 and cars[i].finish_time < player.finish_time;
+			}
+			if (ahead) {
+				result++;
+			}
+		}
+		return result;
+	}
+
+	// The brain of the computer drivers.
+	void drive(car@ c) {
+		// Is there somebody slower right in front?
+		for (uint i = 0; i < cars.length(); i++) {
+			double gap = gap_between(road, c, cars[i]);
+			if (@cars[i] != @c and gap > 0 and gap < 25 and cars[i].speed < c.speed + 2 and abs(cars[i].x - c.lane) < 0.5) {
+				c.lane = cars[i].x > 0 ? -0.5 : 0.5; // Pass on the side with more room.
+			}
+		}
+		// Steer against the push, and toward the lane.
+		double push = outward_push(road.curve_at(c.distance), c.speed);
+		c.pedals.steer = clamp(push / steering + (c.lane - c.x) * 2, -1.0, 1.0);
+		// Look ahead as far as it takes to brake.
+		double allowed = max_speed;
+		double reach = c.speed * c.speed / (2 * braking) + 20;
+		for (double ahead = 0; ahead < reach; ahead += 10) {
+			double safe = safe_speed(road.curve_at(c.distance + ahead));
+			double now = sqrt(safe * safe + 2 * braking * 0.8 * ahead);
+			allowed = now < allowed ? now : allowed;
+		}
+		allowed *= c.skill;
+		c.pedals.gas = c.speed < allowed - 0.5;
+		c.pedals.brake = c.speed > allowed + 1;
+	}
+
+	private void check_barrier(car@ c) {
+		if (abs(c.x) < barrier) {
+			return;
+		}
+		c.x = c.x > 0 ? barrier - 0.1 : 0.1 - barrier; // It bounces off.
+		c.speed *= 0.6;
+		if (@c == @player) {
+			events.insert_last(race_event(BARRIER_HIT, c.x));
+		}
+	}
+
+	private void check_contacts() {
+		if (touch_pause > 0) {
+			touch_pause -= step_time;
+		}
+		for (uint i = 0; i < cars.length(); i++) {
+			for (uint j = 0; j < cars.length(); j++) {
+				car@ rear = cars[i];
+				car@ front = cars[j];
+				double gap = gap_between(road, rear, front);
+				if (i == j or gap < 0 or gap >= car_length or abs(rear.x - front.x) >= 0.4 or rear.speed <= front.speed) {
+					continue;
+				}
+				// The one behind loses speed, the one in front gets a push.
+				double difference = rear.speed - front.speed;
+				rear.speed = front.speed * 0.95;
+				front.speed += difference * 0.3;
+				if ((i == 0 or j == 0) and touch_pause <= 0) {
+					touch_pause = 0.5;
+					events.insert_last(race_event(CARS_TOUCHED, i == 0 ? 1 : -1));
+				}
+			}
+		}
+	}
+
+	// Tells the player about a curve two and a half seconds before it begins.
+	private void announce_curve() {
+		double ahead = player.distance + player.speed * 2.5 + 10;
+		if (ahead < 0) {
+			return;
+		}
+		int number = int(ahead / road.length) * int(road.segments.length()) + road.find_segment(ahead);
+		if (number > announced) {
+			announced = number;
+			double curve = road.curve_at(ahead);
+			if (curve != 0) {
+				events.insert_last(race_event(CURVE_AHEAD, curve));
+			}
+		}
+	}
+
+	private void check_lap() {
+		if (player.distance < road.length * (laps_done + 1)) {
+			return;
+		}
+		laps_done++;
+		double lap = time - lap_start;
+		lap_start = time;
+		if (best_lap < 0 or lap < best_lap) {
+			best_lap = lap;
+		}
+		events.insert_last(race_event(LAP_FINISHED, lap));
+		if (laps_done == lap_count) {
+			finished = true;
+			events.insert_last(race_event(RACE_FINISHED, place()));
+		}
+	}
+}
+
+// The number of beeps for a curve: 1 for a gentle one, 3 for a sharp one.
+int sharpness(double curve) {
+	return abs(curve) < 0.45 ? 1 : abs(curve) < 0.75 ? 2 : 3;
+}
+
+// The pitch of an engine. Within each of the five gears it rises, and with the next gear it falls back a little.
+double engine_pitch(double speed) {
+	double gear_range = max_speed / 5;
+	int gear = clamp(int(speed / gear_range), 0, 4);
+	double part = (speed - gear * gear_range) / gear_range;
+	return 60 + gear * 20 + part * 45;
+}
+
+string format_time(double seconds) {
+	int minutes = int(seconds / 60);
+	double rest = round(seconds - minutes * 60, 2);
+	return (minutes > 0 ? minutes + (minutes == 1 ? " minute " : " minutes ") : "") + rest + " seconds";
+}
+
+// Best times, as a JSON file.
+
+class best_times {
+	json_object data; // One object for each track, with the entries lap and race.
+
+	void load(string text) {
+		try {
+			json_object@ loaded = parse_json(text);
+			if (@loaded != null) {
+				data = loaded;
+			}
+		} catch {} // A damaged file is the same as none.
+	}
+
+	double get_time(string track_name, string kind) {
+		json_object@ entry = data.is_object(track_name) ? data.get_object(track_name) : null;
+		if (@entry == null or !entry.exists(kind)) {
+			return -1;
+		}
+		return double(entry[kind]);
+	}
+
+	// Returns true if this is a new record.
+	bool add_time(string track_name, string kind, double time) {
+		double old = get_time(track_name, kind);
+		if (time <= 0 or (old > 0 and old <= time)) {
+			return false;
+		}
+		json_object@ entry = data.is_object(track_name) ? data.get_object(track_name) : json_object();
+		entry.set(kind, time);
+		data.set(track_name, entry);
+		return true;
+	}
+
+	string describe(string track_name) {
+		double lap = get_time(track_name, "lap");
+		if (lap < 0) {
+			return track_name + ": no times yet.";
+		}
+		double whole = get_time(track_name, "race");
+		return track_name + ": best lap " + format_time(lap) + (whole > 0 ? ", best race " + format_time(whole) : "") + ".";
+	}
+}
+
+// The interface. Everything from here on needs a window.
+
+const string[] place_names = {"First", "Second", "Third", "Fourth"};
+best_times records;
+sound@ guide_sound, gravel_sound, bump_sound, crash_sound, lap_sound, count_sound, go_sound, finish_sound;
+sound@[] curve_sounds; // One, two and three beeps.
+sound@[] engine_sounds; // One for each car.
+
+sound@ create_sound(double[]@ frequencies, int length, int waveform, double volume) {
+	tone_synth synth;
+	synth.waveform_type = waveform; // 1 sawtooth, 2 square, 3 sine, 4 triangle.
+	synth.volume = volume;
+	synth.set_edge_fades(2, length / 2);
+	for (uint i = 0; i < frequencies.length(); i++) {
+		synth.freq_ms(frequencies[i], length);
+		synth.rest_ms(length);
+	}
+	return synth.write_wave_sound();
+}
+
+// A sound of exactly one second without fades. Whole numbers of hertz fit into it, so it can be looped without a click.
+sound@ create_loop(double[]@ frequencies, int waveform, double volume) {
+	tone_synth synth;
+	synth.waveform_type = waveform;
+	synth.volume = volume;
+	synth.set_edge_fades(0, 0);
+	for (uint i = 0; i < frequencies.length(); i++) {
+		synth.freq_ms(frequencies[i], 1000); // No rest in between, so they sound together.
+	}
+	synth.rest_ms(1000);
+	return synth.write_wave_sound();
+}
+
+// Gravel is noise: random samples. Each is mixed with the one before, which makes it duller.
+sound@ create_gravel() {
+	float[] samples(44100);
+	float last = 0;
+	for (uint i = 0; i < samples.length(); i++) {
+		last = last * 0.7 + (random_float() * 2 - 1) * 0.3;
+		samples[i] = last * (i % 3000 < 1500 ? 0.5 : 0.3); // It rattles.
+	}
+	sound s;
+	if (!s.load_pcm(samples, 44100, 1)) {
+		return null;
+	}
+	return s;
+}
+
+void create_sounds() {
+	@guide_sound = create_loop({440, 443}, 3, -14);
+	@gravel_sound = create_gravel();
+	@bump_sound = create_sound({150, 90}, 60, 2, -8);
+	@crash_sound = create_sound({200, 140, 170, 90, 60}, 70, 1, -4);
+	@lap_sound = create_sound({784, 1047}, 90, 4, -8);
+	@count_sound = create_sound({440}, 250, 2, -14);
+	@go_sound = create_sound({880}, 600, 2, -14);
+	@finish_sound = create_sound({523, 659, 784, 1047, 784, 1047}, 120, 4, -6);
+	curve_sounds = {create_sound({900}, 80, 2, -12), create_sound({900, 900}, 80, 2, -12), create_sound({900, 900, 900}, 80, 2, -12)};
+	double[][] engines = {{70, 72}, {55, 56}, {62, 65}, {80, 83}}; // Each car has its own voice.
+	engine_sounds.resize(0);
+	for (uint i = 0; i < engines.length(); i++) {
+		engine_sounds.insert_last(create_loop(engines[i], 1, -18));
+	}
+}
+
+// Plays a sound once. The pan goes from -1 to 1.
+void play_at(sound@ s, double pan = 0) {
+	if (@s != null) {
+		s.stop();
+		s.pan = pan * 30;
+		s.play();
+	}
+}
+
+// Changes a looping sound, and starts or stops it if necessary. Volumes are in decibels.
+void update_loop(sound@ s, double pan, double volume, double pitch) {
+	if (@s == null) {
+		return;
+	}
+	if (volume < -40) {
+		if (s.playing) {
+			s.stop();
+		}
+		return;
+	}
+	s.pan = clamp(pan, -1.0, 1.0) * 30;
+	s.volume = volume;
+	s.pitch = pitch;
+	if (!s.playing) {
+		s.play_looped();
+	}
+}
+
+void update_sounds(race@ r) {
+	car@ me = r.player;
+	update_loop(engine_sounds[0], 0, -6, engine_pitch(me.speed));
+	for (uint i = 1; i < r.cars.length(); i++) {
+		car@ other = r.cars[i];
+		double gap = gap_between(r.road, me, other);
+		double pitch = engine_pitch(other.speed);
+		if (gap < 0) {
+			pitch *= 0.8; // Cars behind sound darker.
+		}
+		update_loop(engine_sounds[i], other.x - me.x, -2 - abs(gap) * 0.4, pitch);
+	}
+	// The guiding tone is where the middle of the road will be. Steer toward it.
+	double error = -drift(r.road, me);
+	update_loop(guide_sound, error * 0.8, -12 + 10 * clamp(abs(error), 0.0, 1.0), 100);
+	update_loop(gravel_sound, me.x > 0 ? 0.5 : -0.5, me.on_gravel() and me.speed > 1 ? -2 : -100, 60 + me.speed * 2);
+}
+
+void stop_loops() {
+	for (uint i = 0; i < engine_sounds.length(); i++) {
+		update_loop(engine_sounds[i], 0, -100, 100);
+	}
+	update_loop(guide_sound, 0, -100, 100);
+	update_loop(gravel_sound, 0, -100, 100);
+}
+
+void tell_events(race@ r) {
+	for (uint i = 0; i < r.events.length(); i++) {
+		race_event@ e = r.events[i];
+		if (e.kind == CURVE_AHEAD) {
+			play_at(curve_sounds[sharpness(e.value) - 1], e.value > 0 ? 0.7 : -0.7);
+		} else if (e.kind == LAP_FINISHED and !r.finished) {
+			play_at(lap_sound);
+			speak("Lap " + (r.laps_done + 1) + " of " + lap_count + ". " + format_time(e.value));
+		} else if (e.kind == PLACE_CHANGED) {
+			speak(place_names[int(e.value) - 1], false);
+		} else if (e.kind == CARS_TOUCHED) {
+			play_at(bump_sound);
+		} else if (e.kind == BARRIER_HIT) {
+			play_at(crash_sound, e.value > 0 ? 0.5 : -0.5);
+		}
+	}
+	r.events.resize(0);
+}
+
+void read_controls(car@ c) {
+	c.pedals.steer = (key_down(KEY_RIGHT) ? 1 : 0) - (key_down(KEY_LEFT) ? 1 : 0);
+	c.pedals.gas = key_down(KEY_UP);
+	c.pedals.brake = key_down(KEY_DOWN);
+}
+
+void read_questions(race@ r) {
+	if (key_pressed(KEY_S)) {
+		speak(int(r.player.speed * 3.6) + " kilometers per hour");
+	}
+	if (key_pressed(KEY_R)) {
+		speak(place_names[r.place() - 1] + " of " + r.cars.length());
+	}
+	if (key_pressed(KEY_L)) {
+		speak("Lap " + (r.laps_done + 1) + " of " + lap_count);
+	}
+	if (key_pressed(KEY_T)) {
+		speak(format_time(r.time));
+	}
+}
+
+// Returns false if the player pressed escape.
+bool count_down(race@ r) {
+	timer clock;
+	for (int i = 0; i < 4; i++) {
+		play_at(i < 3 ? count_sound : go_sound);
+		clock.restart();
+		while (i < 3 and clock.elapsed < 1000) {
+			wait(5);
+			update_sounds(r);
+			if (key_pressed(KEY_ESCAPE)) {
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
+// Returns false if the player gave up.
+bool drive_race(race@ r) {
+	if (!count_down(r)) {
+		return false;
+	}
+	timer clock;
+	double time_to_simulate = 0;
+	while (!r.finished) {
+		wait(5);
+		if (key_pressed(KEY_ESCAPE)) {
+			return false;
+		}
+		if (key_pressed(KEY_P)) {
+			stop_loops();
+			show_message("Paused.");
+			clock.restart(); // The time in the menu doesn't count.
+		}
+		read_controls(r.player);
+		read_questions(r);
+		time_to_simulate += clock.elapsed / 1000.0;
+		clock.restart();
+		if (time_to_simulate > 0.2) {
+			time_to_simulate = 0.2; // Don't try to catch up after a long delay.
+		}
+		while (time_to_simulate >= step_time) {
+			time_to_simulate -= step_time;
+			r.step();
+		}
+		tell_events(r);
+		update_sounds(r);
+	}
+	return true;
+}
+
+string records_file() {
+	return DIRECTORY_PREFERENCES("NVGT Tutorials", "Coast Road") + "times.json";
+}
+
+void start_race(track@ road) {
+	race r(road);
+	speak(road.name + ". " + lap_count + " laps.");
+	bool finished = drive_race(r);
+	stop_loops();
+	if (!finished) {
+		speak("You give up.");
+		return;
+	}
+	play_at(finish_sound);
+	string text = place_names[r.place() - 1] + " place! Your time is " + format_time(r.time) + ", your best lap " + format_time(r.best_lap) + ". ";
+	bool new_race = records.add_time(road.name, "race", r.time);
+	bool new_lap = records.add_time(road.name, "lap", r.best_lap);
+	if (new_race) {
+		text += "That is your best race on this track. ";
+	}
+	if (new_lap) {
+		text += "That is your best lap on this track. ";
+	}
+	if ((new_race or new_lap) and !file_put_contents(records_file(), records.data.stringify(4))) {
+		text += "The times could not be saved.";
+	}
+	show_message(text);
+}
+
+// Shows a text until the player presses enter.
+void show_message(string text) {
+	menu m;
+	m.intro_text = text;
+	m.focus_first_item = true;
+	m.add_item("Continue");
+	m.run();
+}
+
+// Lets the player listen to the sounds before the first race.
+void show_sounds() {
+	string[] names = {"A gentle curve to the left", "A medium curve to the right", "A sharp curve to the right",
+		"The road is to your right, steer right", "You are on the gravel, on the left side", "You touch another car", "You hit the barrier on the right"};
+	menu m;
+	m.intro_text = "Press enter to hear a sound, and escape to go back.";
+	m.add_items(names);
+	while (m.run() >= 0) {
+		int choice = m.selected_item;
+		if (choice < 3) {
+			play_at(curve_sounds[choice], choice == 0 ? -0.7 : 0.7);
+		} else {
+			sound@[] sounds = {guide_sound, gravel_sound, bump_sound, crash_sound};
+			double[] pans = {0.7, -0.5, 0, 0.5};
+			play_at(sounds[choice - 3], pans[choice - 3]);
+		}
+	}
+	stop_loops();
+}
+
+const string instructions = "Drive three laps against three other cars. Up arrow is the gas, down arrow the brake, left and right arrow steer. "
+	+ "The soft tone shows where the middle of the road is: if you hear it on the right, steer right. In the center, you are fine. "
+	+ "Beeps announce a curve, on the side to which it turns. One beep is a gentle curve that you can take at full speed, two mean a medium one and three a sharp one, for which you have to brake. "
+	+ "Curves push you outward, the more the faster you are. When you hear gravel, you have left the road. "
+	+ "During the race, S tells your speed, R your place, L the lap and T the time. P pauses, escape gives up.";
+
+void main() {
+	if (ARGS.length() > 1 and ARGS[1] == "test") {
+		run_tests();
+		return;
+	}
+	show_window("Coast Road");
+	create_sounds();
+	if (file_exists(records_file())) {
+		records.load(file_get_contents(records_file()));
+	}
+	speak("Welcome to Coast Road.");
+	while (true) {
+		menu m;
+		m.intro_text = "Main menu";
+		m.intro_interrupt = false;
+		m.wrap = true;
+		for (uint i = 0; i < tracks.length(); i++) {
+			m.add_item("Race on " + tracks[i].name, "" + i);
+		}
+		m.add_item("Best times", "times");
+		m.add_item("Learn the sounds", "sounds");
+		m.add_item("Instructions", "help");
+		m.add_item("Exit", "exit");
+		m.run();
+		string choice = m.selected_item_id;
+		if (choice == "times") {
+			string text;
+			for (uint i = 0; i < tracks.length(); i++) {
+				text += records.describe(tracks[i].name) + " ";
+			}
+			show_message(text);
+		} else if (choice == "sounds") {
+			show_sounds();
+		} else if (choice == "help") {
+			show_message(instructions);
+		} else if (choice == "exit" or choice == "") {
+			break;
+		} else {
+			start_race(tracks[parse_int(choice)]);
+		}
+	}
+}
+
+// Tests. They run whole races, without a window and without a sound.
+
+int failures = 0;
+
+void check(bool passed, string what) {
+	if (!passed) {
+		failures++;
+		println("FAILED: " + what);
+	}
+}
+
+// A driver with only the information a player gets: the guiding tone and the beeps.
+class ear_driver {
+	double brake_until = -1;
+	int beeps = 0;
+
+	void drive(race@ r) {
+		for (uint i = 0; i < r.events.length(); i++) {
+			if (r.events[i].kind == CURVE_AHEAD) {
+				beeps = sharpness(r.events[i].value);
+				brake_until = r.time + 6;
+			}
+		}
+		r.events.resize(0);
+		car@ c = r.player;
+		double error = -drift(r.road, c);
+		c.pedals.steer = error > 0.12 ? 1 : error < -0.12 ? -1 : 0; // Keys know nothing in between.
+		double limit = r.time < brake_until ? (beeps == 1 ? 60 : beeps == 2 ? 50 : 40) : 60;
+		c.pedals.gas = c.speed < limit;
+		c.pedals.brake = c.speed > limit + 2;
+	}
+}
+
+// Races until the end, or for at most ten minutes. The kind of driver is "ear", "gas" for one who never steers, or "computer".
+race@ simulate(track@ road, string driver) {
+	race r(road);
+	ear_driver ears;
+	double last = r.player.distance;
+	int reaction = 0;
+	while (!r.finished and r.time < 600) {
+		if (reaction++ % 15 == 0) { // Seven decisions per second.
+			if (driver == "ear") {
+				ears.drive(r);
+			} else if (driver == "gas") {
+				r.player.pedals.gas = true;
+			} else {
+				r.drive(r.player);
+			}
+		}
+		r.step();
+		check(r.player.distance >= last and abs(r.player.x) <= barrier and r.player.speed <= max_speed + 10, "the car stays in the world");
+		last = r.player.distance;
+	}
+	println(road.name + ", " + driver + ": place " + r.place() + ", " + format_time(r.time) + ", best lap " + format_time(r.best_lap));
+	return r;
+}
+
+void run_tests() {
+	// The road.
+	track t("Test", {100, 0, 50, 0.5, 100, -1});
+	check(t.length == 250 and t.curve_at(120) == 0.5 and t.curve_at(250 + 160) == -1 and t.curve_at(-10) == -1, "curves are found in every lap");
+	car a("a", 240, 0, 1), b("b", 260, 0, 1);
+	check(gap_between(t, a, b) == 20 and gap_between(t, b, a) == -20, "the gap across the starting line");
+	check(sharpness(0.35) == 1 and sharpness(-0.6) == 2 and sharpness(-1) == 3, "the number of beeps");
+	check(outward_push(1, max_speed) > steering and outward_push(0.35, max_speed) < steering, "only gentle curves can be taken at full speed");
+	check(abs(engine_pitch(0) - 60) < 0.001 and engine_pitch(11.9) > engine_pitch(12.1) and engine_pitch(60) > engine_pitch(48), "the engine changes gears");
+	check(format_time(75.5) == "1 minute 15.5 seconds", "times are readable");
+
+	// Whole races.
+	for (uint i = 0; i < tracks.length(); i++) {
+		race@ ear = simulate(tracks[i], "ear");
+		race@ gas = simulate(tracks[i], "gas");
+		race@ expert = simulate(tracks[i], "computer");
+		check(ear.finished and gas.finished and expert.finished, "every race ends");
+		check(gas.place() == 4 and gas.time > ear.time * 1.2, "steering pays");
+		check(expert.place() == 1, "a perfect driver wins");
+		check(ear.place() <= 3, "a player who listens has a chance");
+	}
+
+	// Best times.
+	best_times times;
+	check(times.add_time("Test", "lap", 40.25) and !times.add_time("Test", "lap", 41) and times.add_time("Test", "lap", 39.5), "only better times count");
+	best_times loaded;
+	loaded.load(times.data.stringify(4));
+	check(loaded.get_time("Test", "lap") == 39.5 and loaded.get_time("Test", "race") == -1, "times are saved");
+	loaded.load("{ damaged");
+	loaded.load("[1, 2]");
+	check(loaded.get_time("Test", "lap") == 39.5, "a damaged file does no harm");
+
+	println(failures == 0 ? "All tests passed." : failures + " checks failed.");
+}

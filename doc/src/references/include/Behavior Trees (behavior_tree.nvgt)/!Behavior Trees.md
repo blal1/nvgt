@@ -81,4 +81,6 @@ They have these methods, which return the node itself so that calls can be chain
 * `behavior_cooldown(behavior_node@ child, uint64 duration)`: after the child has succeeded, fails for a number of milliseconds without running it.
 
 ## Your own nodes
-Derive a class from `behavior_node` and override `protected behavior_status on_update(dictionary@ data)`. `on_start` is called before the first update of each run, and `on_cancel` when a running node is interrupted.
+Derive a class from `behavior_node` and override `protected behavior_status on_update(dictionary@ data)`. `on_start` is called before the first update of each run, and `on_cancel` when a running node is interrupted. All three receive the dictionary of the tree.
+
+Every node has the read-only property `bool is_running`, which is true between updates while the node wants to be continued, and the nodes with several children have `uint size`, the number of children. You can call `update(dictionary@ data)` and `cancel(dictionary@ data)` of a node yourself, for example from the `on_update` and `on_cancel` of a node that contains others.

@@ -15,3 +15,5 @@ bool: always true, even if no sound belongs to the owner.
 
 ## Remarks:
 All sounds whose owner begins with the given text are moved. Stationary sounds are skipped.
+
+See `set_sound_owner()` for an example.

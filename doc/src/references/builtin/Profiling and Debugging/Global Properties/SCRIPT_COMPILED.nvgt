@@ -1,6 +1,8 @@
 /**
 	Determine if the script is compiled or not. I.e., are you running from source?
 	const bool SCRIPT_COMPILED;
+	## Remarks:
+		This is true in both release and debug builds. A common use is to offer keys or messages for testing only while running from source.
 */
 
 // Example:

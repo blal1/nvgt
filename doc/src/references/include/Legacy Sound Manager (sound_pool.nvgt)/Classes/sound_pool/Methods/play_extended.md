@@ -33,3 +33,19 @@ If a looping sound goes out of range and comes back, it starts again from offset
 A sound that is created with start_playing set to false is started with `resume_sound()`.
 
 The fx argument was a list of effects in the older sound system. It is accepted but has no effect with the current engine.
+
+## Example:
+```NVGT
+#include "sound_pool.nvgt"
+
+void main() {
+	show_window("Press space to start the machine");
+	sound_pool pool;
+	// 2 dimensions, 4 tiles ahead, covering one tile to each side, a little quieter and lower. It is loaded now but doesn't play yet.
+	int machine = pool.play_extended(2, "machine.ogg", null, 0, 0, 0, 0, 4, 0, 0, 1, 1, 0, 0, 0, 0, true, 0, 0, -5, 90, false, null, null, false);
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		if (key_pressed(KEY_SPACE)) pool.resume_sound(machine);
+	}
+}
+```

@@ -24,6 +24,10 @@ The search doesn't go into subdirectories. Hidden directories, whose name starts
 
 The path itself should not end with a slash or backslash: write `sounds/*`, not `sounds/`.
 
+On Windows, the search doesn't distinguish uppercase and lowercase letters. On the other systems it does, so `*.ogg` doesn't find `Door.OGG` there. It is best to give all of your files lowercase names.
+
+An empty pattern finds nothing, unlike in BGT. Write `*` to find everything in the current directory.
+
 ## Example:
 ```NVGT
 void main() {

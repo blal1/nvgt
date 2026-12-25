@@ -1,0 +1,23 @@
+[
+	["!Cookbook.md", "Cookbook"],
+	["Input Cookbook.md", "Input Cookbook"],
+	["Menus and Forms from Start to Finish.md", "Menus and Forms from Start to Finish"],
+	["Speech and Screen Readers in Depth.md", "Speech and Screen Readers in Depth"],
+	["Designing Accessible Audio Games.md", "Designing Accessible Audio Games"],
+	["Audio Cookbook.md", "Audio Cookbook"],
+	["Making Sounds Without Files.md", "Making Sounds Without Files"],
+	["Positional Audio with the Sound Pool.md", "Positional Audio with the Sound Pool"],
+	["Strings Arrays and Dictionaries in Practice.md", "Strings, Arrays and Dictionaries in Practice"],
+	["Math and Randomness for Games.md", "Math and Randomness for Games"],
+	["Time and Timers in Games.md", "Time and Timers in Games"],
+	["Building Game Worlds.md", "Building Game Worlds"],
+	["Enemies and Artificial Intelligence.md", "Enemies and Artificial Intelligence"],
+	["Game Mechanics Cookbook.md", "Game Mechanics Cookbook"],
+	["Files and Streams in Depth.md", "Files and Streams in Depth"],
+	["Data Files and Databases.md", "Data Files and Databases"],
+	["Networking Cookbook.md", "Networking Cookbook"],
+	["Translating Your Game.md", "Translating Your Game"],
+	["Making Games for Phones and Touch Screens.md", "Making Games for Phones and Touch Screens"],
+	["Registration Keys and Protecting a Game.md", "Registration Keys and Protecting a Game"],
+	["Debugging and Testing Your Game.md", "Debugging and Testing Your Game"]
+]
