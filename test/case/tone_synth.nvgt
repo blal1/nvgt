@@ -60,3 +60,18 @@ void test_tone_synth_silent_output() {
 	t.allow_silent_output = false;
 	assert(tone_synth_peak(t) == -1, "silent output turned off");
 }
+void test_tone_synth_default_mixer() { // write_wave_sound once ignored sound_default_mixer, unlike sound().
+	audio_engine@ old_engine = sound_default_engine;
+	mixer@ old_mixer = sound_default_mixer;
+	@sound_default_engine = audio_engine(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+	mixer@ m = sound_default_engine.mixer();
+	@sound_default_mixer = m;
+	tone_synth t;
+	t.freq_ms(440, 50);
+	sound@ s = t.write_wave_sound();
+	bool right = s !is null and s.get_mixer() is m;
+	@s = null;
+	@sound_default_mixer = old_mixer;
+	@sound_default_engine = old_engine;
+	assert(right, "the generated sound should be in the default mixer");
+}

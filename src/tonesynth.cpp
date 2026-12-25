@@ -162,7 +162,7 @@ init_sound();
 		delete[] buffer;
 		return nullptr;
 	}
-	sound *s = g_audio_engine->new_sound();
+	sound *s = new_global_sound();
 	if (!s) {
 		delete[] buffer;
 		return nullptr;

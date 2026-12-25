@@ -60,3 +60,16 @@ void test_audio_getters_are_properties() { // These could only be called as meth
 	assert(e.device == -1 and e.get_device() == -1);
 	assert(e.time == e.get_time());
 }
+void test_mixer_cast_from_sound() { // sound is derived from mixer, but once only converted to audio_node.
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+	sound@ s = e.sound();
+	mixer@ m = s;
+	float[] silence(4410);
+	assert(s.load_pcm(silence, 44100, 1));
+	assert(m !is null and cast<sound>(m) is s, "a sound should convert to a mixer and back");
+	m.pitch = 0.5;
+	assert(s.pitch == 0.5, "both handles refer to the same object");
+	mixer@ plain = e.mixer();
+	assert(cast<sound>(plain) is null, "a plain mixer is not a sound");
+	assert(!plain.set_mixer(s) and plain.get_mixer() is null, "a sound has no input, so nothing can be played through it");
+}
