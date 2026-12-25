@@ -213,6 +213,21 @@ void main() {
 
 If the game uses many objects of such classes, it is faster and easier to declare a shared interface or a shared base class for them. `cast<monster_interface>(object)` then gives you a normal handle.
 
+### Changing the code while the game runs
+While you develop a subscript, you often want to change it and hear the result without starting the game again. Add the new code with add_section and call reload instead of build:
+
+```NVGT
+bool reload_script(script_module@ mod, const string&in filename) {
+	mod.add_section(filename, file_get_contents(filename));
+	string[] errors;
+	if (mod.reload(errors) >= 0) return true;
+	alert("The script has errors", join(errors, "\n"));
+	return false;
+}
+```
+
+The global variables of the subscript keep their values, including objects of the classes it declares, even if you added or removed properties. If the new code has an error, the old code goes on as if nothing had happened, so you can correct it and try again. The game must then find the functions it uses again, for example with get_function_by_name, as the script_function objects and funcdef handles it already has still belong to the old code. The reference of script_module::reload lists all details.
+
 ### Limiting how long a subscript runs
 Code that you didn't write may never return, for example because of a loop that doesn't end. Set `script_module.max_statement_count` to the most statements any function of that module may run when it is called with `call()` before it is stopped, which causes the call to fail with an error such as "maximum statement count of 100000 exceeded" in the errors array. You can also pass a max_statement_count to a single `call()` which overrides the default of the module, where a negative number means no limit. The default is 0, meaning no limit. The limit applies to calls made with `call()` or by calling the function directly like `func(args)`, but not to functions called through a retrieved funcdef handle.
 

@@ -7,6 +7,7 @@
 	## Remarks:
 		script_module objects can't be created directly, they are returned by script_get_module(). A module stays in the engine until it is discarded with discard(), so getting a module by name again returns the same code.
 		The usual steps are to add the code with add_section(), choose which of NVGT's functions the code may use with set_access_mask(), build it with build(), initialize its global variables with reset_globals(), bind any functions it imports from the game with bind_all_imported_functions(), and then find its functions with get_function_by_decl() or get_function_by_name() and call them. See the Subscripting Tutorial in the manual for a full walk through, including how to share classes and functions between the game and the module.
+		reload() replaces the code of a module that is already in use and keeps the values of its global variables.
 		Every method fails with a negative value or an empty result once the module has been discarded.
 */
 

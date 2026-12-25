@@ -28,5 +28,6 @@ extern asIScriptFunction* profiler_last_func;
 extern int profiler_current_line;
 extern const char* profiler_current_section;
 std::string get_call_stack();
+bool function_matches_signature(asIScriptFunction* func, asIScriptFunction* sig);
 CScriptDictionary* script_call(asIScriptFunction* func, asIScriptObject* object, CScriptDictionary* args, CScriptArray* errors = nullptr, int max_statement_count = 0); // Takes over a reference to args and errors.
 void RegisterScriptstuff(asIScriptEngine* engine);

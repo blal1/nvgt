@@ -573,7 +573,7 @@ failure:
 CScriptDictionary* script_function_call(asIScriptFunction* func, CScriptDictionary* args, CScriptArray* errors, int max_statement_count) {
 	return script_call(func, nullptr, args, errors, max_statement_count);
 }
-static bool function_matches_signature(asIScriptFunction* func, asIScriptFunction* sig) {
+bool function_matches_signature(asIScriptFunction* func, asIScriptFunction* sig) {
 	asDWORD func_flags, sig_flags;
 	if (func->GetObjectType() || func->GetReturnTypeId(&func_flags) != sig->GetReturnTypeId(&sig_flags) || func_flags != sig_flags || func->GetParamCount() != sig->GetParamCount()) return false;
 	for (asUINT i = 0; i < func->GetParamCount(); i++) {
@@ -665,8 +665,24 @@ static bool script_module_is_running(asIScriptModule* mod) {
 	}
 	return false;
 }
+const asPWORD SCRIPT_MODULE_SECTIONS_USERDATA = 0x4e565355; // Key for the sections added to a module since it was last built.
+struct script_module_section {
+	std::string name, code;
+	int line_offset;
+};
+typedef std::vector<script_module_section> script_module_sections;
+static void script_module_sections_cleanup(asIScriptModule* mod) { delete (script_module_sections*)mod->GetUserData(SCRIPT_MODULE_SECTIONS_USERDATA); }
 class script_module {
 	std::string mod_name;
+	// The sections are only given to Angelscript when the module is built, as reload() builds them in another module.
+	static int build_sections(asIScriptModule* source, asIScriptModule* mod) {
+		script_module_sections* sections = (script_module_sections*)source->SetUserData(nullptr, SCRIPT_MODULE_SECTIONS_USERDATA);
+		if (sections) {
+			for (const script_module_section& s : *sections) mod->AddScriptSection(s.name.c_str(), s.code.c_str(), s.code.size(), s.line_offset);
+			delete sections;
+		}
+		return mod->Build();
+	}
 	asIScriptModule* get_mod() { return g_ScriptEngine->GetModule(mod_name.c_str(), asGM_ONLY_IF_EXISTS); }
 	int RefCount;
 	bool exists;
@@ -686,16 +702,60 @@ public:
 	int add_section(const std::string& name, const std::string& code, int line_offset = 0) {
 		if (!get_mod())
 			return asNO_MODULE;
-		return get_mod()->AddScriptSection(name.c_str(), code.c_str(), code.size(), line_offset);
+		if (strstr(asGetLibraryOptions(), "AS_NO_COMPILER")) return asNOT_SUPPORTED;
+		script_module_sections* sections = (script_module_sections*)get_mod()->GetUserData(SCRIPT_MODULE_SECTIONS_USERDATA);
+		if (!sections) get_mod()->SetUserData(sections = new script_module_sections, SCRIPT_MODULE_SECTIONS_USERDATA);
+		sections->push_back({name, code, line_offset});
+		return asSUCCESS;
 	}
 	int build(CScriptArray* errors) {
 		if (!get_mod())
 			return asNO_MODULE;
 		g_ScriptEngine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
-		int result = get_mod()->Build();
+		int result = build_sections(get_mod(), get_mod());
 		g_ScriptEngine->ClearMessageCallback();
 		if (errors)
 			errors->Release();
+		return result;
+	}
+	int reload(CScriptArray* errors) {
+		asIScriptModule* old = get_mod();
+		int result = !old ? asNO_MODULE : old->GetUserData(SCRIPT_MODULE_SECTIONS_USERDATA) ? asSUCCESS : asINVALID_ARG;
+		bool running = old && script_module_is_running(old);
+		if (result < 0 || running) {
+			std::string err = "ERROR: there is no code to load, use add_section first";
+			if (errors) {
+				if (result == asINVALID_ARG) errors->InsertLast(&err);
+				errors->Release();
+			}
+			if (running) throw Poco::IllegalStateException("can't reload a module that is running");
+			return result;
+		}
+		asIScriptModule* mod = g_ScriptEngine->GetModule((mod_name + " (reloading)").c_str(), asGM_ALWAYS_CREATE);
+		asDWORD mask = old->SetAccessMask(0);
+		old->SetAccessMask(mask);
+		mod->SetAccessMask(mask);
+		mod->SetUserData(old->GetUserData(SCRIPT_MODULE_STATEMENT_LIMIT_USERDATA), SCRIPT_MODULE_STATEMENT_LIMIT_USERDATA);
+		g_ScriptEngine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
+		result = build_sections(old, mod);
+		if (result >= 0) {
+			mod->BindAllImportedFunctions(); // The initial values of variables can depend on them.
+			asIScriptContext* ctx = g_ScriptEngine->RequestContext();
+			result = ctx ? mod->ResetGlobalVars(ctx) : asERROR;
+			if (ctx) {
+				ctx->Unprepare();
+				g_ScriptEngine->ReturnContext(ctx);
+			}
+		}
+		g_ScriptEngine->ClearMessageCallback();
+		if (errors) errors->Release();
+		if (result < 0) {
+			mod->Discard();
+			return result;
+		}
+		script_module_copy_globals(old, mod);
+		old->Discard();
+		mod->SetName(mod_name.c_str());
 		return result;
 	}
 	std::string get_bytecode(bool release) {
@@ -951,6 +1011,7 @@ void RegisterScripting(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod(_O("script_function"), _O("bool get_is_read_only() property"), asMETHOD(asIScriptFunction, IsReadOnly), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("script_function"), _O("bool get_is_shared() property"), asMETHOD(asIScriptFunction, IsShared), asCALL_THISCALL);
 	RegisterScriptReflection(engine);
+	engine->SetModuleUserDataCleanupCallback(script_module_sections_cleanup, SCRIPT_MODULE_SECTIONS_USERDATA);
 	engine->RegisterObjectType(_O("script_module"), 0, asOBJ_REF);
 	engine->RegisterObjectBehaviour(_O("script_module"), asBEHAVE_ADDREF, _O("void f()"), asMETHOD(script_module, AddRef), asCALL_THISCALL);
 	engine->RegisterObjectBehaviour(_O("script_module"), asBEHAVE_RELEASE, _O("void f()"), asMETHOD(script_module, Release), asCALL_THISCALL);
@@ -958,6 +1019,7 @@ void RegisterScripting(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod(_O("script_module"), _O("void set_max_statement_count(uint count) property"), asMETHOD(script_module, set_max_statement_count), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("script_module"), _O("int add_section(const string&in name, const string&in code, uint line_offset=0)"), asMETHOD(script_module, add_section), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("script_module"), _O("int build(string[]@ errors=null)"), asMETHOD(script_module, build), asCALL_THISCALL);
+	engine->RegisterObjectMethod(_O("script_module"), _O("int reload(string[]@ errors=null)"), asMETHOD(script_module, reload), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("script_module"), _O("string get_bytecode(bool strip_debug_info)"), asMETHOD(script_module, get_bytecode), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("script_module"), _O("int set_bytecode(const string&in code, bool&out debug_info_was_stripped, string[]@ errors=null)"), asMETHOD(script_module, set_bytecode), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("script_module"), _O("int reset_globals(string[]@ errors=null)"), asMETHOD(script_module, reset_globals), asCALL_THISCALL);

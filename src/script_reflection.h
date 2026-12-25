@@ -14,4 +14,5 @@
 
 #include <angelscript.h>
 
+void script_module_copy_globals(asIScriptModule* from, asIScriptModule* to); // Gives the variables of a new version of a module the values they have in the old one.
 void RegisterScriptReflection(asIScriptEngine* engine);

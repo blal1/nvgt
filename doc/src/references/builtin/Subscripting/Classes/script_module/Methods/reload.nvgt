@@ -1,0 +1,37 @@
+/**
+	Replace the code of the module with the sections added since the last build, while keeping the values of its global variables.
+	int script_module::reload(array<string>@ errors = null);
+	## Arguments:
+		* array<string>@ errors = null: if given, receives the error messages, one per array element, each giving the section, line, column and message.
+	## Returns:
+		int: 0 or more on success, or a negative value if there is no new code, it doesn't compile, or one of its global variables couldn't be initialized. In this case, the module goes on with its old code and values.
+	## Remarks:
+		This makes it possible to change the code of a game while it runs, without losing its state. Add all sections of the module again with add_section(), including those that didn't change, then call this instead of build(). It binds the functions that the module imports by their declarations and initializes all global variables, so bind_all_imported_functions() and reset_globals() aren't needed. It also works for the first build.
+		After that, every global variable with the same name, namespace and type as before gets its old value back. New variables, those whose type changed, and constants have the value in the new code, so declare a number as const if you want to adjust it while the game runs.
+		Objects of classes in the module are created again with the new version of their class, wherever the global variables lead to them: in properties, arrays, grids, dictionaries, any, ref, weakref and script_object. Handles that referred to the same object still do. Properties are kept by the same rule as variables, but a new property is 0, empty or null, because constructors aren't called, except for the objects in an array that holds objects rather than handles. If the class of an object doesn't exist anymore, handles to it become null. Handles to functions refer to the new version of the function with the same declaration.
+		Know the following limits:
+		* The game must get functions and types from the module again, and any objects of the module's classes it holds. The ones it already has continue to use the old code, which stays in memory as long as something needs it.
+		* The destructors of the old objects are called when they are freed.
+		* An object that NVGT provides is kept if the variable is a handle. Otherwise it is copied, and if its class doesn't allow this, the variable keeps the new object. So use a handle for a sound that should continue to play.
+		* A shared class or interface can't be changed.
+		* An exception is thrown if the module is running, for example because it called the function of the game that reloads it.
+*/
+
+// Example:
+void main() {
+	script_module@ mod = script_get_module("rules", 2);
+	mod.add_section("rules", "int score = 0; const int bonus = 1; int play() { score += bonus; return score; }");
+	mod.reload();
+	mod.get_function_by_name("play").call(null);
+	mod.get_function_by_name("play").call(null);
+	// A real game would read the changed file again here, for example with file_get_contents.
+	mod.add_section("rules", "int score = 0; const int bonus = 10; int play() { score += bonus; return score; }");
+	string[] errors;
+	if (mod.reload(errors) < 0) {
+		alert("Error", join(errors, "\n"));
+		return;
+	}
+	int64 score;
+	mod.get_function_by_name("play").call(null).get("0", score);
+	alert("Score", score); // 12, as the score was still 2.
+}

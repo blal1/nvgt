@@ -12,10 +12,17 @@
 
 #include <cstring>
 #include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
 #include <obfuscate.h>
 #include <Poco/Exception.h>
+#include <scriptany.h>
 #include <scriptarray.h>
 #include <scriptdictionary.h>
+#include <scriptgrid.h>
+#include <scripthandle.h>
+#include <weakref.h>
 #include "nvgt.h"
 #include "script_reflection.h"
 #include "scriptstuff.h"
@@ -111,6 +118,13 @@ public:
 		if (old) old->Release();
 	}
 	asITypeInfo* get_type() { return object ? object->GetObjectType() : nullptr; }
+	asIScriptObject* get_pointer() { return object; }
+	void set_object(asIScriptObject* new_object) {
+		asIScriptObject* old = object;
+		object = new_object;
+		if (object) object->AddRef();
+		if (old) old->Release();
+	}
 	bool equals(script_object* other) { return other && object == other->object; }
 	void cast(void** out, int type_id) {
 		*out = nullptr;
@@ -289,6 +303,294 @@ static script_object* script_type_create(asITypeInfo* type, CScriptDictionary* a
 	result->Release();
 	return object;
 }
+
+// Copies the state of a module to a new version of it. Objects of classes that the module declares are recreated with the new version of their class, while anything else is moved or copied, and searched for such objects if it can contain any.
+class module_migration {
+	struct job {
+		void* target; // The same as source for something that is kept, in which only the references to objects of the module must change.
+		void* source;
+		asITypeInfo* target_type;
+		asITypeInfo* source_type;
+	};
+	asIScriptModule* from;
+	asIScriptModule* to;
+	std::unordered_map<int, int> types;
+	std::unordered_map<void*, std::pair<void*, asITypeInfo*>> objects;
+	std::vector<job> jobs; // Used instead of recursion, as a long chain of objects would exhaust the stack.
+	std::vector<std::pair<void*, asITypeInfo*>> held; // Anything that must stay alive until the end.
+
+	static asITypeInfo* get_type(int type_id) { return g_ScriptEngine->GetTypeInfoById(type_id); }
+	static bool is_named(asITypeInfo* type, const char* name) { return !(type->GetFlags() & asOBJ_SCRIPT_OBJECT) && !strcmp(type->GetName(), name); }
+	static bool is_container(asITypeInfo* type) { return is_named(type, "array") || is_named(type, "grid") || is_named(type, "dictionary") || is_named(type, "any") || is_named(type, "ref") || is_named(type, "script_object"); }
+	static bool is_counted(asITypeInfo* type) { return (type->GetFlags() & asOBJ_REF) && !(type->GetFlags() & (asOBJ_SCOPED | asOBJ_NOHANDLE)); }
+	bool is_from_module(asITypeInfo* type) {
+		if (!type) return false;
+		for (asUINT i = 0; i < type->GetSubTypeCount(); i++) {
+			if (is_from_module(type->GetSubType(i))) return true;
+		}
+		return !type->GetSubTypeCount() && type->GetModule() == from;
+	}
+	// The type with the same declaration in the new version, or a negative value.
+	int find_type(int type_id) {
+		if (!is_from_module(get_type(type_id))) return type_id;
+		auto known = types.find(type_id);
+		if (known != types.end()) return known->second;
+		std::string decl = g_ScriptEngine->GetTypeDeclaration(type_id, true);
+		return types[type_id] = to->GetTypeIdByDecl(decl.c_str());
+	}
+	void hold(void* object, asITypeInfo* type) {
+		if (!is_counted(type)) return;
+		g_ScriptEngine->AddRefScriptObject(object, type);
+		held.emplace_back(object, type);
+	}
+	void add_job(void* target, void* source, asITypeInfo* target_type, asITypeInfo* source_type) {
+		if (is_counted(source_type) && objects.emplace(source, std::make_pair(target, target_type)).second) {
+			hold(source, source_type);
+			hold(target, target_type);
+		}
+		jobs.push_back({target, source, target_type, source_type});
+		if (!is_script_class(source_type)) return;
+		// Handles can refer to the objects inside of this one, so these must be known at once.
+		for (asUINT i = 0; i < target_type->GetPropertyCount(); i++) {
+			int target_id, source_id;
+			int s = find_property(target_type, i, source_type, &target_id, &source_id);
+			if (s < 0 || is_primitive(target_id) || (target_id & asTYPEID_OBJHANDLE)) continue;
+			void* target_property = ((asIScriptObject*)target)->GetAddressOfProperty(i);
+			void* source_property = ((asIScriptObject*)source)->GetAddressOfProperty(s);
+			if (target_property && source_property) add_job(target_property, source_property, get_type(target_id), get_type(source_id));
+		}
+	}
+	// Returns the index of the property in the old version of a class, or -1 if it is new or has another type.
+	int find_property(asITypeInfo* target_type, asUINT index, asITypeInfo* source_type, int* target_id, int* source_id) {
+		const char* name = nullptr;
+		target_type->GetProperty(index, &name, target_id);
+		for (asUINT i = source_type->GetPropertyCount(); i > 0; i--) {
+			const char* source_name = nullptr;
+			source_type->GetProperty(i - 1, &source_name, source_id);
+			if (!strcmp(name, source_name)) return find_type(*source_id) == *target_id ? i - 1 : -1;
+		}
+		return -1;
+	}
+	asIScriptFunction* convert_function(asIScriptFunction* func, int type_id) {
+		asIScriptFunction* result = nullptr;
+		if (func->GetFuncType() == asFUNC_DELEGATE) {
+			int id;
+			asIScriptFunction* method = func->GetDelegateFunction();
+			void* object = convert(func->GetDelegateObject(), func->GetDelegateObjectType()->GetTypeId(), id);
+			if (!object) return nullptr;
+			if (object == func->GetDelegateObject()) return func;
+			result = g_ScriptEngine->CreateDelegate(get_type(id)->GetMethodByDecl(method->GetDeclaration(false, true)), object);
+			if (result) held.emplace_back(result, get_type(type_id));
+		} else if (func->GetModule() != from) return func;
+		else result = to->GetFunctionByDecl(func->GetDeclaration(true, true));
+		return result && function_matches_signature(result, get_type(type_id)->GetFuncdefSignature()) ? result : nullptr;
+	}
+	// Returns what takes the place of an object, which can be the object itself, or null if its class is gone.
+	void* convert(void* object, int type_id, int& new_id) {
+		auto known = objects.find(object);
+		if (known != objects.end()) {
+			new_id = known->second.second->GetTypeId();
+			return known->second.first;
+		}
+		asITypeInfo* type = get_actual_type(object, get_type(type_id));
+		new_id = type ? find_type(type->GetTypeId()) : -1;
+		if (new_id < 0) return nullptr;
+		asITypeInfo* new_type = get_type(new_id);
+		if (new_type == type) {
+			if (is_script_class(type) || is_container(type)) add_job(object, object, type, type);
+			return object;
+		}
+		void* result = nullptr;
+		if (is_script_class(type)) {
+			if (is_script_class(new_type) && !(new_type->GetFlags() & asOBJ_ABSTRACT)) result = g_ScriptEngine->CreateUninitializedScriptObject(new_type);
+		} else if (is_named(type, "array")) result = CScriptArray::Create(new_type);
+		else if (is_named(type, "grid")) result = CScriptGrid::Create(new_type);
+		if (!result) return nullptr;
+		add_job(result, object, new_type, type);
+		g_ScriptEngine->ReleaseScriptObject(result, new_type);
+		return result;
+	}
+	bool convert_handle(void* object, int type_id, int new_type_id, void*& result) {
+		result = nullptr;
+		if (!object) return true;
+		asITypeInfo* new_type = get_type(new_type_id);
+		if (new_type->GetFlags() & asOBJ_FUNCDEF) {
+			result = convert_function((asIScriptFunction*)object, new_type_id);
+			return result;
+		}
+		int id;
+		void* converted = convert(object, type_id, id);
+		if (!converted) return false;
+		asITypeInfo* type = get_type(id);
+		if (type != new_type && !type->DerivesFrom(new_type) && !type->Implements(new_type)) return false;
+		result = converted;
+		return true;
+	}
+	bool migrate(void* target, int target_id, void* source, int source_id) {
+		if (!target || !source || find_type(source_id) != target_id) return false;
+		if (is_primitive(target_id)) return target == source || convert_number(target, target_id, source, source_id);
+		if (!(target_id & asTYPEID_OBJHANDLE)) {
+			add_job(target, source, get_type(target_id), get_type(source_id));
+			return true;
+		}
+		void* handle;
+		void* old = *(void**)target;
+		if (!convert_handle(*(void**)source, source_id, target_id, handle)) return false;
+		if (handle == old) return true;
+		asITypeInfo* type = get_type(target_id);
+		if (handle) g_ScriptEngine->AddRefScriptObject(handle, type);
+		*(void**)target = handle;
+		if (old) g_ScriptEngine->ReleaseScriptObject(old, type);
+		return true;
+	}
+	void migrate_element(void* target, int target_id, void* source, int source_id) {
+		if (migrate(target, target_id, source, source_id) || target != source || !(target_id & asTYPEID_OBJHANDLE)) return;
+		void* old = *(void**)target; // An object whose class is gone.
+		*(void**)target = nullptr;
+		if (old) g_ScriptEngine->ReleaseScriptObject(old, get_type(target_id));
+	}
+	// Used for a value in a dictionary or any. The store function saves a value of a type and returns the address of the object that was saved, or removes the value if the type is 0.
+	template <class T> void migrate_stored(void* value, int type_id, bool in_place, T store) {
+		if (!type_id) return;
+		int new_id = find_type(type_id);
+		if (new_id < 0) store(nullptr, 0);
+		else if (is_primitive(type_id)) {
+			if (!in_place || new_id != type_id) store(value, new_id);
+		} else if (type_id & asTYPEID_OBJHANDLE) {
+			void* handle;
+			void* old = *(void**)value;
+			if (!convert_handle(old, type_id, new_id, handle)) store(nullptr, 0);
+			else if (!in_place || handle != old) store(&handle, new_id);
+		} else if (new_id == type_id) {
+			asITypeInfo* type = get_type(type_id);
+			void* object = in_place ? value : store(value, type_id);
+			if (object && (is_script_class(type) || is_container(type))) add_job(object, object, type, type);
+		} else {
+			asITypeInfo* type = get_type(type_id);
+			asITypeInfo* new_type = get_type(new_id);
+			hold(value, type);
+			void* object = is_script_class(type) && is_script_class(new_type) ? g_ScriptEngine->CreateUninitializedScriptObject(new_type) : is_named(type, "array") ? CScriptArray::Create(new_type) : nullptr;
+			void* saved = object ? store(object, new_id) : store(nullptr, 0);
+			if (object) g_ScriptEngine->ReleaseScriptObject(object, new_type);
+			if (saved) add_job(saved, value, new_type, type);
+		}
+	}
+	void migrate_dictionary(CScriptDictionary* target, CScriptDictionary* source) {
+		std::vector<std::string> keys;
+		for (CScriptDictionary::CIterator i = source->begin(); i != source->end(); i++) keys.push_back(i.GetKey());
+		if (target != source) target->DeleteAll();
+		for (const std::string& key : keys) {
+			CScriptDictionary::CIterator i = source->find(key);
+			migrate_stored((void*)i.GetAddressOfValue(), i.GetTypeId(), target == source, [&](void* value, int type_id) -> void* {
+				if (!type_id) {
+					target->Delete(key);
+					return nullptr;
+				}
+				target->Set(key, value, type_id);
+				return (void*)target->find(key).GetAddressOfValue();
+			});
+		}
+	}
+	void migrate_any(CScriptAny* target, CScriptAny* source) {
+		int type_id = source->GetTypeId();
+		if (type_id && is_primitive(type_id) && find_type(type_id) == type_id) {
+			if (target != source) target->CopyFrom(source);
+			return;
+		}
+		void* value = source->GetAddressOfValue();
+		asINT64 number = 0;
+		if (is_primitive(type_id)) source->Retrieve(&number, type_id);
+		migrate_stored(is_primitive(type_id) ? (void*)&number : type_id & asTYPEID_OBJHANDLE ? (void*)&value : value, type_id, target == source, [&](void* value, int type_id) -> void* {
+			asINT64 nothing = 0;
+			if (!type_id) target->Store(nothing);
+			else target->Store(value, type_id);
+			return target->GetAddressOfValue();
+		});
+	}
+	static bool can_assign(asITypeInfo* type) {
+		if (type->GetFlags() & asOBJ_POD) return true;
+		for (asUINT i = 0; i < type->GetMethodCount(); i++) {
+			asIScriptFunction* method = type->GetMethodByIndex(i);
+			int type_id;
+			if (!strcmp(method->GetName(), "opAssign") && method->GetParamCount() == 1 && method->GetParam(0, &type_id) >= 0 && type_id == type->GetTypeId()) return true;
+		}
+		return false;
+	}
+	void run(const job& j) {
+		if (is_script_class(j.source_type)) {
+			for (asUINT i = 0; i < j.target_type->GetPropertyCount(); i++) {
+				int target_id, source_id;
+				int s = find_property(j.target_type, i, j.source_type, &target_id, &source_id);
+				if (s < 0 || !is_primitive(target_id) && !(target_id & asTYPEID_OBJHANDLE)) continue; // Objects have a job of their own.
+				migrate_element(((asIScriptObject*)j.target)->GetAddressOfProperty(i), target_id, ((asIScriptObject*)j.source)->GetAddressOfProperty(s), source_id);
+			}
+		} else if (is_named(j.source_type, "array")) {
+			CScriptArray* target = (CScriptArray*)j.target;
+			CScriptArray* source = (CScriptArray*)j.source;
+			if (target == source && is_primitive(source->GetElementTypeId())) return;
+			if (target != source) target->Resize(source->GetSize());
+			for (asUINT i = 0; i < source->GetSize() && i < target->GetSize(); i++) migrate_element(target->At(i), target->GetElementTypeId(), source->At(i), source->GetElementTypeId());
+		} else if (is_named(j.source_type, "grid")) {
+			CScriptGrid* target = (CScriptGrid*)j.target;
+			CScriptGrid* source = (CScriptGrid*)j.source;
+			if (target == source && is_primitive(source->GetElementTypeId())) return;
+			if (target != source) target->Resize(source->GetWidth(), source->GetHeight());
+			for (asUINT y = 0; y < source->GetHeight(); y++) {
+				for (asUINT x = 0; x < source->GetWidth(); x++) migrate_element(target->At(x, y), target->GetElementTypeId(), source->At(x, y), source->GetElementTypeId());
+			}
+		} else if (is_named(j.source_type, "dictionary")) migrate_dictionary((CScriptDictionary*)j.target, (CScriptDictionary*)j.source);
+		else if (is_named(j.source_type, "any")) migrate_any((CScriptAny*)j.target, (CScriptAny*)j.source);
+		else if (is_named(j.source_type, "ref")) {
+			CScriptHandle* source = (CScriptHandle*)j.source;
+			int id;
+			void* object = source->GetRef() ? convert(source->GetRef(), source->GetTypeId(), id) : nullptr;
+			((CScriptHandle*)j.target)->Set(object, object ? get_type(id) : nullptr);
+		} else if (is_named(j.source_type, "weakref") || is_named(j.source_type, "const_weakref")) {
+			asITypeInfo* type = j.source_type->GetSubType();
+			void* old = ((CScriptWeakRef*)j.source)->Get();
+			if (!old) return;
+			void* object;
+			if (convert_handle(old, type->GetTypeId(), j.target_type->GetSubType()->GetTypeId(), object)) {
+				g_ScriptEngine->AddRefScriptObject(object, j.target_type->GetSubType());
+				((CScriptWeakRef*)j.target)->Set(object);
+			}
+			g_ScriptEngine->ReleaseScriptObject(old, type);
+		} else if (is_named(j.source_type, "script_object")) {
+			asIScriptObject* object = ((script_object*)j.source)->get_pointer();
+			int id;
+			((script_object*)j.target)->set_object(object ? (asIScriptObject*)convert(object, object->GetTypeId(), id) : nullptr);
+		} else if (j.target != j.source && j.target_type == j.source_type && can_assign(j.source_type)) g_ScriptEngine->AssignScriptObject(j.target, j.source, j.source_type);
+	}
+public:
+	module_migration(asIScriptModule* from, asIScriptModule* to) : from(from), to(to) {}
+	~module_migration() { for (auto& i : held) g_ScriptEngine->ReleaseScriptObject(i.first, i.second); }
+	void run() {
+		std::unordered_map<std::string, asUINT> globals;
+		const char* name;
+		const char* name_space;
+		int source_id, target_id;
+		bool is_const;
+		for (asUINT i = 0; i < from->GetGlobalVarCount(); i++) {
+			if (from->GetGlobalVar(i, &name, &name_space, nullptr, &is_const) >= 0 && !is_const) globals[std::string(name_space) + "::" + name] = i;
+		}
+		// Objects come first, so that handles to them are known to refer to them.
+		for (bool handles : {false, true}) {
+			for (asUINT i = 0; i < to->GetGlobalVarCount(); i++) {
+				if (to->GetGlobalVar(i, &name, &name_space, &target_id, &is_const) < 0 || is_const || ((target_id & asTYPEID_OBJHANDLE) != 0) != handles) continue;
+				auto source = globals.find(std::string(name_space) + "::" + name);
+				if (source == globals.end()) continue;
+				from->GetGlobalVar(source->second, nullptr, nullptr, &source_id);
+				migrate(to->GetAddressOfGlobalVar(i), target_id, from->GetAddressOfGlobalVar(source->second), source_id);
+			}
+		}
+		while (!jobs.empty()) {
+			job j = jobs.back();
+			jobs.pop_back();
+			run(j);
+		}
+	}
+};
+void script_module_copy_globals(asIScriptModule* from, asIScriptModule* to) { module_migration(from, to).run(); }
 
 void RegisterScriptReflection(asIScriptEngine* engine) {
 	engine->RegisterObjectType(_O("script_type"), 0, asOBJ_REF);

@@ -59,6 +59,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 * legacy_sound: sound::pitch_lower_limit is 5 with a sound loaded, which is the lowest pitch that was ever accepted.
 
 ### Added
+* script_module::reload, which replaces the code of a module while the game runs and keeps the values of its variables, including objects of classes that changed.
 * script_type and script_object, which inspect classes, create objects, and use properties and methods by their names, along with script_get_type and script_module::get_type_by_name.
 * The touch_gestures.nvgt include, which recognizes gestures made with several fingers, with an analog stick and explore by touch.
 * The state_machine.nvgt include, for enemies, menus and anything else that is always in one of several states.

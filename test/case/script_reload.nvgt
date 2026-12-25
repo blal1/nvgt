@@ -1,0 +1,120 @@
+// AI generated tests for script_module::reload, which replaces the code of a module and keeps the values of its global variables.
+int script_reload_next() { return 41; }
+class script_reload_module {
+	script_module@ m;
+	script_reload_module(const string&in code) {
+		@m = script_get_module("script_reload_test", 2);
+		m.set_access_mask(0xffffffff);
+		assert(reload(code) >= 0);
+	}
+	~script_reload_module() { m.discard(); }
+	int reload(const string&in code, bool must_work = true) {
+		string[] errors;
+		m.add_section("test", code);
+		int result = m.reload(errors);
+		assert(!must_work or result >= 0, join(errors, "\n"));
+		return result;
+	}
+	string run() { // Also makes sure that the module still works after the old one was freed.
+		garbage_collect();
+		string[] errors;
+		string result;
+		dictionary@ r = m.get_function_by_name("run").call(null, errors);
+		assert(r !is null, join(errors, "\n"));
+		r.get("0", result);
+		return result;
+	}
+}
+void test_script_module_reload_values() {
+	string variables = "int a = 1; double b = 2; string s = \"x\"; bool f; int[] list; string[]@ names; dictionary d; vector v; namespace n { int a = 5; } enum mood { CALM, ANGRY } mood m; uint8 changed = 1; const int fixed = 1; int removed = 3;";
+	script_reload_module test(variables + " string run() { a = 10; b = 2.5; s = \"kept\"; f = true; list = {1, 2, 3}; @names = {\"p\", \"q\"}; d[\"k\"] = 7; v = vector(1, 2, 3); n::a = 50; m = ANGRY; changed = 9; removed = 4; return \"set\"; }");
+	assert(test.run() == "set");
+	string code = variables.replace("int removed = 3;", "int added = 6;").replace("uint8 changed = 1", "string changed = \"new\"").replace("fixed = 1", "fixed = 2").replace("CALM, ANGRY", "CALM, ANGRY, HAPPY");
+	test.reload(code + " string run() { return a + \" \" + b + \" \" + s + \" \" + f + \" \" + list.length() + \" \" + names[1] + \" \" + int(d[\"k\"]) + \" \" + v.z + \" \" + n::a + \" \" + (m == ANGRY) + \" \" + changed + \" \" + fixed + \" \" + added; }");
+	string result = test.run();
+	assert(result == "10 2.5 kept true 3 q 7 3 50 true new 2 6", result);
+	assert(test.m.name == "script_reload_test" and script_get_module("script_reload_test (reloading)", 0) is null);
+}
+void test_script_module_reload_objects() {
+	string classes = "interface being { string label(); }\nclass item { int power = 1; }\n" +
+		"class monster : being { string name; int health; monster@ target; item weapon; item@ held; monster(string name, int health) { this.name = name; this.health = health; constructed++; } monster() { constructed++; } string label() { return \"old \" + name; } }\n" +
+		"class boss : monster { int rage; boss() { super(\"boss\", 100); } string label() { return \"old boss\"; } }\n" +
+		"int constructed; monster[] pack; monster@[] list; being@ b; monster hero; monster@ selected; item@ equipped; dictionary d; any a; ref r; weakref<monster> w; grid<monster@> map; script_object@ o; dictionary@[] nested; monster@ chain;\n";
+	string code = classes + "string run() {\n" +
+		"hero.name = \"hero\"; hero.health = 5; hero.weapon.power = 8; @selected = hero; @equipped = hero.weapon; boss big; big.rage = 3; @big.target = hero; @hero.target = big; @b = big; list = {monster(\"rat\", 1), big, null}; pack.resize(2); pack[1].name = \"wolf\";\n" +
+		"@d[\"big\"] = big; d[\"copy\"] = hero; d[\"number\"] = 4; d[\"text\"] = \"t\"; a.store(@big); @r = big; @w = big; map.resize(2, 1); @map[1, 0] = big; @o = script_object(@big); nested.insert_last({{\"m\", @big}, {\"list\", list}});\n" +
+		"for (int i = 0; i < 2000; i++) { monster m; m.health = i; @m.target = chain; @chain = m; } constructed = 0; return \"set\"; }";
+	script_reload_module test(code);
+	assert(test.run() == "set");
+	string changed = classes.replace("old ", "new ").replace("int health;", "int speed; double health; string[] tags;");
+	code = changed + "string run() {\n" +
+		"assert(constructed == 0 or constructed == 2);\n" + // Only the elements of the array of objects.
+		"boss@ big = cast<boss>(b); assert(big !is null and big.rage == 3 and big.health == 0 and big.speed == 0 and big.tags.length() == 0); big.tags.insert_last(\"x\");\n" +
+		"assert(b.label() == \"new boss\" and hero.label() == \"new hero\" and hero.weapon.power == 8);\n" +
+		"assert(selected is hero and equipped is hero.weapon and big.target is hero and hero.target is big);\n" +
+		"assert(list.length() == 3 and list[0].name == \"rat\" and list[1] is big and list[2] is null and pack.length() == 2 and pack[1].name == \"wolf\");\n" +
+		"monster@ m; assert(d.get(\"big\", @m) and m is big and d.get(\"copy\", @m) and m.name == \"hero\" and m.label() == \"new hero\" and m.target is big and int(d[\"number\"]) == 4 and string(d[\"text\"]) == \"t\");\n" +
+		"assert(a.retrieve(@m) and m is big and cast<monster>(r) is big and w.get() is big and map[1, 0] is big and map[0, 0] is null and cast<monster>(o) is big);\n" +
+		"assert(nested[0].get(\"m\", @m) and m is big); monster@[]@ inner; assert(nested[0].get(\"list\", @inner) and inner[1] is big);\n" +
+		"int count = 0; for (@m = chain; m !is null; @m = m.target) count++; @chain = null; return \"\" + count; }";
+	test.reload(code);
+	string result = test.run();
+	assert(result == "2000", result);
+}
+void test_script_module_reload_functions() {
+	string code = "funcdef string callback(); class c { string n = \"object\"; string f() { return \"old \" + n; } } string g() { return \"old\"; } string gone() { return \"gone\"; }\ncallback@ a; callback@ b; callback@ e = g; dictionary d; c o;\n";
+	script_reload_module test(code + "string run() { @a = g; @b = callback(o.f); @e = gone; o.n = \"changed\"; d.set(\"f\", @a); return a() + b(); }");
+	assert(test.run() == "oldold changed");
+	test.reload(code.replace("old", "new").replace("string gone() { return \"gone\"; }", "") + "string run() { callback@ x; assert(d.get(\"f\", @x)); return a() + b() + e() + x(); }");
+	string result = test.run();
+	assert(result == "newnew changednewnew", result);
+}
+void test_script_module_reload_removed_class() {
+	script_reload_module test("class c {} class k { c@ x; int y; } dictionary d; ref r; any a; k@ h; c@ g; string run() { @h = k(); @h.x = c(); h.y = 5; @g = h.x; @d[\"c\"] = g; d[\"k\"] = 1; @r = g; a.store(@g); return \"\"; }");
+	test.run();
+	test.reload("class k { int x; int y; } dictionary d; ref r; any a; k@ h; string run() { return h.x + \" \" + h.y + \" \" + d.size() + \" \" + (r is null); }");
+	string result = test.run();
+	assert(result == "0 5 1 true", result);
+}
+void test_script_module_reload_failure() {
+	string code = "import int script_reload_next() from \"nvgt_game\"; int count = script_reload_next(); string run() { count++; return \"\" + count; }";
+	script_reload_module test(code);
+	assert(test.run() == "42");
+	string[] errors;
+	test.m.add_section("broken", "int count = ;");
+	assert(test.m.reload(errors) < 0 and errors.length() > 0 and errors[0].find("file: broken") > -1);
+	assert(test.reload("int count = f(); int f() { throw(\"no\"); return 0; } string run() { return \"\"; }", false) < 0);
+	assert(test.run() == "43"); // The old code goes on.
+	errors.resize(0);
+	assert(test.m.reload(errors) < 0 and errors.length() == 1);
+	test.m.max_statement_count = 1000;
+	test.reload(code + " void endless() { while (true) {} }");
+	assert(test.run() == "44" and test.m.max_statement_count == 1000);
+	assert(test.m.get_function_by_name("endless").call(null) is null);
+	test.m.add_section("test", code);
+	assert(test.m.build() >= 0 and test.m.bind_all_imported_functions() >= 0 and test.m.reset_globals() >= 0);
+	string s;
+	assert(test.m.get_function_by_name("run").call(null).get("0", s) and s == "42", s); // A build starts again.
+}
+void script_reload_itself() {
+	script_module@ m = script_get_module("script_reload_test", 0);
+	m.add_section("test", "int x;");
+	m.reload();
+}
+void test_script_module_reload_running() {
+	script_reload_module test("import void script_reload_itself() from \"nvgt_game\"; string run() { try { script_reload_itself(); } catch { return get_exception_info(); } return \"\"; }");
+	assert(test.run().find("can't reload a module that is running") > -1);
+	bool refused = false;
+	script_module@ m = script_get_module("nvgt_game");
+	try { m.reload(); } catch { refused = true; }
+	assert(refused);
+}
+void test_script_module_reload_access_mask() {
+	script_module@ m = script_get_module("script_reload_test", 2);
+	m.set_access_mask(1);
+	m.add_section("test", "int a;");
+	assert(m.build() >= 0 and m.reset_globals() >= 0);
+	m.add_section("test", "string f() { return file_get_contents(\"x\"); }");
+	assert(m.reload() < 0);
+	m.discard();
+}
