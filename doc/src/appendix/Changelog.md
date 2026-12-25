@@ -110,6 +110,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
     * Loads that failed could be reported as successful, and opening and closing files on several threads could wait forever.
     * An audio_engine that is no longer used is destroyed, along with its device and threads. Its processing callback can be replaced at any time.
     * Files larger than 256 KiB that are streamed from a URL can loop.
+    * On a computer without any output device, the first use of the sound system threw an exception and the next ones could crash. Games now run in silence there.
 * Network:
     * mail_message returns the text of its content, keeps all parts when it is parsed, can be sent several times, and encodes names and subjects that aren't plain English text. Line breaks in them can't add headers.
     * mail_message also encodes the names of attachments and other headers that aren't plain English text. smtp_client greets the server with the name of the computer, and SMTP_AUTH_LOGIN works with servers that ask for the username in their own words, where it once reported success without logging in.

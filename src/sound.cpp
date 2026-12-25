@@ -56,6 +56,7 @@ class sound_impl;
 void wait(int ms);
 // Globals, currently NVGT does not support instanciating multiple miniaudio contexts and NVGT provides a global sound engine.
 static ma_context g_sound_context;
+static ma_context g_null_sound_context; // Its device plays nothing but keeps the time, see init_null_device.
 audio_engine *g_audio_engine = nullptr;
 mixer* g_audio_mixer = nullptr;
 static std::atomic_flag g_soundsystem_initialized;
@@ -77,6 +78,19 @@ bool add_decoder(ma_decoding_backend_vtable *vtable) {
 		return false;
 	}
 }
+// Without any output device, the default engine uses this one, so that games run in silence and sounds still end on time.
+static ma_result init_null_device(ma_device_config cfg, ma_device* device) {
+	static once_flag once;
+	static ma_result result;
+	call_once(once, [] {
+		ma_backend backend = ma_backend_null;
+		result = ma_context_init(&backend, 1, nullptr, &g_null_sound_context);
+	});
+	if (result != MA_SUCCESS) return result;
+	cfg.playback.pDeviceID = nullptr;
+	return ma_device_init(&g_null_sound_context, &cfg, device);
+}
+audio_engine *new_default_audio_engine();
 bool init_sound() {
 	if (g_soundsystem_initialized.test()) return true;
 	#ifdef __linux__
@@ -106,7 +120,7 @@ bool init_sound() {
 	add_decoder(ma_decoding_backend_libopus);
 	g_soundsystem_initialized.test_and_set();
 	refresh_audio_devices();
-	g_audio_engine = new_audio_engine(audio_engine::PERCENTAGE_ATTRIBUTES | audio_engine::NO_CLIP);
+	g_audio_engine = new_default_audio_engine();
 	return true;
 }
 void uninit_sound() {
@@ -342,7 +356,7 @@ class audio_engine_impl final : public audio_node_impl, public virtual audio_eng
 
 public:
 	engine_flags flags;
-	audio_engine_impl(int flags, int sample_rate, int channels) : audio_node_impl(nullptr, this), engine(nullptr), resource_manager(nullptr), script_data_callback(nullptr), engine_endpoint(nullptr), refcount(1), flags(static_cast<engine_flags>(flags)) {
+	audio_engine_impl(int flags, int sample_rate, int channels, bool needs_device = true) : audio_node_impl(nullptr, this), engine(nullptr), resource_manager(nullptr), script_data_callback(nullptr), engine_endpoint(nullptr), refcount(1), flags(static_cast<engine_flags>(flags)) {
 		if (channels > MA_MAX_CHANNELS) throw runtime_error(Poco::format("exceeded maximum channel count of %d", MA_MAX_CHANNELS));
 		init_sound();
 		engine = std::make_unique<ma_engine>();
@@ -363,7 +377,9 @@ public:
 
 			cfg.dataCallback = data_callback;
 			cfg.pUserData = this;
-			if ((g_soundsystem_last_error = ma_device_init(&g_sound_context, &cfg, &*device)) != MA_SUCCESS) {
+			g_soundsystem_last_error = ma_device_init(&g_sound_context, &cfg, &*device);
+			if (g_soundsystem_last_error != MA_SUCCESS && !needs_device) g_soundsystem_last_error = init_null_device(cfg, &*device);
+			if (g_soundsystem_last_error != MA_SUCCESS) {
 				engine.reset();
 				device.reset();
 				throw runtime_error(Poco::format("failed to initialize sound engine device %d", int(g_soundsystem_last_error)));
@@ -486,6 +502,7 @@ public:
 		if ((g_soundsystem_last_error = ma_device_init(&g_sound_context, &cfg, old_dev)) != MA_SUCCESS) {
 			cfg.playback.pDeviceID = nullptr;
 			g_soundsystem_last_error = ma_device_init(&g_sound_context, &cfg, old_dev); // Try to at least initialize the default device so as not to leave useless engine.
+			if (g_soundsystem_last_error != MA_SUCCESS) g_soundsystem_last_error = init_null_device(cfg, old_dev);
 		}
 		return (g_soundsystem_last_error = ma_engine_start(&*engine)) == MA_SUCCESS;
 	}
@@ -2119,6 +2136,7 @@ public:
 };
 microphone* microphone::create(int device, audio_engine* engine) { return new microphone_impl(engine, device); }
 
+audio_engine *new_default_audio_engine() { return new audio_engine_impl(audio_engine::PERCENTAGE_ATTRIBUTES | audio_engine::NO_CLIP, 0, 0, false); }
 audio_engine *new_audio_engine(int flags, int sample_rate, int channels) { return new audio_engine_impl(flags, sample_rate, channels); }
 mixer *new_mixer(audio_engine *engine) { return new mixer_impl(engine); }
 sound *new_sound(audio_engine *engine) { return new sound_impl(engine); }

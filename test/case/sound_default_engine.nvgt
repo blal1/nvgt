@@ -1,0 +1,14 @@
+// Tests that the default audio engine works on every machine. Without an output device, which is the case on servers and on some computers, it once threw an exception at first and then crashed. AI-generated.
+void test_sound_default_engine() {
+	assert(@sound_default_engine != null);
+	int device = sound_output_device;
+	assert(device >= -1 and device < int(sound_output_devices.length()));
+	float[] silence(8820);
+	sound s;
+	assert(s.load_pcm(silence, 44100, 1));
+	assert(s.play());
+	timer t;
+	while (s.playing and t.elapsed < 5000) wait(5);
+	assert(!s.playing, "a sound of 200 ms still plays after " + t.elapsed + " ms");
+	assert(t.elapsed >= 100, "a sound of 200 ms ended after " + t.elapsed + " ms");
+}
