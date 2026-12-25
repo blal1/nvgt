@@ -10,9 +10,6 @@ The extension in extra/vscode needs to be tried with screen readers, and could t
 ### Message boxes outside of Windows
 On Windows, `alert()`, `question()` and `message_box()` use the dialogs of the system. Other systems still use SDL's message boxes, where the buttons of `alert()` and `question()` are always English and buttons have no shortcuts. The buttons of `input_box()` and `info_box()` are English on every system.
 
-### Networking additions
-* TLS for `http_server` and `server_socket`. Today a reverse proxy has to provide it.
-
 ### Physics additions
 * Constraints such as hinges, sliders and springs, as well as mesh, height field and compound shapes. These are currently left out of the build on purpose because they add about 500 KB, so consider making them optional.
 

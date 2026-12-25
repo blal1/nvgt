@@ -92,6 +92,9 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 * The callback property of joyboard, which keeps the game going while the player types.
 * server_socket, which accepts TCP connections, and datagram_socket, which sends and receives UDP datagrams.
 * http_server, which answers HTTP requests and accepts web sockets from the game loop.
+* http_server and server_socket can encrypt their connections with TLS, using a tls_certificate that can be replaced while they run.
+* stream_socket::start_tls, which encrypts a connection to a server.
+* ssl_trust_certificate, which makes a certificate of your own known, so that ssl_verify_certificates can stay on for test servers.
 * `stream_socket::receive_bytes(length)` works without giving the flags.
 * string_encrypt_authenticated and string_decrypt_authenticated, which detect data that was changed.
 * predelay, repeat_f and repeat_intro in music.nvgt.
@@ -127,6 +130,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
     * The debugger shows enums that are negative or smaller than 32 bits correctly.
     * exit works while global variables are initialized, and sleep waits in functions that run in a thread.
     * Programs could crash while they ended if threads were still running, or when exit was called from a thread. Each thread now has its own last_exception_call_stack.
+* Networking: on encrypted stream_socket and web_socket objects, poll notices data that is already decrypted, and stream_socket::receive_bytes with a timeout or without arguments decrypts what it returns.
 * Audio:
     * sound_environment doesn't play the reverb of older sounds again when a sound starts during or after its tail, and sounds after a pause no longer lack reverb until the next simulation.
     * Sounds that were stopped or sought no longer begin with up to 512 frames of audio from their old position, about 11 milliseconds, when they were played again.
