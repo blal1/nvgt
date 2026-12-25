@@ -71,6 +71,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 * legacy_sound: sound::pitch_lower_limit is 5 with a sound loaded, which is the lowest pitch that was ever accepted.
 
 ### Added
+* The website offers the documentation of the last public version by default, and that of the development version at /docs/dev. Each page says which version it documents and links to the other one.
 * The buttons of message boxes have shortcuts on macOS, with the command key, and on Linux, with alt. On Linux they are shown by zenity or kdialog, which Orca can read, if one of them is installed.
 * Constraints for physics_world, which connect bodies as hinges, sliders, ropes and springs, or hold them together. They can have limits and motors, and break under a force of your choice.
 * Mesh, height field and compound shapes for physics bodies. A physics_transform can also be assigned to another.

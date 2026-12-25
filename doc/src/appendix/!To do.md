@@ -13,9 +13,6 @@ The dialogs of macOS, IOS, Linux and Android need a test on real systems with Vo
 ### Physics additions
 * Vehicles, soft bodies, convex hull shapes, and cone, pulley and six-axis constraints are not available yet. They are left out of the executable, so measure their size before adding them.
 
-### Separate documentation for public and development versions
-Each change to the main branch updates both the latest development build on the releases page and the documentation on the website. The website should offer the docs of the last public version as well instead of showing the development version all the time, which is seriously confusing users of the public builds of the engine.
-
 ### get_last_error()
 Most functions report why they failed through `get_last_error()` and `get_last_error_text()`. Still missing are `http_server` and `server_socket`, Speech Dispatcher, file dialogs, the other functions of `script_module`, the packs of legacy_sound, and the curl, git and redis plugins. `base64_decode()` should report invalid input.
 
