@@ -1,0 +1,237 @@
+// Runs the speechd engine of tts_voice and the system's libspeechd against a small imitation of the Speech Dispatcher server, so that nothing is spoken and no server needs to be installed. Where NVGT has no such engine or libspeechd is missing, nobody connects to the server and there is nothing to test. AI-generated.
+class fake_speech_client {
+	stream_socket@ socket;
+	string buffer, language = "en-US", output_module = "first", synthesis_voice, voice_type = "MALE1", rate = "0", pitch = "0", volume = "100";
+	bool notify = false, speaking = false;
+	int id, pending = 0;
+}
+class fake_speech_server {
+	server_socket@ listener;
+	fake_speech_client@[] clients;
+	string[] spoken; // The text and settings of each message.
+	int connections = 0, message_id = 100, listings = 0;
+	bool refuse_notifications = false, running = true;
+	mutex lock;
+	async<void>@ loop;
+	fake_speech_server() {
+		@listener = server_socket(socket_address("127.0.0.1", 0));
+		write_environment_variable("SPEECHD_ADDRESS", "inet_socket:127.0.0.1:" + listener.address.port);
+		fake_speech_server@ self = this;
+		@loop = async<void>(fake_speech_server_run, @self); // Without a handle, the thread would get a copy.
+	}
+	void stop() {
+		running = false;
+		loop.wait();
+		string error = loop.exception;
+		assert(error == "", error);
+		write_environment_variable("SPEECHD_ADDRESS", "unix_socket"); // The default.
+	}
+	string last_spoken() {
+		mutex_lock l(lock);
+		return spoken.is_empty() ? "" : spoken[spoken.length() - 1];
+	}
+	void run() {
+		while (running) {
+			stream_socket@ s = listener.accept(clients.is_empty() ? 20 * MILLISECONDS : 0);
+			if (@s != null) {
+				fake_speech_client c;
+				@c.socket = s;
+				s.no_delay = true;
+				c.id = ++connections;
+				clients.insert_last(c);
+			}
+			for (int i = int(clients.length()) - 1; i >= 0; i--) {
+				if (clients[i].socket.poll(2 * MILLISECONDS, SOCKET_SELECT_READ) and !serve(clients[i])) {
+					clients[i].socket.close();
+					clients.remove_at(i);
+				}
+			}
+		}
+		for (uint i = 0; i < clients.length(); i++) clients[i].socket.close();
+	}
+	private void event(fake_speech_client@ c, int code, int message, const string&in text) {
+		if (c.notify) c.socket.send_bytes(code + "-" + message + "\r\n" + code + "-" + c.id + "\r\n" + code + " " + text + "\r\n");
+	}
+	// Returns false when the connection is to be closed.
+	private bool serve(fake_speech_client@ c) {
+		string data = c.socket.receive_bytes(4096);
+		if (data.empty()) return false;
+		c.buffer += data;
+		while (true) {
+			int end = c.buffer.find(c.speaking ? "\r\n.\r\n" : "\r\n");
+			if (end < 0) return true;
+			string line = c.buffer.substr(0, end);
+			c.buffer = c.buffer.substr(end + (c.speaking ? 5 : 2));
+			if (!c.speaking) {
+				c.socket.send_bytes(reply(c, line));
+				continue;
+			}
+			c.speaking = false;
+			if (line == "disconnect") return false;
+			int id = ++message_id;
+			{
+				mutex_lock l(lock);
+				spoken.insert_last(line + "|" + c.language + "|" + c.output_module + "|" + c.synthesis_voice + "|" + c.voice_type + "|" + c.rate + "|" + c.pitch + "|" + c.volume);
+			}
+			string queued = "225-" + id + "\r\n225 OK MESSAGE QUEUED\r\n";
+			if (line == "instant") { // The events arrive before the client had a chance to look at the ID.
+				string prefix = "-" + id + "\r\n", client = "-" + c.id + "\r\n";
+				c.socket.send_bytes(queued + "701" + prefix + "701" + client + "701 BEGIN\r\n702" + prefix + "702" + client + "702 END\r\n");
+				continue;
+			}
+			c.socket.send_bytes(queued);
+			if (line == "long") {
+				event(c, 701, id, "BEGIN");
+				c.pending = id;
+			} else if (line == "canceled") {
+				event(c, 701, id, "BEGIN");
+				wait(100);
+				event(c, 703, id, "CANCELED");
+			} else if (line == "hang up") {
+				event(c, 701, id, "BEGIN");
+				wait(100);
+				return false;
+			} else if (line != "lost") {
+				event(c, 701, id, "BEGIN");
+				wait(150);
+				event(c, 702, id, "END");
+			}
+		}
+		return true;
+	}
+	private string reply(fake_speech_client@ c, const string&in line) {
+		string[]@ p = line.split(" ");
+		string command = p[0].upper();
+		if (command == "SPEAK") {
+			c.speaking = true;
+			return "230 OK RECEIVING DATA\r\n";
+		} else if (command == "HISTORY") return "245-" + c.id + "\r\n245 OK CLIENT ID SENT\r\n";
+		else if (command == "CANCEL" or command == "STOP") {
+			if (c.pending > 0) event(c, 703, c.pending, "CANCELED");
+			c.pending = 0;
+			return "210 OK STOPPED\r\n";
+		} else if (command == "LIST") {
+			if (p[1] == "OUTPUT_MODULES") {
+				listings++;
+				return "250-first\r\n250-second\r\n250-third\r\n250 OK MODULE LIST SENT\r\n";
+			}
+			if (c.output_module == "first") return "249-English (America)\ten-US\t(null)\r\n249-English (America)+Andy\ten-US\tAndy\r\n249-French\tfr\tnone\r\n249 OK VOICE LIST SENT\r\n";
+			if (c.output_module == "second") return "249-French\tfr\tnone\r\n249 OK VOICE LIST SENT\r\n";
+			return "304 CANT REPORT VOICES\r\n";
+		} else if (command == "GET") {
+			string value = p[1] == "RATE" ? c.rate : p[1] == "PITCH" ? c.pitch : p[1] == "VOLUME" ? c.volume : p[1] == "LANGUAGE" ? c.language : p[1] == "OUTPUT_MODULE" ? c.output_module : c.voice_type;
+			return "251-" + value + "\r\n251 OK GET RETURNED\r\n";
+		} else if (command == "SET") {
+			string name = p[2], value = line.substr(p[0].length() + p[1].length() + p[2].length() + 3);
+			if (name == "NOTIFICATION") {
+				if (refuse_notifications) return "404 ERR COULDNT SET NOTIFICATION\r\n";
+				c.notify = true;
+			} else if (name == "RATE") c.rate = value;
+			else if (name == "PITCH") c.pitch = value;
+			else if (name == "VOLUME") c.volume = value;
+			else if (name == "LANGUAGE") c.language = value;
+			else if (name == "OUTPUT_MODULE") {
+				c.output_module = value;
+				c.synthesis_voice = "";
+			} else if (name == "SYNTHESIS_VOICE") {
+				c.synthesis_voice = value;
+				c.voice_type = "NO_VOICE";
+			} else if (name == "VOICE_TYPE") {
+				c.voice_type = value;
+				c.synthesis_voice = "";
+			}
+			return "200 OK SET\r\n";
+		}
+		return "500 ERR INVALID COMMAND\r\n";
+	}
+}
+void fake_speech_server_run(fake_speech_server@ server) { server.run(); }
+
+void test_speech_dispatcher() {
+	fake_speech_server server;
+	tts_voice v("speechd");
+	if (server.connections == 0) {
+		server.stop();
+		return;
+	}
+	// Voices. The refresh is for the case in which another test has listed those of a real server.
+	assert(v.refresh());
+	assert(join(v.list_voices(), ";") == "Speech Dispatcher;English (America) (first);French (first);French (second);third", join(v.list_voices(), ";"));
+	assert(v.voice == 0 and v.get_voice_language(0) == "en-US" and v.get_voice_language(1) == "en-US" and v.get_voice_language(2) == "fr" and v.get_voice_language(4) == "en-US");
+	assert(v.rate == 0 and v.pitch == 0 and v.volume == 0 and !v.speaking);
+	timer t;
+	assert(v.speak_wait("default") and !v.speaking and t.elapsed >= 100, "waited for " + t.elapsed);
+	assert(server.last_spoken() == "default|en-US|first||MALE1|0|0|100", server.last_spoken());
+	v.rate = 3.5;
+	v.pitch = -10;
+	v.volume = -50;
+	assert(v.rate == 3.5 and v.pitch == -10 and v.volume == -50);
+	assert(v.speak_wait("settings") and server.last_spoken() == "settings|en-US|first||MALE1|35|-100|0", server.last_spoken());
+	assert(v.set_voice(1) and v.voice == 1 and v.speak_wait("voice"));
+	assert(server.last_spoken() == "voice|en-US|first|English (America)|NO_VOICE|30|-100|0", server.last_spoken());
+	assert(v.set_voice(3) and v.refresh() and v.voice == 3 and v.speak_wait("voice"));
+	assert(server.last_spoken() == "voice|fr|second|French|NO_VOICE|30|-100|0", server.last_spoken());
+	assert(v.set_voice(4) and v.speak_wait("module"));
+	assert(server.last_spoken() == "module|en-US|third||MALE1|30|-100|0", server.last_spoken());
+	assert(v.set_voice(0) and v.speak_wait("default"));
+	assert(server.last_spoken() == "default|en-US|first||MALE1|30|-100|0", server.last_spoken());
+	assert(v.set_language("fr") and v.voice_count == 2 and v.get_voice_name(v.voice) == "French (first)");
+	assert(v.set_language("") and v.voice_count == 5 and v.set_voice(0));
+	// Another object uses the same list without asking for it again, but has settings of its own.
+	int listings = server.listings;
+	tts_voice other("speechd");
+	assert(other.voice_count == 5 and other.voice == 0 and other.rate == 0 and server.listings == listings);
+
+	// The end of speech.
+	assert(v.speak("a") and v.speak("b") and v.speaking and !other.speaking);
+	assert(v.speak_wait("c") and !v.speaking);
+	for (int i = 0; i < 20; i++) {
+		assert(v.speak("instant"));
+		t.restart();
+		while (v.speaking and t.elapsed < 5000) wait(1);
+		assert(t.elapsed < 5000, "an early event was missed");
+	}
+	t.restart();
+	assert(v.speak_wait("canceled") and t.elapsed < 5000 and !v.speaking);
+	assert(v.speak("long"));
+	wait(100);
+	assert(v.speaking and v.stop() and !v.speaking);
+	assert(v.speak("long") and v.speak_interrupt("d") and v.speaking);
+	t.restart();
+	while (v.speaking and t.elapsed < 5000) wait(5);
+	assert(t.elapsed < 5000);
+
+	// A lost connection ends the speech, and the next text is spoken through a new one with the same settings.
+	v.set_voice(3);
+	int connections = server.connections;
+	assert(v.speak("long") and v.speaking);
+	v.speak("disconnect");
+	t.restart();
+	while (v.speaking and t.elapsed < 5000) wait(5);
+	assert(t.elapsed < 5000);
+	t.restart();
+	assert(v.speak_wait("hang up") and t.elapsed < 5000 and !v.speaking);
+	assert(v.speak_wait("again") and server.connections > connections);
+	assert(server.last_spoken() == "again|fr|second|French|NO_VOICE|30|-100|0", server.last_spoken());
+
+	// Without events there is nothing to wait for.
+	server.refuse_notifications = true;
+	tts_voice silent("speechd");
+	t.restart();
+	assert(silent.speak_wait("long") and !silent.speaking and t.elapsed < 5000);
+	server.stop();
+	wait(100);
+	assert(!v.speaking);
+}
+
+const int test_speech_dispatcher_lost_event_level = 3;
+// Speech Dispatcher drops messages without telling if an output module fails.
+void test_speech_dispatcher_lost_event() {
+	fake_speech_server server;
+	tts_voice v("speechd");
+	if (server.connections > 0) {
+		timer t;
+		assert(v.speak_wait("lost") and !v.speaking and t.elapsed > 15000 and t.elapsed < 30000, "waited for " + t.elapsed);
+	}
+	server.stop();
+}

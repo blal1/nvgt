@@ -12,7 +12,12 @@
 
 #pragma once
 #include <cstdint>
+#include <atomic>
+#include <deque>
+#include <mutex>
 #include <string>
+#include <utility>
+#include <vector>
 #include "tts.h"
 
 bool screen_reader_is_speaking();
@@ -21,13 +26,51 @@ std::string linux_input_box(const std::string& title, const std::string& text, c
 bool linux_info_box(const std::string& title, const std::string& text, const std::string& value);
 
 class speechd_engine : public tts_engine_impl {
+	struct voice {
+		std::string name, language, module, id; // The default voice has no module, and that of a module has no id.
+	};
 	void* connection;
-	bool loaded;
+	std::atomic<int> client_id; // 0 if Speech Dispatcher can't tell when it has finished speaking.
+	int rate, pitch, volume; // From -100 to 100.
+	std::string default_language, default_module, default_voice_type;
+	std::vector<voice> voices;
+	int current_voice;
+	// The members below are also used by the thread of libspeechd, which calls on_event.
+	std::mutex speech_mutex;
+	std::deque<std::pair<int, size_t>> pending; // The messages that aren't finished, as their ID and size in bytes.
+	int begun_id, finished_id; // The highest IDs so far. Speech Dispatcher numbers its messages in the order in which it receives them.
+	uint64_t last_progress;
+	uint64_t next_attempt; // When to try again to connect to Speech Dispatcher.
+	static void on_event(size_t message_id, size_t client_id, int type);
+	bool connect();
+	void disconnect();
+	bool is_connection_lost();
+	bool ensure_connection();
+	bool command(const std::string& text, std::vector<std::string>* values = nullptr);
+	std::string get_setting(const std::string& name, const std::string& default_value);
+	bool set_setting(const std::string& name, const std::string& value);
+	void initialize(bool query_voices);
+	bool apply_voice(int index);
 public:
 	speechd_engine();
 	virtual ~speechd_engine();
 	virtual bool is_available() override;
+	virtual bool refresh() override;
 	virtual bool speak(const std::string &text, bool interrupt = false, bool blocking = false) override;
 	virtual bool is_speaking() override;
 	virtual bool stop() override;
+	virtual float get_rate() override;
+	virtual float get_pitch() override;
+	virtual float get_volume() override;
+	virtual void set_rate(float rate) override;
+	virtual void set_pitch(float pitch) override;
+	virtual void set_volume(float volume) override;
+	virtual bool get_rate_range(float& minimum, float& midpoint, float& maximum) override;
+	virtual bool get_pitch_range(float& minimum, float& midpoint, float& maximum) override;
+	virtual bool get_volume_range(float& minimum, float& midpoint, float& maximum) override;
+	virtual int get_voice_count() override;
+	virtual std::string get_voice_name(int index) override;
+	virtual std::string get_voice_language(int index) override;
+	virtual bool set_voice(int voice) override;
+	virtual int get_current_voice() override;
 };

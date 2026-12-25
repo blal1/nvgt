@@ -13,6 +13,9 @@
 #if !defined(__ANDROID__) && (defined(__linux__) || defined(__unix__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__) || defined(__DragonFly__))
 #include "linux.h"
 #include "tts.h"
+#include "UI.h" // wait
+#include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <memory>
 #include <mutex>
@@ -29,12 +32,14 @@ using namespace std;
 #define spd_say (*spd_say)
 #define spd_stop (*spd_stop)
 #define spd_cancel (*spd_cancel)
+#define spd_send_data (*spd_send_data)
 #include <speech-dispatcher/libspeechd.h>
 #undef spd_open2
 #undef spd_close
 #undef spd_say
 #undef spd_stop
 #undef spd_cancel
+#undef spd_send_data
 
 static Poco::SharedLibrary g_speechd_lib;
 static bool g_speechd_lib_loaded = false;
@@ -52,6 +57,7 @@ static bool load_speechd_library() {
 		*(void**)&spd_say = g_speechd_lib.getSymbol("spd_say");
 		*(void**)&spd_stop = g_speechd_lib.getSymbol("spd_stop");
 		*(void**)&spd_cancel = g_speechd_lib.getSymbol("spd_cancel");
+		if (g_speechd_lib.hasSymbol("spd_send_data")) *(void**)&spd_send_data = g_speechd_lib.getSymbol("spd_send_data"); // Without it, only the default voice and settings can be used.
 		g_speechd_lib_loaded = true;
 		return true;
 	} catch (Poco::Exception&) {
@@ -59,40 +65,241 @@ static bool load_speechd_library() {
 	}
 }
 
-speechd_engine::speechd_engine() : tts_engine_impl("Speech Dispatcher"), connection(nullptr), loaded(false) {
-	if (!load_speechd_library()) return;
-	// A null address makes spd_open2 use (and free) the default one. Its error pointer must not be null: libspeechd stores a message through it on failure without checking, which crashed whenever Speech Dispatcher couldn't be reached.
-	char* error = nullptr;
-	connection = spd_open2("NVGT", nullptr, nullptr, SPD_MODE_THREADED, nullptr, true, &error);
-	free(error);
-	if (!connection) return;
-	loaded = true;
+// The callbacks of libspeechd receive no user data, so on_event looks for the engine that an event is for in this list. Never send a command while holding this mutex or the speech_mutex of an engine: the thread that locks them in on_event is also the one that receives the replies.
+static mutex g_speechd_engines_mutex;
+static vector<speechd_engine*> g_speechd_engines;
+
+speechd_engine::speechd_engine() : tts_engine_impl("Speech Dispatcher"), connection(nullptr), client_id(0), rate(0), pitch(0), volume(100), current_voice(0), begun_id(0), finished_id(0), last_progress(0), next_attempt(0) {
+	{
+		lock_guard<mutex> lock(g_speechd_engines_mutex);
+		g_speechd_engines.push_back(this);
+	}
+	if (connect()) initialize(false);
 }
 
 speechd_engine::~speechd_engine() {
-	if (connection) {
-		spd_close((SPDConnection*)connection);
-		connection = nullptr;
+	{
+		lock_guard<mutex> lock(g_speechd_engines_mutex);
+		g_speechd_engines.erase(remove(g_speechd_engines.begin(), g_speechd_engines.end(), this), g_speechd_engines.end());
+	}
+	disconnect();
+}
+
+bool speechd_engine::connect() {
+	next_attempt = SDL_GetTicks() + 10000;
+	if (!load_speechd_library()) return false;
+	// A null address makes spd_open2 use (and free) the default one. Its error pointer must not be null: libspeechd stores a message through it on failure without checking, which crashed whenever Speech Dispatcher couldn't be reached.
+	char* error = nullptr;
+	SPDConnection* c = spd_open2("NVGT", nullptr, nullptr, SPD_MODE_THREADED, nullptr, true, &error);
+	free(error);
+	if (!c) return false;
+	connection = c;
+	vector<string> id;
+	if (!command("HISTORY GET CLIENT_ID", &id) || id.empty()) return true;
+	c->callback_begin = c->callback_end = c->callback_cancel = [](size_t message_id, size_t client_id, SPDNotificationType type) { on_event(message_id, client_id, type); };
+	if (set_setting("NOTIFICATION BEGIN", "on") && set_setting("NOTIFICATION END", "on") && set_setting("NOTIFICATION CANCEL", "on")) client_id = atoi(id[0].c_str());
+	return true;
+}
+
+void speechd_engine::disconnect() {
+	if (connection) spd_close((SPDConnection*)connection); // Ends the thread that calls on_event.
+	connection = nullptr;
+	client_id = 0;
+	lock_guard<mutex> lock(speech_mutex);
+	pending.clear();
+	begun_id = finished_id = 0; // A new server starts to count again.
+}
+
+// The thread of libspeechd closes the stream when the connection breaks, there is no callback for it.
+bool speechd_engine::is_connection_lost() { return !connection || !__atomic_load_n(&((SPDConnection*)connection)->stream, __ATOMIC_ACQUIRE); }
+
+// Connects again if Speech Dispatcher was restarted, and gives it the voice and settings that this object had.
+bool speechd_engine::ensure_connection() {
+	if (!is_connection_lost()) return true;
+	if (voices.empty() || (!connection && SDL_GetTicks() < next_attempt)) return false; // An attempt tries to start the server, which takes too long to do for every text.
+	disconnect();
+	if (!connect()) return false;
+	set_setting("RATE", to_string(rate));
+	set_setting("PITCH", to_string(pitch));
+	set_setting("VOLUME", to_string(volume));
+	apply_voice(current_voice);
+	return true;
+}
+
+// Sends a command of the SSIP protocol, whose replies consist of lines such as 249-value and end with one such as 249 OK. The functions of libspeechd for these commands crash if the connection is lost, and in version 0.11 the one that lists the voices searches the whole reply again for each of the more than 10000 of eSpeak NG.
+bool speechd_engine::command(const string& text, vector<string>* values) {
+	if (!connection || !spd_send_data) return false;
+	char* data = spd_send_data((SPDConnection*)connection, (text + "\r\n").c_str(), SPD_WAIT_REPLY);
+	if (!data) return false;
+	string reply = data;
+	free(data);
+	if (reply[0] != '1' && reply[0] != '2') return false;
+	for (size_t start = 0, end; values && (end = reply.find("\r\n", start)) != string::npos; start = end + 2)
+		if (end - start >= 4 && reply[start + 3] == '-') values->push_back(reply.substr(start + 4, end - start - 4));
+	return true;
+}
+
+string speechd_engine::get_setting(const string& name, const string& default_value) {
+	vector<string> values;
+	return command("GET " + name, &values) && !values.empty() && values[0] != "(null)" ? values[0] : default_value;
+}
+
+bool speechd_engine::set_setting(const string& name, const string& value) { return command("SET SELF " + name + " " + value); }
+
+void speechd_engine::initialize(bool query_voices) {
+	if (voices.empty()) {
+		rate = atoi(get_setting("RATE", "0").c_str());
+		pitch = atoi(get_setting("PITCH", "0").c_str());
+		volume = atoi(get_setting("VOLUME", "100").c_str());
+		default_language = get_setting("LANGUAGE", "");
+		default_module = get_setting("OUTPUT_MODULE", "");
+		default_voice_type = get_setting("VOICE_TYPE", "MALE1");
+		if (default_voice_type == "NO_VOICE") default_voice_type = "MALE1";
+	}
+	// Listing the voices can take a good part of a second, so new objects use the list of the previous ones, until a script calls refresh.
+	static mutex cache_mutex;
+	static vector<voice> cache;
+	vector<voice> found;
+	if (!query_voices) {
+		lock_guard<mutex> lock(cache_mutex);
+		found = cache;
+	}
+	bool modules_changed = found.empty();
+	if (modules_changed) {
+		vector<string> modules;
+		command("LIST OUTPUT_MODULES", &modules);
+		for (const string& module : modules) {
+			if (!set_setting("OUTPUT_MODULE", module)) continue;
+			vector<string> lines;
+			command("LIST SYNTHESIS_VOICES", &lines);
+			size_t previous_count = found.size();
+			for (const string& line : lines) { // The name, the language and the variant, separated by tabs.
+				size_t language = line.find('\t'), variant = line.find('\t', language == string::npos ? language : language + 1);
+				voice v;
+				v.module = module;
+				v.id = line.substr(0, language);
+				if (language != string::npos) v.language = line.substr(language + 1, variant == string::npos ? variant : variant - language - 1);
+				if (v.language == "(null)" || v.language == "none") v.language.clear();
+				// eSpeak NG also lists each of its voices again with each of its about 100 variants, such as English (America)+Andy. No player could find a voice in such a list.
+				string suffix = variant == string::npos ? "" : "+" + line.substr(variant + 1);
+				if (v.id.empty() || (suffix.size() > 1 && v.id.size() > suffix.size() && v.id.compare(v.id.size() - suffix.size(), suffix.size(), suffix) == 0)) continue;
+				v.name = v.id + " (" + module + ")";
+				found.push_back(v);
+			}
+			if (found.size() == previous_count) found.push_back({module, default_language, module, ""}); // Not all modules can list their voices.
+		}
+		lock_guard<mutex> lock(cache_mutex);
+		cache = found;
+	}
+	string old_module, old_id;
+	if (current_voice < voices.size()) {
+		old_module = voices[current_voice].module;
+		old_id = voices[current_voice].id;
+	}
+	voices.assign(1, voice{engine_name, default_language, "", ""}); // Whatever the user has chosen in the configuration of Speech Dispatcher.
+	voices.insert(voices.end(), found.begin(), found.end());
+	current_voice = 0;
+	for (size_t i = 0; i < voices.size(); i++) if (voices[i].module == old_module && voices[i].id == old_id) {
+		current_voice = i;
+		break;
+	}
+	if (modules_changed) apply_voice(current_voice);
+}
+
+bool speechd_engine::apply_voice(int index) {
+	const voice& v = voices[index];
+	// The order matters: a language can have its own output module in the configuration, and changing the module resets the voice.
+	if (!v.language.empty()) set_setting("LANGUAGE", v.language);
+	const string& module = v.module.empty() ? default_module : v.module;
+	if (!module.empty() && !set_setting("OUTPUT_MODULE", module)) return false;
+	return v.id.empty() ? set_setting("VOICE_TYPE", default_voice_type) : set_setting("SYNTHESIS_VOICE", v.id);
+}
+
+bool speechd_engine::is_available() { return connection && !voices.empty(); }
+
+bool speechd_engine::refresh() {
+	next_attempt = 0;
+	if (voices.empty() ? !connection && !connect() : !ensure_connection()) return false;
+	initialize(true);
+	return true;
+}
+
+bool speechd_engine::speak(const string &text, bool interrupt, bool blocking) {
+	if (text.empty() || !ensure_connection()) return false;
+	if (interrupt) stop();
+	int id = spd_say((SPDConnection*)connection, interrupt ? SPD_IMPORTANT : SPD_MESSAGE, text.c_str());
+	if (id < 0) {
+		if (!is_connection_lost() || !ensure_connection()) return false;
+		id = spd_say((SPDConnection*)connection, interrupt ? SPD_IMPORTANT : SPD_MESSAGE, text.c_str());
+		if (id < 0) return false;
+	}
+	if (client_id) {
+		lock_guard<mutex> lock(speech_mutex);
+		if (id > finished_id) { // Otherwise it has finished before we got here.
+			if (pending.empty()) last_progress = SDL_GetTicks();
+			pending.emplace_back(id, text.size());
+		}
+	}
+	if (blocking) while (is_speaking()) wait(5);
+	return true;
+}
+
+// Called by the thread of libspeechd.
+void speechd_engine::on_event(size_t message_id, size_t client_id, int type) {
+	lock_guard<mutex> lock(g_speechd_engines_mutex);
+	for (speechd_engine* e : g_speechd_engines) {
+		if (e->client_id != client_id) continue;
+		lock_guard<mutex> speech_lock(e->speech_mutex);
+		int id = message_id;
+		// The messages of a client are spoken in order, so this also ends any previous one whose own event was not sent.
+		if (type == SPD_EVENT_BEGIN) e->begun_id = max(e->begun_id, id--);
+		e->finished_id = max(e->finished_id, id);
+		while (!e->pending.empty() && e->pending.front().first <= e->finished_id) e->pending.pop_front();
+		e->last_progress = SDL_GetTicks();
 	}
 }
 
-bool speechd_engine::is_available() { return loaded && connection != nullptr; }
-
-bool speechd_engine::speak(const std::string &text, bool interrupt, bool blocking) {
-	if (!is_available() || text.empty()) return false;
-	if (interrupt) {
-		spd_stop((SPDConnection*)connection);
-		spd_cancel((SPDConnection*)connection);
-	}
-	return spd_say((SPDConnection*)connection, interrupt ? SPD_IMPORTANT : SPD_MESSAGE, text.c_str()) >= 0;
+bool speechd_engine::is_speaking() {
+	bool lost = is_connection_lost();
+	lock_guard<mutex> lock(speech_mutex);
+	if (pending.empty()) return false;
+	// Speech Dispatcher drops some messages without an event, for example if the output module fails. So give up if a message doesn't begin within 20 seconds, or if it takes far longer than the slowest voice needs for its text.
+	uint64_t limit = 20000;
+	if (pending.front().first <= begun_id) limit += pending.front().second * 2000;
+	if (lost || SDL_GetTicks() - last_progress > limit) pending.clear();
+	return !pending.empty();
 }
-
-bool speechd_engine::is_speaking() { return false; }
 
 bool speechd_engine::stop() {
-	if (!is_available()) return false;
+	if (is_connection_lost()) return false;
 	spd_cancel((SPDConnection*)connection);
 	spd_stop((SPDConnection*)connection);
+	lock_guard<mutex> lock(speech_mutex);
+	pending.clear();
+	return true;
+}
+
+float speechd_engine::get_rate() { return rate; }
+float speechd_engine::get_pitch() { return pitch; }
+float speechd_engine::get_volume() { return volume; }
+void speechd_engine::set_rate(float rate) { set_setting("RATE", to_string(this->rate = clamp(int(lround(rate)), -100, 100))); }
+void speechd_engine::set_pitch(float pitch) { set_setting("PITCH", to_string(this->pitch = clamp(int(lround(pitch)), -100, 100))); }
+void speechd_engine::set_volume(float volume) { set_setting("VOLUME", to_string(this->volume = clamp(int(lround(volume)), -100, 100))); }
+bool speechd_engine::get_rate_range(float& minimum, float& midpoint, float& maximum) { minimum = -100; midpoint = 0; maximum = 100; return spd_send_data != nullptr; }
+bool speechd_engine::get_pitch_range(float& minimum, float& midpoint, float& maximum) { return get_rate_range(minimum, midpoint, maximum); }
+bool speechd_engine::get_volume_range(float& minimum, float& midpoint, float& maximum) { return get_rate_range(minimum, midpoint, maximum); }
+int speechd_engine::get_voice_count() { return voices.size(); }
+string speechd_engine::get_voice_name(int index) { return index >= 0 && index < voices.size() ? voices[index].name : ""; }
+string speechd_engine::get_voice_language(int index) { return index >= 0 && index < voices.size() ? voices[index].language : ""; }
+int speechd_engine::get_current_voice() { return current_voice; }
+
+bool speechd_engine::set_voice(int index) {
+	if (index < 0 || index >= voices.size() || !ensure_connection()) return false;
+	if (!apply_voice(index)) {
+		apply_voice(current_voice);
+		return index == 0 && current_voice == 0; // A libspeechd without spd_send_data only has the default voice.
+	}
+	current_voice = index;
 	return true;
 }
 

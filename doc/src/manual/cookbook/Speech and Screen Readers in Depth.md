@@ -204,7 +204,7 @@ void main() {
 }
 ```
 
-With a `tts_voice` of your own, waiting is possible: `speak_wait()` returns when the text has ended, and `speaking` tells you whether it is still going on. On Linux, this doesn't work with the voices of Speech Dispatcher.
+With a `tts_voice` of your own, waiting is possible: `speak_wait()` returns when the text has ended, and `speaking` tells you whether it is still going on.
 
 ## A history of messages
 
@@ -543,7 +543,7 @@ How long a message stays on the display is decided by the screen reader. Many sh
 
 * **Windows**: The screen reader functions talk to NVDA, JAWS, Narrator and several others. If none is running, they do nothing and return false. They never use SAPI by themselves, that is the task of `tts_voice`. When Narrator is started or closed, it can take up to 5 seconds until NVGT notices.
 * **macOS**: VoiceOver is supported, and `tts_voice` uses the voices of the system.
-* **Linux**: Orca is supported. If it isn't available, the screen reader functions speak through Speech Dispatcher, so that you may hear something even without a screen reader. The voices of Speech Dispatcher in a `tts_voice` can't change their rate, pitch or volume, don't report whether they are speaking, and can't be turned into a sound.
+* **Linux**: Orca is supported. If it isn't available, the screen reader functions speak through Speech Dispatcher, so that you may hear something even without a screen reader. The voices of Speech Dispatcher in a `tts_voice` can't be turned into a sound.
 * **Android and iOS**: `SCREEN_READER_AVAILABLE` is always true there. Only `screen_reader_has_speech()` tells you whether TalkBack or VoiceOver is on. There is no braille output through NVGT, and `screen_reader_is_speaking()` is always false.
 * **iOS**: Texts that arrive within a few milliseconds of each other are joined into one announcement. If they interrupt each other, only the last one is spoken.
 

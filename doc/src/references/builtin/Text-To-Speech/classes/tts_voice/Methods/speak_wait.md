@@ -13,6 +13,8 @@ bool: true if speech was successful, false otherwise.
 ## Remarks:
 This method is a blocking version of `speak()`. It will not return until the speech has finished playing, and your game loop does not run in the meantime, so use it for scenes in which nothing else happens. If interrupt is false (the default), the method will wait for any queued speech to finish before playing, then wait for this speech to finish. If interrupt is true, it will stop current speech immediately.
 
+On Linux, this depends on the events that Speech Dispatcher sends, see `tts_voice`. The method also returns if the text is canceled, or if the connection to Speech Dispatcher is lost.
+
 ## Example:
 ```nvgt
 void main() {

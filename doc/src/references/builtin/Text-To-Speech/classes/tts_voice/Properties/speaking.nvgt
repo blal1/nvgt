@@ -2,7 +2,8 @@
 	Is the tts_voice currently speaking?
 	const bool tts_voice::speaking;
 	## Remarks:
-		This is always false with the speechd engine on Linux, which cannot report it.
+		This is also true while a text waits for its turn, for example because another program is speaking through Speech Dispatcher on Linux.
+		On Linux, this depends on the events that Speech Dispatcher sends, see `tts_voice`.
 */
 
 // Example:
