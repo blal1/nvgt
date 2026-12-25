@@ -25,6 +25,8 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
     * The pause and stop methods of music_manager also affect a track that hasn't started yet.
     * The volume, pan, pitch, distances and similar properties of a sound with nothing loaded return the values of a new sound rather than NaN.
 * User interface:
+    * In the names of the buttons of message_box, an ampersand before a letter or digit now sets a shortcut, such as `&Yes` for alt+y on Windows, and isn't shown. Write `&&` for an ampersand, as in `R&&D`. "Save & quit" is shown as before.
+    * On Windows, the buttons of message_box are arranged from left to right unless MESSAGE_BOX_BUTTONS_RIGHT_TO_LEFT is given, and the first one has the focus if there is no default button.
     * audio_form refuses a 51st control, disabled controls ignore the user, and set_disallowed_chars replaces the previous characters instead of adding to them.
     * reset_keyboard also releases simulated keys. tts_voice::set_voice returns false and keeps the previous voice if the new one can't be selected.
 * Data:
@@ -89,6 +91,13 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 * string_encrypt_authenticated and string_decrypt_authenticated, which detect data that was changed.
 * predelay, repeat_f and repeat_intro in music.nvgt.
 * exponent, number_to_hex_string, list_sound_devices and bgt_weekday in bgt_compat.nvgt.
+* Message boxes on Windows are those of the system: ctrl+c copies their text, and alert and question have buttons in the user's language.
+* thread_queue, a queue with priorities to send values between threads.
+* layered_configuration, settings from defaults, ini, properties, json and xml files and the command line.
+* datagram_socket can join multicast groups, for example to find games on the local network.
+* rotating_log.nvgt, for log files of a limited size that several threads can write to.
+* Editors can debug scripts through the Debug Adapter Protocol with the option --dap, over stdin and stdout or a local port.
+* extra/vscode contains an extension for Visual Studio Code that runs and debugs scripts, completes names and shows the parameters of functions.
 * On Linux, tts_voice can list and select the voices of Speech Dispatcher and change their rate, pitch and volume. `speaking` and `speak_wait()` work there as well, and tts_voice connects again if Speech Dispatcher was restarted.
 * audio_ui.nvgt, the recommended successor of form.nvgt. Its controls are objects with properties and callbacks, and it has tabs, groups, undo, dialogs on top of each other, custom controls, and replaceable speech and input. form.nvgt stays for existing scripts.
 * get_key_character, which returns what a key types in the keyboard layout of the user.
@@ -110,6 +119,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
     * Very deep recursion no longer takes seconds.
     * Arrays, dictionaries, any, grid and ref survive scripts that change or destroy them while they are used, and an iterator of a dictionary that is no longer valid throws an exception.
     * Errors in includes and pragmas name the file and line that contains them.
+    * The debugger shows enums that are negative or smaller than 32 bits correctly.
     * exit works while global variables are initialized, and sleep waits in functions that run in a thread.
     * Programs could crash while they ended if threads were still running, or when exit was called from a thread. Each thread now has its own last_exception_call_stack.
 * Audio:

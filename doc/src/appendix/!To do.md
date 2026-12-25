@@ -4,18 +4,11 @@ NVGT is still a relatively young project with many areas that need improvement, 
 ## User facing items
 Items in this section generally affect end-users in some way and are not related directly to the codebase. Items may include classes we intend to add to the engine or areas of the website we wish to improve.
 
-### VSCode extension and debug adapter
-A plan that has existed for some time is to create a VSCode extension for Angelscript that works with NVGT scripts. The engine can already dump a reference of everything registered in it, see script_dump_engine_configuration and src/as_predefined.cpp, which gives an extension what it needs for symbol lookup and intellisense.
+### VSCode extension
+The extension in extra/vscode needs to be tried with screen readers, and could then be published in the Marketplace.
 
-The Angelscript debugger is only usable from the console at this time. Exposing it through the Debug Adapter Protocol would provide breakpoints, stepping, call stacks and variable inspection in VSCode and any other editor that supports the protocol.
-
-### SDL dialog boxes
-At the moment, we are using SDL's message box system to show simple dialogs rather than implementing it on our own. However, this implementation is not ideal for 3 reasons.
-1. shortcuts with an ampersand don't work, we can't create a button called `&yes` that works with alt+y.
-2. Copying text does not work with ctrl+c.
-3. No internationalization, yes and no buttons are English on non-English windows.
-
-Either we will see if SDL will improve message boxes soon, or switch to something else.
+### Message boxes outside of Windows
+On Windows, `alert()`, `question()` and `message_box()` use the dialogs of the system. Other systems still use SDL's message boxes, where the buttons of `alert()` and `question()` are always English and buttons have no shortcuts. The buttons of `input_box()` and `info_box()` are English on every system.
 
 ### Subscripting improvements
 * NVGT allows a scripter to execute Angelscript code from within their Angelscript code, such as the python eval function. The user is given control of what builtin NVGT functions and classes these subscripts have access to, but it's still a bit rough. Basically Angelscript provides us with this 32 bit DWORD where we can map certain registered functions to bitflags and restrict access to them if a calling module's access bitmask doesn't include a flag the functions were registered with. However this means that we have 32 systems or switches to choose from, so either we need to assign builtin systems to them in a better way, or see if the config groups that the engine already registers its systems in can be used for permission control. C++ plugins in particular complicate this issue.
@@ -38,11 +31,7 @@ One area of NVGT that still needs heavy improvement is error handling. Some thin
 A very long-term goal is to export as much of the engine as possible into a cdll so that it's features can be integrated into anyone's programs in other languages.
 
 ### wrap more of Poco
-Poco is a massive library with many useful classes that touch on many areas, from networking to our datetime facility to several other utilities. We want to wrap more of this library, including but not limited to:
-* configuration facility, it supports various formats and is extensible.
-* more sockets. The dialog socket and raw socket are pretty low priority.
-* Logging facility potentially. Do we need it or do I just think it's cool?
-* Notification queues for interthread communication.
+Poco is a massive library with many useful classes that touch on many areas, from networking to our datetime facility to several other utilities. Notification queues, configuration, multicast and logging have been done as `thread_queue`, `layered_configuration`, `datagram_socket` and rotating_log.nvgt. The dialog socket and raw socket remain, with a low priority.
 
 ### Includes based on audio_form
 menu.nvgt, input_forms.nvgt, virtual_dialogs.nvgt and the settings dialog of speech.nvgt still use the old `audio_form`. They could move to audio_ui.nvgt if their public members, such as `menu.form`, stay compatible.
