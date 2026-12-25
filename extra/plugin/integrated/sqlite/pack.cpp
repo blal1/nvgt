@@ -13,7 +13,7 @@
 #define NVGT_PLUGIN_INCLUDE
 #include "../../src/nvgt_plugin.h"
 #include "pack.h"
-#include "sqlite3.h"
+#include "nvgt_sqlite.h"
 #include <cstdint>
 #include <stdexcept>
 #include <Poco/Format.h>
@@ -48,6 +48,13 @@ void regexp(sqlite3_context* ctx, int argc, sqlite3_value** argv) {
 static string column_string(sqlite3_stmt* stmt, int col) {
 	return string(reinterpret_cast<const char*>(sqlite3_column_text(stmt, col)), sqlite3_column_bytes(stmt, col));
 }
+
+static asIScriptEngine* g_engine = nullptr;
+static bool fail(int code, const string& text) {
+	nvgt_set_last_error(g_engine, code, text);
+	return false;
+}
+static bool already_packed(const string& name) { return fail(LAST_ERROR_ALREADY_EXISTS, name + ": the pack already contains a file with this name"); }
 
 static void require_open(sqlite3* db) {
 	if (!db) throw runtime_error("No pack is open");
@@ -180,7 +187,8 @@ bool pack::open(const string& filename, int mode, const string& key) {
 	const int flags = (mode & SQLITE_OPEN_READONLY)
 		? (SQLITE_OPEN_READONLY | SQLITE_OPEN_EXRESCODE)
 		: (mode | SQLITE_OPEN_EXRESCODE);
-	if (sqlite3_open_v2(filename.c_str(), &new_db, flags, nullptr) != SQLITE_OK) {
+	if (const auto rc = sqlite3_open_v2(filename.c_str(), &new_db, flags, nullptr); rc != SQLITE_OK) {
+		set_sqlite_error(rc, filename);
 		if (new_db) sqlite3_close_v2(new_db);
 		return false;
 	}
@@ -273,19 +281,19 @@ void pack::insert_stream(const string& pack_filename, istream& src, uint64_t siz
 }
 
 bool pack::add_file(const string& disk_filename, const string& pack_filename, bool allow_replace) {
-	if (!filesystem::exists(disk_filename)) return false;
+	if (!filesystem::exists(disk_filename)) return fail(LAST_ERROR_NOT_FOUND, disk_filename + ": the file doesn't exist");
 	const auto file_size = filesystem::file_size(disk_filename);
-	if (file_size > SQLITE_MAX_LENGTH) return false;
-	if (!allow_replace && file_exists(pack_filename)) return false;
+	if (file_size > SQLITE_MAX_LENGTH) return fail(LAST_ERROR_INVALID_ARGUMENT, disk_filename + ": the file is too large for a pack");
+	if (!allow_replace && file_exists(pack_filename)) return already_packed(pack_filename);
 	ifstream stream(filesystem::canonical(disk_filename).string(), ios::in | ios::binary);
-	if (!stream) return false;
+	if (!stream) return fail(LAST_ERROR_ACCESS_DENIED, disk_filename + ": the file can't be read");
 	insert_stream(pack_filename, stream, file_size, allow_replace);
 	return true;
 }
 
 bool pack::add_directory(const string& dir, bool allow_replace) {
 	require_open(db);
-	if (!filesystem::exists(dir) || !filesystem::is_directory(dir)) return false;
+	if (!filesystem::exists(dir) || !filesystem::is_directory(dir)) return fail(LAST_ERROR_NOT_FOUND, dir + ": there is no such directory");
 	if (const auto rc = sqlite3_exec(db, "begin immediate transaction;", nullptr, nullptr, nullptr); rc != SQLITE_OK)
 		throw runtime_error(Poco::format("Could not begin transaction: %s", string(sqlite3_errmsg(db))));
 	const auto undo = [this]() {
@@ -313,7 +321,7 @@ bool pack::add_directory(const string& dir, bool allow_replace) {
 
 bool pack::add_stream(const string& internal_name, void* ds, const bool allow_replace) {
 	if (!ds) return false;
-	if (!allow_replace && file_exists(internal_name)) return false;
+	if (!allow_replace && file_exists(internal_name)) return already_packed(internal_name);
 	istream* is = dynamic_cast<istream*>(nvgt_datastream_get_ios(ds));
 	if (!is) return false;
 	is->seekg(0, ios::end);
@@ -325,8 +333,8 @@ bool pack::add_stream(const string& internal_name, void* ds, const bool allow_re
 }
 
 bool pack::add_memory(const string& pack_filename, unsigned char* data, unsigned int size, bool allow_replace) {
-	if (size > SQLITE_MAX_LENGTH) return false;
-	if (!allow_replace && file_exists(pack_filename)) return false;
+	if (size > SQLITE_MAX_LENGTH) return fail(LAST_ERROR_INVALID_ARGUMENT, pack_filename + ": the data is too large for a pack");
+	if (!allow_replace && file_exists(pack_filename)) return already_packed(pack_filename);
 	const int64_t rowid = insert_blob_memory(db, pack_filename, data, size, allow_replace);
 	entry_cache.insert_or_assign(pack_filename, pack_entry{pack_filename, size, rowid});
 	return true;
@@ -521,7 +529,8 @@ void* pack::open_file(const string& file_name, const bool rw) {
 istream* pack::get_file(const string& filename) const {
 	try {
 		return new blob_stream(const_cast<pack*>(this)->open_file_stream(filename, false));
-	} catch (exception&) {
+	} catch (exception& e) {
+		fail(get_rowid(filename) ? LAST_ERROR_READ : LAST_ERROR_NOT_FOUND, e.what());
 		return nullptr;
 	}
 }
@@ -542,12 +551,15 @@ const string pack::get_pack_name() const {
 
 bool pack::extract_file(const string& internal_name, const string& file_on_disk) {
 	const auto rowid = get_rowid(internal_name);
-	if (!rowid) return false;
+	if (!rowid) return fail(LAST_ERROR_NOT_FOUND, internal_name + ": the pack doesn't contain this file");
 	sqlite3_blob* blob;
 	if (const auto rc = sqlite3_blob_open(db, "main", "pack_files", "data", rowid, 0, &blob); rc != SQLITE_OK)
 		throw runtime_error(string(sqlite3_errmsg(db)));
 	ofstream stream(file_on_disk, ios::out | ios::binary);
-	if (!stream) { sqlite3_blob_close(blob); return false; }
+	if (!stream) {
+		sqlite3_blob_close(blob);
+		return fail(LAST_ERROR_UNKNOWN, file_on_disk + ": the file can't be created");
+	}
 	array<char, 4096> buffer;
 	int offset = 0;
 	const int blob_size = sqlite3_blob_bytes(blob);
@@ -561,7 +573,8 @@ bool pack::extract_file(const string& internal_name, const string& file_on_disk)
 		offset += to_read;
 	}
 	sqlite3_blob_close(blob);
-	return !stream.bad() && !stream.fail();
+	stream.close(); // What is still buffered can fail to be written too.
+	return stream.good() || fail(LAST_ERROR_WRITE, file_on_disk + ": the file could not be written completely");
 }
 
 void pack::set_key(const string& key) { pack_key = key; }
@@ -671,6 +684,7 @@ blob_stream::blob_stream(sqlite3* s, const string_view& db, const string_view& t
 pack* ScriptPack_Factory() { return new pack(); }
 
 void RegisterScriptPack(asIScriptEngine* engine) {
+	g_engine = engine;
 	engine->RegisterEnum("pack_open_mode");
 	engine->RegisterEnumValue("pack_open_mode", "SQLITE_PACK_OPEN_MODE_READ_ONLY", SQLITE_OPEN_READONLY);
 	engine->RegisterEnumValue("pack_open_mode", "SQLITE_PACK_OPEN_MODE_READ_WRITE", SQLITE_OPEN_READWRITE);

@@ -13,9 +13,30 @@
 #include "nvgt_sqlite.h"
 #include "pack.h"
 #include <clocale>
+#include <filesystem>
+#include <system_error>
 // Before this became a plugin it used to support obfuscation of angelscript function signatures, replace the below macro to reenable that.
 #define _O(s) s
 static asIScriptEngine* g_ScriptEngine = NULL;
+int set_sqlite_error(int rc, const std::string& subject, sqlite3* db) {
+	int code = LAST_ERROR_UNKNOWN;
+	std::error_code ignored;
+	switch (rc & 0xff) {
+		case SQLITE_OK: case SQLITE_ROW: case SQLITE_DONE: return rc;
+		case SQLITE_CANTOPEN: code = !std::filesystem::exists(subject, ignored) ? LAST_ERROR_NOT_FOUND : std::filesystem::is_directory(subject, ignored) ? LAST_ERROR_INVALID_PATH : LAST_ERROR_ACCESS_DENIED; break;
+		case SQLITE_PERM: case SQLITE_AUTH: case SQLITE_READONLY: code = LAST_ERROR_ACCESS_DENIED; break;
+		case SQLITE_BUSY: case SQLITE_LOCKED: code = LAST_ERROR_IN_USE; break;
+		case SQLITE_NOMEM: code = LAST_ERROR_OUT_OF_MEMORY; break;
+		case SQLITE_NOTADB: case SQLITE_CORRUPT: code = LAST_ERROR_INVALID_DATA; break;
+		case SQLITE_FULL: code = LAST_ERROR_DISK_FULL; break;
+		case SQLITE_IOERR: code = LAST_ERROR_READ; break;
+		case SQLITE_CONSTRAINT: code = LAST_ERROR_ALREADY_EXISTS; break;
+		case SQLITE_ERROR: case SQLITE_MISUSE: case SQLITE_RANGE: code = LAST_ERROR_INVALID_ARGUMENT; break;
+	}
+	const std::string reason = db ? sqlite3_errmsg(db) : sqlite3_errstr(rc);
+	nvgt_set_last_error(g_ScriptEngine, code, subject.empty() ? reason : subject + ": " + reason);
+	return rc;
+}
 
 std::string stdstr(const char* val, size_t s = 0) {
 	if (!val) return "";
@@ -191,14 +212,17 @@ int sqlite3DB::close() {
 }
 int sqlite3DB::open(const std::string& filename, int mode) {
 	if (db) close();
-	return sqlite3_open_v2(filename.c_str(), &db, mode, NULL);
+	return set_sqlite_error(sqlite3_open_v2(filename.c_str(), &db, mode, NULL), filename);
 }
 sqlite3statement* sqlite3DB::prepare(const std::string& statement, int* statement_tail) {
 	sqlite3_stmt* st = NULL;
 	const char* tail = NULL;
 	if (!db) return NULL;
 	int err = sqlite3_prepare_v2(db, statement.c_str(), statement.size(), &st, &tail);
-	if (err != SQLITE_OK) return nullptr;
+	if (err != SQLITE_OK) {
+		set_sqlite_error(err, "", db);
+		return nullptr;
+	}
 	sqlite3statement* ret = NULL;
 	if (st)
 		ret = new sqlite3statement(st);
@@ -207,7 +231,8 @@ sqlite3statement* sqlite3DB::prepare(const std::string& statement, int* statemen
 	return ret;
 }
 int sqlite3DB::execute(const std::string& statements, CScriptArray* results) {
-	return sqlite3_exec(db, statements.c_str(), (results ? sqlite3exec_callback : NULL), results, NULL);
+	const int rc = sqlite3_exec(db, statements.c_str(), (results ? sqlite3exec_callback : NULL), results, NULL);
+	return db ? set_sqlite_error(rc, "", db) : rc;
 }
 asINT64 sqlite3DB::get_rows_changed() { return db ? sqlite3_changes(db) : 0; }
 asINT64 sqlite3DB::get_total_rows_changed() { return db ? sqlite3_total_changes(db) : 0; }

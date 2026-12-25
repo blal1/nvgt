@@ -869,6 +869,15 @@ void legacy_sound::Release() {
 	}
 }
 
+// Tells get_last_error() why BASS could not open a sound.
+static void set_bass_error(const string& filename) {
+	switch (const int error = BASS_ErrorGetCode()) {
+		case BASS_ERROR_FILEOPEN: nvgt_set_last_error(g_ScriptEngine, LAST_ERROR_NOT_FOUND, filename + ": the sound doesn't exist or can't be opened"); break;
+		case BASS_ERROR_FILEFORM: case BASS_ERROR_FORMAT: case BASS_ERROR_CODEC: case BASS_ERROR_NOTAUDIO: nvgt_set_last_error(g_ScriptEngine, LAST_ERROR_INVALID_DATA, filename + ": the format isn't supported or the data is damaged"); break;
+		case BASS_ERROR_MEM: nvgt_set_last_error(g_ScriptEngine, LAST_ERROR_OUT_OF_MEMORY, filename + ": not enough memory"); break;
+		default: nvgt_set_last_error(g_ScriptEngine, LAST_ERROR_UNKNOWN, filename + ": BASS error " + std::to_string(error));
+	}
+}
 BOOL legacy_sound::load(const string& filename, legacy_pack* containing_pack, BOOL allow_preloads) {
 	if (!sound_initialized)
 		init_sound();
@@ -922,6 +931,7 @@ BOOL legacy_sound::load(const string& filename, legacy_pack* containing_pack, BO
 		}
 	}
 	if (containing_pack) containing_pack->Release();
+	if (!channel) set_bass_error(filename);
 	return postload(filename);
 }
 

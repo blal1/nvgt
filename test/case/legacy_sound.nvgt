@@ -35,6 +35,8 @@ void main() {
 	string silence;
 	silence.resize(44100 * 4);
 	sound s;
+	get_last_error();
+	check(!s.load("missing.ogg") and get_last_error() == LAST_ERROR_NOT_FOUND, "load, " + get_last_error_text());
 	check(s.push_memory(silence, true, 44100, 2), "push");
 	check(s.pitch_lower_limit == 5, "limit " + s.pitch_lower_limit);
 	s.pitch = s.pitch_lower_limit;

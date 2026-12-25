@@ -17,6 +17,8 @@
 #include "sqlite3.h"
 #include "sqlite3exts.h"
 
+int set_sqlite_error(int rc, const std::string& subject, sqlite3* db = nullptr); // Tells get_last_error() about a failure and returns rc.
+
 class sqlite3DB;
 class sqlite3statement {
 	int ref_count;

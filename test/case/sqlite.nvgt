@@ -76,3 +76,16 @@ void test_sqlite_pack_locked() { // Used to retry forever.
 	p.close();
 	assert(directory_delete(dir));
 }
+void test_last_error_sqlite() {
+	get_last_error();
+	sqlite_pack p;
+	assert(!p.open("tmp/no_such_pack.dat"));
+	assert(get_last_error() == LAST_ERROR_NOT_FOUND, get_last_error_text());
+	sqlite3 db;
+	assert(db.open("tmp/no_such_folder/a.db") != SQLITE_OK);
+	assert(get_last_error() == LAST_ERROR_NOT_FOUND, get_last_error_text());
+	assert(db.open(":memory:") == SQLITE_OK);
+	assert(@db.prepare("nonsense") == null);
+	assert(get_last_error() == LAST_ERROR_INVALID_ARGUMENT, get_last_error_text());
+	assert(db.get_last_error() != SQLITE_OK); // The object's own report stays.
+}
