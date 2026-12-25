@@ -74,6 +74,42 @@ form.nvgt isn't going away, and you don't need to change a script that works. Bo
 * `create_status_bar`: `f.add_label(label, text)`, with `live` set to true if changes should be spoken.
 * `create_keyboard_area`: derive a class from `ui_control` and override `handle_key`.
 
+## Menus, input forms and dialogs
+menu.nvgt, input_forms.nvgt, virtual_dialogs.nvgt and the settings dialog of speech.nvgt are based on form.nvgt and will stay so, because scripts use the `audio_form` in `menu.form`, `input_form.main_form` and `tts_config_form`, and `audioform_default_background_callback` applies to all of them. They can be used in the same script as audio_ui.nvgt. If you want its controls there as well, a form with a few of them does the same:
+
+* `menu`: a form with a list. Use the properties `wrap` and `repeat_at_edge` of the list, `on_change` in place of `item_selected_callback`, and `on_sound` of the form for the sounds.
+* `yes_no`, `virtual_question` and `virtual_message_box`: a form with a label for the text and a button for each answer. Compare the return value of `run`.
+* `virtual_input_box` and `virtual_info_box`: a form with a text field, which has the flags `ui_read_only` and `ui_multiline` for a text to read.
+* `input_form`: a form with a control for each field. Set `closes` of the OK button to false and call `close` in its `on_activate` once all fields are right.
+
+This is a menu that asks before the program ends:
+```NVGT
+#include "audio_ui.nvgt"
+
+string choose(const string&in title, const string[]@ items) {
+	ui_form f(title);
+	ui_list@ choices = f.add_list("", items);
+	choices.wrap = true;
+	ui_button@ ok = f.add_button("OK", ui_button_default);
+	f.add_button("Cancel", ui_button_cancel);
+	return @f.run() == @ok ? choices.text : "";
+}
+bool confirm(const string&in question) {
+	ui_form f(question);
+	ui_button@ yes = f.add_button("&Yes");
+	f.add_button("&No", ui_button_cancel);
+	return @f.run() == @yes;
+}
+void main() {
+	show_window("Example game");
+	while (true) {
+		string choice = choose("Main menu", {"Start", "Exit"});
+		if (choice == "Start") alert("Example game", "The game would start now.");
+		else if (confirm("Do you really want to exit?")) return;
+	}
+}
+```
+
 ## Not available
 * The dialog of control+g, which goes to a line or item by its number. Use `move_to` or `index` with a form of your own.
 * The overwrite mode, and changing the keyboard echo with f2.

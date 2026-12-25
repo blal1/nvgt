@@ -1,0 +1,260 @@
+// Run by case/form_includes.nvgt in a process of its own, with the dummy video driver, which shows no window and has a US keyboard layout. AI-generated.
+// Checks what the includes that are built on audio_form say, return and make available to scripts. Existing games rely on all of it, so a change here is a change for them.
+#pragma console
+#include "input_forms.nvgt"
+#include "menu.nvgt"
+#include "virtual_dialogs.nvgt"
+
+string said, trace;
+int[] keys; // Pressed one after the other. A negative code releases a key again, and control and alt are held until then.
+int held = 0;
+bool press_next(audio_form@ f) {
+	if (@f.utility_form != null) return false; // The dialog on top of the form calls this itself.
+	if (held != 0) {
+		simulate_key_up(held);
+		held = 0;
+	} else if (keys.length() > 0) {
+		int key = keys[0];
+		keys.remove_at(0);
+		if (key < 0) simulate_key_up(-key);
+		else {
+			simulate_key_down(key);
+			if (key != KEY_LCTRL and key != KEY_LALT) held = key;
+		}
+	}
+	refresh_window();
+	return false;
+}
+string take() {
+	string result = said;
+	said = "";
+	return result;
+}
+void same(const string&in found, const string&in expected) { assert(found == expected, "[" + found + "] instead of [" + expected + "]"); }
+// Checks what has been spoken since the last call, and that all keys have been used.
+void heard(const string&in expected) {
+	same(take(), expected);
+	assert(keys.length() == 0);
+}
+
+class counting_menu : menu {
+	int intros = 0, passes = 0;
+	void intro() override {
+		intros++;
+		menu::intro();
+	}
+	bool monitor() override {
+		passes++;
+		return menu::monitor();
+	}
+}
+void check_menu() {
+	menu m;
+	m.intro_text = "Pick one of %0";
+	m.add_items({"alpha", "beta"});
+	assert(m.add_item("gamma", "third") == 2);
+	keys = {KEY_DOWN, KEY_DOWN, KEY_UP, KEY_UP, KEY_UP, KEY_END, KEY_DOWN, KEY_RETURN};
+	assert(m.run() == 2 and m.selected_item == 2 and m.selected_item_id == "third");
+	heard("Pick one of 3|alpha|beta|alpha|gamma|"); // Edges are silent.
+	m.wrap = m.automatic_intro = m.focus_first_item = m.repeat_boundary_items = true;
+	m.wrap_delay = 0;
+	keys = {KEY_UP, KEY_DOWN, KEY_ESCAPE};
+	assert(m.run() == -1);
+	heard("Pick one of 3|alpha|gamma|alpha|");
+	m.wrap = false;
+	keys = {KEY_UP, KEY_SPACE, KEY_RETURN};
+	assert(m.run() == 0);
+	heard("alpha|");
+	keys = {KEY_LCTRL, KEY_G, -KEY_LCTRL, KEY_ESCAPE, KEY_LCTRL, KEY_F, -KEY_LCTRL, KEY_ESCAPE, KEY_RETURN};
+	assert(m.run() == 0);
+	heard("go to item Dialog|item number Edit|Selected 1|Menu List|alpha|search for item Dialog|search for items containing text Edit|Blank|Menu List|alpha|");
+	m.allow_escape = false;
+	m.allow_go_to_index = false;
+	m.allow_search = false;
+	m.reset(); // Keeps the settings.
+	m.add_item("only");
+	m.focused_item = 0;
+	keys = {KEY_ESCAPE, KEY_LCTRL, KEY_G, KEY_F, -KEY_LCTRL, KEY_TAB, KEY_RETURN};
+	assert(m.run() == 0);
+	heard("");
+}
+void check_menu_form() {
+	// Games add controls to the form of a menu, change its list and look at its buttons.
+	menu m;
+	m.add_items({"one", "two"});
+	audio_form@ f = m.form;
+	assert(f.get_control_count() == 3 and f.get_control_type(0) == ct_list and f.get_control_type(1) == ct_button and f.get_control_type(2) == ct_button);
+	assert(f.get_current_focus() == 0 and f.get_default_button() == 1 and f.get_cancel_button() == 2);
+	assert(f.set_caption(0, "Main menu") and f.add_list_item(0, "three", "id3") and m.item_count == 3 and m.get_item_index("id3") == 2);
+	int box = f.create_checkbox("&Loop");
+	assert(box == 3);
+	m.automatic_intro = false;
+	keys = {KEY_TAB, KEY_SPACE, KEY_TAB, KEY_LALT, KEY_L, -KEY_LALT, KEY_TAB, KEY_DOWN, KEY_RETURN};
+	assert(m.run() == 0);
+	assert(f.is_checked(box));
+	heard("Loop Check Box Not Checked Alt+L|Checked|Main menu List|Loop Check Box Checked Alt+L|Main menu List|one|");
+	m.focused_item = 2;
+	assert(f.get_list_position(0) == 2);
+	f.set_list_position(0, 1);
+	assert(m.focused_item == 1);
+	@f.background_callback = function(f) { trace += "f"; return false; };
+	m.monitor();
+	same(trace, "f");
+}
+void check_menu_callbacks() {
+	counting_menu m;
+	assert(m.passes == 0);
+	m.add_items({"one", "two"});
+	m.background_callback_data = "data";
+	@m.background_callback = function(m, data) { trace += data + " "; };
+	@m.item_selected_callback = function(m, index) { trace += index + " "; };
+	m.monitor();
+	assert(m.intros == 1 and m.passes == 1);
+	@m.background_callback = null;
+	keys = {KEY_DOWN, KEY_DOWN, KEY_DOWN, KEY_UP, KEY_RETURN};
+	trace = "";
+	assert(m.run() == 0 and m.intros == 1);
+	same(trace, "0 1 0 "); // Not called at an edge.
+	take();
+}
+void check_helper_menus() {
+	keys = {KEY_DOWN, KEY_RETURN};
+	assert(yes_no("Sure?"));
+	heard("Sure?|yes|");
+	keys = {KEY_RETURN, KEY_DOWN, KEY_DOWN, KEY_RETURN};
+	assert(!yes_no("Sure?"));
+	take();
+	keys = {KEY_DOWN, KEY_RETURN};
+	assert(choose_number("Number", 3, 9, 5) == 6);
+	heard("Number|5|6|");
+	keys = {KEY_ESCAPE};
+	assert(choose_number("Number", 3, 9, 5) == -1);
+	heard("Number|5|");
+	name_value_collection sounds;
+	sounds.add("nothing", "");
+	keys = {KEY_DOWN, KEY_RETURN, KEY_DOWN, KEY_RETURN};
+	learn_game_sounds_menu(sounds);
+	heard("Select a sound with the up and down arrow keys and press enter to preview it.|nothing|Unable to play nothing|Go back|");
+}
+
+// Fields of games create their control in the form themselves.
+class level_field : input_field {
+	level_field(input_form@ parent) { super(parent, "level", "Level", true); }
+	bool configure() override {
+		control_id = parent.main_form.create_slider(label, 3, 0, 9);
+		return true;
+	}
+	bool is_ok() override { return parent.main_form.get_slider(control_id) > 3; }
+	bool set_value(dictionary@ d) override {
+		d.set(name, parent.main_form.get_slider(control_id));
+		return true;
+	}
+}
+void check_input_form() {
+	audio_form own;
+	input_form f("Profile", own);
+	assert(@f.main_form == @own);
+	f.description = "Fill it in.";
+	f.add_text_field("name", "&Name", "", true);
+	f.add_number_field("age", "Age", 42);
+	f.add_choice_field("system", "System", {"one", "two"}, true);
+	f.add_checkbox_field("agree", "Agree", false, true);
+	f.fields.insert_last(level_field(f));
+	assert(@f.monitor() == null);
+	heard("Profile Dialog|Fill it in.|Name Edit Alt+N|Blank|");
+	assert(own.get_control_count() == 7 and f.ok_btn == 5 and f.cancel_btn == 6 and f.fields[0].control_id == 0);
+	keys = {KEY_RETURN};
+	for (int i = 0; i < 2; i++) assert(@f.monitor() == null);
+	heard("Name Edit Alt+N|Blank|invalid input|");
+	f.main_form.set_text(0, "Al");
+	keys = {KEY_TAB, KEY_TAB, KEY_DOWN, KEY_TAB, KEY_SPACE, KEY_TAB, KEY_RIGHT, KEY_TAB, KEY_RETURN};
+	dictionary@ d = f.run();
+	heard("Age Edit|System List|one|two|Agree Check Box Not Checked|Checked|Level Slider|3|4|ok Button Alt+o|");
+	assert(d.get_size() == 5 and string(d["name"]) == "Al" and double(d["age"]) == 42 and string(d["system"]) == "two" and bool(d["agree"]) and double(d["level"]) == 4 and !f.user_canceled);
+	keys = {KEY_ESCAPE};
+	assert(f.run().is_empty() and f.user_canceled);
+	heard("Profile Dialog|Fill it in.|Name Edit Alt+N|Blank|");
+}
+
+void check_tts_config() {
+	tts_voice@ v = tts;
+	v.rate = 0;
+	bool has_voice = v.list_voices().length() > 0 and v.voice >= 0;
+	keys = {KEY_TAB, KEY_RIGHT, KEY_LALT, KEY_S, -KEY_LALT, KEY_RETURN};
+	tts_config(v);
+	string text = take();
+	assert(text.starts_with("Text to speech configuration Dialog|Voice List|") and text.ends_with("Rate Slider|0|1|Save settings Button Alt+S|Text to speech settings saved|"), text);
+	if (has_voice) assert(v.rate == 1);
+	keys = {KEY_TAB, KEY_LEFT, KEY_ESCAPE};
+	tts_config(v);
+	assert(take().ends_with("Canceled|"));
+	if (has_voice) assert(v.rate == 1);
+	// While the settings of the global voice are changed, everything that is spoken uses them, and scripts find the form in tts_config_form.
+	@tts_default_text_processing_callback = function(text) {
+		said += text + "|";
+		if (@tts_config_form != null) trace = tts_config_form.get_control_count() + " " + tts_config_form.is_checked(0) + " " + tts_config_form.get_slider(2);
+		return "";
+	};
+	keys = {KEY_TAB, KEY_TAB, KEY_RIGHT, KEY_ESCAPE};
+	tts_config(v, true);
+	text = take();
+	assert(text.starts_with("Text to speech configuration Dialog|use screen reader when available Check Box Not Checked|Voice List|") and text.ends_with("Canceled|"), text);
+	if (has_voice) {
+		same(trace, "6 false 2");
+		assert(v.rate == 1);
+	}
+	assert(@tts_config_form == null and !use_sr);
+}
+
+void check_virtual_dialogs() {
+	keys = {KEY_RETURN};
+	assert(virtual_alert("Title", "Text") == 1);
+	heard("Title Dialog|Text|OK Button|");
+	keys = {KEY_ESCAPE};
+	assert(virtual_alert("Title", "Text") == -1);
+	heard("Title Dialog|Text|OK Button|");
+	keys = {KEY_RIGHT, KEY_DOWN, KEY_RIGHT, KEY_LEFT, KEY_RETURN};
+	assert(virtual_question("Title", "Text", true) == 3);
+	heard("Title Dialog|Text|Yes Button|No Button|Cancel Button|Yes Button|Cancel Button|");
+	keys = {KEY_TAB, KEY_SPACE};
+	assert(virtual_question("Title", "Text") == 2);
+	heard("Title Dialog|Text|Yes Button|No Button|");
+	string[] buttons = {"&One", "`Two", "~Three"};
+	keys = {KEY_RETURN}; // The focused button, not the default one.
+	assert(virtual_message_box("Title", "Text", buttons) == 1);
+	keys = {KEY_ESCAPE};
+	assert(virtual_message_box("Title", "Text", buttons) == 3);
+	heard("Title Dialog|Text|One Button Alt+O|Title Dialog|Text|One Button Alt+O|");
+	keys = {KEY_RETURN};
+	assert(virtual_input_box("Title", "Name", "default") == "default");
+	keys = {KEY_ESCAPE};
+	assert(virtual_input_box("Title", "Name", "default") == "");
+	heard("Title Dialog|Name Edit|Title Dialog|Name Edit|");
+	keys = {KEY_RETURN};
+	assert(virtual_info_box("Title", "Read", "a\nb"));
+	keys = {KEY_ESCAPE};
+	assert(!virtual_info_box("Title", "Read", "a\nb"));
+	heard("Title Dialog|Read Read Only Edit Multi Line|Title Dialog|Read Read Only Edit Multi Line|");
+}
+
+void main() {
+	sdl_set_hint("SDL_VIDEO_DRIVER", "dummy", SDL_HINT_OVERRIDE);
+	sdl_set_hint("SDL_RENDER_DRIVER", "software", SDL_HINT_OVERRIDE);
+	clipboard_get_text(); // Initializes the input system without a window.
+	use_sr = false;
+	@tts_default_text_processing_callback = function(text) {
+		said += text + "|";
+		return "";
+	};
+	@audioform_default_background_callback = press_next;
+	// In a US layout, all shortcuts are at their positions.
+	for (int i = KEY_A; i <= KEY_Z; i++) assert(audioform_letter_key(i) == i);
+	check_menu();
+	check_menu_form();
+	check_menu_callbacks();
+	check_helper_menus();
+	check_input_form();
+	check_tts_config();
+	check_virtual_dialogs();
+	print("done");
+}

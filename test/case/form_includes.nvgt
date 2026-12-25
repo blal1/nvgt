@@ -1,0 +1,13 @@
+// Tests what menus, input forms, virtual dialogs and the settings dialog of speech.nvgt say and return. AI-generated.
+void test_form_includes() {
+	process@ p = run({SCRIPT_EXECUTABLE, cwdir() + "/data/form_includes.nvgt"}, PROCESS_CAPTURE);
+	assert(@p != null);
+	timer t;
+	while (p.running and t.elapsed < 60000) wait(5);
+	bool stuck = p.running;
+	if (stuck) p.kill();
+	int result = p.wait();
+	string output = p.stdout.read(), error = p.stderr.read();
+	assert(!stuck, "the dialogs never ended: " + output + error);
+	assert(result == 0 and output == "done", output + error);
+}
