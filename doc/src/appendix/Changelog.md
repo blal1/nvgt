@@ -89,6 +89,8 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 * string_encrypt_authenticated and string_decrypt_authenticated, which detect data that was changed.
 * predelay, repeat_f and repeat_intro in music.nvgt.
 * exponent, number_to_hex_string, list_sound_devices and bgt_weekday in bgt_compat.nvgt.
+* audio_ui.nvgt, the recommended successor of form.nvgt. Its controls are objects with properties and callbacks, and it has tabs, groups, undo, dialogs on top of each other, custom controls, and replaceable speech and input. form.nvgt stays for existing scripts.
+* get_key_character, which returns what a key types in the keyboard layout of the user.
 * georadius_places and georadiusbymember_places in the redis plugin.
 * The state and time of audio nodes, the device of audio_engine, the mixer of a mixer or sound, and the volume of microphone are usable as properties. The sender, subject and priority of mail_message and the file_type of ftp_client can be assigned.
 * `nvgt -P script.nvgt` includes the plugins of that script in the as.predefined file.

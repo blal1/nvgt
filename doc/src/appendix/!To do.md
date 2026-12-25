@@ -50,8 +50,8 @@ Poco is a massive library with many useful classes that touch on many areas, fro
 * Logging facility potentially. Do we need it or do I just think it's cool?
 * Notification queues for interthread communication.
 
-### audio_form rewrite
-While the current audio form will always be here for backwards compatibility, it is unfortunately very old code which keeps gaining appendage after appendage after hack after hack in order to keep working properly. It is a nightmare to integrate into a game translation system, control objects are private, it's just getting harder to maintain. We need to provide a new audio form instead of encouraging people to use the existing one.
+### Includes based on audio_form
+menu.nvgt, input_forms.nvgt, virtual_dialogs.nvgt and the settings dialog of speech.nvgt still use the old `audio_form`. They could move to audio_ui.nvgt if their public members, such as `menu.form`, stay compatible.
 
 ### package managers
 This is a long-term goal, but consider figuring out how to create an apt repo / get on homebrew / other package managers for easy installs of NVGT.
