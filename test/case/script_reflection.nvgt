@@ -1,0 +1,204 @@
+// AI generated tests for script_type and script_object, which inspect and change classes and objects of scripts.
+interface script_reflection_named { string get_label(); }
+enum script_reflection_mood { SR_CALM = 2, SR_ANGRY = -3 }
+abstract class script_reflection_base {
+	protected int secret = 7;
+	private bool hidden = true;
+}
+class script_reflection_enemy : script_reflection_base, script_reflection_named {
+	string name = "orc";
+	uint8 level = 200;
+	float speed = 1.5;
+	double weight = 80.25;
+	bool alive = true;
+	uint64 id = 0xffffffffffffffff;
+	script_reflection_mood mood = SR_ANGRY;
+	int[] items = {1, 2};
+	script_reflection_enemy@ target;
+	const script_reflection_enemy@ watched;
+	script_reflection_item weapon;
+	script_reflection_named@ friend;
+	script_reflection_enemy() {}
+	script_reflection_enemy(const string&in name, int level) {
+		if (level < 0) throw("bad level");
+		this.name = name;
+		this.level = level;
+	}
+	script_reflection_enemy(const script_reflection_item&in weapon) { this.weapon = weapon; }
+	string get_label() { return name + level; }
+	int hit(int damage, int&out left) {
+		left = level - damage;
+		return damage * 2;
+	}
+	void twice() {}
+	void twice(int) {}
+	void endless() { while (true) {} }
+	void crash() { throw("crashed"); }
+}
+final class script_reflection_item { int power = 3; }
+class script_reflection_holder { script_object@ object; }
+namespace script_reflection_space { class inner { int x = 1; } void g() {} }
+void test_script_type_information() {
+	script_reflection_enemy enemy;
+	script_reflection_named@ named = enemy;
+	script_type@ t = script_get_type(@named);
+	assert(t.name == "script_reflection_enemy" and t.decl == t.name and t.namespace_name == "" and t.module_name == "nvgt_game");
+	assert(t.is_class and !t.is_interface and !t.is_enum and !t.is_shared and !t.is_abstract and !t.is_final);
+	assert(t.base_type.is_abstract and t.base_type.name == "script_reflection_base" and t.base_type.base_type is null);
+	assert(t.derives_from(t.base_type) and !t.base_type.derives_from(t) and !t.derives_from(null));
+	script_module@ m = script_get_module("nvgt_game");
+	script_type@ i = m.get_type_by_name("script_reflection_named");
+	assert(i.is_interface and !i.is_class and t.implements(i) and t.get_interface_count() == 1 and t.get_interface(0) == i and t.get_interface(1) is null);
+	assert(m.get_type_by_name("script_reflection_item").is_final and m.get_type_by_name("script_reflection_missing") is null);
+	@i = m.get_type_by_name("script_reflection_space::inner");
+	assert(i.name == "inner" and i.namespace_name == "script_reflection_space" and i.decl == "script_reflection_space::inner");
+	assert(script_get_module("nvgt_game").get_function_by_decl("void script_reflection_space::g()").namespace_name == "script_reflection_space");
+	bool found = false;
+	for (uint n = 0; n < m.get_type_count(); n++) found = found or m.get_type_by_index(n) == t;
+	assert(found and m.get_type_by_index(m.get_type_count()) is null);
+	assert(script_get_type("text").name == "string" and script_get_type(5) is null and script_get_type(null) is null);
+}
+void test_script_type_members() {
+	script_type@ t = script_get_module("nvgt_game").get_type_by_name("script_reflection_enemy");
+	assert(t.get_property_count() == 14 and t.get_property_name(0) == "secret" and t.get_property_decl(0) == "protected int secret", t.get_property_decl(0));
+	assert(t.is_property_protected(0) and !t.is_property_private(0) and !t.is_property_protected(2));
+	assert(t.get_property_name(2) == "name" and t.get_property_type(2).name == "string" and t.get_property_decl(2) == "string name" and t.get_property_decl(10) == "script_reflection_enemy@ target" and t.get_property_type(3) is null);
+	assert(t.get_property_name(14) == "" and t.get_property_decl(14) == "" and t.get_property_type(14) is null and !t.is_property_private(14));
+	assert(t.get_method_by_name("hit").name == "hit" and t.get_method_by_name("twice") is null and t.get_method_by_decl("void twice(int)") !is null);
+	assert(t.get_method_count() == 6 and t.get_method_by_index(6) is null, "" + t.get_method_count());
+	script_type@ e = script_get_type(SR_CALM);
+	assert(e.is_enum and e.get_enum_value_count() == 2 and e.get_enum_value_name(1) == "SR_ANGRY" and e.get_enum_value(1) == -3 and e.get_enum_value_name(2) == "" and e.get_enum_value(2) == 0);
+}
+void test_script_object_get() {
+	script_reflection_enemy enemy, other;
+	@enemy.target = other;
+	script_object object(@enemy);
+	string s;
+	int i;
+	int8 small;
+	double d;
+	bool b;
+	uint64 u;
+	script_reflection_mood mood;
+	assert(object.get("name", s) and s == "orc");
+	assert(object.get("level", i) and i == 200 and object.get("level", d) and d == 200);
+	assert(object.get("speed", d) and d == 1.5 and object.get("weight", i) and i == 80);
+	assert(object.get("alive", b) and b and object.get("id", u) and u == 0xffffffffffffffff and object.get("id", d) and d > 1.8e19);
+	assert(object.get("mood", mood) and mood == SR_ANGRY and object.get("mood", small) and small == -3);
+	assert(object.get("secret", i) and i == 7 and object.get("hidden", b) and b);
+	assert(!object.get("missing", i) and !object.get("name", i) and !object.get("level", s));
+	int[]@ items;
+	assert(object.get("items", @items) and items is enemy.items);
+	int[] copy;
+	assert(object.get("items", copy) and copy.length() == 2 and copy !is enemy.items);
+	string[]@ wrong;
+	assert(!object.get("items", @wrong) and wrong is null);
+	script_reflection_enemy@ e;
+	script_reflection_named@ n;
+	assert(object.get("target", @e) and e is other and object.get("target", @n) and n is other);
+	@enemy.target = null;
+	assert(object.get("target", @e) and e is null);
+	@enemy.watched = other;
+	const script_reflection_enemy@ c;
+	assert(!object.get("watched", @e) and e is null and object.get("watched", @c) and c is other);
+	assert(object.get_object("weapon").type.name == "script_reflection_item" and object.get_object("target") is null and object.get_object("watched") is null and object.get_object("name") is null);
+}
+void test_script_object_set() {
+	script_reflection_enemy enemy, other;
+	script_object object(@enemy);
+	assert(object.set("name", "elf") and enemy.name == "elf" and object.set("level", 12.7) and enemy.level == 12);
+	assert(object.set("speed", 3) and enemy.speed == 3 and object.set("alive", 0) and !enemy.alive and object.set("id", 5) and enemy.id == 5);
+	assert(object.set("mood", SR_CALM) and enemy.mood == SR_CALM and object.set("mood", -3) and enemy.mood == SR_ANGRY);
+	int i;
+	assert(object.set("secret", 8) and object.get("secret", i) and i == 8);
+	assert(!object.set("name", 5) and !object.set("level", "5") and !object.set("missing", 1));
+	int[] items = {5, 6, 7};
+	assert(object.set("items", items) and enemy.items.length() == 3 and enemy.items !is items and !object.set("items", string[]()));
+	assert(object.set("target", @other) and enemy.target is other and object.set("friend", @other) and enemy.friend is other);
+	assert(!object.set("target", other) and enemy.target is other); // This would store a copy.
+	script_reflection_item item;
+	item.power = 50;
+	assert(!object.set("target", @item) and object.set("target", null) and enemy.target is null);
+	assert(object.set("weapon", @item) and enemy.weapon.power == 50 and enemy.weapon !is item and !object.set("weapon", null) and !object.set("weapon", @other));
+	const script_reflection_enemy@ c = other;
+	assert(!object.set("target", @c) and object.set("watched", @c) and enemy.watched is other);
+	assert(object.get_object("weapon").set("power", 51) and enemy.weapon.power == 51);
+}
+void test_script_object_call() {
+	script_reflection_enemy enemy;
+	script_object object(@enemy);
+	int64 i;
+	string s;
+	dictionary@ r = object.call("hit", {{"1", 50}, {"2", 0}});
+	assert(r.get("0", i) and i == 100 and r.get("2", i) and i == 150);
+	assert(object.call("string get_label()").get("0", s) and s == "orc200");
+	string[] errors;
+	assert(object.call("missing", {{"1", 1}}, errors) is null and errors.length() == 3 and errors[0].find("missing") > -1);
+	assert(object.call("twice", null, errors) is null and object.call("void twice(int)", {{"1", 1}}) !is null);
+	errors.resize(0);
+	assert(object.call("crash", null, errors) is null and errors[0].find("crashed") > -1);
+	errors.resize(0);
+	assert(object.call("endless", null, errors, 100) is null and errors[0].find("100") > -1);
+	script_module@ m = script_get_module("nvgt_game");
+	assert(object.call(m.get_type_by_name("script_reflection_named").get_method_by_index(0)).get("0", s) and s == "orc200"); // A method of an interface.
+	errors.resize(0);
+	assert(script_object(@script_reflection_item()).call(m.get_type_by_name("script_reflection_enemy").get_method_by_name("get_label"), null, errors) is null and errors.length() == 3);
+	assert(object.call(m.get_function_by_name("test_script_object_call"), null, errors) is null);
+}
+void test_script_type_create() {
+	script_type@ t = script_get_module("nvgt_game").get_type_by_name("script_reflection_enemy");
+	assert(cast<script_reflection_enemy>(t.create()).get_label() == "orc200");
+	assert(cast<script_reflection_enemy>(t.create({{"1", "imp"}, {"2", 4}})).get_label() == "imp4");
+	script_reflection_item item;
+	item.power = 9;
+	assert(cast<script_reflection_enemy>(t.create({{"1", @item}})).weapon.power == 9);
+	string[] errors;
+	assert(t.create({{"1", 4}}, errors) is null and errors.length() == 1 and errors[0].find("constructor") > -1);
+	errors.resize(0);
+	assert(t.create({{"1", "x"}, {"2", -1}}, errors) is null and errors[0].find("bad level") > -1);
+	assert(t.base_type.create() is null and t.get_interface(0).create() is null and script_get_type("text").create() is null);
+}
+void test_script_object_construction() {
+	script_reflection_enemy enemy;
+	script_object a(@enemy), b(@enemy), c(@script_reflection_item());
+	assert(a == b and a != c and cast<script_reflection_enemy>(a) is enemy and cast<script_reflection_item>(a) is null and cast<script_reflection_named>(a) is enemy);
+	int refused = 0;
+	try { script_object x(null); } catch { refused++; }
+	try { script_object x(enemy); } catch { refused++; }
+	try { script_object x("text"); } catch { refused++; }
+	try { int[] list; script_object x(@list); } catch { refused++; }
+	try { const script_reflection_enemy@ e = enemy; script_object x(@e); } catch { refused++; }
+	try { script_reflection_enemy@ e; script_object x(@e); } catch { refused++; }
+	assert(refused == 6, "" + refused);
+}
+void test_script_object_garbage() { // An object that refers to itself through a script_object must be collected.
+	weakref<script_reflection_holder> w;
+	{
+		script_reflection_holder holder;
+		@holder.object = script_object(@holder);
+		@w = holder;
+	}
+	garbage_collect();
+	assert(w.get() is null);
+}
+void test_script_object_other_module() {
+	script_object@ object;
+	script_type@ t;
+	{
+		script_module@ m = script_get_module("script_reflection_test", 2);
+		m.add_section("test", "int bonus = 5; class quest { string title = \"find\"; quest@ next; int reward(int x) { return x + bonus; } }\nenum e { A }");
+		assert(m.build() >= 0 and m.reset_globals() >= 0 and m.get_type_count() == 1 and m.get_type_by_name("e").is_enum);
+		@t = m.get_type_by_name("quest");
+		@object = t.create();
+		m.discard();
+	}
+	garbage_collect();
+	assert(object.set("title", "win") and t.name == "quest"); // The object keeps its code alive.
+	string s;
+	assert(object.get("title", s) and s == "win" and object.type == t);
+	int64 i;
+	@object = null;
+	@t = null;
+	garbage_collect();
+	assert(script_get_module("script_reflection_test", 0) is null);
+}

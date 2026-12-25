@@ -32,6 +32,7 @@
 #include "datastreams.h"
 #include "nvgt.h"
 #include "nvgt_angelscript.h"
+#include "script_reflection.h"
 #include "scriptstuff.h"
 #include "timestuff.h"
 
@@ -387,7 +388,7 @@ static void dictionary_set_value_widened(CScriptDictionary* dict, const std::str
 			break;
 	}
 }
-CScriptDictionary* script_function_call(asIScriptFunction* func, CScriptDictionary* args, CScriptArray* errors = NULL, int max_statement_count = 0) {
+CScriptDictionary* script_call(asIScriptFunction* func, asIScriptObject* object, CScriptDictionary* args, CScriptArray* errors, int max_statement_count) {
 	std::string failure_reason = "";
 	std::string callstack1 = "";
 	std::string callstack2 = "";
@@ -410,6 +411,10 @@ CScriptDictionary* script_function_call(asIScriptFunction* func, CScriptDictiona
 	}
 	if (ctx->Prepare(func) < 0) {
 		failure_reason = "ERROR: Failed to prepare context.";
+		goto failure;
+	}
+	if (object && ctx->SetObject(object) < 0) {
+		failure_reason = "ERROR: Failed to set the object to call the method on.";
 		goto failure;
 	}
 	int arg_index;
@@ -564,6 +569,9 @@ failure:
 	if (errors)
 		errors->Release();
 	return NULL;
+}
+CScriptDictionary* script_function_call(asIScriptFunction* func, CScriptDictionary* args, CScriptArray* errors, int max_statement_count) {
+	return script_call(func, nullptr, args, errors, max_statement_count);
 }
 static bool function_matches_signature(asIScriptFunction* func, asIScriptFunction* sig) {
 	asDWORD func_flags, sig_flags;
@@ -885,6 +893,18 @@ public:
 		if (!result) return "";
 		return std::string(result);
 	}
+	asDWORD get_type_count() {
+		if (!get_mod()) return 0;
+		return get_mod()->GetObjectTypeCount();
+	}
+	asITypeInfo* get_type_by_index(asDWORD index) {
+		if (!get_mod()) return NULL;
+		return get_mod()->GetObjectTypeByIndex(index);
+	}
+	asITypeInfo* get_type_by_name(const std::string& name) {
+		if (!get_mod()) return NULL;
+		return get_mod()->GetTypeInfoByName(name.c_str());
+	}
 	const std::string get_name() {
 		if (!get_mod())
 			return "";
@@ -919,6 +939,7 @@ void RegisterScripting(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod(_O("script_function"), _O("string get_decl() property"), asFUNCTION(script_function_get_decl_property), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod(_O("script_function"), _O("string get_name() property"), asFUNCTION(script_function_get_name), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod(_O("script_function"), _O("string get_namespace() property"), asFUNCTION(script_function_get_namespace), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod(_O("script_function"), _O("string get_namespace_name() property"), asFUNCTION(script_function_get_namespace), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod(_O("script_function"), _O("string get_script() property"), asFUNCTION(script_function_get_script_property), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod(_O("script_function"), _O("int get_line() property"), asFUNCTION(script_function_get_line), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod(_O("script_function"), _O("bool get_is_explicit() property"), asMETHOD(asIScriptFunction, IsExplicit), asCALL_THISCALL);
@@ -929,6 +950,7 @@ void RegisterScripting(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod(_O("script_function"), _O("bool get_is_protected() property"), asMETHOD(asIScriptFunction, IsProtected), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("script_function"), _O("bool get_is_read_only() property"), asMETHOD(asIScriptFunction, IsReadOnly), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("script_function"), _O("bool get_is_shared() property"), asMETHOD(asIScriptFunction, IsShared), asCALL_THISCALL);
+	RegisterScriptReflection(engine);
 	engine->RegisterObjectType(_O("script_module"), 0, asOBJ_REF);
 	engine->RegisterObjectBehaviour(_O("script_module"), asBEHAVE_ADDREF, _O("void f()"), asMETHOD(script_module, AddRef), asCALL_THISCALL);
 	engine->RegisterObjectBehaviour(_O("script_module"), asBEHAVE_RELEASE, _O("void f()"), asMETHOD(script_module, Release), asCALL_THISCALL);
@@ -959,6 +981,9 @@ void RegisterScripting(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod(_O("script_module"), _O("const string get_imported_function_decl(uint index)"), asMETHOD(script_module, get_imported_function_decl), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("script_module"), _O("int get_imported_function_index(const string&in decl)"), asMETHOD(script_module, get_imported_function_index), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("script_module"), _O("const string get_imported_function_module(uint index)"), asMETHOD(script_module, get_imported_function_module), asCALL_THISCALL);
+	engine->RegisterObjectMethod(_O("script_module"), _O("uint get_type_count()"), asMETHOD(script_module, get_type_count), asCALL_THISCALL);
+	engine->RegisterObjectMethod(_O("script_module"), _O("script_type@+ get_type_by_index(uint index)"), asMETHOD(script_module, get_type_by_index), asCALL_THISCALL);
+	engine->RegisterObjectMethod(_O("script_module"), _O("script_type@+ get_type_by_name(const string&in name)"), asMETHOD(script_module, get_type_by_name), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("script_module"), _O("string get_name() property"), asMETHOD(script_module, get_name), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("script_module"), _O("void set_name(const string&in name) property"), asMETHOD(script_module, set_name), asCALL_THISCALL);
 	engine->RegisterGlobalFunction(_O("script_module@ script_get_module(const string&in name, int mode=1)"), asFUNCTION(script_get_module), asCALL_CDECL);

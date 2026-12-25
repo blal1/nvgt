@@ -192,6 +192,27 @@ The dictionary you pass to a call is cleared when the function finishes. The ret
 
 If the function fails, null is returned instead of a dictionary. If you passed an errors array as well, it then receives three strings: the reason, such as the exception that was thrown, the call stack of the subscript where it happened, and the call stack of the code that called it.
 
+### Using the classes of a subscript
+A subscript can declare classes that the game knows nothing about. script_module.get_type_by_name() finds such a class, and its create() method makes an object of it. The result is a script_object, with which you can use the properties and methods of the object by their names:
+
+```NVGT
+void main() {
+	script_module@ mod = script_get_module("monsters", 2);
+	mod.add_section("monsters", "class slime { string name = \"slime\"; int health = 10; void hit(int damage) { health -= damage; } }");
+	if (mod.build() < 0) return;
+	mod.reset_globals();
+	script_object@ monster = mod.get_type_by_name("slime").create();
+	monster.call("hit", {{"1", 3}});
+	string name;
+	int health;
+	monster.get("name", name);
+	monster.get("health", health);
+	alert("Monster", name + " has " + health + " health"); // slime has 7 health
+}
+```
+
+If the game uses many objects of such classes, it is faster and easier to declare a shared interface or a shared base class for them. `cast<monster_interface>(object)` then gives you a normal handle.
+
 ### Limiting how long a subscript runs
 Code that you didn't write may never return, for example because of a loop that doesn't end. Set `script_module.max_statement_count` to the most statements any function of that module may run when it is called with `call()` before it is stopped, which causes the call to fail with an error such as "maximum statement count of 100000 exceeded" in the errors array. You can also pass a max_statement_count to a single `call()` which overrides the default of the module, where a negative number means no limit. The default is 0, meaning no limit. The limit applies to calls made with `call()` or by calling the function directly like `func(args)`, but not to functions called through a retrieved funcdef handle.
 

@@ -1,0 +1,47 @@
+/**
+	Gives access to the properties and methods of an object by their names, even if its class is unknown to the code that uses it.
+	script_object(const ?&in object);
+	## Arguments:
+		* const ?&in object: a handle to an object of a class written in a script, such as `@player`.
+	## Remarks:
+		This makes it possible to write code that works with any class, for example to save objects, to show them in a debugging console or an editor, or to use the classes of a script module.
+		The script_object refers to the object rather than being a copy of it, and keeps it alive. `==` checks if two of them refer to the same object, and `cast<some_class>(object)` gives a normal handle, or null if the object isn't of that class.
+		An exception is thrown if the argument is null, a const handle, not a handle or not an object of a script class.
+		Private and protected properties and methods can be used as well.
+*/
+
+// Example:
+class player {
+	string name = "Sam";
+	int health = 80;
+	private double speed = 1.5;
+}
+// Works with any class that has only numbers and strings.
+dictionary save_properties(script_object@ object) {
+	dictionary result;
+	for (uint i = 0; i < object.type.get_property_count(); i++) {
+		string name = object.type.get_property_name(i), text;
+		double number;
+		if (object.get(name, number)) result.set(name, number);
+		else if (object.get(name, text)) result.set(name, text);
+	}
+	return result;
+}
+void load_properties(script_object@ object, dictionary@ data) {
+	string[]@ names = data.get_keys();
+	for (uint i = 0; i < names.length(); i++) {
+		string text;
+		double number;
+		if (data.get(names[i], number)) object.set(names[i], number);
+		else if (data.get(names[i], text)) object.set(names[i], text);
+	}
+}
+void main() {
+	player p;
+	dictionary data = save_properties(script_object(@p));
+	player other;
+	other.name = "";
+	other.health = 0;
+	load_properties(script_object(@other), data);
+	alert("Loaded", other.name + " has " + other.health + " health");
+}

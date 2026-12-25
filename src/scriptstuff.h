@@ -16,6 +16,9 @@
 #include <angelscript.h>
 #include "nvgt.h"
 
+class CScriptArray;
+class CScriptDictionary;
+
 bool script_compiled();
 void profiler_callback(asIScriptContext* ctx, void* obj);
 extern int g_GCMode;
@@ -25,4 +28,5 @@ extern asIScriptFunction* profiler_last_func;
 extern int profiler_current_line;
 extern const char* profiler_current_section;
 std::string get_call_stack();
+CScriptDictionary* script_call(asIScriptFunction* func, asIScriptObject* object, CScriptDictionary* args, CScriptArray* errors = nullptr, int max_statement_count = 0); // Takes over a reference to args and errors.
 void RegisterScriptstuff(asIScriptEngine* engine);

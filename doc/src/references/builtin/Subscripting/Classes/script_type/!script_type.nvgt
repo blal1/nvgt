@@ -1,0 +1,22 @@
+/**
+	A class, interface or enum, which can be inspected and used to create objects.
+	## Remarks:
+		script_type objects can't be created directly. script_get_type() returns the type of a value, script_module::get_type_by_name() and get_type_by_index() find the types that a module declares, and script_object::type is the class of an object.
+		Types that NVGT provides, such as string or an array, also have a script_type, but create() and the methods about properties are only useful with classes written in scripts.
+		Two handles refer to the same type if `==` or `is` say so.
+*/
+
+// Example:
+class monster {
+	string name = "slime";
+	int health = 10;
+	void attack() {}
+}
+void main() {
+	script_type@ t = script_get_type(@monster());
+	string text = "The class " + t.name + " has these properties:\n";
+	for (uint i = 0; i < t.get_property_count(); i++) text += t.get_property_decl(i) + "\n";
+	text += "And these methods:\n";
+	for (uint i = 0; i < t.get_method_count(); i++) text += t.get_method_by_index(i).decl + "\n";
+	alert("Information", text);
+}

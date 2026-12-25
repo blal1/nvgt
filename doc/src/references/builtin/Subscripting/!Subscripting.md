@@ -5,6 +5,8 @@ Subscripting lets a game load code that isn't part of it, such as levels, items 
 
 * script_module holds the code. Get one with script_get_module(), add code to it, build it and initialize its global variables with reset_globals(), then find its functions and global variables.
 * script_function is a function of a module, which can be called with a dictionary of arguments or retrieved into a funcdef handle and called like any other function.
+* script_type is a class, interface or enum, and tells which properties and methods it has. Get the type of any value with script_get_type().
+* script_object reads and writes the properties of an object and calls its methods by name. Together with script_type, it also helps in a game without modules, for example to save objects of any class.
 
 The code in a module can only use the parts of NVGT allowed by its access mask, set with script_module::set_access_mask(), so that code from players can be kept away from files, the network and the operating system. Functions of the game can be shared with a module by importing them, and classes with the shared keyword.
 
