@@ -57,6 +57,37 @@ void test_git_repository() {
 	assert(r.commit_diff(last, last) == "");
 	directory_delete(dir);
 }
+void test_git_last_error() {
+	string dir = "tmp/git2nvgt_error" + random(1, 1000000000);
+	directory_create(dir);
+	git_repository r;
+	get_last_error();
+	assert(r.open(dir + "/missing") < 0);
+	last_error_expect(LAST_ERROR_NOT_FOUND, "git_repository.open", "missing");
+	assert(@r.commit_iterate() == null);
+	last_error_expect_none("a repository that isn't open");
+	assert(r.create(dir) == 0);
+	assert(r.open(dir) != 0);
+	last_error_expect(LAST_ERROR_INVALID_STATE, "git_repository.open twice", dir);
+	assert(r.add("missing.txt") < 0);
+	last_error_expect(LAST_ERROR_NOT_FOUND, "git_repository.add", "missing.txt");
+	assert(@r.commit_lookup("short") == null);
+	last_error_expect(LAST_ERROR_INVALID_ARGUMENT, "git_repository.commit_lookup", "short");
+	assert(@r.commit_lookup("0123456789012345678901234567890123456789") == null);
+	last_error_expect(LAST_ERROR_NOT_FOUND, "git_repository.commit_lookup of a missing commit", "0123456789");
+	assert(@r.get_entry(0) == null);
+	last_error_expect(LAST_ERROR_INVALID_ARGUMENT, "git_repository.get_entry");
+	git_test_write(dir + "/a.txt", "one\n");
+	assert(r.add("a.txt") == 0 and @r.commit("Me", "me@localhost", "first") != null);
+	git_repository_commit_iterator@ it = r.commit_iterate();
+	assert(it++ and !(it++));
+	last_error_expect_none("the last commit");
+	assert(@it.commit.get_parent(0) == null);
+	last_error_expect(LAST_ERROR_NOT_FOUND, "git_repository_commit.get_parent");
+	@it = null;
+	assert(r.close());
+	directory_delete(dir);
+}
 // Commits, iterators and entries must stay usable after their repository was closed or changed.
 int git_test_close(git_repository@ repo, const string&in path, const string&in data) {
 	repo.close();

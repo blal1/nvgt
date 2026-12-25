@@ -1,0 +1,51 @@
+// Tests what the nvgt_curl plugin tells about requests that fail, using a pretend server on this computer. AI-generated.
+#pragma plugin nvgt_curl
+void curl_test_wait(internet_request@ r) {
+	timer t;
+	while (r.in_progress and t.elapsed < 10000) wait(5);
+	assert(t.elapsed < 10000, "the request doesn't end");
+}
+void test_nvgt_curl_errors() {
+	uint16 port;
+	{
+		server_socket free;
+		assert(free.bind("127.0.0.1:0"));
+		free.listen();
+		port = free.address.port;
+		free.close();
+	}
+	get_last_error();
+	internet_request r("http://127.0.0.1:" + port + "/", false);
+	assert(r.perform()); // Only the result is a failure.
+	curl_test_wait(r);
+	assert(r.status_code == 0);
+	last_error_expect(LAST_ERROR_CONNECTION_FAILED, "curl without a server", "127.0.0.1");
+	assert(!r.in_progress and r.complete); // Reported once only.
+	last_error_expect_none("internet_request.complete");
+	assert(r.perform("nonsense://127.0.0.1/"));
+	curl_test_wait(r);
+	last_error_expect(LAST_ERROR_NOT_SUPPORTED, "curl with another scheme");
+	local_test_server server;
+	assert(r.perform("http://127.0.0.1:" + server.port + "/"));
+	assert(server.accept() and !server.receive("\r\n\r\n").is_empty());
+	assert(!r.perform());
+	last_error_expect(LAST_ERROR_INVALID_STATE, "curl while a request is running", "running");
+	server.send("HTTP/1.1 404 Not Found\r\nContent-Length: 4\r\n\r\ntext");
+	curl_test_wait(r);
+	server.disconnect();
+	assert(r.status_code == 404 and r.response_body == "text", "" + r.status_code);
+	last_error_expect_none("an answer of the server isn't a failure");
+	assert(r.perform());
+	assert(server.accept() and !server.receive("\r\n\r\n").is_empty());
+	server.disconnect();
+	curl_test_wait(r);
+	last_error_expect(LAST_ERROR_CONNECTION_LOST, "curl without an answer");
+	string folder = last_error_folder();
+	internet_request to_file("http://127.0.0.1:" + server.port + "/", folder + "missing/a.txt", false);
+	assert(to_file.perform());
+	assert(server.accept() and !server.receive("\r\n\r\n").is_empty());
+	server.send("HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\ntext");
+	curl_test_wait(to_file);
+	server.disconnect();
+	last_error_expect(LAST_ERROR_NOT_FOUND, "curl to a missing folder", "a.txt");
+}

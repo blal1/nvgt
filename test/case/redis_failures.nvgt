@@ -87,6 +87,35 @@ void test_redis_aborted_transaction() {
 	assert(!redis_test_value.is_nil and redis_test_value.get_array().length() == 0);
 	r.disconnect();
 }
+void test_redis_last_error() {
+	uint16 port;
+	redis_client@ r = redis_client();
+	{
+		local_test_server server;
+		port = server.port;
+		assert(r.connect("127.0.0.1", port), r.last_error);
+		assert(server.accept());
+		get_last_error();
+		redis_test_answer(r, server, ":7\r\n", redis_test_incr);
+		last_error_expect_none("redis_client.incr");
+		assert(!r.mset(string[] = {"a"}));
+		last_error_expect(LAST_ERROR_INVALID_ARGUMENT, "redis_client.mset", "even");
+		assert(!r.pipeline_add(string[] = {"a"}));
+		last_error_expect(LAST_ERROR_INVALID_STATE, "redis_client.pipeline_add", "pipeline");
+		r.disconnect();
+	}
+	assert(r.incr("k") == 0 and r.last_error == "Not connected");
+	last_error_expect_none("a client that isn't connected"); // The reason why it couldn't connect counts.
+	assert(!r.connect("127.0.0.1", port));
+	last_error_expect(LAST_ERROR_CONNECTION_FAILED, "redis_client.connect");
+	blocking_redis_subscriber sub;
+	sub.host = "127.0.0.1";
+	sub.port = port;
+	assert(!sub.subscribe(null));
+	last_error_expect(LAST_ERROR_INVALID_ARGUMENT, "blocking_redis_subscriber.subscribe");
+	assert(sub.subscribe(string[] = {"a"}) and redis_test_wait(sub, false));
+	last_error_expect(LAST_ERROR_CONNECTION_FAILED, "blocking_redis_subscriber.is_running");
+}
 bool redis_test_wait(blocking_redis_subscriber@ sub, bool messages) {
 	timer t;
 	while (t.elapsed < 5000 and (messages ? !sub.has_messages("a") : sub.is_running)) wait(5);

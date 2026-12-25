@@ -264,3 +264,172 @@ void test_last_error_threads() {
 	}
 	last_error_expect(LAST_ERROR_INVALID_ARGUMENT, "the error of this thread", "nonsense");
 }
+void test_last_error_without_build_paths() { // Assertions of Poco told where its source was on the computer that built NVGT.
+	datetime d(2026, 1, 1);
+	string info;
+	try {
+		d.week(9);
+	} catch {
+		info = get_exception_info();
+	}
+	assert(info.starts_with("Assertion violation: ") and info.find(".cpp") < 0 and info.find("line ") < 0, info);
+	assert(get_last_error_text() == info);
+	get_last_error();
+}
+void test_last_error_decoding() {
+	get_last_error();
+	assert(string_base64_decode("dGV4dA==") == "text" and string_base64_decode("dGV4dA") == "text" and string_base64_decode("").is_empty() and hex_to_string("74657874") == "text" and string_base32_decode(string_base32_encode("text")) == "text");
+	last_error_expect_none("valid text");
+	string_base64_decode("dGV4!!!!");
+	last_error_expect(LAST_ERROR_INVALID_DATA, "string_base64_decode", "base64");
+	assert(string_base64_decode("d").is_empty());
+	last_error_expect(LAST_ERROR_INVALID_DATA, "string_base64_decode of one character", "too short");
+	hex_to_string("74zz");
+	last_error_expect(LAST_ERROR_INVALID_DATA, "hex_to_string", "hexadecimal");
+	string_base32_decode("!!!!!!!!");
+	last_error_expect(LAST_ERROR_INVALID_DATA, "string_base32_decode", "base32");
+	random_pcg r;
+	assert(r.set_state(r.get_state()));
+	last_error_expect_none("random_pcg.set_state");
+	assert(!r.set_state("dGV4dA=="));
+	last_error_expect(LAST_ERROR_INVALID_DATA, "random_pcg.set_state with something else");
+}
+void test_last_error_http_server() {
+	http_server a, b;
+	assert(a.start(socket_address("127.0.0.1", 0)));
+	get_last_error();
+	assert(@a.get_request() == null);
+	last_error_expect_none("no request yet");
+	assert(!b.start(a.address));
+	last_error_expect(LAST_ERROR_IN_USE, "http_server.start", "" + a.address.port);
+	http c;
+	assert(c.get("http://" + string(a.address) + "/"));
+	http_server_request@ r = a.get_request(10 * SECONDS);
+	assert(@r != null and r.respond("text"));
+	assert(!r.respond("again"));
+	last_error_expect(LAST_ERROR_INVALID_STATE, "http_server_request.respond", "already");
+	c.wait();
+	server_socket s;
+	get_last_error();
+	bool caught = false;
+	try {
+		s.bind(string(a.address));
+		s.listen();
+	} catch {
+		caught = true;
+	}
+	assert(caught);
+	last_error_expect(LAST_ERROR_IN_USE, "server_socket.bind");
+}
+void last_error_certificate(int code, const string&in certificate, const string&in key, const string&in password = "") {
+	bool caught = false;
+	try {
+		tls_certificate c(certificate, key, password);
+	} catch {
+		caught = true;
+	}
+	assert(caught);
+	last_error_expect(code, "tls_certificate " + certificate + " " + key);
+}
+void test_last_error_certificates() {
+	const string certificate = "data/tls/server.pem", encrypted = "data/tls/server_key_encrypted.pem";
+	last_error_certificate(LAST_ERROR_NOT_FOUND, "missing.pem", encrypted);
+	last_error_certificate(LAST_ERROR_NOT_FOUND, certificate, "missing.pem");
+	last_error_certificate(LAST_ERROR_DECRYPTION, certificate, encrypted);
+	last_error_certificate(LAST_ERROR_DECRYPTION, certificate, encrypted, "wrong");
+	last_error_certificate(LAST_ERROR_INVALID_DATA, certificate, certificate);
+}
+void test_last_error_script_module() {
+	get_last_error();
+	assert(@script_get_module("last_error_missing", 0) == null);
+	last_error_expect(LAST_ERROR_NOT_FOUND, "script_get_module", "last_error_missing");
+	script_module@ m = script_get_module("last_error_module", 1);
+	assert(m.get_bytecode(false).is_empty());
+	last_error_expect(LAST_ERROR_INVALID_STATE, "script_module.get_bytecode before building");
+	string[] errors;
+	m.add_section("a", "int number = 1; void nothing() {} int broken( {");
+	assert(m.build(errors) < 0);
+	last_error_expect(LAST_ERROR_INVALID_DATA, "script_module.build", "last_error_module");
+	@m = script_get_module("last_error_module", 1);
+	m.add_section("a", "int number = 1; void nothing() {} class thing {} void fails() { int zero = 0; int x = 1 / zero; } void forever() { while (true) {} }");
+	assert(m.build(errors) == 0, join(errors, "\n"));
+	last_error_expect_none("script_module.build");
+	assert(@m.get_function_by_name("missing") == null);
+	last_error_expect(LAST_ERROR_NOT_FOUND, "get_function_by_name", "missing");
+	assert(@m.get_function_by_decl("void missing()") == null);
+	last_error_expect(LAST_ERROR_NOT_FOUND, "get_function_by_decl", "missing");
+	assert(@m.get_function_by_index(100) == null);
+	last_error_expect(LAST_ERROR_INVALID_ARGUMENT, "get_function_by_index", "100");
+	assert(m.get_global_index_by_name("missing") < 0);
+	last_error_expect(LAST_ERROR_NOT_FOUND, "get_global_index_by_name", "missing");
+	assert(@m.get_global(100) == null);
+	last_error_expect(LAST_ERROR_INVALID_ARGUMENT, "get_global", "100");
+	assert(@m.get_type_by_name("missing") == null);
+	last_error_expect(LAST_ERROR_NOT_FOUND, "get_type_by_name", "missing");
+	assert(@m.compile_function("f", "nonsense", errors) == null);
+	last_error_expect(LAST_ERROR_INVALID_DATA, "compile_function");
+	assert(m.compile_global("g", "nonsense", errors) < 0);
+	last_error_expect(LAST_ERROR_INVALID_DATA, "compile_global");
+	bool stripped;
+	assert(script_get_module("last_error_bytecode", 1).set_bytecode("nonsense", stripped, errors) < 0);
+	last_error_expect(LAST_ERROR_INVALID_DATA, "set_bytecode", "last_error_bytecode");
+	dictionary arguments;
+	m.get_function_by_name("nothing").call(arguments, errors);
+	last_error_expect_none("script_function.call");
+	m.get_function_by_name("fails").call(arguments, errors);
+	last_error_expect(LAST_ERROR_UNKNOWN, "script_function.call with an exception", "fails");
+	m.get_function_by_name("forever").call(arguments, errors, 1000);
+	last_error_expect(LAST_ERROR_TIMEOUT, "script_function.call that takes too long", "forever");
+	m.discard();
+}
+void test_last_error_speech() {
+	tts_voice v;
+	get_last_error();
+	assert(!v.set_voice(v.voice_count));
+	last_error_expect(LAST_ERROR_INVALID_ARGUMENT, "tts_voice.set_voice", "" + v.voice_count);
+	assert(v.get_voice_name(-1).is_empty());
+	last_error_expect(LAST_ERROR_INVALID_ARGUMENT, "tts_voice.get_voice_name", "-1");
+	assert(!v.set_language("zz-invalid"));
+	last_error_expect(LAST_ERROR_NOT_FOUND, "tts_voice.set_language", "zz-invalid");
+	tts_voice none("last_error_engine");
+	get_last_error();
+	assert(none.voice_count == 0 and !none.refresh());
+	last_error_expect(LAST_ERROR_NOT_FOUND, "a missing speech engine", "last_error_engine");
+}
+void test_last_error_graphics_and_configuration() {
+	string folder = last_error_folder();
+	assert(file_put_contents(folder + "a.txt", "this is no image"));
+	assert(@load_bmp(folder + "missing.bmp") == null);
+	last_error_expect(LAST_ERROR_NOT_FOUND, "load_bmp", "missing.bmp");
+	assert(@load_png(folder + "a.txt") == null);
+	last_error_expect(LAST_ERROR_INVALID_DATA, "load_png", "a.txt");
+	pack_file p;
+	assert(p.create(folder + "a.dat") and p.add_memory("a.png", "this is no image") and p.close() and p.open(folder + "a.dat"));
+	get_last_error();
+	assert(@load_png("missing.png", p) == null);
+	last_error_expect(LAST_ERROR_NOT_FOUND, "load_png in a pack", "missing.png");
+	assert(@load_png("a.png", p) == null);
+	last_error_expect(LAST_ERROR_INVALID_DATA, "load_png in a pack with something else", "a.png");
+	assert(p.close());
+	layered_configuration c;
+	c.set("a", 1);
+	assert(!c.load(folder + "missing.ini"));
+	last_error_expect(LAST_ERROR_NOT_FOUND, "layered_configuration.load", "missing.ini");
+	assert(!c.save(folder + "missing/a.ini"));
+	last_error_expect(LAST_ERROR_NOT_FOUND, "layered_configuration.save");
+}
+void test_last_error_opus_and_physics() {
+	opus_packet_decoder d(48000, 1);
+	get_last_error();
+	assert(d.decode("").is_empty());
+	last_error_expect(LAST_ERROR_INVALID_DATA, "opus_packet_decoder.decode", "opus");
+	assert(d.conceal(500).is_empty());
+	last_error_expect(LAST_ERROR_INVALID_ARGUMENT, "opus_packet_decoder.conceal", "120");
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+	audio_opus_encoder o(e);
+	o.bitrate = 1; // Setting a property has no result, so this is the only way to know.
+	last_error_expect(LAST_ERROR_INVALID_ARGUMENT, "audio_opus_encoder.set_bitrate", "6000");
+	string folder = last_error_folder();
+	assert(!o.open(folder + "missing/a.opus", 48000, 1));
+	last_error_expect(LAST_ERROR_NOT_FOUND, "audio_opus_encoder.open", "a.opus");
+}

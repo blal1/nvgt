@@ -30,6 +30,17 @@ void main() {
 	check(p.open(name, PACK_OPEN_MODE_APPEND) and p.delete_file("a") and p.close(), "delete");
 	check(p.open(name, PACK_OPEN_MODE_APPEND) and p.add_memory("c", "cc") and p.close(), "append");
 	check(p.open(name, PACK_OPEN_MODE_READ) and !p.file_exists("a") and p.read_file("b", 0, 8) == "bbbbbbbb" and p.read_file("c", 0, 2) == "cc" and p.get_file_size("empty") == 0 and p.close(), "read");
+	check(p.open(name, PACK_OPEN_MODE_READ), "open again");
+	get_last_error();
+	p.file_exists("a");
+	check(get_last_error() == LAST_ERROR_NONE, "file_exists only answers");
+	check(p.read_file("a", 0, 8) == "" and get_last_error() == LAST_ERROR_NOT_FOUND, "read_file, " + get_last_error_text());
+	check(p.stream_open("a", 0) == 0xffffffff and get_last_error() == LAST_ERROR_NOT_FOUND, "stream_open, " + get_last_error_text());
+	check(!p.add_memory("d", "d") and get_last_error() == LAST_ERROR_INVALID_STATE, "add_memory to a pack that is only read, " + get_last_error_text());
+	check(p.close() and !p.open("missing.dat", PACK_OPEN_MODE_READ) and get_last_error_text().find("missing.dat") >= 0 and get_last_error() == LAST_ERROR_NOT_FOUND, "missing pack, " + get_last_error_text());
+	check(!p.open("child.nvgt", PACK_OPEN_MODE_READ) and get_last_error() == LAST_ERROR_INVALID_DATA, "not a pack, " + get_last_error_text());
+	check(p.open(name, PACK_OPEN_MODE_APPEND) and !p.add_memory("b", "b") and get_last_error() == LAST_ERROR_ALREADY_EXISTS, "same name twice, " + get_last_error_text());
+	check(!p.add_file("missing.txt", "e") and get_last_error() == LAST_ERROR_NOT_FOUND and p.close(), "add_file, " + get_last_error_text());
 	if (!SOUND_AVAILABLE) return;
 	sound_master_volume = -100;
 	string silence;
