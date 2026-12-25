@@ -12,7 +12,7 @@ string: the binary data represented by the hexadecimal string, or what could be 
 ## Remarks:
 This function converts a string of hexadecimal digits into the binary data they represent. Each pair of hex digits becomes one byte in the output.
 
-Both uppercase and lowercase letters are accepted. If the number of digits is odd, the last digit is ignored, so check the length yourself if this would be an error.
+Both uppercase and lowercase letters are accepted. If the number of digits is odd, the last digit is ignored, and `get_last_error()` returns `LAST_ERROR_INVALID_DATA`.
 
 This function is the inverse of `string_to_hex()`.
 
