@@ -1,0 +1,152 @@
+// Tests dialog_socket. Everything stays on this computer. AI-generated.
+stream_socket@ dialog_test_peer;
+dialog_socket@ dialog_test_connect() {
+	server_socket server(socket_address("127.0.0.1", 0));
+	dialog_socket client(server.address);
+	@dialog_test_peer = server.accept(5 * SECONDS);
+	assert(@dialog_test_peer != null);
+	return client;
+}
+void dialog_test_send(const string& in data) {
+	assert(dialog_test_peer.send_bytes(data) == int(data.length()));
+}
+void test_dialog_socket_messages() {
+	dialog_socket@ client = dialog_test_connect();
+	string message = "old";
+	timer t;
+	assert(!client.receive_message(message) and message == "" and !client.eof);
+	assert(!client.receive_message(message, 50 * MILLISECONDS) and t.elapsed >= 40);
+	dialog_test_send("one\r\ntwo\n\r\nthr");
+	assert(client.receive_message(message, 5 * SECONDS) and message == "one");
+	assert(client.receive_message(message) and message == "two");
+	assert(client.receive_message(message) and message == "");
+	assert(!client.receive_message(message, 20 * MILLISECONDS) and message == ""); // The beginning of the line isn't lost.
+	dialog_test_send("ee\r");
+	assert(!client.receive_message(message, 20 * MILLISECONDS));
+	dialog_test_send("\na\0b\rc\r\nlast");
+	assert(client.receive_message(message, 5 * SECONDS) and message == "three");
+	assert(client.receive_message(message) and message == "a\0b\rc");
+	dialog_test_peer.close();
+	assert(client.receive_message(message, 5 * SECONDS) and message == "last" and client.eof);
+	assert(!client.receive_message(message, 5 * SECONDS) and message == "" and client.eof);
+}
+void test_dialog_socket_send() {
+	dialog_socket@ client = dialog_test_connect();
+	client.send_message("HELO test");
+	assert(dialog_test_peer.poll(5 * SECONDS, SOCKET_SELECT_READ) and dialog_test_peer.receive_bytes(100) == "HELO test\r\n");
+	int caught = 0;
+	try { client.send_message("RCPT TO:<a>\r\nDATA"); } catch { caught++; }
+	try { client.send_message("a\n"); } catch { caught++; }
+	assert(caught == 2 and get_last_error() == LAST_ERROR_INVALID_ARGUMENT, "" + caught + get_last_error_text());
+	assert(!dialog_test_peer.poll(20 * MILLISECONDS, SOCKET_SELECT_READ));
+}
+void test_dialog_socket_status() {
+	dialog_socket@ client = dialog_test_connect();
+	string message;
+	assert(client.receive_status(message) == -1);
+	dialog_test_send("220 ready\r\n250-first\r\n250-second\r\n");
+	assert(client.receive_status(message, 5 * SECONDS) == 220 and message == "220 ready");
+	assert(client.receive_status(message, 20 * MILLISECONDS) == -1 and message == "");
+	dialog_test_send("250 third\r\n211-features\r\n 211 indented\r\n999 other\r\n211 end\r\n354\r\nhello\r\n2500\n12\n");
+	assert(client.receive_status(message, 5 * SECONDS) == 250 and message == "250-first\n250-second\n250 third", message);
+	assert(client.receive_status(message, 5 * SECONDS) == 211 and message == "211-features\n 211 indented\n999 other\n211 end", message);
+	assert(client.receive_status(message) == 354 and message == "354");
+	assert(client.receive_status(message) == 0 and message == "hello");
+	assert(client.receive_status(message) == 0 and message == "2500");
+	assert(client.receive_status(message) == 0 and message == "12");
+	// Lines of a reply that isn't complete can still be received one by one.
+	dialog_test_send("250-a\r\n250-b\r\n");
+	assert(client.receive_status(message, 20 * MILLISECONDS) == -1 and client.receive_message(message) and message == "250-a");
+	dialog_test_send("250 c");
+	dialog_test_peer.close();
+	assert(client.receive_status(message, 5 * SECONDS) == 250 and message == "250-b\n250 c", message);
+	assert(client.receive_status(message, 5 * SECONDS) == -1 and message == "" and client.eof);
+}
+void test_dialog_socket_closed_in_reply() {
+	dialog_socket@ client = dialog_test_connect();
+	dialog_test_send("250-first\r\n250-sec");
+	dialog_test_peer.close();
+	string message;
+	assert(client.receive_status(message, 5 * SECONDS) == -1 and message == "250-first\n250-sec" and client.eof, message);
+	assert(get_last_error() == LAST_ERROR_CONNECTION_LOST, get_last_error_text());
+}
+void test_dialog_socket_limit() {
+	string message, line = string("0123456789") * 10;
+	dialog_socket@ client = dialog_test_connect();
+	assert(client.max_message_size == 65536);
+	client.max_message_size = 100;
+	dialog_test_send(line + "\r\n" + line + "x\r\n");
+	assert(client.receive_message(message, 5 * SECONDS) and message == line);
+	int caught = 0;
+	try { client.receive_message(message, 5 * SECONDS); } catch { caught++; }
+	assert(caught == 1 and get_last_error() == LAST_ERROR_INVALID_DATA, get_last_error_text());
+	client.max_message_size = 101;
+	assert(client.receive_message(message) and message == line + "x");
+	dialog_test_send(line + line); // Without a line break.
+	try { client.receive_message(message, 5 * SECONDS); } catch { caught++; }
+	assert(caught == 2);
+	@client = dialog_test_connect();
+	client.max_message_size = 100;
+	for (uint i = 0; i < 20; i++) dialog_test_send("250-line\r\n"); // The whole reply counts.
+	try { client.receive_status(message, 5 * SECONDS); } catch { caught++; }
+	assert(caught == 3);
+	try { client.max_message_size = 0; } catch { caught++; }
+	assert(caught == 4);
+}
+void test_dialog_socket_bytes() {
+	dialog_socket@ client = dialog_test_connect();
+	string message;
+	dialog_test_send("length 6\r\nab\ncd\nnext\r\nrest");
+	assert(client.receive_message(message, 5 * SECONDS) and message == "length 6");
+	assert(client.available == 16 and client.poll(0, SOCKET_SELECT_READ), "" + client.available);
+	assert(client.receive_bytes(6) == "ab\ncd\n");
+	assert(client.receive_message(message) and message == "next");
+	dialog_socket copy(client); // The same connection.
+	assert(copy.receive_bytes() == "rest" and client.available == 0 and !client.poll(0, SOCKET_SELECT_READ));
+	dialog_test_send("more\r\n");
+	assert(client.receive_message(message, 5 * SECONDS) and message == "more");
+}
+void test_dialog_socket_server() {
+	server_socket server(socket_address("127.0.0.1", 0));
+	dialog_socket client;
+	client.connect(server.address, 5 * SECONDS);
+	dialog_socket peer(server.accept(5 * SECONDS));
+	string message;
+	peer.send_message("220 welcome");
+	assert(client.receive_status(message, 5 * SECONDS) == 220);
+	client.send_message("QUIT");
+	assert(peer.receive_message(message, 5 * SECONDS) and message == "QUIT");
+	client.blocking = false;
+	assert(!client.receive_message(message));
+	client.close();
+	assert(!peer.receive_message(message, 5 * SECONDS) and peer.eof);
+}
+string dialog_tls_client(socket_address address) {
+	ssl_trust_certificate("data/tls/authority.pem");
+	dialog_socket c(address);
+	c.start_tls("localhost");
+	string reply, line;
+	if (!c.secure or c.receive_status(reply, 10 * SECONDS) != 250) return "no reply: " + reply;
+	c.send_message("QUIT");
+	while (!c.eof) {
+		if (!c.receive_message(line, 10 * SECONDS)) break;
+		reply += "\n" + line;
+	}
+	return reply + (c.eof ? "" : ", not closed");
+}
+void test_dialog_socket_tls() {
+	server_socket server(socket_address("127.0.0.1", 0));
+	@server.certificate = tls_certificate("data/tls/server.pem", "data/tls/server_key.pem");
+	async<string> client(dialog_tls_client, server.address);
+	dialog_socket peer(server.accept(10 * SECONDS));
+	peer.send_message("250-secure");
+	peer.send_message("250 end");
+	string message;
+	assert(peer.receive_message(message, 10 * SECONDS) and message == "QUIT");
+	string large = string("0123456789") * 5000; // More than one TLS record.
+	peer.send_message(large);
+	peer.shutdown();
+	peer.close();
+	client.wait();
+	assert(!client.failed and client.value == "250-secure\n250 end\n" + large, client.failed ? client.exception : "" + client.value.length());
+}

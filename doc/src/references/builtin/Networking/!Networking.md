@@ -9,6 +9,7 @@ Which part to use depends on what is being talked to:
 * To answer HTTP requests and accept web sockets, such as for a small web interface, a local API or a lobby, see http_server.
 * To encrypt what your own server sends and receives, see tls_certificate.
 * For other protocols over TCP, stream_socket sends and receives raw bytes, and server_socket accepts connections.
+* For protocols that consist of lines of text, such as those of MUDs and IRC, dialog_socket receives whole lines.
 * For other protocols over UDP, see datagram_socket.
 * For sending email, see smtp_client and mail_message.
 

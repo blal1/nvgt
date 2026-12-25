@@ -12,12 +12,15 @@
 
 #include <algorithm>
 #include <atomic>
+#include <algorithm>
 #include <cstring>
+#include <memory>
 #include <string>
 #ifdef __APPLE__
 #include <TargetConditionals.h>
 #endif
 #include <obfuscate.h>
+#include <Poco/Buffer.h>
 #include <Poco/Format.h>
 #include <Poco/NullStream.h>
 #include <Poco/RefCountedObject.h>
@@ -286,6 +289,166 @@ bool datagram_socket_receive_from(DatagramSocket& sock, string& data, SocketAddr
 	}
 	return false;
 }
+// A connection for text protocols such as SMTP, FTP, IRC or those of MUDs. Poco::Net::DialogSocket isn't used: its receiveStatusMessage fills the memory if the peer closes the connection in the middle of a reply, a timeout loses the part of a line that has arrived, and it can't be polled from the loop of a game without blocking.
+class dialog_socket : public StreamSocket {
+	struct input_buffer {
+		string data;
+		size_t line = 0, searched = 0; // Where the first line begins that receive_status hasn't looked at, and where to continue to search for its end.
+		size_t max_size = 65536;
+		bool closed = false; // By the peer.
+		void consume(size_t size) {
+			data.erase(0, size);
+			line = searched = 0;
+		}
+	};
+	shared_ptr<input_buffer> _input = make_shared<input_buffer>(); // Shared by all copies, as they are the same connection.
+	// Finds the end of the line that begins at _input->line, the next one begins at next.
+	bool find_line(size_t& end, size_t& next) {
+		input_buffer& in = *_input;
+		size_t pos = in.data.find('\n', in.searched);
+		if (pos == string::npos) {
+			in.searched = in.data.size();
+			if (in.searched > in.max_size) throw DataFormatException(format("a received message is longer than %z bytes", in.max_size));
+			if (!in.closed || in.line >= in.data.size()) return false;
+			end = next = in.data.size();
+		} else {
+			end = pos;
+			next = pos + 1;
+		}
+		if (end > in.line && in.data[end - 1] == '\r') end--;
+		if (end > in.max_size) throw DataFormatException(format("a received message is longer than %z bytes", in.max_size));
+		return true;
+	}
+	// Waits for more data. Returns false if none has arrived in time or if the peer has closed the connection.
+	bool fill(const Timespan& timeout, const Timestamp& start) {
+		if (_input->closed) return false;
+		const Timespan remaining = max<Timespan::TimeDiff>(timeout.totalMicroseconds() - start.elapsed(), 0);
+		if (!stream_socket_poll<StreamSocket>(*this, remaining, SELECT_READ)) return false;
+		char buffer[16384];
+		int size = StreamSocket::receiveBytes(buffer, sizeof(buffer));
+		if (size > 0) _input->data.append(buffer, size);
+		else if (size == 0) _input->closed = true;
+		return size >= 0 || start.elapsed() < timeout.totalMicroseconds(); // Negative if a non-blocking socket has nothing to read after all.
+	}
+public:
+	dialog_socket() {}
+	dialog_socket(const SocketAddress& address) : StreamSocket(address) {}
+	dialog_socket(SocketAddress::Family family) : StreamSocket(family) {}
+	dialog_socket(const Socket& sock) : StreamSocket(sock) {}
+	dialog_socket(const dialog_socket& sock) = default;
+	dialog_socket& operator=(const Socket& sock) {
+		StreamSocket::operator=(sock);
+		const size_t max_size = _input->max_size;
+		_input = make_shared<input_buffer>();
+		_input->max_size = max_size;
+		return *this;
+	}
+	dialog_socket& operator=(const dialog_socket& sock) = default;
+	// The functions of StreamSocket below must take what has been read ahead into account.
+	void connect(const SocketAddress& address) {
+		StreamSocket::connect(address);
+		reset_input();
+	}
+	void connect(const SocketAddress& address, const Timespan& timeout) {
+		StreamSocket::connect(address, timeout);
+		reset_input();
+	}
+	void connectNB(const SocketAddress& address) {
+		StreamSocket::connectNB(address);
+		reset_input();
+	}
+	void close() {
+		StreamSocket::close();
+		reset_input();
+	}
+	bool poll(const Timespan& timeout, int mode) const { return (mode & SELECT_READ) && !_input->data.empty() || StreamSocket::poll(timeout, mode); }
+	int available() const { return int(_input->data.size()) + StreamSocket::available(); }
+	int receiveBytes(void* buffer, int length, int flags = 0) {
+		if (_input->data.empty()) return StreamSocket::receiveBytes(buffer, length, flags);
+		length = int(min(size_t(max(length, 0)), _input->data.size()));
+		memcpy(buffer, _input->data.data(), length);
+		if (!(flags & MSG_PEEK)) _input->consume(length);
+		return length;
+	}
+	int receiveBytes(Buffer<char>& buffer, int flags, const Timespan& timeout) {
+		if (_input->data.empty()) return StreamSocket::receiveBytes(buffer, flags, timeout);
+		buffer.resize(_input->data.size(), false);
+		return receiveBytes(buffer.begin(), int(buffer.size()), flags);
+	}
+	void reset_input() {
+		_input->consume(_input->data.size());
+		_input->closed = false;
+	}
+	void start_tls(const string& host_name) {
+		stream_socket_start_tls(*this, host_name);
+		reset_input(); // Whatever came before the handshake isn't protected by it, so an attacker could have put it there to be taken for an encrypted answer.
+	}
+	void send_message(const string& message) {
+		if (message.find_first_of("\r\n") != string::npos) throw InvalidArgumentException("a message can't contain line breaks"); // Text from a player could otherwise add commands of its own.
+		const string line = message + "\r\n";
+		for (size_t sent = 0; sent < line.size();) {
+			int size = sendBytes(line.data() + sent, int(line.size() - sent));
+			if (size > 0) sent += size;
+			else if (!StreamSocket::poll(Timespan(30, 0), SELECT_WRITE)) throw TimeoutException("the message could not be sent"); // Only a non-blocking socket gets here.
+		}
+	}
+	bool receive_message(string& message, const Timespan& timeout) {
+		message.clear();
+		const Timestamp start;
+		_input->line = _input->searched = 0;
+		size_t end, next;
+		while (!find_line(end, next)) {
+			if (!fill(timeout, start) && !_input->closed) return false;
+			if (_input->closed && _input->data.empty()) return false;
+		}
+		message.assign(_input->data, 0, end);
+		_input->consume(next);
+		return true;
+	}
+	// Receives a reply of one or more lines as defined by RFC 959 and RFC 5321: all but the last line of a longer one begin with the code and a hyphen, though FTP servers may leave this out between the first line and the last one.
+	int receive_status(string& message, const Timespan& timeout) {
+		message.clear();
+		const Timestamp start;
+		auto get_status = [this](size_t line, size_t end, char& separator) {
+			const string& data = _input->data;
+			if (end - line < 3 || !all_of(data.begin() + line, data.begin() + line + 3, [](char c) { return c >= '0' && c <= '9'; })) return 0;
+			separator = end - line == 3 ? ' ' : data[line + 3];
+			return separator == ' ' || separator == '-' ? (data[line] - '0') * 100 + (data[line + 1] - '0') * 10 + data[line + 2] - '0' : 0;
+		};
+		auto take = [this, &message](size_t size) {
+			for (size_t i = 0; i < size; i++) {
+				if (_input->data[i] != '\r' || i + 1 < size && _input->data[i + 1] != '\n') message += _input->data[i];
+			}
+			if (message.ends_with('\n')) message.pop_back();
+			_input->consume(size);
+		};
+		for (;;) {
+			size_t end, next;
+			while (!find_line(end, next)) {
+				if (_input->closed) {
+					if (_input->data.empty()) return -1;
+					take(_input->data.size());
+					set_last_error(LAST_ERROR_CONNECTION_LOST, "The connection was closed in the middle of a reply");
+					return -1;
+				}
+				if (!fill(timeout, start) && !_input->closed) return -1;
+			}
+			char first = ' ', separator = ' ';
+			const int status = get_status(0, _input->line ? 4 : end, first); // Only a first line with a hyphen after the code can have been passed.
+			if (!status || first == ' ' || _input->line > 0 && get_status(_input->line, end, separator) == status && separator == ' ') {
+				take(next);
+				return status;
+			}
+			_input->line = _input->searched = next;
+		}
+	}
+	bool get_eof() const { return _input->closed && _input->data.empty(); }
+	void set_max_message_size(unsigned int size) {
+		if (!size) throw InvalidArgumentException("the maximum size of a message can't be 0");
+		_input->max_size = size;
+	}
+	unsigned int get_max_message_size() const { return _input->max_size; }
+};
 int websocket_send_frame(WebSocket& sock, const string& data, int flags) { return sock.sendFrame(data.data(), data.size(), flags); }
 string websocket_receive_frame(WebSocket& sock, int& flags) {
 	Buffer<char> buf(0);
@@ -564,7 +727,7 @@ template <class T> void RegisterSocket(asIScriptEngine* engine, const std::strin
 	engine->RegisterObjectMethod(type.c_str(), "bool get_is_datagram() const property", asMETHOD(T, isDatagram), asCALL_THISCALL);
 	engine->RegisterObjectMethod(type.c_str(), "bool get_is_raw() const property", asMETHOD(T, isRaw), asCALL_THISCALL);
 	engine->RegisterObjectMethod(type.c_str(), "void close()", asMETHOD(T, close), asCALL_THISCALL);
-	if constexpr(std::is_same_v<T, StreamSocket> || std::is_same_v<T, WebSocket>) engine->RegisterObjectMethod(type.c_str(), "bool poll(const timespan&in timeout, int mode) const", asFUNCTION(stream_socket_poll<T>), asCALL_CDECL_OBJFIRST);
+	if constexpr(std::is_base_of_v<StreamSocket, T>) engine->RegisterObjectMethod(type.c_str(), "bool poll(const timespan&in timeout, int mode) const", asFUNCTION(stream_socket_poll<T>), asCALL_CDECL_OBJFIRST);
 	else engine->RegisterObjectMethod(type.c_str(), "bool poll(const timespan&in timeout, int mode) const", asMETHOD(T, poll), asCALL_THISCALL);
 	engine->RegisterObjectMethod(type.c_str(), "int get_available() const property", asMETHOD(T, available), asCALL_THISCALL);
 	engine->RegisterObjectMethod(type.c_str(), "int get_error() const property", asMETHOD(T, getError), asCALL_THISCALL);
@@ -623,6 +786,17 @@ template <class T> void RegisterStreamSocket(asIScriptEngine* engine, const std:
 	// Two registrations rather than default arguments, with which receive_bytes(100) would be ambiguous.
 	engine->RegisterObjectMethod(type.c_str(), "string receive_bytes()", asFUNCTION(socket_receive_available<T>), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod(type.c_str(), "string receive_bytes(int flags, const timespan&in timeout)", asFUNCTION(socket_receive_bytes_buf<T>), asCALL_CDECL_OBJFIRST);
+}
+void RegisterDialogSocket(asIScriptEngine* engine) {
+	RegisterStreamSocket<dialog_socket>(engine, "dialog_socket");
+	engine->RegisterObjectBehaviour("dialog_socket", asBEHAVE_FACTORY, "dialog_socket@ f(const stream_socket&in sock)", asFUNCTION((angelscript_refcounted_factory<dialog_socket, const StreamSocket&>)), asCALL_CDECL);
+	engine->RegisterObjectMethod("dialog_socket", "void start_tls(const string&in host_name)", asMETHOD(dialog_socket, start_tls), asCALL_THISCALL);
+	engine->RegisterObjectMethod("dialog_socket", "void send_message(const string&in message)", asMETHOD(dialog_socket, send_message), asCALL_THISCALL);
+	engine->RegisterObjectMethod("dialog_socket", "bool receive_message(string&out message, const timespan&in timeout = 0)", asMETHOD(dialog_socket, receive_message), asCALL_THISCALL);
+	engine->RegisterObjectMethod("dialog_socket", "int receive_status(string&out message, const timespan&in timeout = 0)", asMETHOD(dialog_socket, receive_status), asCALL_THISCALL);
+	engine->RegisterObjectMethod("dialog_socket", "bool get_eof() const property", asMETHOD(dialog_socket, get_eof), asCALL_THISCALL);
+	engine->RegisterObjectMethod("dialog_socket", "void set_max_message_size(uint size) property", asMETHOD(dialog_socket, set_max_message_size), asCALL_THISCALL);
+	engine->RegisterObjectMethod("dialog_socket", "uint get_max_message_size() const property", asMETHOD(dialog_socket, get_max_message_size), asCALL_THISCALL);
 }
 void RegisterWebSocket(asIScriptEngine* engine) {
 	engine->RegisterEnum("web_socket_mode");
@@ -1225,6 +1399,7 @@ void RegisterInternet(asIScriptEngine* engine) {
 	RegisterSocket<Socket>(engine, "socket");
 	RegisterStreamSocket<StreamSocket>(engine, "stream_socket");
 	engine->RegisterObjectMethod("stream_socket", "void start_tls(const string&in host_name)", asFUNCTION(stream_socket_start_tls), asCALL_CDECL_OBJFIRST);
+	RegisterDialogSocket(engine);
 	RegisterTLS(engine);
 	RegisterServerSocket(engine);
 	RegisterDatagramSocket(engine);

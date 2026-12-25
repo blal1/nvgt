@@ -1,0 +1,35 @@
+/**
+	A TCP connection for protocols that consist of lines of text, such as SMTP, the commands of FTP, IRC and most MUDs.
+	1. dialog_socket();
+	2. dialog_socket(const socket&in sock);
+	3. dialog_socket(const dialog_socket&in sock);
+	4. dialog_socket(const socket_address&in address);
+	5. dialog_socket(const spec::ip_address_family family);
+	6. dialog_socket(const stream_socket&in sock);
+	## Arguments:
+		* const socket&in sock (2), const stream_socket&in sock (6): the connection to use, such as one that server_socket::accept() returned.
+		* const dialog_socket&in sock (3): a dialog_socket to share the connection of, including what it has received but not returned yet.
+		* const socket_address&in address (4): an address and port to connect to straight away.
+		* const spec::ip_address_family family (5): the address family of a socket created without connecting, so that options can be set before calling connect().
+	## Remarks:
+		TCP only transports bytes, so what one side sends in one piece can arrive in several, and several lines can arrive together. This class puts the lines together again. A line that has only arrived in part is kept until the rest is there.
+		A dialog_socket has every method and property of socket and stream_socket as well as the ones listed here. It reads ahead, so once you use receive_message() or receive_status(), don't receive from another socket object that shares the connection. Its own receive_bytes() can be mixed with them, for example if a line announces how many bytes follow.
+		Data from the network can't be trusted. The property max_message_size limits how much memory the other side can make the game use.
+		To send email use smtp_client, and to transfer files with FTP use ftp_client.
+*/
+
+// Example:
+void main() {
+	// A server and a client in one program. Usually the other side is another program or computer.
+	server_socket server(socket_address("127.0.0.1", 0));
+	dialog_socket client(server.address);
+	dialog_socket peer(server.accept(5 * SECONDS));
+	peer.send_message("220 Welcome");
+	string message;
+	if (client.receive_status(message, 5 * SECONDS) != 220) {
+		alert("Error", "The server refused the connection: " + message);
+		return;
+	}
+	client.send_message("LOOK north");
+	if (peer.receive_message(message, 5 * SECONDS)) alert("The server received", message);
+}
