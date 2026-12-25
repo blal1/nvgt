@@ -7,11 +7,11 @@ Create a cylinder shape whose two ends have different radii, a cone with the top
 * float half_height: half of the height of the shape.
 * float top_radius: the radius of the flat end at the top (the positive y axis of the shape).
 * float bottom_radius: the radius of the flat end at the bottom.
-* float convex_radius = 0.05f: how much the edges are rounded, see `physics_box_shape_create()`. It must not be larger than the smaller radius.
+* float convex_radius = 0.05f: how much the edges are rounded, see `physics_box_shape_create()`. If it is larger than the smaller radius or half_height, it is lowered to that.
 * physics_material@ mat = null: the material of the shape, see `physics_material_get()`. If null, the default material is used.
 
 ## Returns:
-physics_tapered_cylinder_shape@: the new shape, or null if it could not be created, such as when a size is not positive.
+physics_tapered_cylinder_shape@: the new shape, or null if it could not be created, such as when half_height is not positive, a radius is negative or both radii are equal. For equal radii, use `physics_cylinder_shape_create()`.
 
 ## Remarks:
 Like a cylinder, it stands along the y axis of the shape. Use it for shapes such as buckets, lamp shades and traffic cones.

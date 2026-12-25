@@ -7,7 +7,7 @@
 		* float bottom_radius: the radius of the end at the bottom (the negative y axis).
 		* physics_material@ mat = null: the material of the shape, see `physics_material_get()`. If null, the default material is used.
 	## Returns:
-		physics_tapered_capsule_shape@: the new shape, or null if it could not be created, such as when a size is not positive.
+		physics_tapered_capsule_shape@: the new shape, or null if it could not be created, such as when a size is not positive or one end lies completely inside the other.
 	## Remarks:
 		The shape stands along the y axis of the shape, like a capsule, so rotate its body to stand it up in a z up world, see `physics_capsule_shape_create()`. A tapered capsule is shaped like a leg or a bowling pin, which is useful for characters that have a wide body and narrower head. The radii must be positive and the shape must be tall enough for the two ends not to swallow each other.
 */
