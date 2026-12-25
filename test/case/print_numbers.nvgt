@@ -1,0 +1,12 @@
+// println once only kept 6 digits, unlike adding a number to a string. The output is read back from a child process.
+void test_print_number_precision() {
+	string script = "./tmp/print_numbers.nvgt";
+	assert(file_put_contents(script, "#pragma console\nvoid main() { println(1234567.891); println(0.1f); println(0.1); println(1234567.0f); println(2.5); }"));
+	process@ p = run({SCRIPT_EXECUTABLE, script}, PROCESS_CAPTURE);
+	assert(@p != null);
+	timer t;
+	while (p.running and t.elapsed < 20000) wait(5);
+	string output = p.read();
+	assert(p.wait() == 0, output);
+	assert(output.replace("\r", "").trim_whitespace() == "1234567.891\n0.1\n0.1\n1234567\n2.5", output);
+}

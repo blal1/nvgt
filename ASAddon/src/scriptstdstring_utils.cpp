@@ -34,6 +34,8 @@ static CScriptArray *StringRSplit(const string &delim, bool full, bool allow_bla
 		size_t pos = full ? str.rfind(delim, end - dl) : str.find_last_of(delim, end - 1);
 		if (pos == string::npos) break;
 		if (allow_blanks || end - pos - dl > 0) parts.push_back(str.substr(pos + dl, end - pos - dl));
+		if (!full) // Different delimiters in a row count as one, as when splitting from the left.
+			while (pos > 0 && delim.find(str[pos - 1]) != string::npos && str.find(str[pos - 1], pos) >= end) pos--;
 		end = pos;
 	}
 	if (!allow_blanks) // Skip any delimiters left dangling at the end of the remainder.
@@ -92,8 +94,9 @@ static CScriptArray *StringSplit(const string &delim, bool full, bool allow_blan
 			prev = pos + delim.length();
 		else
 		{
-			prev = pos;
-			while (pos + delim.size() - prev > 0 && delim.find_first_of(str.substr(prev, pos + delim.size() - prev)) != string::npos)
+			// Different delimiters in a row, such as "\r\n" or ", ", count as one, but the same one twice has a blank element in between.
+			prev = pos + 1;
+			while (prev < str.size() && delim.find(str[prev]) != string::npos && str.find(str[prev], pos) == prev)
 				prev++;
 		}
 	}

@@ -10,6 +10,7 @@
 		string[]@: a handle to an array containing each part of the split string.
 	## Remarks:
 		* The full parameter decides how to treat delimiter strings with multiple characters (such as "\r\n"). If enabled, the entire string is treated as a single delimiter ("\r\n"). If disabled, any character in the string counts as a delimiter ("\r" or "\n"). If the delimiter string is a single character this parameter is effectively meaningless.
+		* If full is false, different delimiters next to each other count as one, so with allow_blanks "a\r\nb" split at "\r\n" has two elements. The same delimiter twice has a blank element in between: "a\n\nb" has three.
 		* The allow_blanks parameter decides how to treat consecutive delimiters. See the example for how this works in practice.
 		* max_elements controls how many elements can be returned with the split aborting part way through once that limit is reached, so "a-b-c-d".split("-", true, false, 2) gives {"a", "b-c-d"} while -2 gives {"a-b-c", "d"}. This makes it easy to partition a string at the first or last delimiter.
 		* A blank element is never returned for a delimiter at the very end of the string, even with allow_blanks. The exception is a negative max_elements.

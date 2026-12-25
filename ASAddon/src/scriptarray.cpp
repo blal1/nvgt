@@ -1438,6 +1438,18 @@ int CScriptArray::Find(asUINT startAt, const void *value) const
 		}
 	}
 
+	// Strings are compared directly, as executing their opEquals for each element is slow, more so when the garbage collector has large objects to look at.
+	if( subTypeId == objType->GetEngine()->GetStringFactory() )
+	{
+		asUINT size = GetSize();
+		for( asUINT i = startAt; i < size; i++ )
+		{
+			if( *(const string*)At(i) == *(const string*)value )
+				return (int)i;
+		}
+		return -1;
+	}
+
 	asIScriptContext *cmpContext = 0;
 	bool isNested = false;
 

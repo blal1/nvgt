@@ -32,3 +32,12 @@ void test_split_max_elements_from_right() {
 	@a = "a, b;c".split(",; ", false, false, -3);
 	assert(a.length() == 3 && a[0] == "a" && a[1] == "b" && a[2] == "c");
 }
+
+void test_split_several_delimiters() { // Text up to the length of the delimiter string was once skipped along with a delimiter.
+	assert(join("a,b;c".split(",; ", false), "|") == "a|b|c");
+	assert(join("one two three four five six seven".split(" \t.,!?", false), "|") == "one|two|three|four|five|six|seven");
+	assert(join(" a,, b ;".split(",; ", false), "|") == "a|b");
+	assert(join("a\r\nb\r\n\r\nc\n\nd".split("\r\n", false, true), "|") == "a|b||c||d", "a line break of two characters counts as one");
+	assert(join("a\r\nb\r\n\r\nc\n\nd".split("\r\n", false, true, -10), "|") == "a|b||c||d", "and the same from the right");
+	assert(join("a, b,,c".split(", ", false, true), "|") == "a|b||c");
+}

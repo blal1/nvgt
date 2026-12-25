@@ -112,6 +112,14 @@ bool Print::PrintAddonTypes(std::ostream & dst, void const *objPtr, int typeId, 
     return false;
 }
 
+// The default precision of 6 digits is too low, 1234567.891 would become 1.23457e+06. Floats get as many digits as they can hold without showing rounding errors.
+static void PrintReal(std::ostream & dst, double value, int digits)
+{
+    auto precision = dst.precision(digits);
+    dst << value;
+    dst.precision(precision);
+}
+
 void Print::PrintTemplate(std::ostream & dst, void const* objPtr, int typeId, int depth)
 {
     switch(typeId)
@@ -126,8 +134,8 @@ void Print::PrintTemplate(std::ostream & dst, void const* objPtr, int typeId, in
     case asTYPEID_UINT16:	dst <<  (uint64_t)*(uint16_t const*)objPtr; return;
     case asTYPEID_UINT32:	dst <<  (uint64_t)*(uint32_t const*)objPtr; return;
     case asTYPEID_UINT64:	dst <<  (uint64_t)*(uint64_t const*)objPtr; return;
-    case asTYPEID_FLOAT:	dst <<  (double)*(float    const*)objPtr; return;
-    case asTYPEID_DOUBLE:	dst <<  (double)*(double   const*)objPtr; return;
+    case asTYPEID_FLOAT:	PrintReal(dst, *(float const*)objPtr, 7); return;
+    case asTYPEID_DOUBLE:	PrintReal(dst, *(double const*)objPtr, 15); return;
     default: break;
     }
 
