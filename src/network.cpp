@@ -228,8 +228,10 @@ std::string network::get_peer_address(asQWORD peer_id) {
 	host_lock lock(mutex);
 	ENetPeer* peer = get_peer(peer_id);
 	if (!peer) return "";
+	ENetAddress address = peer->address;
+	address.port = 0; // Windows would write the port after the address otherwise.
 	std::string tmp(64, '\0'); // A written out IPv6 address takes up to 45 characters.
-	if (enet_address_get_host_ip(&peer->address, &tmp[0], tmp.size()) < 0) return "";
+	if (enet_address_get_host_ip(&address, &tmp[0], tmp.size()) < 0) return "";
 	tmp.resize(strlen(&tmp[0]));
 	return tmp;
 }

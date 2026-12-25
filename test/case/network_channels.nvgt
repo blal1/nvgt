@@ -10,3 +10,18 @@ void test_network_send_invalid_channel() {
 	assert(server.send_reliable(0, "x", 0) and server.send_reliable(0, "x", 254));
 	server.destroy();
 }
+
+void test_network_peer_address() { // Windows once added the port, which made it impossible to recognize an address.
+	network server, client;
+	assert(server.setup_local_server(28471, 1, 4) and client.setup_client(1, 1));
+	client.connect("127.0.0.1", 28471);
+	string address;
+	timer t;
+	while (address.empty() and t.elapsed < 5000) {
+		client.request();
+		const network_event@ e = server.request();
+		if (e.type == event_connect) address = server.get_peer_address(e.peer_id);
+		else wait(1);
+	}
+	assert(address == "127.0.0.1", "got " + address);
+}
