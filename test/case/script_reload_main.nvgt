@@ -1,0 +1,216 @@
+// Reloading the script that is running. Each case is a child process that replaces its own file.
+// The code is split at lines with ---, and the function next() writes the following version over the file.
+string script_reload_main_run(const string&in name, const string&in code, int expected_code = 0) {
+	string dir = cwdir() + "/tmp/script_reload_test", script = dir + "/" + name + ".nvgt";
+	if (!directory_exists(dir)) directory_create(dir);
+	string[] versions = code.replace("\r", "").split("---\n");
+	string helper = "string[] reload_errors;\nint reload_result = 1;\nvoid next(int version) { file_put_contents(\"" + script.replace("\\", "/") + "\", file_get_contents(\"" + script.replace("\\", "/") + "\" + version)); reload_errors.resize(0); reload_result = script_reload(reload_errors); }\n";
+	for (uint i = 0; i < versions.length(); i++) assert(file_put_contents(script + i, "#pragma console\n" + versions[i] + helper));
+	assert(file_put_contents(script, file_get_contents(script + "0")));
+	process@ p = run({SCRIPT_EXECUTABLE, script}, PROCESS_CAPTURE);
+	assert(@p != null);
+	timer t;
+	while (p.running and t.elapsed < 20000) wait(5);
+	bool stuck = p.running;
+	if (stuck) p.kill();
+	int result = p.wait();
+	string output = p.stdout.read(), error = p.stderr.read();
+	for (uint i = 0; i < versions.length(); i++) file_delete(script + i);
+	file_delete(script);
+	assert(!stuck, name + " never ended, it printed " + output);
+	assert(result == expected_code, "%0 returned %1, it printed %2 %3".format(name, result, output, error));
+	return expected_code == 0 ? output + error : output;
+}
+void script_reload_main_check(const string&in name, const string&in code, const string&in expected, int expected_code = 0) {
+	string output = script_reload_main_run(name, code, expected_code);
+	assert(output == expected, "%0 printed %1".format(name, output));
+}
+void test_script_reload_main() {
+	script_reload_main_check("main", """
+class player { int health = 10; player@ self; string name() { return "old"; } }
+player@ p;
+int score = 1;
+const int bonus = 1;
+int main() {
+	@p = player();
+	@p.self = p;
+	p.health = 7;
+	score += bonus;
+	print("first " + SCRIPT_RELOAD_COUNT + ";");
+	next(1);
+	print(p.name() + reload_result + ";"); // Still the old code.
+	return 5;
+}
+void on_exit() { print("wrong;"); }
+---
+class player { int health = 10; int mana; player@ self; string name() { return "new"; } }
+player@ p;
+int score = 1;
+const int bonus = 100;
+int added = 3;
+void main() {
+	score += bonus;
+	print("second " + SCRIPT_RELOAD_COUNT + " " + score + " " + p.name() + p.health + (@p.self == @p) + added + ";");
+	@p.self = null;
+	if (SCRIPT_RELOAD_COUNT < 2) next(1);
+	else exit(0);
+}
+void on_exit() { print("exit " + score + ";"); }
+""", "first 0;old0;second 1 102 new7true3;second 2 202 new7false3;exit 202;");
+}
+void test_script_reload_main_errors() { // The old version goes on.
+	script_reload_main_check("errors", """
+int state = 4;
+int f() { return 1; }
+void main() {
+	next(1);
+	print((reload_result < 0) + " " + (reload_errors.length() > 0 and join(reload_errors, "").find("missing") > -1) + ";");
+	next(2);
+	print((reload_result < 0) + " " + join(reload_errors, "") + ";");
+	next(3);
+	print((reload_result < 0) + " " + (reload_errors.length() > 0) + ";");
+	next(4);
+	print((reload_result < 0) + " " + join(reload_errors, "") + ";");
+	print(f() + state + SCRIPT_RELOAD_COUNT + ";");
+}
+---
+void main() { missing(); }
+---
+bool app_iterate() { return false; }
+---
+int bad() { throw("no"); return 1; }
+int state = bad();
+void main() {}
+---
+#pragma plugin not_there
+void main() {}
+""", "true true;true ERROR: the script can't change between main() and app_iterate() while it runs;true true;true ERROR: the plugin not_there can only be loaded when the script starts;5;");
+}
+void test_script_reload_main_not_running() {
+	script_reload_main_check("early", """
+int early = script_reload();
+void main() { print((early < 0) + ";"); }
+void on_exit() { print((script_reload() < 0) + ";"); }
+""", "true;true;");
+	script_reload_main_check("thread", """
+bool stop = false;
+void work(dictionary@ d) { while (!stop) wait(1); }
+void main() {
+	thread t;
+	t.start(work);
+	next(1);
+	print(join(reload_errors, "") + ";");
+	stop = true;
+	t.join();
+	next(1);
+	print(reload_result + ";");
+}
+---
+void main() { print("new;"); }
+""", "ERROR: the script can't be reloaded while it runs threads;0;new;");
+}
+void test_script_reload_main_ends() {
+	// exit() and an exception end the program although a new version is ready.
+	script_reload_main_check("exit", "void main() { next(1); exit(3); }\nvoid on_exit() { print(\"old;\"); }\n---\nvoid main() { print(\"new;\"); }\n", "old;", 3);
+	script_reload_main_check("exception", "void main() { next(1); throw(\"oops\"); }\n---\nvoid main() { print(\"new;\"); }\n", "", 70);
+	script_reload_main_check("code", "void main() { next(1); }\n---\nint main() { return 4; }\n", "", 4);
+}
+void test_script_reload_main_callbacks() {
+	script_reload_main_check("callbacks", """
+int frames = 0;
+void app_init() { print("init;"); }
+void co(dictionary@ d) { yield(); print("coroutine" + frames + ";"); }
+bool app_iterate() {
+	frames++;
+	if (frames == 1) {
+		create_coroutine(co, null);
+		next(1);
+	}
+	return frames < 10;
+}
+---
+int frames = 0;
+void app_init() { print("wrong;"); }
+bool app_iterate() {
+	frames += 100;
+	print(SCRIPT_RELOAD_COUNT + ";");
+	return frames < 200;
+}
+void app_quit() { print("quit;"); }
+void on_exit() { print("exit" + (frames > 200) + ";"); }
+""", "init;coroutine2;1;1;quit;exittrue;");
+}
+void test_script_reload_main_coroutine() { // Runs until its end before the new version begins.
+	script_reload_main_check("coroutine", """
+int v = 0;
+void co(dictionary@ d) { for (int i = 0; i < 3; i++) yield(); v = 5; print("done;"); }
+void main() { create_coroutine(co, null); next(1); }
+---
+int v = 0;
+void main() { print("new" + v + ";"); }
+""", "done;new5;");
+}
+void test_script_reload_main_modules() { // What other modules import comes from the new version.
+	script_reload_main_check("modules", """
+script_module@ m;
+int f() { return 1; }
+int h() { return 1; }
+int g() { return 1; }
+int gone() { return 1; }
+string call(const string&in name) {
+	string[] errors;
+	int64 result;
+	dictionary@ d = m.get_function_by_name(name).call(null, errors);
+	if (@d == null) return "error";
+	d.get("0", result);
+	return result;
+}
+void main() {
+	@m = script_get_module("sub", 2);
+	m.set_access_mask(0xffffffff);
+	m.add_section("a", "import int f() from \"nvgt_game\"; import int x() from \"\"; import int gone() from \"nvgt_game\"; import int own() from \"other\"; int a() { return f(); } int b() { return x(); } int c() { return gone(); } int d() { return own(); }");
+	m.build();
+	script_module@ other = script_get_module("other", 2);
+	other.add_section("a", "int own() { return 7; }");
+	other.build();
+	m.bind_all_imported_functions();
+	m.bind_imported_function(1, script_get_module("nvgt_game").get_function_by_name("g"));
+	print(call("a") + call("b") + call("c") + call("d") + ";");
+	next(1);
+}
+---
+script_module@ m;
+int f() { return 2; }
+int g() { return 3; }
+string call(const string&in name) {
+	string[] errors;
+	int64 result;
+	dictionary@ d = m.get_function_by_name(name).call(null, errors);
+	if (@d == null) return "error";
+	d.get("0", result);
+	return result;
+}
+void main() { print(call("a") + call("b") + call("c") + call("d") + ";"); }
+""", "1117;23error7;");
+}
+void test_script_reload_main_old_callback() { // Something that holds a function of the old version.
+	string output = script_reload_main_run("callback", """
+timer_queue q;
+timer_queue@ kept = timer_queue();
+string text = "old";
+int[] list = {1};
+uint tick(string id, string data) { text += "x"; list.insert_last(1); return 0; }
+void main() { kept.set("a", tick, 1); next(1); }
+---
+timer_queue@ kept = timer_queue();
+string text = "new";
+int[] list = {1};
+void main() {
+	wait(5);
+	try { kept.loop(); } catch { print("exception;"); }
+	garbage_collect();
+	print(text + list.length() + ";");
+}
+""");
+	assert(output.ends_with("old1;"), output);
+}

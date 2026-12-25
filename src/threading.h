@@ -21,6 +21,8 @@ bool script_thread_begin(bool nested = false); // If nested is true, the caller 
 void script_thread_end();
 int script_thread_execute(asIScriptContext* ctx); // Executes a prepared context such that it is aborted when the program ends.
 bool stop_script_threads(); // Called on the main thread before anything that belongs to the script is destroyed. Returns false if a thread is still busy, in which case nothing may be destroyed.
+bool pause_script_threads(unsigned int ms); // Waits until no thread runs script code and then prevents it until resume_script_threads() is called. Returns false if this takes longer than the given time.
+void resume_script_threads();
 bool script_thread_wait(unsigned int ms); // Waits on the current thread, returning early when the program ends.
 void script_thread_line_callback(asIScriptContext* ctx);
 void RegisterThreading(asIScriptEngine* engine);

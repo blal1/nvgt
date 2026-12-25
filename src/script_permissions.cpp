@@ -389,16 +389,16 @@ bool script_permissions_check(asIScriptModule* mod) { return !script_permissions
 bool script_permissions_check(asIScriptModule* mod, const std::vector<asIScriptFunction*>& functions) { return !script_permissions_limited(mod) || script_code_inspector(mod).run(functions, false); }
 int script_permissions_bind_imports(asIScriptModule* mod) {
 	const script_permissions* permissions = get_permissions(mod);
-	if (!permissions) return mod->BindAllImportedFunctions();
 	bool complete = true;
 	for (asUINT i = 0; i < mod->GetImportedFunctionCount(); i++) {
 		asIScriptModule* source = g_ScriptEngine->GetModule(mod->GetImportedFunctionSourceModule(i), asGM_ONLY_IF_EXISTS);
 		asIScriptFunction* func = source ? source->GetFunctionByDecl(mod->GetImportedFunctionDeclaration(i)) : nullptr;
-		bool allowed = false, denied = false;
-		for (const script_permission& rule : permissions->rules) {
-			if (func && rule.type == script_permission::import && (rule.name == "*" || rule.name == qualified_name(func->GetNamespace(), func->GetName()))) (rule.deny ? denied : allowed) = true;
+		bool allowed = func && !permissions, denied = false;
+		for (size_t r = 0; func && permissions && r < permissions->rules.size(); r++) {
+			const script_permission& rule = permissions->rules[r];
+			if (rule.type == script_permission::import && (rule.name == "*" || rule.name == qualified_name(func->GetNamespace(), func->GetName()))) (rule.deny ? denied : allowed) = true;
 		}
-		if (!allowed || denied || mod->BindImportedFunction(i, func) < 0) complete = false;
+		if (!allowed || denied || script_module_bind_import(mod, i, func) < 0) complete = false;
 	}
 	return complete ? asSUCCESS : asCANT_BIND_ALL_FUNCTIONS;
 }

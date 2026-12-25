@@ -44,6 +44,7 @@ int ExecuteScript(asIScriptEngine* engine, const std::string& scriptFile);
 	int LoadCompiledScript(asIScriptEngine* engine, unsigned char* code, asUINT size);
 	int LoadCompiledExecutable(asIScriptEngine* engine);
 #endif
+int script_reload(CScriptArray* errors); // Compiles the script that is running again, which replaces the old version as soon as none of its code is being executed. Takes over a reference to errors.
 asITypeInfo* get_array_type(const std::string& decl);
 template <class T> inline CScriptArray* vector_to_scriptarray(const std::vector<T>& input, const std::string& array_type) {
 	asITypeInfo* t = get_array_type(Poco::format("array<%s>", array_type));

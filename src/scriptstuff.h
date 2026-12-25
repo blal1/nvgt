@@ -30,4 +30,6 @@ extern const char* profiler_current_section;
 std::string get_call_stack();
 bool function_matches_signature(asIScriptFunction* func, asIScriptFunction* sig);
 CScriptDictionary* script_call(asIScriptFunction* func, asIScriptObject* object, CScriptDictionary* args, CScriptArray* errors = nullptr, int max_statement_count = 0); // Takes over a reference to args and errors.
+void script_message_callback(const asSMessageInfo* msg, void* param); // Adds errors of the compiler to a string[], or drops them if it is null.
+void script_module_rebind_imports(const std::string& name, asIScriptModule* mod); // Lets all modules that use functions of the module with this name import them from another one.
 void RegisterScriptstuff(asIScriptEngine* engine);

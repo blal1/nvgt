@@ -69,6 +69,7 @@
 #include "mail.h"
 #include "random.h"
 #include "jolt.h"
+#include "script_reflection.h"
 #include "scriptstuff.h"
 #include "serialize.h"
 #include "sound.h"
@@ -98,7 +99,7 @@
 #include "weakref.h"
 #include "anticheat.h"
 #ifndef NVGT_STUB
-	int PragmaCallback(const std::string &pragmaText, CScriptBuilder &builder, void* /*userParam*/);
+	int PragmaCallback(const std::string &pragmaText, CScriptBuilder &builder, void* reloading);
 #endif
 asIScriptContext* RequestContextCallback(asIScriptEngine *engine, void* /*param*/);
 void ReturnContextCallback(asIScriptEngine *engine, asIScriptContext *ctx, void* /*param*/);
@@ -137,6 +138,13 @@ std::unordered_map<std::string, asITypeInfo*> g_TypeInfoCache;
 Timestamp g_script_build_time;
 unordered_map<string, string> g_system_namespaces;
 vector<string> g_pending_plugins;
+unsigned int g_script_reload_count = 0;
+static bool g_script_can_reload = false; // Only while the entry points of the script run.
+static bool g_script_reload_pending = false;
+static const char* g_reloading_module_name = "nvgt_game (reloading)"; // The new version of the script until it takes over.
+#ifndef NVGT_STUB
+static string g_main_script_file, g_main_script_cwd; // Where the script was compiled, as the working directory can change later.
+#endif
 
 class NVGTBytecodeStream : public asIBinaryStream {
 	unsigned char* content;
@@ -706,6 +714,15 @@ void ConfigureEngineOptions(asIScriptEngine *engine) {
 	engine->SetEngineProperty(asEP_ALWAYS_IMPL_DEFAULT_COPY, config.getInt("scripting.always_impl_default_copy", 0));
 	engine->SetEngineProperty(asEP_ALWAYS_IMPL_DEFAULT_COPY_CONSTRUCT, config.getInt("scripting.always_impl_default_copy_construct", 0));
 }
+static void define_platform_words(CScriptBuilder& builder) {
+	if (g_platform != "auto") builder.DefineWord(g_platform.c_str());
+	if (g_platform.ends_with("_arm64")) {
+		builder.DefineWord(g_platform.substr(0, g_platform.length() - 6).c_str());
+		builder.DefineWord("arm64");
+	}
+	if (g_platform == "ios" || g_platform == "android") builder.DefineWord("mobile");
+	else builder.DefineWord("desktop");
+}
 int CompileScript(asIScriptEngine *engine, const string &scriptFile) {
 	g_pending_plugins.clear();
 	Path global_include(Path(Path::self()).parent().append("include"));
@@ -719,13 +736,7 @@ int CompileScript(asIScriptEngine *engine, const string &scriptFile) {
 	builder.SetPragmaCallback(PragmaCallback, 0);
 	if (builder.StartNewModule(engine, "nvgt_game") < 0)
 		return -1;
-	if (g_platform != "auto") builder.DefineWord(g_platform.c_str());
-	if (g_platform.ends_with("_arm64")) {
-		builder.DefineWord(g_platform.substr(0, g_platform.length() - 6).c_str());
-		builder.DefineWord("arm64");
-	}
-	if (g_platform == "ios" || g_platform == "android") builder.DefineWord("mobile");
-	else builder.DefineWord("desktop");
+	define_platform_words(builder);
 	asIScriptModule *mod = builder.GetModule();
 	if (mod)
 		mod->SetAccessMask(NVGT_SUBSYSTEM_EVERYTHING);
@@ -771,6 +782,12 @@ int CompileScript(asIScriptEngine *engine, const string &scriptFile) {
 		engine->WriteMessage(scriptFile.c_str(), 0, 0, asMSGTYPE_ERROR, e.what());
 		return -1;
 	}
+	#ifndef NVGT_MOBILE
+	g_main_script_file = Path(scriptFile).makeAbsolute().toString();
+	g_main_script_cwd = Path::current();
+	for (string& i : g_IncludeScripts) i = Path(i).makeAbsolute().toString();
+	for (string& i : g_IncludeDirs) i = Path(i).makeAbsolute().toString();
+	#endif
 	return 0;
 }
 int SaveCompiledScript(asIScriptEngine *engine, unsigned char** output) {
@@ -962,6 +979,7 @@ int LoadCompiledExecutable(asIScriptEngine *engine) {
 int g_callback_mode_cli = -1;
 
 namespace {
+void report_unhandled_exception(const string& exc);
 struct nvgt_entry_points {
 	asIScriptFunction* main_func = nullptr;
 	asIScriptFunction* init_func = nullptr;
@@ -1025,6 +1043,30 @@ struct nvgt_sdl_callback_state {
 };
 
 nvgt_sdl_callback_state* g_active_callback_state = nullptr;
+
+// Puts the new version of the script in the place of the old one, which must not be running anymore. Returns false if there is none or it can't be done, in which case retcode isn't 0.
+bool switch_to_reloaded_script(asIScriptEngine* engine, nvgt_entry_points& ep, int& retcode) {
+	if (!g_script_reload_pending) return false;
+	g_script_reload_pending = false;
+	asIScriptModule* from = engine->GetModule("nvgt_game", asGM_ONLY_IF_EXISTS);
+	asIScriptModule* to = engine->GetModule(g_reloading_module_name, asGM_ONLY_IF_EXISTS);
+	string err;
+	nvgt_entry_points new_ep;
+	if (!from || !to || !resolve_entry_points(to, new_ep, err)) return false; // Something else has discarded it.
+	if (!pause_script_threads(1000)) {
+		report_unhandled_exception("The script can't be reloaded, as threads still run its old version.");
+		retcode = -1;
+		return false;
+	}
+	script_module_copy_globals(from, to);
+	script_module_rebind_imports("nvgt_game", to);
+	from->Discard();
+	to->SetName("nvgt_game");
+	resume_script_threads();
+	g_script_reload_count++;
+	ep = new_ep;
+	return true;
+}
 
 void report_unhandled_exception(const string& exc) {
 	if (errors_go_to_console()) {
@@ -1125,7 +1167,14 @@ SDL_AppResult SDLCALL nvgt_sdl_app_iterate(void* appstate) {
 	nvgt_callback_frame_begin();
 	if (g_GCMode == 2) garbage_collect_action();
 	if (g_thread_exception_pending) end_after_thread_exception();
-	if (g_ctxMgr) g_ctxMgr->ExecuteScripts();
+	int coroutines = g_ctxMgr ? g_ctxMgr->ExecuteScripts() : 0;
+	if (g_script_reload_pending && !coroutines && !g_shutting_down && !g_callback_ctx && !asGetActiveContext()) {
+		switch_to_reloaded_script(state->engine, state->ep, state->retcode);
+		if (state->retcode) {
+			nvgt_callback_frame_end();
+			return SDL_APP_FAILURE;
+		}
+	}
 	SDL_AppResult res = invoke_callback_result(state, state->ep.iter_func);
 	nvgt_callback_frame_end();
 	return res;
@@ -1235,6 +1284,7 @@ int ExecuteScript(asIScriptEngine *engine, const string &scriptFile) {
 	#ifndef NVGT_STUB
 	debug_adapter_main_begin();
 	#endif
+	g_script_can_reload = true;
 	if (ep.use_callbacks) {
 		nvgt_sdl_callback_state state;
 		state.engine = engine;
@@ -1245,7 +1295,7 @@ int ExecuteScript(asIScriptEngine *engine, const string &scriptFile) {
 		g_active_callback_state = nullptr;
 		g_ctxMgr->AbortAll(); // Coroutines end with the app, and a context that is still suspended can't be returned to the pool.
 		retcode = state.retcode != 0 ? state.retcode : r; // SDL itself can fail to start, without calling any of ours.
-	} else {
+	} else for (;;) {
 		asIScriptFunction *func = ep.main_func;
 		ctx = g_ctxMgr->AddContext(engine, func, true);
 		#ifndef NVGT_STUB
@@ -1268,10 +1318,13 @@ int ExecuteScript(asIScriptEngine *engine, const string &scriptFile) {
 				retcode = 0;
 		}
 		g_ctxMgr->DoneWithContext(ctx);
+		if (g_shutting_down || r != asEXECUTION_FINISHED || !switch_to_reloaded_script(engine, ep, retcode)) break;
 	}
 	#ifndef NVGT_STUB
 	debug_adapter_main_end();
 	#endif
+	g_script_can_reload = false;
+	mod = engine->GetModule("nvgt_game", asGM_ONLY_IF_EXISTS); // Not the same as before if the script was reloaded.
 	asIScriptFunction *outfunc = mod->GetFunctionByDecl("void on_exit()");
 	g_exit_pending = g_threads_end_program = false;
 	if (outfunc) {
@@ -1285,7 +1338,7 @@ int ExecuteScript(asIScriptEngine *engine, const string &scriptFile) {
 }
 
 #ifndef NVGT_STUB
-int PragmaCallback(const string &pragmaText, CScriptBuilder &builder, void* /*userParam*/) {
+int PragmaCallback(const string &pragmaText, CScriptBuilder &builder, void* reloading) {
 	asIScriptEngine *engine = builder.GetEngine();
 	LayeredConfiguration &config = Application::instance().config();
 	asUINT pos = 0;
@@ -1310,6 +1363,14 @@ int PragmaCallback(const string &pragmaText, CScriptBuilder &builder, void* /*us
 			prev_quoted = quoted;
 		}
 		prevClass = tokenClass;
+	}
+	if (reloading && !cleanText.starts_with("plugin ")) {
+		// Anything else is in effect since the start of the program, or only matters when it is compiled.
+		if (cleanText.starts_with("include ")) {
+			string directory = Path(cleanText.substr(8)).makeAbsolute(Path(g_main_script_cwd)).toString();
+			if (find(g_IncludeDirs.begin(), g_IncludeDirs.end(), directory) == g_IncludeDirs.end()) g_IncludeDirs.insert(g_IncludeDirs.begin(), directory);
+		}
+		return 0;
 	}
 	if (cleanText.starts_with("include ")) {
 		cleanText.erase(0, 8);
@@ -1350,6 +1411,77 @@ int PragmaCallback(const string &pragmaText, CScriptBuilder &builder, void* /*us
 	else if (cleanText == "no_auto_chdir") config.setString("app.no_auto_chdir", "");
 	else return -1;
 	return 0;
+}
+int script_reload(CScriptArray* errors) {
+	asIScriptEngine* engine = g_ScriptEngine;
+	auto fail = [&](const string& reason) {
+		string text = "ERROR: " + reason;
+		if (errors) {
+			if (!reason.empty()) errors->InsertLast(&text);
+			errors->Release();
+		}
+		return int(asERROR);
+	};
+	#ifdef NVGT_MOBILE
+	return fail("reloading isn't supported on this platform");
+	#else
+	if (!thread_is_main() || !g_script_can_reload || g_shutting_down) return fail("the script can only be reloaded by its main thread, after it has started and before it ends");
+	if (g_dbg) return fail("the script can't be reloaded while it is being debugged");
+	if (!pause_script_threads(100)) return fail("the script can't be reloaded while it runs threads");
+	resume_script_threads();
+	if (asIScriptModule* previous = engine->GetModule(g_reloading_module_name, asGM_ONLY_IF_EXISTS)) previous->Discard();
+	g_script_reload_pending = false;
+	engine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
+	string reason;
+	int result = asERROR;
+	asIScriptModule* mod = nullptr;
+	try {
+		CScriptBuilder builder;
+		builder.SetIncludeCallback(IncludeCallback, 0);
+		builder.SetPragmaCallback(PragmaCallback, &g_script_reload_pending); // Anything that isn't null.
+		result = builder.StartNewModule(engine, g_reloading_module_name);
+		if (result >= 0) {
+			mod = builder.GetModule();
+			mod->SetAccessMask(NVGT_SUBSYSTEM_EVERYTHING);
+			define_platform_words(builder);
+			result = builder.AddSectionFromFile(g_main_script_file.c_str());
+		}
+		for (size_t i = 0; i < g_IncludeScripts.size() && result >= 0; i++) result = builder.AddSectionFromFile(g_IncludeScripts[i].c_str());
+		vector<string> plugins;
+		list_loaded_nvgt_plugins(plugins);
+		for (const string& i : g_pending_plugins) {
+			if (find(plugins.begin(), plugins.end(), i) != plugins.end()) continue;
+			reason = "the plugin " + i + " can only be loaded when the script starts";
+			result = asERROR;
+		}
+		if (result >= 0) result = builder.BuildModule();
+		nvgt_entry_points ep;
+		if (result >= 0 && (!resolve_entry_points(mod, ep, reason) || ep.use_callbacks != g_app_callback_mode)) {
+			if (reason.empty()) reason = "the script can't change between main() and app_iterate() while it runs";
+			result = asERROR;
+		}
+		if (result >= 0) {
+			asIScriptContext* ctx = engine->RequestContext();
+			result = ctx ? mod->ResetGlobalVars(ctx) : asERROR;
+			end_nested_call(ctx, true);
+		}
+	} catch (Exception& e) {
+		reason = e.displayText();
+		result = asERROR;
+	} catch (exception& e) {
+		reason = e.what();
+		result = asERROR;
+	}
+	g_pending_plugins.clear();
+	engine->ClearMessageCallback();
+	if (result < 0) {
+		if (mod) mod->Discard();
+		return fail(reason);
+	}
+	g_script_reload_pending = true;
+	if (errors) errors->Release();
+	return asSUCCESS;
+	#endif
 }
 // angelscript debugger stuff taken from asrun sample.
 std::string StringToString(void* obj, int /* expandMembers */, CDebugger* /* dbg */) {
@@ -1447,6 +1579,14 @@ void asDebuggerAddFuncBreakpoint(const std::string &func) {
 		g_dbg->AddFuncBreakPoint(func);
 }
 #else
+int script_reload(CScriptArray* errors) {
+	string reason = "ERROR: a compiled script can't be reloaded";
+	if (errors) {
+		errors->InsertLast(&reason);
+		errors->Release();
+	}
+	return asNOT_SUPPORTED;
+}
 void asDebugBreak() {} // Debugger not present for compiled executables.
 void asDebuggerAddFileBreakpoint(const std::string &file, int line) {}
 void asDebuggerAddFuncBreakpoint(const std::string &func) {}
@@ -1512,5 +1652,6 @@ void RegisterUnsorted(asIScriptEngine *engine) {
 	engine->RegisterGlobalFunction("void debug_add_func_breakpoint(const string&in function_name)", asFUNCTION(asDebuggerAddFuncBreakpoint), asCALL_CDECL);
 	engine->RegisterGlobalProperty("const string[]@ ARGS", &g_command_line_args);
 	engine->RegisterGlobalProperty("const timestamp SCRIPT_BUILD_TIME", &g_script_build_time);
+	engine->RegisterGlobalProperty("const uint SCRIPT_RELOAD_COUNT", &g_script_reload_count);
 	//engine->RegisterObjectMethod("dictionary", "bool get(const string&in key, string&out value) const", asFUNCTION(script_dictionary_get_string), asCALL_CDECL_OBJFIRST);
 }

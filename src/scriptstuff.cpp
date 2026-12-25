@@ -681,6 +681,32 @@ static int script_module_check(asIScriptModule* mod, int result) {
 	mod->LoadByteCode(&nothing); // Unlike Build, this also works without the compiler. It fails, but only after it has emptied the module.
 	return asERROR;
 }
+const asPWORD SCRIPT_MODULE_IMPORTS_USERDATA = 0x4e565357; // Key for the functions that were bound to the imports of a module, as Angelscript doesn't tell which ones they are.
+struct script_module_import {
+	std::string module_name, decl;
+};
+typedef std::map<asUINT, script_module_import> script_module_imports;
+static void script_module_imports_cleanup(asIScriptModule* mod) { delete (script_module_imports*)mod->SetUserData(nullptr, SCRIPT_MODULE_IMPORTS_USERDATA); }
+int script_module_bind_import(asIScriptModule* mod, asUINT index, asIScriptFunction* func) {
+	int result = mod->BindImportedFunction(index, func);
+	if (result < 0) return result;
+	script_module_imports* imports = (script_module_imports*)mod->GetUserData(SCRIPT_MODULE_IMPORTS_USERDATA);
+	if (!imports) mod->SetUserData(imports = new script_module_imports, SCRIPT_MODULE_IMPORTS_USERDATA);
+	(*imports)[index] = {func->GetModuleName() ? func->GetModuleName() : "", func->GetDeclaration(true, true)};
+	return result;
+}
+void script_module_rebind_imports(const std::string& name, asIScriptModule* mod) {
+	for (asUINT i = 0; i < g_ScriptEngine->GetModuleCount(); i++) {
+		asIScriptModule* user = g_ScriptEngine->GetModuleByIndex(i);
+		script_module_imports* imports = (script_module_imports*)user->GetUserData(SCRIPT_MODULE_IMPORTS_USERDATA);
+		if (!imports) continue;
+		for (const auto& import : *imports) {
+			if (import.second.module_name != name) continue;
+			asIScriptFunction* func = mod->GetFunctionByDecl(import.second.decl.c_str());
+			if (!func || user->BindImportedFunction(import.first, func) < 0) user->UnbindImportedFunction(import.first); // Calling it is an exception then.
+		}
+	}
+}
 static void script_module_sections_cleanup(asIScriptModule* mod) { delete (script_module_sections*)mod->GetUserData(SCRIPT_MODULE_SECTIONS_USERDATA); }
 class script_module {
 	std::string mod_name;
@@ -691,6 +717,7 @@ class script_module {
 			for (const script_module_section& s : *sections) mod->AddScriptSection(s.name.c_str(), s.code.c_str(), s.code.size(), s.line_offset);
 			delete sections;
 		}
+		script_module_imports_cleanup(mod);
 		return script_module_check(mod, mod->Build());
 	}
 	asIScriptModule* get_mod() { return g_ScriptEngine->GetModule(mod_name.c_str(), asGM_ONLY_IF_EXISTS); }
@@ -784,6 +811,7 @@ public:
 			return asNO_MODULE;
 		}
 		g_ScriptEngine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
+		script_module_imports_cleanup(get_mod());
 		script_module_bytecode_stream b(code);
 		int ret = script_module_check(get_mod(), get_mod()->LoadByteCode(&b, release));
 		debug_adapter_modules_changed();
@@ -829,7 +857,7 @@ public:
 			return asNO_MODULE;
 		if (!func || index >= get_mod()->GetImportedFunctionCount())
 			return asNO_FUNCTION;
-		return get_mod()->BindImportedFunction(index, func);
+		return script_module_bind_import(get_mod(), index, func);
 	}
 	asIScriptFunction* compile_function(const std::string& section_name, const std::string& code, CScriptArray* errors, bool add_to_module = false, asDWORD line_offset = 0) {
 		if (!get_mod()) {
@@ -1059,6 +1087,7 @@ void RegisterScripting(asIScriptEngine* engine) {
 	RegisterScriptReflection(engine);
 	RegisterScriptPermissions(engine);
 	engine->SetModuleUserDataCleanupCallback(script_module_sections_cleanup, SCRIPT_MODULE_SECTIONS_USERDATA);
+	engine->SetModuleUserDataCleanupCallback(script_module_imports_cleanup, SCRIPT_MODULE_IMPORTS_USERDATA);
 	engine->RegisterObjectType(_O("script_module"), 0, asOBJ_REF);
 	engine->RegisterObjectBehaviour(_O("script_module"), asBEHAVE_ADDREF, _O("void f()"), asMETHOD(script_module, AddRef), asCALL_THISCALL);
 	engine->RegisterObjectBehaviour(_O("script_module"), asBEHAVE_RELEASE, _O("void f()"), asMETHOD(script_module, Release), asCALL_THISCALL);
@@ -1067,6 +1096,7 @@ void RegisterScripting(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod(_O("script_module"), _O("int add_section(const string&in name, const string&in code, uint line_offset=0)"), asMETHOD(script_module, add_section), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("script_module"), _O("int build(string[]@ errors=null)"), asMETHOD(script_module, build), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("script_module"), _O("int reload(string[]@ errors=null)"), asMETHOD(script_module, reload), asCALL_THISCALL);
+	engine->RegisterGlobalFunction(_O("int script_reload(string[]@ errors=null)"), asFUNCTION(script_reload), asCALL_CDECL);
 	engine->RegisterObjectMethod(_O("script_module"), _O("string get_bytecode(bool strip_debug_info)"), asMETHOD(script_module, get_bytecode), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("script_module"), _O("int set_bytecode(const string&in code, bool&out debug_info_was_stripped, string[]@ errors=null)"), asMETHOD(script_module, set_bytecode), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("script_module"), _O("int reset_globals(string[]@ errors=null)"), asMETHOD(script_module, reset_globals), asCALL_THISCALL);

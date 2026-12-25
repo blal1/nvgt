@@ -33,4 +33,5 @@ bool script_permissions_check(asIScriptModule* mod);
 bool script_permissions_check(asIScriptModule* mod, const std::vector<asIScriptFunction*>& functions);
 std::vector<asIScriptFunction*> script_module_get_code(asIScriptModule* mod); // Includes the functions that initialize global variables, which the module itself doesn't list.
 int script_permissions_bind_imports(asIScriptModule* mod); // Binds all functions that the module imports, or the ones it is allowed to.
+int script_module_bind_import(asIScriptModule* mod, unsigned int index, asIScriptFunction* func);
 void RegisterScriptPermissions(asIScriptEngine* engine);

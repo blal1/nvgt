@@ -1,0 +1,44 @@
+/**
+	Load the files of the running script again, and replace its code while the values of its global variables are kept.
+	int script_reload(array<string>@ errors = null);
+	## Arguments:
+		* array<string>@ errors = null: if given, receives the error messages, one per array element.
+	## Returns:
+		int: 0 or more if the new version is ready, or a negative value if there is an error. In this case, nothing changes.
+	## Remarks:
+		This is meant for the time in which you develop a game. You can change its code in the editor and hear the result at once, without starting it again and playing up to the same point. It only works when the script is run from source. In a compiled game it always returns a negative value.
+		The function compiles the script with all files it includes, and initializes the global variables of the new version. However, code that is being executed can't be replaced, so the old version goes on until it lets go:
+		* If the script has a main() function, return from it. NVGT then starts the new main(), instead of ending the program. SCRIPT_RELOAD_COUNT is no longer 0 then, so you can skip what should only happen once, such as opening the window. Local variables are lost, so anything that must be kept has to be in a global variable. If the script ends in another way, such as with exit(), the new version isn't used.
+		* If the script uses app_iterate(), there is nothing to do. The new version is used from the next frame on, and app_init() isn't called again.
+		In both cases, coroutines that are still running finish first with the old version. The function on_exit() is only called when the program really ends, and preglobals() only when it starts.
+		Global variables and the objects they lead to are kept in the same way as by script_module::reload(), which describes this in detail. In short, a variable with the same name and type keeps its value, a constant takes its new value, and objects are created again with the new version of their class. Prefer handles for objects of NVGT, for example `sound@ music = sound();`. Such an object is kept with everything it does, while other objects are only copied if their class allows it. Functions of the script that are imported by other modules are replaced too.
+		Know the following limits:
+		* If you gave a function to something that calls it later, such as a timer_queue, a form or an audio engine, it still belongs to the old version. Because the variables of the old version don't exist anymore, using them there throws an exception. So set all such functions again when main() begins, or have few of them that don't change.
+		* Shared classes and interfaces can't be changed.
+		* It fails while the script runs threads. If a thread is started between this call and the end of main() and doesn't end within a second, the program ends with an error.
+		* It also fails if the new version uses a plugin that isn't loaded yet, if it changes between main() and app_iterate(), while the script is being debugged, on mobile devices, and before main() or app_init() has started. Apart from those for includes and plugins, new #pragma directives have no effect.
+		* If an initial value of a variable has effects of its own, such as playing a sound, they happen again.
+*/
+
+// Example:
+#include "speech.nvgt"
+
+int steps = 0;
+
+void main() {
+	if (SCRIPT_RELOAD_COUNT == 0) show_window("Change this script, then press F5");
+	else speak("Reloaded, you have made " + steps + " steps");
+	while (!key_pressed(KEY_ESCAPE)) {
+		wait(5);
+		if (key_pressed(KEY_SPACE)) {
+			steps++; // Try to change this to steps += 10.
+			speak(steps);
+		}
+		if (key_pressed(KEY_F5)) {
+			string[] errors;
+			if (script_reload(errors) >= 0) return; // The new main() begins.
+			alert("Error", join(errors, "\n"));
+		}
+	}
+	exit();
+}

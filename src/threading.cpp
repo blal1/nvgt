@@ -101,6 +101,15 @@ bool stop_script_threads() {
 	}
 	return true;
 }
+bool pause_script_threads(unsigned int ms) {
+	std::unique_lock<std::mutex> l(g_script_threads_mutex);
+	if (g_script_threads_closing || !g_script_threads_done.wait_for(l, std::chrono::milliseconds(ms), [] { return g_script_threads < 1; })) return false;
+	return g_script_threads_closing = true;
+}
+void resume_script_threads() {
+	std::lock_guard<std::mutex> l(g_script_threads_mutex);
+	g_script_threads_closing = false;
+}
 void script_thread_line_callback(asIScriptContext* ctx) {
 	if (g_script_threads_abort_nested.load(std::memory_order_relaxed) && !thread_is_main()) ctx->Abort(); // A function called by the engine can run in a context that isn't known here.
 }
