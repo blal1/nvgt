@@ -20,6 +20,8 @@
 
 class internet_request {
 	void initial_setup();
+	void report_error();
+	bool is_busy() const;
 	int RefCount;
 public:
 	CURL* curl;
@@ -27,6 +29,8 @@ public:
 	enum request_state { IDLE, RUNNING, COMPLETE, RELEASED };
 	std::atomic<int> state; // While RUNNING, the request thread writes to this object, so don't touch any response variables. RELEASED means the script let go of a running request, whose thread then deletes it.
 	std::atomic<bool> abort_request;
+	int error_code; // Why the request has failed, or LAST_ERROR_NONE. Written by the request's thread while RUNNING.
+	std::string error_text;
 	double bytes_downloaded;
 	double download_size;
 	double download_percent;
@@ -58,8 +62,8 @@ public:
 	internet_request(const std::string& url, bool autoperform = true);
 	internet_request(const std::string& url, const std::string& path, bool autoperform = true);
 	internet_request(const std::string& url, const std::string& auth_username, const std::string& auth_password, bool autoperform = true);
-	bool get_complete() const { return state == COMPLETE; } // If true, it is safe to use this object's response variables.
-	bool get_in_progress() const { return state == RUNNING; }
+	bool get_complete(); // If true, it is safe to use this object's response variables.
+	bool get_in_progress();
 	void AddRef();
 	void Release();
 	bool perform();

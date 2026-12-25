@@ -11,6 +11,7 @@
 */
 
 #include <sstream>
+#include <cerrno>
 #include <cstring>
 #ifdef __ANDROID__
 	#include <filesystem>
@@ -23,6 +24,43 @@
 	#define THREAD_IMPLEMENTATION
 #endif
 #include <thread.h>
+
+static asIScriptEngine* g_script_engine = nullptr;
+
+// Everything that ends a request without a complete response. A response such as 404 isn't an error.
+static int code_from_curl(CURLcode result) {
+	switch (result) {
+		case CURLE_UNSUPPORTED_PROTOCOL: case CURLE_NOT_BUILT_IN: case CURLE_UNKNOWN_OPTION: return LAST_ERROR_NOT_SUPPORTED;
+		case CURLE_URL_MALFORMAT: case CURLE_BAD_FUNCTION_ARGUMENT: return LAST_ERROR_INVALID_ARGUMENT;
+		case CURLE_COULDNT_RESOLVE_PROXY: case CURLE_COULDNT_RESOLVE_HOST: case CURLE_FTP_CANT_GET_HOST: return LAST_ERROR_HOST_NOT_FOUND;
+		case CURLE_COULDNT_CONNECT: case CURLE_INTERFACE_FAILED: case CURLE_PROXY: case CURLE_QUIC_CONNECT_ERROR: return LAST_ERROR_CONNECTION_FAILED;
+		case CURLE_PARTIAL_FILE: case CURLE_GOT_NOTHING: case CURLE_SEND_ERROR: case CURLE_RECV_ERROR: return LAST_ERROR_CONNECTION_LOST;
+		case CURLE_OPERATION_TIMEDOUT: case CURLE_FTP_ACCEPT_TIMEOUT: return LAST_ERROR_TIMEOUT;
+		case CURLE_SSL_CONNECT_ERROR: case CURLE_SSL_CERTPROBLEM: case CURLE_SSL_CIPHER: case CURLE_PEER_FAILED_VERIFICATION: case CURLE_USE_SSL_FAILED: case CURLE_SSL_ENGINE_NOTFOUND: case CURLE_SSL_ENGINE_SETFAILED: case CURLE_SSL_ENGINE_INITFAILED: case CURLE_SSL_CACERT_BADFILE: case CURLE_SSL_SHUTDOWN_FAILED: case CURLE_SSL_CRL_BADFILE: case CURLE_SSL_ISSUER_ERROR: case CURLE_SSL_PINNEDPUBKEYNOTMATCH: case CURLE_SSL_INVALIDCERTSTATUS: case CURLE_SSL_CLIENTCERT: return LAST_ERROR_TLS;
+		case CURLE_REMOTE_ACCESS_DENIED: case CURLE_LOGIN_DENIED: case CURLE_AUTH_ERROR: case CURLE_TFTP_PERM: return LAST_ERROR_ACCESS_DENIED;
+		case CURLE_REMOTE_FILE_NOT_FOUND: case CURLE_TFTP_NOTFOUND: return LAST_ERROR_NOT_FOUND;
+		case CURLE_REMOTE_FILE_EXISTS: return LAST_ERROR_ALREADY_EXISTS;
+		case CURLE_REMOTE_DISK_FULL: return LAST_ERROR_DISK_FULL;
+		case CURLE_WRITE_ERROR: return LAST_ERROR_WRITE;
+		case CURLE_READ_ERROR: case CURLE_FILE_COULDNT_READ_FILE: return LAST_ERROR_READ;
+		case CURLE_OUT_OF_MEMORY: return LAST_ERROR_OUT_OF_MEMORY;
+		case CURLE_ABORTED_BY_CALLBACK: return LAST_ERROR_CANCELED;
+		case CURLE_WEIRD_SERVER_REPLY: case CURLE_BAD_CONTENT_ENCODING: return LAST_ERROR_INVALID_DATA;
+		default: return LAST_ERROR_NETWORK;
+	}
+}
+// Keeps the reason why the downloaded file can't be written, as curl only knows that it can't.
+static void file_failed(internet_request* req) {
+	const int error = errno;
+	switch (error) {
+		case ENOENT: req->error_code = LAST_ERROR_NOT_FOUND; break;
+		case EACCES: case EPERM: case EROFS: req->error_code = LAST_ERROR_ACCESS_DENIED; break;
+		case EINVAL: case EISDIR: case ENOTDIR: case ENAMETOOLONG: req->error_code = LAST_ERROR_INVALID_PATH; break;
+		case ENOSPC: req->error_code = LAST_ERROR_DISK_FULL; break;
+		default: req->error_code = LAST_ERROR_WRITE;
+	}
+	req->error_text = req->path + ": " + (error ? strerror(error) : "the file can't be written");
+}
 
 std::string url_encode(const std::string& url) {
 	std::stringstream r;
@@ -55,6 +93,7 @@ std::string url_decode(const std::string& url) {
 
 int internet_request_curl_debug(CURL* handle, curl_infotype type, char* data, size_t size, std::string* filename) {
 	FILE* f = fopen(filename->c_str(), "ab");
+	if (!f) return 0;
 	fwrite(data, 1, size, f);
 	fputs("\r\n", f);
 	fclose(f);
@@ -83,12 +122,19 @@ size_t internet_request_curl_fwrite(void* ptr, size_t size, size_t nmemb, intern
 			req->response_body.append((char*) ptr, size * nmemb);
 			return size * nmemb;
 		}
+		errno = 0;
 		req->download_stream = fopen(req->path.c_str(), "wb");
-		if (!req->download_stream)
+		if (!req->download_stream) {
+			file_failed(req);
 			return 0;
+		}
 	}
+	errno = 0;
 	size_t res = fwrite(ptr, size, nmemb, req->download_stream);
-	fflush(req->download_stream);
+	if (fflush(req->download_stream) != 0 || res != nmemb) {
+		file_failed(req);
+		return 0;
+	}
 	return res;
 }
 size_t internet_request_curl_read(void* ptr, size_t isize, size_t nmemb, internet_request* req) {
@@ -210,7 +256,13 @@ int internet_request_thread(void* raw_request) {
 			curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "MLSD");
 		char* url = NULL;
 		long status = 0; // Curl writes a long, which can be larger than status_code.
-		curl_easy_perform(curl);
+		char reason[CURL_ERROR_SIZE] = "";
+		curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, reason);
+		const CURLcode result = curl_easy_perform(curl);
+		if (result != CURLE_OK && request->error_code == LAST_ERROR_NONE) {
+			request->error_code = code_from_curl(result);
+			request->error_text = request->url + ": " + (reason[0] ? reason : curl_easy_strerror(result));
+		}
 		curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
 		request->status_code = (int)status;
 		curl_easy_getinfo(curl, CURLINFO_TOTAL_TIME, &request->total_time);
@@ -226,7 +278,11 @@ int internet_request_thread(void* raw_request) {
 			fclose(request->download_stream);
 			request->download_stream = NULL;
 		}
-	} else request->no_curl = true;
+	} else {
+		request->no_curl = true;
+		request->error_code = LAST_ERROR_UNKNOWN;
+		request->error_text = "curl can't be initialized";
+	}
 	// From here on the request belongs to the script again and must not be touched, unless the script released it meanwhile.
 	if (request->state.exchange(request->no_curl ? internet_request::IDLE : internet_request::COMPLETE) == internet_request::RELEASED) delete request;
 	return 0;
@@ -236,6 +292,8 @@ void internet_request::initial_setup() {
 	curl = NULL;
 	no_curl = false;
 	state = IDLE;
+	error_code = LAST_ERROR_NONE;
+	error_text = "";
 	abort_request = false;
 	bytes_downloaded = 0;
 	download_size = 0;
@@ -300,8 +358,28 @@ void internet_request::Release() {
 		if (state.exchange(RELEASED) != RUNNING) delete this; // Otherwise the request's thread still uses it and deletes it when done.
 	}
 }
+// Records the error of a request that has ended, once and in the thread of the script, as the thread of the request can't.
+void internet_request::report_error() {
+	if (state == RUNNING || error_code == LAST_ERROR_NONE) return;
+	nvgt_set_last_error(g_script_engine, error_code, error_text);
+	error_code = LAST_ERROR_NONE;
+}
+bool internet_request::is_busy() const {
+	if (state == RUNNING) nvgt_set_last_error(g_script_engine, LAST_ERROR_INVALID_STATE, url + ": the previous request of this object is still running");
+	return state == RUNNING;
+}
+bool internet_request::get_complete() {
+	const bool complete = state == COMPLETE;
+	report_error();
+	return complete;
+}
+bool internet_request::get_in_progress() {
+	const bool running = state == RUNNING;
+	report_error();
+	return running;
+}
 bool internet_request::perform() {
-	if (get_in_progress())
+	if (is_busy())
 		return false;
 	if (state == COMPLETE) {
 		response_headers = "";
@@ -309,30 +387,33 @@ bool internet_request::perform() {
 		payload_cursor = 0;
 	}
 	no_curl = false;
+	error_code = LAST_ERROR_NONE;
+	error_text = "";
 	state = RUNNING;
 	thread_ptr_t thread = thread_create(internet_request_thread, this, THREAD_STACK_SIZE_DEFAULT);
 	if (thread == NULL) {
 		state = IDLE;
+		nvgt_set_last_error(g_script_engine, LAST_ERROR_UNKNOWN, "the thread of the request can't be started");
 		return false;
 	}
 	thread_detach(thread);
 	return true;
 }
 bool internet_request::perform(const std::string& URL) {
-	if (get_in_progress())
+	if (is_busy())
 		return false;
 	this->url = URL;
 	return perform();
 }
 bool internet_request::perform(const std::string& URL, const std::string& path) {
-	if (get_in_progress())
+	if (is_busy())
 		return false;
 	this->url = URL;
 	this->path = path;
 	return perform();
 }
 bool internet_request::post(const std::string& URL, const std::string& payload, const std::string& path) {
-	if (get_in_progress())
+	if (is_busy())
 		return false;
 	this->url = URL;
 	this->payload = payload;
@@ -341,7 +422,7 @@ bool internet_request::post(const std::string& URL, const std::string& payload, 
 	return perform();
 }
 bool internet_request::mail(const std::string& URL, const std::string& from, const std::string& to, const std::string& payload) {
-	if (get_in_progress())
+	if (is_busy())
 		return false;
 	this->url = URL;
 	this->mail_from = from;
@@ -350,31 +431,31 @@ bool internet_request::mail(const std::string& URL, const std::string& from, con
 	return perform();
 }
 void internet_request::set_url(const std::string& url) {
-	if (get_in_progress()) return;
+	if (state == RUNNING) return;
 	this->url = url;
 }
 void internet_request::set_path(const std::string& path) {
-	if (get_in_progress()) return;
+	if (state == RUNNING) return;
 	this->path = path;
 }
 void internet_request::set_authentication(std::string username, std::string password) {
-	if (get_in_progress()) return;
+	if (state == RUNNING) return;
 	this->auth_username.resize(0);
 	this->auth_username += username;
 	this->auth_password.resize(0);
 	this->auth_password += password;
 }
 void internet_request::set_payload(const std::string& payload) {
-	if (get_in_progress()) return;
+	if (state == RUNNING) return;
 	this->payload = payload;
 }
 void internet_request::set_mail(const std::string& from, const std::string& to) {
-	if (get_in_progress()) return;
+	if (state == RUNNING) return;
 	this->mail_from = from;
 	this->mail_to = to;
 }
 void internet_request::reset() {
-	if (get_in_progress()) return; // Temporary until implimentation of graceful thread shutdown mechonism.
+	if (state == RUNNING) return; // Temporary until implimentation of graceful thread shutdown mechonism.
 	initial_setup();
 }
 
@@ -440,6 +521,7 @@ void RegisterInternetPlugin(asIScriptEngine* engine) {
 
 plugin_main(nvgt_plugin_shared* shared) {
 	prepare_plugin(shared);
+	g_script_engine = shared->script_engine;
 	RegisterInternetPlugin(shared->script_engine);
 	return true;
 }

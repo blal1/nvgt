@@ -10,6 +10,7 @@
  * 3. This notice may not be removed or altered from any source distribution.
  */
 
+#include "../../src/exception_text.h"
 #include "../../src/nvgt_plugin.h"
 #include "redis.h"
 
@@ -139,6 +140,26 @@ public:
 	}
 };
 
+static asIScriptEngine* g_script_engine = nullptr;
+
+// The errors of the server begin with a word in upper case, the others come from Poco.
+static int code_from_redis(const std::string& message) {
+	if (message.starts_with("NOAUTH") || message.starts_with("WRONGPASS") || message.starts_with("NOPERM") || message.starts_with("READONLY")) return LAST_ERROR_ACCESS_DENIED;
+	if (message.starts_with("ERR") || message.starts_with("WRONGTYPE")) return LAST_ERROR_INVALID_ARGUMENT;
+	if (message.starts_with("OOM")) return LAST_ERROR_OUT_OF_MEMORY;
+	if (message.starts_with("Lost connection")) return LAST_ERROR_CONNECTION_LOST;
+	if (message.starts_with("Invalid Redis type")) return LAST_ERROR_INVALID_DATA;
+	return LAST_ERROR_UNKNOWN;
+}
+static int code_from_exception(const Exception& e) {
+	if (dynamic_cast<const Net::DNSException*>(&e)) return LAST_ERROR_HOST_NOT_FOUND;
+	if (dynamic_cast<const TimeoutException*>(&e)) return LAST_ERROR_TIMEOUT;
+	if (dynamic_cast<const Net::ConnectionRefusedException*>(&e)) return LAST_ERROR_CONNECTION_FAILED;
+	if (dynamic_cast<const Net::ConnectionResetException*>(&e) || dynamic_cast<const Net::ConnectionAbortedException*>(&e)) return LAST_ERROR_CONNECTION_LOST;
+	if (dynamic_cast<const BadCastException*>(&e)) return LAST_ERROR_INVALID_DATA;
+	return LAST_ERROR_NETWORK;
+}
+
 // Redis client wrapper
 class redis_client : public plugin_refcounted<Client> {
 private:
@@ -179,6 +200,11 @@ private:
 			arr.add(std::forward<T>(value));
 	}
 
+	void fail(int code, const std::string& text) {
+		m_last_error = text;
+		nvgt_set_last_error(g_script_engine, code, "redis: " + text);
+	}
+
 	// Execute command and handle errors
 	template <typename T>
 	bool execute_command(const Array& cmd, T& result) {
@@ -187,13 +213,13 @@ private:
 			m_last_error.clear();
 			return true;
 		} catch (const RedisException& e) {
-			m_last_error = e.message();
+			fail(code_from_redis(e.message()), e.message());
 			return false;
 		} catch (const Exception& e) {
-			m_last_error = e.displayText();
+			fail(code_from_exception(e), exception_text(e));
 			return false;
 		} catch (...) {
-			m_last_error = "Unknown error";
+			fail(LAST_ERROR_UNKNOWN, "Unknown error");
 			return false;
 		}
 	}
@@ -204,13 +230,13 @@ private:
 			m_last_error.clear();
 			return new redis_value(reply);
 		} catch (const RedisException& e) {
-			m_last_error = e.message();
+			fail(code_from_redis(e.message()), e.message());
 			return nullptr;
 		} catch (const Exception& e) {
-			m_last_error = e.displayText();
+			fail(code_from_exception(e), exception_text(e));
 			return nullptr;
 		} catch (...) {
-			m_last_error = "Unknown error";
+			fail(LAST_ERROR_UNKNOWN, "Unknown error");
 			return nullptr;
 		}
 	}
@@ -250,7 +276,7 @@ public:
 	int get_timeout() const { return m_timeout_ms; }
 	void set_timeout(int ms) { m_timeout_ms = ms; }
 
-	std::string get_last_error() const { return m_last_error; }
+	std::string get_last_error() const { return m_last_error; } // Not being connected only appears here, as the script wants to know why it isn't.
 
 	bool is_connected() const {
 		return ptr && ptr->isConnected();
@@ -283,10 +309,10 @@ public:
 			m_last_error.clear();
 			return true;
 		} catch (const Exception& e) {
-			m_last_error = e.displayText();
+			fail(code_from_exception(e), exception_text(e));
 			return false;
 		} catch (...) {
-			m_last_error = "Failed to connect";
+			fail(LAST_ERROR_CONNECTION_FAILED, "Failed to connect");
 			return false;
 		}
 	}
@@ -491,7 +517,7 @@ public:
 			return false;
 		}
 		if (!key_value_pairs || key_value_pairs->GetSize() % 2 != 0) {
-			m_last_error = "Key-value pairs must be even number of elements";
+			fail(LAST_ERROR_INVALID_ARGUMENT, "Key-value pairs must be even number of elements");
 			return false;
 		}
 		Array cmd;
@@ -510,7 +536,7 @@ public:
 			return false;
 		}
 		if (!key_value_dict) {
-			m_last_error = "Dictionary is null";
+			fail(LAST_ERROR_INVALID_ARGUMENT, "Dictionary is null");
 			return false;
 		}
 		Array cmd;
@@ -603,9 +629,9 @@ public:
 					result->InsertLast(&str);
 				}
 			} catch (const std::exception& e) {
-				m_last_error = std::string("Error processing KEYS reply: ") + e.what();
+				fail(LAST_ERROR_INVALID_DATA, std::string("Error processing KEYS reply: ") + e.what());
 			} catch (...) {
-				m_last_error = "Unknown error processing KEYS reply";
+				fail(LAST_ERROR_INVALID_DATA, "Unknown error processing KEYS reply");
 			}
 		}
 		return result;
@@ -1346,7 +1372,7 @@ public:
 			return 0;
 		}
 		if (!keys || keys->GetSize() == 0) {
-			m_last_error = "No keys provided";
+			fail(LAST_ERROR_INVALID_ARGUMENT, "No keys provided");
 			return 0;
 		}
 		Array cmd;
@@ -1512,7 +1538,7 @@ public:
 			return false;
 		}
 		if (!keys || keys->GetSize() == 0) {
-			m_last_error = "No keys to watch";
+			fail(LAST_ERROR_INVALID_ARGUMENT, "No keys to watch");
 			return false;
 		}
 		Array cmd;
@@ -1783,7 +1809,7 @@ public:
 				longitude = std::stod(position.get<BulkString>(0).value());
 				latitude = std::stod(position.get<BulkString>(1).value());
 			} catch (const std::exception&) {
-				m_last_error = "Unexpected reply";
+				fail(LAST_ERROR_INVALID_DATA, "Unexpected reply");
 				continue;
 			}
 			CScriptDictionary* place = CScriptDictionary::Create(engine);
@@ -1880,7 +1906,7 @@ public:
 			return false;
 		}
 		if (!sourcekeys || sourcekeys->GetSize() == 0) {
-			m_last_error = "No source keys provided";
+			fail(LAST_ERROR_INVALID_ARGUMENT, "No source keys provided");
 			return false;
 		}
 		Array cmd;
@@ -1919,7 +1945,7 @@ public:
 			// Try using sendCommand directly to get the raw response
 			RedisType::Ptr reply = ptr->sendCommand(cmd);
 			if (!reply) {
-				m_last_error = "Null reply from SCAN";
+				fail(LAST_ERROR_INVALID_DATA, "Null reply from SCAN");
 				return result;
 			}
 			if (reply->type() == RedisType::REDIS_ARRAY) {
@@ -1964,14 +1990,14 @@ public:
 			} else if (reply->type() == RedisType::REDIS_ERROR) {
 				Type<Redis::Error>* err = dynamic_cast<Type<Redis::Error>*>(reply.get());
 				if (err)
-					m_last_error = "SCAN error: " + err->value().getMessage();
+					fail(code_from_redis(err->value().getMessage()), "SCAN error: " + err->value().getMessage());
 			}
 		} catch (const RedisException& e) {
-			m_last_error = e.message();
+			fail(code_from_redis(e.message()), e.message());
 		} catch (const Exception& e) {
-			m_last_error = e.displayText();
+			fail(code_from_exception(e), exception_text(e));
 		} catch (...) {
-			m_last_error = "Unknown error in SCAN";
+			fail(LAST_ERROR_UNKNOWN, "Unknown error in SCAN");
 		}
 		return result;
 	}
@@ -2322,11 +2348,11 @@ public:
 
 	bool pipeline_add(CScriptArray* args) {
 		if (!m_pipeline_mode) {
-			m_last_error = "Not in pipeline mode";
+			fail(LAST_ERROR_INVALID_STATE, "Not in pipeline mode");
 			return false;
 		}
 		if (!args || args->GetSize() == 0) {
-			m_last_error = "Empty command";
+			fail(LAST_ERROR_INVALID_ARGUMENT, "Empty command");
 			return false;
 		}
 		Array cmd;
@@ -2344,7 +2370,7 @@ public:
 		asITypeInfo* arrayType = engine->GetTypeInfoByDecl("array<redis_value@>");
 		CScriptArray* result = CScriptArray::Create(arrayType);
 		if (!m_pipeline_mode) {
-			m_last_error = "Not in pipeline mode";
+			fail(LAST_ERROR_INVALID_STATE, "Not in pipeline mode");
 			return result;
 		}
 		if (!is_connected()) {
@@ -2375,7 +2401,7 @@ public:
 			m_pipeline_commands.clear();
 			m_last_error.clear();
 		} catch (const Exception& e) {
-			m_last_error = e.displayText();
+			fail(code_from_exception(e), exception_text(e));
 			m_pipeline_mode = false;
 			m_pipeline_commands.clear();
 		}
@@ -2388,7 +2414,7 @@ public:
 			return nullptr;
 		}
 		if (!args || args->GetSize() == 0) {
-			m_last_error = "Empty command";
+			fail(LAST_ERROR_INVALID_ARGUMENT, "Empty command");
 			return nullptr;
 		}
 		Array cmd;
@@ -2416,9 +2442,19 @@ private:
 	std::atomic<bool> m_running; // Cleared by the thread when it ends.
 	bool m_started = false; // The thread has yet to be joined.
 
-	void set_last_error(const std::string& error) {
+	int m_error_code = LAST_ERROR_NONE; // Not NONE until the script knows of the last error.
+
+	void set_last_error(const std::string& error, int code = LAST_ERROR_NONE) {
 		Mutex::ScopedLock lock(m_mutex);
 		m_last_error = error;
+		m_error_code = code;
+	}
+	// Records the error that has ended the thread, once and in the thread of the script.
+	void report_error() {
+		Mutex::ScopedLock lock(m_mutex);
+		if (m_error_code == LAST_ERROR_NONE) return;
+		nvgt_set_last_error(g_script_engine, m_error_code, "redis: " + m_last_error);
+		m_error_code = LAST_ERROR_NONE;
 	}
 	static void send(Net::StreamSocket& socket, const Array& cmd) {
 		const std::string data = cmd.toString();
@@ -2471,15 +2507,21 @@ public:
 		return m_last_error;
 	}
 
-	bool is_running() const { return m_running; }
+	bool is_running() {
+		const bool running = m_running;
+		report_error();
+		return running;
+	}
 
 	bool subscribe(CScriptArray* channels) {
 		if (!channels || channels->GetSize() == 0) {
-			set_last_error("No channels specified");
+			set_last_error("No channels specified", LAST_ERROR_INVALID_ARGUMENT);
+			report_error();
 			return false;
 		}
 		if (m_running) {
-			set_last_error("Already running");
+			set_last_error("Already running", LAST_ERROR_INVALID_STATE);
+			report_error();
 			return false;
 		}
 		stop(); // In case the last thread ended by itself.
@@ -2508,6 +2550,7 @@ public:
 		asIScriptEngine* engine = ctx->GetEngine();
 		asITypeInfo* arrayType = engine->GetTypeInfoByDecl("array<string>");
 		CScriptArray* result = CScriptArray::Create(arrayType);
+		report_error();
 		Mutex::ScopedLock lock(m_mutex);
 		auto it = m_messages.find(channel);
 		if (it != m_messages.end()) {
@@ -2521,6 +2564,7 @@ public:
 	}
 
 	bool has_messages(const std::string& channel) {
+		report_error();
 		Mutex::ScopedLock lock(m_mutex);
 		auto it = m_messages.find(channel);
 		return it != m_messages.end() && !it->second.empty();
@@ -2558,11 +2602,11 @@ public:
 				m_messages[channel.value()].push_back(text.value());
 			}
 		} catch (const RedisException& e) {
-			set_last_error(e.message());
+			set_last_error(e.message(), code_from_redis(e.message()));
 		} catch (const Exception& e) {
-			set_last_error(e.displayText());
+			set_last_error(exception_text(e), code_from_exception(e));
 		} catch (...) {
-			set_last_error("Unknown error in subscriber thread");
+			set_last_error("Unknown error in subscriber thread", LAST_ERROR_UNKNOWN);
 		}
 		m_running = false;
 	}
@@ -2801,6 +2845,7 @@ plugin_main(nvgt_plugin_shared* shared) {
 	asITypeInfo* stringType = shared->script_engine->GetTypeInfoByDecl("string");
 	if (stringType)
 		g_string_typeid = stringType->GetTypeId();
+	g_script_engine = shared->script_engine;
 	RegisterRedis(shared->script_engine);
 	return true;
 }
