@@ -53,6 +53,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
     * url_encode always encodes a plus sign as %2B, and url_decode turns a plus sign into a space.
     * parse_email_message reads the recipients. If you add your own and send the message, it also goes to the original ones.
 * World:
+    * Physics shapes and characters with sizes that are not valid numbers, and dynamic bodies without a mass, throw an exception instead of making bodies whose position is not a number.
     * The search_range of the pathfinder is a limit per axis, and parent aware callbacks are asked about every step, so they are called more often.
     * get_3d_distance_circle with two vectors returns the sum of the axes like the version with numbers. The should_run callback of a character controller also applies while it is moving.
     * physics_world throws an exception if max_bodies isn't between 1 and 8388608, and planes are refused for characters and dynamic bodies.
@@ -71,6 +72,8 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 * legacy_sound: sound::pitch_lower_limit is 5 with a sound loaded, which is the lowest pitch that was ever accepted.
 
 ### Added
+* Vehicles for physics_world, with wheels, suspension, an engine and a gearbox. Their engine speed, skidding and the material under each wheel can be used for sounds.
+* Cone, pulley and six axis constraints for physics_world, and convex hull shapes, which are made from a set of points.
 * The website offers the documentation of the last public version by default, and that of the development version at /docs/dev. Each page says which version it documents and links to the other one.
 * The buttons of message boxes have shortcuts on macOS, with the command key, and on Linux, with alt. On Linux they are shown by zenity or kdialog, which Orca can read, if one of them is installed.
 * Constraints for physics_world, which connect bodies as hinges, sliders, ropes and springs, or hold them together. They can have limits and motors, and break under a force of your choice.
@@ -132,6 +135,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 * The reference documents every function, class and property of the engine and its includes with the signature it really has, and the licenses of all libraries that NVGT ships are listed.
 
 ### Fixed
+* The half_height of a capsule shape created with a half height of 0 was wrong.
 * timespan(seconds, microseconds) could read negative numbers wrongly on Linux and macOS.
 * generate_system_fingerprint and generate_system_fingerprint_legacy1 could crash on a Mac without a readable serial number. Their code was rewritten, and their results are the same as before.
 * Bundling:

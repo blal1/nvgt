@@ -11,7 +11,7 @@ The extension in extra/vscode needs to be tried with screen readers, and could t
 The dialogs of macOS, IOS, Linux and Android need a test on real systems with VoiceOver, Orca and TalkBack. On macOS and IOS, `info_box()` shows an editable single-line field with OK and Cancel instead of read-only text with a close button.
 
 ### Physics additions
-* Vehicles, soft bodies, convex hull shapes, and cone, pulley and six-axis constraints are not available yet. They are left out of the executable, so measure their size before adding them.
+* Soft bodies are not available. They would add at least 36 KB to the executable, and have little use without graphics.
 
 ### get_last_error()
 Most functions report why they failed through `get_last_error()` and `get_last_error_text()`. Still missing are `http_server` and `server_socket`, Speech Dispatcher, file dialogs, the other functions of `script_module`, the packs of legacy_sound, and the curl, git and redis plugins. `base64_decode()` should report invalid input.
