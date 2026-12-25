@@ -89,12 +89,14 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 * string_encrypt_authenticated and string_decrypt_authenticated, which detect data that was changed.
 * predelay, repeat_f and repeat_intro in music.nvgt.
 * exponent, number_to_hex_string, list_sound_devices and bgt_weekday in bgt_compat.nvgt.
+* On Linux, tts_voice can list and select the voices of Speech Dispatcher and change their rate, pitch and volume. `speaking` and `speak_wait()` work there as well, and tts_voice connects again if Speech Dispatcher was restarted.
 * audio_ui.nvgt, the recommended successor of form.nvgt. Its controls are objects with properties and callbacks, and it has tabs, groups, undo, dialogs on top of each other, custom controls, and replaceable speech and input. form.nvgt stays for existing scripts.
 * get_key_character, which returns what a key types in the keyboard layout of the user.
 * georadius_places and georadiusbymember_places in the redis plugin.
 * The state and time of audio nodes, the device of audio_engine, the mixer of a mixer or sound, and the volume of microphone are usable as properties. The sender, subject and priority of mail_message and the file_type of ftp_client can be assigned.
 * `nvgt -P script.nvgt` includes the plugins of that script in the as.predefined file.
 * The manual has a cookbook with 21 guides, a page about signing and installing games for macOS and iOS, five more game projects, exercises with solutions, a guide to object oriented programming, a quick reference of the language, a glossary, frequently asked questions and an explanation of error messages. Five of the games are also in extra/samples, and a larger version of a sixth.
+* The reference of the includes covers callbacks, base classes for your own behavior tree nodes, easing functions, plural rules and form_text.
 * extra/samples has two more complete games that need no sound files: platformer, a side scroller with five levels, and harbor, an online world with its servers, client and test. The tests of the sample games are now part of NVGT's own tests.
 * The reference documents every function, class and property of the engine and its includes with the signature it really has, and the licenses of all libraries that NVGT ships are listed.
 

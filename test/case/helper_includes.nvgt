@@ -174,3 +174,9 @@ void test_menu_and_input_form_intro() {
 	assert(form_speech.starts_with("title Dialog\ndescription\nlabel Edit\n"));
 	assert(m.first_letter_navigation);
 }
+
+void test_menu_include_initial_selection() {
+	menu m;
+	m.add_item("first");
+	assert(m.selected_item == -1 and m.selected_item_id == "");
+}

@@ -4,12 +4,6 @@ NVGT is still a relatively young project with many areas that need improvement, 
 ## User facing items
 Items in this section generally affect end-users in some way and are not related directly to the codebase. Items may include classes we intend to add to the engine or areas of the website we wish to improve.
 
-### Documentation
-There has been absolutely loads of work so far put into documenting NVGT's API reference and feature set, but it can always be improved. Any contributions to the docs are welcome.
-
-### Speech Dispatcher and the `tts_voice` object
-On Linux, `tts_voice` can speak through Speech Dispatcher, but only with its default voice and settings. The speechd engine in src/linux.cpp still needs to list and select voices, to provide the ranges for rate, pitch and volume that `tts_voice` converts from its own, and to report when speech has finished so that `speaking` and `speak_wait()` work.
-
 ### VSCode extension and debug adapter
 A plan that has existed for some time is to create a VSCode extension for Angelscript that works with NVGT scripts. The engine can already dump a reference of everything registered in it, see script_dump_engine_configuration and src/as_predefined.cpp, which gives an extension what it needs for symbol lookup and intellisense.
 

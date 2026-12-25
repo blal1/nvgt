@@ -204,7 +204,7 @@ class menu {
 	}
 	// Anything beyond this point is only used internally by this class.
 	private int f_list, f_ok, f_cancel; // form controls
-	private int last_selected_index;
+	private int last_selected_index = -1;
 	private string last_selected_id;
 	// Simple sound management
 	#if plugin_legacy_sound
