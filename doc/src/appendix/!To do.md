@@ -7,9 +7,6 @@ Items in this section generally affect end-users in some way and are not related
 ### Documentation
 There has been absolutely loads of work so far put into documenting NVGT's API reference and feature set, but it can always be improved. Any contributions to the docs are welcome.
 
-### Example games
-There are a few samples in extra/samples, but we still need full runnable projects that can help get people started with NVGT, not just snippets for the docs. They should range from basic card game to small platformer to online client where people can walk around. We are limited to a public domain sound catalog for these.
-
 ### Speech Dispatcher and the `tts_voice` object
 On Linux, `tts_voice` can speak through Speech Dispatcher, but only with its default voice and settings. The speechd engine in src/linux.cpp still needs to list and select voices, to provide the ranges for rate, pitch and volume that `tts_voice` converts from its own, and to report when speech has finished so that `speaking` and `speak_wait()` work.
 

@@ -92,7 +92,8 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 * georadius_places and georadiusbymember_places in the redis plugin.
 * The state and time of audio nodes, the device of audio_engine, the mixer of a mixer or sound, and the volume of microphone are usable as properties. The sender, subject and priority of mail_message and the file_type of ftp_client can be assigned.
 * `nvgt -P script.nvgt` includes the plugins of that script in the as.predefined file.
-* The manual has a cookbook with 21 guides, a page about signing and installing games for macOS and iOS, five more game projects, exercises with solutions, a guide to object oriented programming, a quick reference of the language, a glossary, frequently asked questions and an explanation of error messages. Four of the games are also in extra/samples.
+* The manual has a cookbook with 21 guides, a page about signing and installing games for macOS and iOS, five more game projects, exercises with solutions, a guide to object oriented programming, a quick reference of the language, a glossary, frequently asked questions and an explanation of error messages. Five of the games are also in extra/samples, and a larger version of a sixth.
+* extra/samples has two more complete games that need no sound files: platformer, a side scroller with five levels, and harbor, an online world with its servers, client and test. The tests of the sample games are now part of NVGT's own tests.
 * The reference documents every function, class and property of the engine and its includes with the signature it really has, and the licenses of all libraries that NVGT ships are listed.
 
 ### Fixed
