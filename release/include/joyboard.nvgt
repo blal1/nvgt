@@ -158,6 +158,9 @@ const string[] JOYBOARD_SHIFT_NUMBERS = {"!", "@", "#", "$", "%", "^", "&", "*",
 const string JOYBOARD_PUNCT_KEYS    = "-=[];',./\\";
 const string JOYBOARD_PUNCT_SHIFTED = "_+{}:\"<>?|";
 
+// Called each time run() checks for input, so that the game can go on. Return false to close the keyboard as if the user cancelled.
+funcdef bool joyboard_callback(joyboard@ keyboard);
+
 class joyboard {
 	// Layout to display. Assign a JOYBOARD_* constant or a custom 2D array before calling run().
 	string[][] layout;
@@ -172,6 +175,8 @@ class joyboard {
 	// Maximum number of bytes the buffer may hold. 0 = unlimited.
 	// For ASCII-only input this equals character count. For Unicode, size accented chars as 2 bytes.
 	int max_length;
+	// Optional function to call while the keyboard is open, for example to keep a network connection alive.
+	joyboard_callback@ callback;
 
 	joyboard() {
 		layout = JOYBOARD_QWERTY;
@@ -212,6 +217,7 @@ class joyboard {
 		speak_key(cur_row, cur_col, shift_active, caps_lock);
 
 		while (true) {
+			if (@callback != null and !callback(this)) return "";
 			bool move_left = false, move_right = false, move_up = false, move_down = false;
 			bool cursor_left = false, cursor_right = false;
 			bool do_select = false, do_backspace = false, do_cancel = false;

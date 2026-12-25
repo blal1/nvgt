@@ -81,3 +81,13 @@ void test_joyboard_navigation() {
 	result = kb.play({KEY_LEFT, KEY_UP, KEY_ESCAPE});
 	assert(kb.spoken == "[7][7][7]", kb.spoken);
 }
+
+int joyboard_callback_count = 0;
+bool joyboard_test_callback(joyboard@ kb) { return ++joyboard_callback_count < 3; }
+void test_joyboard_callback() {
+	clipboard_get_text();
+	joyboard_tester kb;
+	@kb.callback = joyboard_test_callback;
+	assert(kb.play({}, "text") == "", "a callback that returns false should cancel");
+	assert(joyboard_callback_count == 3, "the callback should run at every iteration, got " + joyboard_callback_count);
+}

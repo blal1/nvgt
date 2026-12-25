@@ -60,4 +60,6 @@ Connect notes with an & sign to play them at the same time, so that C&E&G is a C
 The notes can have different lengths. The & only makes sure that they start together, and what follows the chord starts once the last note of it is over, even if other notes of the chord are longer. In "l1C&E&G&>l8CDEFGAG4", a chord that lasts for a whole note is held while a melody is played above it.
 
 ## Several voices
-Each call to `add_channel()` adds a voice that starts at the beginning of the music, and all of them are played together. Many notes at once can exceed the maximum level and distort, so lower the volume with the v command if you use chords or several channels.
+Each call to `add_channel()` adds a voice that starts at the beginning of the music, and all of them are played together. Voices with the same tempo stay together, however short their notes are.
+
+Many notes at once can exceed the maximum level and distort, so lower the volume with the v command if you use chords or several channels.

@@ -17,6 +17,7 @@ int transpose;
 tone_synth synth;
 string channel_input;
 int channel_count;
+double channel_time; // Exact position in the current channel in milliseconds, because the synth only accepts whole ones.
 
 soundtrack() {
 channel_count = 0;
@@ -34,6 +35,7 @@ release = 1;
 transpose = 0;
 channel_count++;
 synth.seek(0);
+channel_time = 0;
 uint cursor = process_commands(commands, 0);
 if(cursor < commands.length()) {
 signal_error("End of string expected", cursor);
@@ -130,6 +132,11 @@ signal_error("Length " + default_length + " is invalid. Valid lengths are 1-64",
 return cursor;
 }
 
+void advance(double ms) {
+channel_time += ms;
+synth.rest_ms(int(channel_time + 0.5) - synth.position_ms);
+}
+
 uint cmd_p(string channel_input, uint cursor) {
 cursor++; // Skip the p
 int pause_length;
@@ -140,7 +147,7 @@ signal_error("Length " + pause_length + " is invalid. Valid lengths are 1-64", n
 }
 double beats = 4.0 / pause_length;
 double ms = (60000.0 / tempo) * beats;
-synth.rest_ms(ms);
+advance(ms);
 return cursor;
 }
 
@@ -182,7 +189,7 @@ if(cursor < channel_input.length() && channel_input[cursor] == "&") {
 cursor++; // The next note belongs to the same chord, so it starts at the same time as this one.
 }
 else {
-synth.rest_ms(ms);
+advance(ms);
 }
 return cursor;
 }

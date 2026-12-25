@@ -1,0 +1,32 @@
+// Tests for soundtrack.nvgt, music.nvgt and input_forms.nvgt that need neither a sound device nor a window.
+#include "input_forms.nvgt"
+#include "music.nvgt"
+#include "soundtrack.nvgt"
+
+void test_soundtrack_keeps_time() { // The length of each note was once cut to whole milliseconds, so that channels with short notes ran ahead of the others.
+	soundtrack s;
+	string notes = "t130l16";
+	for (uint i = 0; i < 64; i++) notes += "C";
+	s.add_channel(notes);
+	assert(abs(s.synth.position_ms - 7385) <= 1, "64 sixteenth notes at 130 bpm last 7384.6 ms, got " + s.synth.position_ms);
+	s.add_channel("t130p1p1p1p1");
+	assert(abs(s.synth.position_ms - 7385) <= 1, "a second channel should start again from the beginning, got " + s.synth.position_ms);
+}
+void test_music_upcoming_filename() { // The track that is fading out was once reported as the upcoming one.
+	music_manager m;
+	music_track first("first.ogg", m), second("second.ogg", m);
+	@m.main_track = first;
+	@m.next_track = second;
+	m.next_play = ticks() + 1000;
+	assert(m.upcoming_filename == "second.ogg", m.upcoming_filename);
+	m.switch_tracks();
+	assert(m.playing_filename == "second.ogg" and m.upcoming_filename == "", "nothing is upcoming after the switch, got " + m.upcoming_filename);
+}
+void test_input_form_disallowed_description() { // The explanation was once only set by calling set_disallowed_chars on the field.
+	input_form f("test");
+	f.char_disallowed_description = "not here";
+	assert(f.add_text_field("name", "name", "", false, false, "/"));
+	text_field@ field = cast<text_field>(f.fields[0]);
+	assert(field.disallowed_chars == "/" and !field.only_use_disallowed_chars);
+	assert(field.char_disallowed_description == "not here", field.char_disallowed_description);
+}

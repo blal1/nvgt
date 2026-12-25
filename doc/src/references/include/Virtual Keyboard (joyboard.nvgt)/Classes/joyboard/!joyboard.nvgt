@@ -8,6 +8,7 @@
 		* joystick@ stick: the controller to listen to, set by `configure_joystick`.
 		* int stick_threshold = 8000: how far a stick must be from its center to count as a movement, up to 32767.
 		* int max_length = 0: the most bytes that can be typed, or 0 for no limit.
+		* joyboard_callback@ callback: a function `bool name(joyboard@ keyboard)` that is called each time the keyboard checks for input, about every 5 milliseconds, so that the game can go on. Return false to close the keyboard. Null by default.
 	## Remarks:
 		Everything is spoken with `screen_reader_speak`. To speak in another way, inherit from this class and override its `void speak(const string&in text)` method.
 */

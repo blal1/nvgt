@@ -10,8 +10,6 @@
  * 3. This notice may not be removed or altered from any source distribution.
 */
 
-// Easing functions turn the part of the time that has passed, from 0 to 1, into the part of the change that has been made.
-
 funcdef void task_callback(scheduled_task@ task);
 funcdef bool task_condition(scheduled_task@ task);
 enum task_state { TASK_WAITING, TASK_FINISHED, TASK_CANCELLED }

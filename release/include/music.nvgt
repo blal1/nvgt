@@ -332,7 +332,7 @@ class music_manager {
 		return "";
 	}
 	string get_upcoming_filename() const property {
-		if (@next_track != null) return next_track.intro_end > 0? next_track.intro_filename : next_track.main_filename;
+		if (next_play > 0 and @next_track != null) return next_track.intro_end > 0? next_track.intro_filename : next_track.main_filename;
 		return "";
 	}
 	void switch_tracks() {

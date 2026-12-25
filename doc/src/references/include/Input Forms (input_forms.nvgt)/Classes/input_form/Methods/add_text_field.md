@@ -17,7 +17,9 @@ bool: true if the field was added.
 ## Remarks:
 The result is a string.
 
-A required field only has to contain something, spaces are enough. For multiline text, a minimum or maximum length, or a list of allowed characters, create a `text_field` object yourself.
+A required field only has to contain something, spaces are enough. When the user types one of the characters in disallowed_chars, it is refused and the form's `char_disallowed_description` is spoken. Set that property before you add the field to change the message.
+
+For multiline text, a minimum or maximum length, or a list of allowed characters, create a `text_field` object yourself.
 
 ## Example
 ```NVGT

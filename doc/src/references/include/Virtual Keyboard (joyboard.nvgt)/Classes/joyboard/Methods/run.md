@@ -11,4 +11,4 @@ Show the keyboard and wait until the player confirms or cancels.
 `string`: The typed text, or an empty string if the player cancelled or confirmed without any text.
 
 ## Remarks:
-This also returns an empty string at once if the layout has no rows. No other code of your game runs until the method returns.
+This also returns an empty string at once if the layout has no rows. No other code of your game runs until the method returns, except the function in the `callback` property. If that returns false, the keyboard closes as if the player had cancelled.

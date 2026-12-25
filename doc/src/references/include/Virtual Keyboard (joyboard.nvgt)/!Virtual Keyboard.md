@@ -16,7 +16,7 @@ The simplest way to use this include is the `joyboard_run` function, which only 
 
 A window must have been shown with `show_window`, otherwise no input is received.
 
-The include works on all platforms and needs no plugin. `joyboard_run()` and `run()` wait until the player is done, so nothing else happens in your game meanwhile. Call them in the main thread.
+The include works on all platforms and needs no plugin. `joyboard_run()` and `run()` wait until the player is done. Call them in the main thread. If something has to go on in your game meanwhile, such as a network connection, set the `callback` property of a `joyboard` object.
 
 ## Example
 ```NVGT

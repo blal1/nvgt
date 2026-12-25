@@ -10,8 +10,6 @@
  * 3. This notice may not be removed or altered from any source distribution.
 */
 
-// Easing functions turn the part of the time that has passed, from 0 to 1, into the part of the change that has been made.
-
 // Returns the name of the plural form that a language uses for a number: zero, one, two, few, many or other.
 funcdef string plural_rule(double n);
 string plural_rule_other(double n) { return "other"; }

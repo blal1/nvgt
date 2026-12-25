@@ -10,8 +10,6 @@
  * 3. This notice may not be removed or altered from any source distribution.
 */
 
-// Easing functions turn the part of the time that has passed, from 0 to 1, into the part of the change that has been made.
-
 // Changes data saved by one version of the game to what the next version expects. Returns false if that isn't possible.
 funcdef bool save_game_migration(dictionary@ data);
 enum save_game_error { SAVE_GAME_OK, SAVE_GAME_BAD_SLOT, SAVE_GAME_NOT_FOUND, SAVE_GAME_DAMAGED, SAVE_GAME_WRONG_KEY, SAVE_GAME_TOO_NEW, SAVE_GAME_MIGRATION_FAILED, SAVE_GAME_WRITE_FAILED }

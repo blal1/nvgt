@@ -10,8 +10,6 @@
  * 3. This notice may not be removed or altered from any source distribution.
 */
 
-// Easing functions turn the part of the time that has passed, from 0 to 1, into the part of the change that has been made.
-
 enum behavior_status { BEHAVIOR_SUCCESS, BEHAVIOR_FAILURE, BEHAVIOR_RUNNING }
 funcdef behavior_status behavior_action_callback(dictionary@ data);
 funcdef bool behavior_condition_callback(dictionary@ data);
