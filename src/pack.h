@@ -51,7 +51,7 @@ public:
 	~pack();
 	inline const pack_interface* make_immutable() const override { return new pack(*this); }
 	inline const pack_interface* get_mutable() const override { if (mutable_ptr) mutable_ptr->duplicate(); return mutable_ptr; }
-	bool create(const std::string& filename, const std::string& key = "");
+	bool create(const std::string& filename, const std::string& key = "", bool key_is_password = false);
 	bool open(const std::string& filename, const std::string& key = "", uint64_t pack_offset = 0, uint64_t pack_size = 0);
 
 	bool close();

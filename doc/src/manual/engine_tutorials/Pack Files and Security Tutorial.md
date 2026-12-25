@@ -249,6 +249,8 @@ Here is what the encryption does exactly. The contents and the names of the file
 * It doesn't make a short key strong. The hash is quick to compute, so a program can try many words. This is why the key should be long and random.
 * It doesn't detect modifications. If somebody changes some bytes of the pack, they are decrypted into other bytes and nothing tells you.
 
+If the key has to be a password, for example because the players type it to open a bonus pack, pass true as the third argument: `p.create("bonus.dat", password, true)`. The key is then derived from the password in a way that is slow on purpose, so trying many words takes very long. The open method recognizes such a pack by itself. For a long random key that is stored in the game, this has no advantage.
+
 ## The key is in your game
 
 Your game must be able to open the pack without asking anything to the player. So the key is in the game, and the game is on the computer of the player. Somebody with the right tools can find it, or can simply wait until your game has decrypted a sound and copy it from memory. The sounds can also be recorded while they are played.

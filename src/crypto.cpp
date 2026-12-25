@@ -270,12 +270,14 @@ chacha_ostreambuf::chacha_ostreambuf(std::ostream &sink, const std::string &key,
 		throw std::invalid_argument("Key must not be blank.");
 	if (nonce.length() != nonce_length)
 		throw std::invalid_argument("Incorrect nonce length.");
-	// Todo discuss this with people. Blake2B is not appropriate for key derivation because it's fast, but for a game that needs to load thousands of assets in seconds, we can't really afford something like Argon2 either. We should probably decide on a default function and expose it in nvgt_config.h for commercial devs to customize.
+	// Blake2b is fast and thus not appropriate for passwords, but a game may load thousands of assets in seconds. Where a password is used, the caller passes a key derived from it with Argon2id, as pack::create does.
 	crypto_blake2b(this->key, 32, (uint8_t *)key.data(), key.size());
 	memcpy(this->nonce, nonce.data(), 24);
 	keystream_pos = 0;
 	// Put the nonce directly into the sink in cleartext.
 	sink.write((const char *)this->nonce, nonce_length);
+	sink_offset = sink.tellp();
+	if (sink_offset < nonce_length) sink_offset = nonce_length; // The sink can't tell its position.
 	// Encrypt the magic asset identifier:
 	sputn((const char *)&chacha_iostream_magic, sizeof(chacha_iostream_magic));
 
@@ -317,7 +319,7 @@ std::streampos chacha_ostreambuf::seekoff(std::streamoff off, std::ios_base::see
 	// Support 0 cur to enable tellp().
 	if (dir == std::ios_base::cur && off == 0)
 
-		return sink->tellp() + std::streampos(in_avail() - nonce_length);
+		return sink->tellp() + std::streampos(in_avail() - sink_offset);
 	if (dir == std::ios_base::beg && off == 0)
 		return seekpos(0);
 	return -1;
@@ -328,7 +330,7 @@ std::streampos chacha_ostreambuf::seekpos(std::streampos pos, std::ios_base::ope
 		return -1;
 	this->sync();
 	// Seek the sink back to just after the nonce:
-	sink->seekp(nonce_length);
+	sink->seekp(sink_offset);
 	// Now rewrite the magic and reset the counter.
 	counter = 0;
 	keystream_pos = 0;
@@ -343,7 +345,7 @@ chacha_istreambuf::chacha_istreambuf(std::istream &source, const std::string &ke
 	if (key.empty())
 		throw std::invalid_argument("Key cannot be blank.");
 
-	// Todo discuss this with people. Blake2B is not appropriate for key derivation because it's fast, but for a game that needs to load thousands of assets in seconds, we can't really afford something like Argon2 either. We should probably decide on a default function and expose it in nvgt_config.h for commercial devs to customize.
+	// Blake2b is fast and thus not appropriate for passwords, but a game may load thousands of assets in seconds. Where a password is used, the caller passes a key derived from it with Argon2id, as pack::create does.
 	crypto_blake2b(this->key, 32, (uint8_t *)key.data(), key.size());
 
 	// Consume the nonce directly from the source.

@@ -34,6 +34,11 @@
 bool find_embedded_pack(std::string& filename, uint64_t& file_offset, uint64_t& file_size);
 static const int header_size = 64;
 static const uint32_t magic = 0xDadFaded;
+// A pack whose key is a password begins with this mark, the memory in KiB and the passes for Argon2id as 32 bit integers and the salt, none of which are secret. After that it is the same as any other encrypted pack.
+static const std::string password_magic = "NVGTPKPW";
+static const int password_salt_size = 16, password_header_size = 32;
+static const uint32_t password_memory = 19456, password_passes = 2; // As recommended by OWASP.
+static const uint32_t password_max_memory = 256 * 1024, password_max_passes = 16; // For reading, so that a modified pack can't keep the game busy for minutes.
 
 struct pack::toc_entry {
 	std::string filename; // Must be UTF-8.
@@ -286,12 +291,27 @@ pack::~pack() {
 	if (mutable_ptr) mutable_ptr->release();
 	close();
 }
-bool pack::create(const std::string& filename, const std::string& key) {
+bool pack::create(const std::string& filename, const std::string& key, bool key_is_password) {
 	close();
+	if (key_is_password && key.empty()) return false; // Otherwise the pack would silently not be encrypted.
 	sdl_file_output_stream* file = NULL;
 	try {
 		file = new sdl_file_output_stream(filename);
-		write = std::make_shared<write_mode_internals>(*file, key);
+		std::string actual_key = key;
+		if (key_is_password) {
+			std::string salt = random_bytes(password_salt_size);
+			if (salt.empty()) {
+				delete file;
+				return false;
+			}
+			actual_key = password_derive_key(key, salt, 32, password_memory, password_passes);
+			Poco::BinaryWriter writer(*file, Poco::BinaryWriter::LITTLE_ENDIAN_BYTE_ORDER);
+			writer.writeRaw(password_magic);
+			writer << password_memory << password_passes;
+			writer.writeRaw(salt);
+			writer.flush();
+		}
+		write = std::make_shared<write_mode_internals>(*file, actual_key);
 	} catch (std::exception&) {
 		// Don't delete here; internals may have chained several mutations onto the stream before it failed, so trust that it cleaned up.
 		return false;
@@ -300,20 +320,52 @@ bool pack::create(const std::string& filename, const std::string& key) {
 	open_mode = OPEN_WRITE;
 	return true;
 }
+// If the pack at the given position was created with a password, replaces it with the actual key and skips the header. Returns false if the header is damaged.
+static bool read_password_header(std::istream& file, std::string& key, uint64_t& pack_offset, uint64_t& pack_size) {
+	if (key.empty()) return true;
+	char mark[8] = {0};
+	file.seekg(pack_offset);
+	file.read(mark, sizeof(mark));
+	bool found = file.gcount() == sizeof(mark) && password_magic.compare(0, std::string::npos, mark, sizeof(mark)) == 0;
+	if (found) {
+		uint32_t memory = 0, passes = 0;
+		std::string salt;
+		Poco::BinaryReader reader(file, Poco::BinaryReader::LITTLE_ENDIAN_BYTE_ORDER);
+		reader >> memory >> passes;
+		reader.readRaw(password_salt_size, salt);
+		if (!file.good() || memory < 8 || memory > password_max_memory || passes < 1 || passes > password_max_passes) return false;
+		if (!pack_size) {
+			file.seekg(0, std::ios::end);
+			pack_size = uint64_t(file.tellg()) - pack_offset;
+		}
+		if (pack_size <= password_header_size) return false;
+		key = password_derive_key(key, salt, 32, memory, passes);
+		pack_offset += password_header_size;
+		pack_size -= password_header_size;
+	}
+	file.clear();
+	file.seekg(0);
+	return true;
+}
 bool pack::open(const std::string& filename, const std::string& key, uint64_t pack_offset, uint64_t pack_size) {
 	close();
 	std::string pack_filename = filename;
 	if (!pack_size) find_embedded_pack(pack_filename, pack_offset, pack_size);
+	std::string actual_key = key;
 	sdl_file_input_stream* file = NULL;
 	try {
 		file = new sdl_file_input_stream(pack_filename);
-		read = std::make_shared<read_mode_internals>(*file, key, pack_offset, pack_size);
+		if (!read_password_header(*file, actual_key, pack_offset, pack_size)) {
+			delete file;
+			return false;
+		}
+		read = std::make_shared<read_mode_internals>(*file, actual_key, pack_offset, pack_size);
 	} catch (std::exception&) {
 		// Don't delete here; internals may have chained several mutations onto the stream before it failed, so trust that it cleaned up.
 		return false;
 	}
 	set_pack_name(pack_filename);
-	this->key = key;
+	this->key = actual_key;
 	open_mode = OPEN_READ;
 	return true;
 }
@@ -586,7 +638,7 @@ void RegisterScriptPack(asIScriptEngine* engine) {
 	engine->RegisterObjectBehaviour("pack_file", asBEHAVE_RELEASE, "void c()", asMETHODPR(pack, release, () const, void), asCALL_THISCALL);
 	engine->RegisterObjectMethod("pack_file", "pack_interface@ opImplCast()", asFUNCTION((pack_interface::op_cast<pack, pack_interface>)), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("pack_interface", "pack_file@ opCast()", asFUNCTION((pack_interface::op_cast<pack_interface, pack>)), asCALL_CDECL_OBJFIRST);
-	engine->RegisterObjectMethod("pack_file", "bool create(const string &in filename, const string&in key = \"\")", asMETHOD(pack, create), asCALL_THISCALL);
+	engine->RegisterObjectMethod("pack_file", "bool create(const string &in filename, const string&in key = \"\", bool key_is_password = false)", asMETHOD(pack, create), asCALL_THISCALL);
 	engine->RegisterObjectMethod("pack_file", "bool open(const string &in filename, const string &in key = \"\", uint64 pack_offset = 0, uint64 pack_size = 0)", asMETHOD(pack, open), asCALL_THISCALL);
 	engine->RegisterObjectMethod("pack_file", "bool close()", asMETHOD(pack, close), asCALL_THISCALL);
 	engine->RegisterObjectMethod("pack_file", "bool add_file(const string &in filename, const string &in internal_name)", asMETHOD(pack, add_file), asCALL_THISCALL);

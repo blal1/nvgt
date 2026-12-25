@@ -1,19 +1,22 @@
 /**
 	Create a new pack file on disk and open it for writing.
-	bool pack_file::create(const string&in filename, const string&in key = "");
+	bool pack_file::create(const string&in filename, const string&in key = "", bool key_is_password = false);
 	## Arguments:
 		* const string&in filename: the path of the pack file to create.
 		* const string&in key = "": an optional key used to encrypt the pack. If empty, the pack is not encrypted.
+		* bool key_is_password = false: set this to true if the key is a password that a person has chosen or must type.
 	## Returns:
-		bool: true if the pack was created, false otherwise.
+		bool: true if the pack was created, false otherwise, which includes an empty key if key_is_password is true.
 	## Remarks:
 		If a file already exists at the given path, it is replaced. If this object already had a pack open, that pack is closed first.
 		While the pack is open for writing, add files to it with `add_file()`, `add_memory()` or `add_stream()`. The pack is not complete until `close()` is called or the object is destroyed, because that is when its table of contents is written.
 		If you pass a key here, you must pass the same key to `open()` to read the pack later. Here is what this gives you:
 		* Both the contents and the names of the files are encrypted, with the XChaCha20 cipher and a new random nonce for each pack.
-		* The key of the cipher is a single BLAKE2b hash of the string you pass. This is quick to compute, so somebody can try a great number of short passwords. Use a long random string.
+		* The key of the cipher is a single BLAKE2b hash of the string you pass. This is quick to compute, so somebody can try a great number of short passwords. Use a long random string, or set key_is_password to true.
+		* With key_is_password, the key of the cipher is first derived from the password with Argon2id and a random salt, using 19 MiB of memory and two passes. This makes each attempt to guess the password slow. Creating or opening the pack then takes a fraction of a second longer, reading files from it doesn't.
 		* Nothing proves that the pack was not modified. Changing bytes in an encrypted or unencrypted pack is not detected, except in its table of contents, which has a checksum against accidental damage.
-		* The key must be somewhere in your game for it to open the pack. It can be extracted by somebody who takes the time, so don't put anything truly secret in a pack.
+		* Unless the player types it, the key must be somewhere in your game for it to open the pack. It can be extracted by somebody who takes the time, so don't put anything truly secret in a pack.
+		`open()` recognizes by itself how the pack was created. Versions of NVGT before 0.90.0 can't open packs that were created with key_is_password.
 */
 
 // Example:

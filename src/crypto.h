@@ -35,6 +35,7 @@ class chacha_ostreambuf : public Poco::BasicBufferedStreamBuf<char, std::char_tr
 	uint8_t keystream[64]; // Keystream of a partially written block, so a flush in the middle of a block doesn't desync the decryptor.
 	int keystream_pos;
 	uint64_t counter;
+	std::streamoff sink_offset; // Location in the sink after writing the nonce, which isn't always the beginning of the file.
 	bool owns_sink;
 
 public:
@@ -87,4 +88,6 @@ public:
 	virtual std::ostream &own_sink(bool owns = true);
 };
 
+std::string password_derive_key(const std::string& password, const std::string& salt, asUINT length, asUINT memory, asUINT passes);
+std::string random_bytes(asUINT len);
 void RegisterScriptCrypto(asIScriptEngine* engine);

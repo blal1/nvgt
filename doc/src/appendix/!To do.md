@@ -37,10 +37,6 @@ Either we will see if SDL will improve message boxes soon, or switch to somethin
 ### Physics additions
 * Constraints such as hinges, sliders and springs, as well as mesh, height field and compound shapes. These are currently left out of the build on purpose because they add about 500 KB, so consider making them optional.
 
-### Cryptography additions
-* The keys of encrypted packs and assets are derived with Blake2b, which is fast and thus not appropriate for passwords. Scripts can pass the result of password_derive_key instead, but an option to do so in the pack object and when bundling is missing. It must stay optional, and existing files must remain readable.
-
-
 ### Separate documentation for public and development versions
 Each change to the main branch updates both the latest development build on the releases page and the documentation on the website. The website should offer the docs of the last public version as well instead of showing the development version all the time, which is seriously confusing users of the public builds of the engine.
 
