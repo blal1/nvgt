@@ -87,7 +87,7 @@ Ask for abilities rather than systems where you can. `touch.available`, `KEYBOAR
 
 * Write paths with a slash: "sounds/step.ogg". The backslash only works on Windows.
 * Use exactly the capitals of the file name. Windows doesn't care whether you write "Step.ogg" or "step.ogg", and Macs usually don't either. Linux, Android and usually iOS do, and so do the names inside a pack on every system. The easiest rule is to use only small letters, in names and in scripts.
-* Put the sounds in a pack and embed it with `#pragma embed "sounds.dat"`. An embedded pack is opened in the same way everywhere, as `"*sounds.dat"`. Separate files next to the program are fine on computers, but on Android they are inside the .apk file, where playing them doesn't work on every setup.
+* Put the sounds in a pack and embed it with `#pragma embed "sounds.dat"`. An embedded pack is opened in the same way everywhere, as `"*sounds.dat"`. Separate files bundled with `#pragma asset` are found under the same relative path on every system too. On Android they stay inside of the .apk file, which has a few limits, see Compiling your project for distribution.
 
 ### Writing
 

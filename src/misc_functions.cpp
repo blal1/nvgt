@@ -43,6 +43,7 @@
 #include "bl_number_to_words.h"
 #include "obfuscate.h"
 #include "input.h"
+#include "asset_files.h"
 #include "last_error.h"
 #include "misc_functions.h"
 #include <fast_float/fast_float.h>
@@ -51,9 +52,9 @@
 bool ChDir(const std::string& d) {
 	#ifdef _WIN32
 	clear_system_error();
-	if (_chdir(d.c_str()) == 0) return true;
+	if (_chdir(d.c_str()) == 0 || make_asset_directory(d) && _chdir(d.c_str()) == 0) return true;
 	#else
-	if (chdir(d.c_str()) == 0) return true;
+	if (chdir(d.c_str()) == 0 || make_asset_directory(d) && chdir(d.c_str()) == 0) return true;
 	#endif
 	set_last_system_error(get_system_error(), d, "the directory can't be used", LAST_ERROR_NOT_FOUND);
 	return false;

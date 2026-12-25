@@ -59,7 +59,16 @@ Relative paths start at the directory of the main script, and the files keep the
 
 **Put the path in quotes.** They are only necessary if the path contains several spaces in a row or something that looks like a comment, but earlier versions of NVGT also needed them for periods, slashes and hyphens.
 
-Load the files in your script with the same relative path, such as "sounds.dat". On desktop systems and iOS this works in the compiled game as well, because it changes to the directory with its assets when it starts. On Android the assets stay inside the package, and playing sounds from there doesn't work on every setup, so embed a pack there.
+Load the files in your script with the same relative path, such as "sounds.dat". This works in the compiled game as well, because it changes to the directory with its assets when it starts.
+
+On Android the assets stay inside the package, and the game starts in its private directory on the device, where they appear as if they were files. You can play and stream them, open packs, use the `file` class, `file_exists`, `find_files`, `glob` and the other functions of this kind, and enter their directories with `chdir`. There are a few differences:
+* The package can't be changed. If your game writes to a file with the path of an asset, a real file is created in its private directory, and from then on that one is used. Deleting it makes the asset appear again. An asset itself can't be deleted or moved.
+* Capitals matter in the names of assets.
+* The dates of assets are not available.
+* Databases of the sqlite3 plugin, certificate files, and libraries that open files by themselves need a real file. Copy the asset with `file_copy` first, for example into `DIRECTORY_PREFERENCES`.
+* Files with the extensions wav, ogg, opus, mp3, flac, m4a and aac, packs, and other data that hardly gets smaller are stored without compression, so that seeking in them is fast. For any other big file in which you seek, put a dollar sign before the path: `#pragma asset "$world.dat"`.
+
+To try this without a device, put the script alone into an empty directory and run it with the option `-sapp.asset_directory=path`, where path is the directory that contains the assets.
 
 If you prefer to have the sounds inside of the executable, put them in a pack file and use `#pragma embed "sounds.dat"`. An embedded pack is opened by its file name with an asterisk before it, `"*sounds.dat"`. A lone asterisk opens the pack that was embedded first. See the tutorial about pack files for how to create one.
 

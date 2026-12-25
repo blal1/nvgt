@@ -39,6 +39,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include "nvgt_angelscript.h"
+#include "asset_files.h"
 #include "bundling.h"
 #include "compression.h"
 #include "cppmath.h"
@@ -488,6 +489,12 @@ uint32_t GetTimeCallback() {
 // By default, NVGT tries to change the process's current working directory to something sane such as the script or executable's containing folder, the resources directory in a compiled MacOS app etc.
 void auto_chdir() {
 	LayeredConfiguration &config = Application::instance().config();
+	#if defined(__ANDROID__) && defined(NVGT_STUB)
+	const char* storage = SDL_GetAndroidInternalStoragePath(); // The only directory that belongs to the game. SDL also uses it for relative paths.
+	if (storage) set_asset_root(storage);
+	#elif !defined(NVGT_STUB)
+	const string assets = config.has("app.asset_directory") ? Path(Path::forDirectory(config.getString("app.asset_directory"))).makeAbsolute().makeFile().toString() : "";
+	#endif
 	if (config.has("app.no_auto_chdir")) return;
 	try {
 		#ifndef NVGT_STUB
@@ -499,6 +506,11 @@ void auto_chdir() {
 		else ChDir(config.getString("application.dir"));
 		#elif !defined(NVGT_MOBILE)
 		ChDir(config.getString("application.dir"));
+		#elif defined(__ANDROID__)
+		if (storage) ChDir(storage);
+		#endif
+		#ifndef NVGT_STUB
+		if (!assets.empty()) set_asset_root(Path::current(), assets); // Makes a computer behave like Android, to test a game or NVGT itself.
 		#endif
 	} catch (...) {} // If it fails, so be it.
 }

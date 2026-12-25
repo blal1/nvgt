@@ -22,6 +22,7 @@
 #include <Poco/Timestamp.h>
 #include <Poco/UnicodeConverter.h>
 #include <SDL3/SDL.h>
+#include "asset_files.h"
 #include "last_error.h"
 #include "nvgt_angelscript.h" // nvgt's Angelscript implementation needed for get_array_type
 
@@ -57,6 +58,18 @@ bool FNMatch(const std::string& file, const std::string& pattern) {
 #include <dirent.h>
 #endif
 
+// Adds the assets that match the pattern given to find_files or find_directories, returns false if its directory isn't one that contains assets.
+static bool add_matching_assets(CScriptArray* array, const string& path, bool directories) {
+	const size_t slash = path.find_last_of("/\\");
+	const string directory = slash == string::npos ? "./" : path.substr(0, slash + 1), wildcard = slash == string::npos ? path : path.substr(slash + 1);
+	for (const string& name : list_assets(directory, directories)) {
+		if (name[0] == '.' || !FNMatch(name, wildcard) || !find_asset(directory + name)) continue; // The last is false if there is a real one too, which is already in the array.
+		array->InsertLast((void*)&name);
+	}
+	asset_info info;
+	return find_asset(directory, &info) && info.directory;
+}
+
 CScriptArray* FindFiles(const string& path) {
 	// Obtain a pointer to the engine
 	asIScriptContext* ctx = asGetActiveContext();
@@ -75,7 +88,8 @@ CScriptArray* FindFiles(const string& path) {
 	WIN32_FIND_DATAW ffd;
 	HANDLE hFind = FindFirstFileExW(bufUTF16.c_str(), FindExInfoStandard, &ffd, FindExSearchNameMatch, NULL, FIND_FIRST_EX_LARGE_FETCH);
 	if (INVALID_HANDLE_VALUE == hFind) {
-		if (GetLastError() != ERROR_FILE_NOT_FOUND) set_last_system_error(GetLastError(), path); // Otherwise nothing matches, which isn't a failure.
+		const DWORD error = GetLastError();
+		if (!add_matching_assets(array, path, false) && error != ERROR_FILE_NOT_FOUND) set_last_system_error(error, path); // Otherwise nothing matches, which isn't a failure.
 		return array;
 	}
 
@@ -109,7 +123,8 @@ CScriptArray* FindFiles(const string& path) {
 	dirent* ent = 0;
 	DIR* dir = opendir(currentPath.c_str());
 	if (!dir) {
-		set_last_system_error(get_system_error(), currentPath);
+		const int error = get_system_error();
+		if (!add_matching_assets(array, path, false)) set_last_system_error(error, currentPath);
 		return array;
 	}
 	while ((ent = readdir(dir)) != NULL) {
@@ -137,6 +152,7 @@ CScriptArray* FindFiles(const string& path) {
 	closedir(dir);
 	#endif
 
+	add_matching_assets(array, path, false);
 	return array;
 }
 
@@ -158,7 +174,8 @@ CScriptArray* FindDirectories(const string& path) {
 	WIN32_FIND_DATAW ffd;
 	HANDLE hFind = FindFirstFileExW(bufUTF16.c_str(), FindExInfoStandard, &ffd, FindExSearchNameMatch, NULL, FIND_FIRST_EX_LARGE_FETCH);
 	if (INVALID_HANDLE_VALUE == hFind) {
-		if (GetLastError() != ERROR_FILE_NOT_FOUND) set_last_system_error(GetLastError(), path); // Otherwise nothing matches, which isn't a failure.
+		const DWORD error = GetLastError();
+		if (!add_matching_assets(array, path, true) && error != ERROR_FILE_NOT_FOUND) set_last_system_error(error, path); // Otherwise nothing matches, which isn't a failure.
 		return array;
 	}
 
@@ -195,7 +212,8 @@ CScriptArray* FindDirectories(const string& path) {
 	dirent* ent = 0;
 	DIR* dir = opendir(currentPath.c_str());
 	if (!dir) {
-		set_last_system_error(get_system_error(), currentPath);
+		const int error = get_system_error();
+		if (!add_matching_assets(array, path, true)) set_last_system_error(error, currentPath);
 		return array;
 	}
 	while ((ent = readdir(dir)) != NULL) {
@@ -223,6 +241,7 @@ CScriptArray* FindDirectories(const string& path) {
 	closedir(dir);
 	#endif
 
+	add_matching_assets(array, path, true);
 	return array;
 }
 
@@ -232,6 +251,7 @@ CScriptArray* script_glob(const string& pattern, int options) {
 	set<string> files;
 	try {
 		Glob::glob(pattern, files, options);
+		for (const string& path : glob_assets(pattern, options)) if (find_asset(path)) files.insert(path);
 		array->Reserve(files.size());
 		for (const std::string& path : files) array->InsertLast((void*)&path);
 	} catch(Exception& e) { set_last_error(e, pattern); }
@@ -240,8 +260,10 @@ CScriptArray* script_glob(const string& pattern, int options) {
 bool DirectoryExists(const string& path) {
 	try {
 		File f(path);
-		return f.exists() && f.isDirectory();
+		if (f.exists()) return f.isDirectory();
 	} catch(Exception& e) { return false; }
+	asset_info info;
+	return find_asset(path, &info) && info.directory;
 }
 
 bool FileExists(const string& path) {
@@ -252,19 +274,16 @@ bool FileExists(const string& path) {
 
 	// Check if the path exists and is a directory
 	DWORD attrib = GetFileAttributesW(bufUTF16.c_str());
-	if (attrib == INVALID_FILE_ATTRIBUTES || (attrib & FILE_ATTRIBUTE_DIRECTORY))
-		return false;
-	return true;
+	if (attrib != INVALID_FILE_ATTRIBUTES)
+		return (attrib & FILE_ATTRIBUTE_DIRECTORY) == 0;
 	#else
 	// Check if the path exists and is a file
 	struct stat st;
-	if (stat(path.c_str(), &st) == -1)
-		return false;
-	if ((st.st_mode & S_IFDIR) != 0)
-		return false;
-	return true;
+	if (stat(path.c_str(), &st) != -1)
+		return (st.st_mode & S_IFDIR) == 0;
 	#endif
-	return false;
+	asset_info info;
+	return find_asset(path, &info) && !info.directory;
 }
 
 int64_t FileGetSize(const string& path) {
@@ -276,7 +295,10 @@ int64_t FileGetSize(const string& path) {
 	// Get the size of the file
 	WIN32_FILE_ATTRIBUTE_DATA attrs;
 	if (!GetFileAttributesExW(bufUTF16.c_str(), GetFileExInfoStandard, &attrs)) {
-		set_last_system_error(GetLastError(), path);
+		const DWORD error = GetLastError();
+		asset_info info;
+		if (find_asset(path, &info)) return info.size;
+		set_last_system_error(error, path);
 		return -1;
 	}
 	LARGE_INTEGER size;
@@ -287,7 +309,10 @@ int64_t FileGetSize(const string& path) {
 	// Get the size of the file
 	struct stat st;
 	if (stat(path.c_str(), &st) == -1) {
-		set_last_system_error(get_system_error(), path);
+		const int error = get_system_error();
+		asset_info info;
+		if (find_asset(path, &info)) return info.size;
+		set_last_system_error(error, path);
 		return -1;
 	}
 	return int64_t(st.st_size);
@@ -320,7 +345,17 @@ bool FileDelete(const string& path) {
 
 bool FileCopy(const string& source, const string& target, bool overwrite) {
 	try {
+		Path destination(target);
+		if (DirectoryExists(target) || destination.isDirectory()) destination.makeDirectory().setFileName(Path(source).makeFile().getFileName());
+		if (find_asset(source)) {
+			if (!overwrite && File(destination).exists()) throw FileExistsException(destination.toString());
+			prepare_asset_for_writing(destination.toString(), false);
+			if (!copy_asset(source, destination.toString())) throw WriteFileException(SDL_GetError());
+			return true;
+		}
+		prepare_asset_for_writing(target, false);
 		File(source).copyTo(target, !overwrite? File::OPT_FAIL_ON_OVERWRITE : 0);
+		if (File(source).isDirectory() && !copy_asset(source, destination.toString())) throw WriteFileException(SDL_GetError()); // The assets that are in the same directory.
 		return true;
 	} catch(Exception& e) {
 		set_last_error(e, source + " to " + target);
@@ -330,6 +365,7 @@ bool FileCopy(const string& source, const string& target, bool overwrite) {
 
 bool FileMove(const string& source, const string& target, bool overwrite) {
 	try {
+		prepare_asset_for_writing(target, false);
 		File(source).renameTo(target, File::OPT_FAIL_ON_OVERWRITE);
 		return true;
 	} catch(Exception& e) {
@@ -359,7 +395,7 @@ std::string get_preferences_path(const std::string& org, const std::string& app)
 }
 std::string file_get_contents(const std::string& filename) {
 	clear_system_error();
-	SDL_IOStream* stream = SDL_IOFromFile(filename.c_str(), "rb");
+	SDL_IOStream* stream = open_file(filename, "rb");
 	if (!stream) {
 		set_last_sdl_error(filename);
 		return "";
@@ -374,7 +410,7 @@ std::string file_get_contents(const std::string& filename) {
 }
 bool file_put_contents(const std::string& filename, const std::string& contents, bool append) {
 	clear_system_error();
-	SDL_IOStream* stream = SDL_IOFromFile(filename.c_str(), append? "ab" : "wb");
+	SDL_IOStream* stream = open_file(filename, append? "ab" : "wb");
 	if (!stream) {
 		set_last_sdl_error(filename);
 		return false;

@@ -12,6 +12,7 @@
 
 #include "graphics.h"
 #include "UI.h"
+#include "asset_files.h"
 #include "nvgt_plugin.h"
 #include <memory>
 #include <sstream>
@@ -146,9 +147,9 @@ unsigned int graphics_texture::get_blend_mode() const {
 
 text_font::text_font(const std::string& name, float size, unsigned int initial_style) : _font(nullptr), _refcount(1) {
 	TTF_Init();
-	std::string path = get_font_path(name);
+	const std::string found = get_font_path(name), path = get_sdl_read_path(found);
 	_font = TTF_OpenFont(path.c_str(), size);
-	if (_font && path != name) select_collection_face(path, name, size);
+	if (_font && found != name) select_collection_face(path, name, size);
 	if (_font && initial_style != TTF_STYLE_NORMAL) TTF_SetFontStyle(_font, (TTF_FontStyleFlags)initial_style);
 }
 

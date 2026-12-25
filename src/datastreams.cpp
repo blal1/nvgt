@@ -46,6 +46,7 @@
 #include <sstream>
 #include <string>
 #include "datastreams.h"
+#include "asset_files.h"
 #include "last_error.h"
 #include "nvgt.h"          // subsystems.
 #include "crypto.h" //Custom asset encryption stream.
@@ -61,7 +62,7 @@ void sdl_file_stream_buf::open(const std::string& path, const std::string& mode)
 	_owns_handle = true;
 	_path = path;
 	clear_system_error();
-	_handle = SDL_IOFromFile(path.c_str(), mode.c_str());
+	_handle = open_file(path, mode);
 	if (!_handle) throw FileException("Cannot open file: " + path, get_sdl_system_error());
 	// Parse the mode string just to the extent that we can disable read or write features on the bidirectional buffer depending on stream type.
 	std::ios::openmode new_mode{};
@@ -1047,6 +1048,8 @@ bool file_stream_open(datastream* ds, const std::string& path, const std::string
 		return false;
 	}
 	try {
+		if (m & std::ios::out) prepare_asset_for_writing(path, (m & std::ios::trunc) == 0);
+		else if (find_asset(path)) return open_new_stream(ds, new sdl_file_input_stream(path), true, false, p_streamargs);
 		return open_new_stream(ds, new script_file_stream(path, m), (m & std::ios::in) != 0, (m & std::ios::out) != 0, p_streamargs);
 	} catch (FileException& e) {
 		set_last_error(e, path);
@@ -1063,7 +1066,9 @@ datastream* file_stream_factory(const std::string& path, const std::string& mode
 }
 uint64_t file_stream_size(datastream* ds) {
 	FileStream* stream = dynamic_cast<FileStream*>(ds->stream());
-	return stream ? stream->size() : 0;
+	if (stream) return stream->size();
+	sdl_file_ios* asset = dynamic_cast<sdl_file_ios*>(ds->stream());
+	return asset ? asset->size() : 0;
 }
 
 // stringstream.

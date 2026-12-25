@@ -20,6 +20,7 @@
 #include <Poco/BinaryReader.h>
 #include <Poco/BinaryWriter.h>
 #include <Poco/Clock.h>
+#include <Poco/DeflatingStream.h>
 #include <Poco/Environment.h>
 #include <Poco/File.h>
 #include <Poco/FileStream.h>
@@ -285,9 +286,27 @@ static void libarchive_extract(const string& arc_path, const string& dest) {
 	archive_read_free(a);
 	archive_write_free(disk);
 }
+// Whether a file of an Android package should be stored as it is. Android can read such a file from any position, but must decompress a compressed one from the beginning each time that something seeks backwards in it. This would be slow for sounds that are streamed and for packs, and compressing these saves next to nothing anyway.
+static bool should_store_asset(const string& path) {
+	static const set<string> formats = {"wav", "ogg", "opus", "mp3", "flac", "m4a", "aac"};
+	if (formats.contains(toLower(Path(path).getExtension()))) return true;
+	// Packs can have any name, and encrypted ones have nothing that identifies them, but as with any data that is encrypted or already compressed, a part of it doesn't get smaller.
+	FileInputStream file(path);
+	string sample(65536, 0);
+	file.read(&sample[0], sample.size());
+	sample.resize(file.gcount());
+	if (sample.size() < 4096) return false; // Seeking in small files doesn't take long.
+	if (sample.starts_with("\xed\xad\xdf\xda")) return true; // A pack that isn't encrypted.
+	ostringstream compressed;
+	DeflatingOutputStream deflater(compressed, DeflatingStreamBuf::STREAM_ZLIB, 6);
+	deflater << sample;
+	deflater.close();
+	return compressed.str().size() > sample.size() * 9 / 10;
+}
 // Recursively add all files in disk_dir to an open libarchive write handle.
 // arc_prefix: path prefix in archive (empty for root). exec_paths: archive paths that should get 0755.
 // store_paths: archive paths that should be stored without compression (zip only). zip: true if format is zip.
+// asset_prefix: files whose archive path begins with this are also stored if that is better for reading them on Android.
 static void archive_check(struct archive* a, la_ssize_t result) {
 	if (result >= ARCHIVE_WARN) return;
 	const char* err = archive_error_string(a);
@@ -295,7 +314,7 @@ static void archive_check(struct archive* a, la_ssize_t result) {
 	archive_write_free(a);
 	throw Poco::FileException(message);
 }
-static void archive_write_dir(struct archive* a, const string& disk_dir, const string& arc_prefix, const set<string>& exec_paths, const set<string>& store_paths, bool zip, bool store = false) {
+static void archive_write_dir(struct archive* a, const string& disk_dir, const string& arc_prefix, const set<string>& exec_paths, const set<string>& store_paths, bool zip, bool store = false, const string& asset_prefix = "") {
 	vector<File> entries;
 	File(disk_dir).list(entries);
 	for (const File& f : entries) {
@@ -311,10 +330,10 @@ static void archive_write_dir(struct archive* a, const string& disk_dir, const s
 			const int result = archive_write_header(a, e);
 			archive_entry_free(e);
 			archive_check(a, result);
-			archive_write_dir(a, f.path(), arc, exec_paths, store_paths, zip, store || store_paths.count(arc));
+			archive_write_dir(a, f.path(), arc, exec_paths, store_paths, zip, store || store_paths.count(arc), asset_prefix);
 		} else {
 			if (zip) {
-				if (store || store_paths.count(arc)) archive_write_zip_set_compression_store(a);
+				if (store || store_paths.count(arc) || !asset_prefix.empty() && arc.starts_with(asset_prefix) && should_store_asset(f.path())) archive_write_zip_set_compression_store(a);
 				else archive_write_zip_set_compression_deflate(a);
 			}
 			archive_entry_set_filetype(e, AE_IFREG);
@@ -1136,7 +1155,7 @@ protected:
 		archive_write_set_format_zip(apk_arc);
 		archive_write_zip_set_compression_deflate(apk_arc);
 		archive_write_open_filename(apk_arc, zip_out_location.path());
-		archive_write_dir(apk_arc, workplace.path(), "", {}, apk_store_arcs, true);
+		archive_write_dir(apk_arc, workplace.path(), "", {}, apk_store_arcs, true, false, "assets/");
 		archive_check(apk_arc, archive_write_close(apk_arc));
 		archive_write_free(apk_arc);
 		// Now we need to align the zip file we just created using the Android sdk's zipalign tool, this will also be responsible for creating our final actual output file as it's the last operation that cannot be performed in place.

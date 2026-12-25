@@ -1,0 +1,98 @@
+// Started by asset_files.nvgt with its assets in its own directory, as on a computer, and then with assets that are elsewhere, as in an Android package. It must not notice the difference.
+#pragma console
+string sorted(string[]@ list) {
+	for (uint i = 0; i < list.length(); i++) list[i].replace_this("\\", "/");
+	list.sort_ascending();
+	return join(list, " ");
+}
+void check(bool result, const string&in what) {
+	if (!result) throw(what);
+}
+void check_files() {
+	check(file_exists("sounds/one.ogg") and file_exists("./sounds/../sounds//one.ogg") and file_exists(cwdir() + "/sounds/one.ogg"), "file_exists");
+	check(!file_exists("sounds") and !file_exists("sounds/none.ogg") and !file_exists("../sounds/one.ogg") and !file_exists("sounds/one.ogg/x"), "file_exists of what isn't a file");
+	check(directory_exists("sounds") and directory_exists("sounds/deep/") and !directory_exists("sounds/one.ogg") and !directory_exists("nothing"), "directory_exists");
+	check(file_get_size("text.txt") == 11 and file_get_size("nothing.txt") == -1, "file_get_size");
+	check(file_get_contents("text.txt") == "hello world" and file_get_contents("sounds/déép/中.txt") == "unicode", "file_get_contents");
+	check(sorted(find_files("sounds/*.ogg")) == "one.ogg points.ogg", "find_files " + sorted(find_files("sounds/*.ogg")));
+	check(sorted(find_files("sounds/*")) == "note.txt one.ogg points.ogg", "find_files of everything");
+	check(sorted(find_directories("sounds/*")) == "deep déép" and sorted(find_directories("s*")) == "sounds", "find_directories");
+	check(sorted(find_files("*.txt")) == "text.txt" and find_files("nothing/*").length() == 0, "find_files in the root");
+	check(sorted(glob("sounds/*.ogg")) == "sounds/one.ogg sounds/points.ogg", "glob " + sorted(glob("sounds/*.ogg")));
+	check(sorted(glob("s*/d*/*.txt")) == "sounds/deep/a.txt sounds/déép/中.txt", "glob in several directories " + sorted(glob("s*/d*/*.txt")));
+	check(sorted(glob("sounds/d*")) == "sounds/deep/ sounds/déép/", "glob of directories");
+	check(sorted(glob("SOUNDS/ONE.*", GLOB_CASELESS)).lower() == "sounds/one.ogg", "glob without case");
+	get_last_error();
+	find_files("sounds/*.mp3");
+	check(get_last_error() == 0, "an empty result isn't an error");
+}
+void check_streams() {
+	file f("text.txt", "rb");
+	check(f.active and f.size == 11 and f.read(5) == "hello", "reading a file");
+	f.seek(6);
+	check(f.read() == "world" and f.seek_end(-5) and f.read(1) == "w", "seeking in a file");
+	f.close();
+	check(!f.open("nothing.txt", "rb"), "a file that doesn't exist");
+	pack_file p;
+	check(p.open("data.pack") and p.get_file("b").read() == "second" and p.get_file("a").read() == "first", "a pack");
+	p.close();
+}
+bool is_heard(audio_engine@ e) { // A stream is decoded by another thread, so the first blocks can be silent.
+	timer t;
+	while (t.elapsed < 3000) {
+		float[]@ samples = e.read(512);
+		for (uint i = 0; i < samples.length(); i++) if (abs(samples[i]) > 0.001) return true;
+		wait(2);
+	}
+	return false;
+}
+void check_sound(sound@ s, bool success, const string&in what) {
+	check(success, what);
+	while (!s.load_complete) wait(1);
+	check(s.length > 100, what + ": the length");
+	check(s.play(), what + ": playing");
+	check(is_heard(s.engine), what + ": silence");
+	check(s.seek(0) and s.play(), what + ": seeking back");
+	s.engine.read(1024); // What was mixed before.
+	check(is_heard(s.engine), what + ": silence after seeking");
+	s.close();
+}
+void check_sounds() {
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+	sound@ s = e.sound();
+	check_sound(s, s.load("sounds/one.ogg"), "load");
+	check_sound(s, s.stream("sounds/one.ogg"), "stream");
+	check_sound(s, s.stream("./sounds/points.ogg"), "stream with a dot");
+	check(!s.load("sounds/nothing.ogg") and !s.stream("sounds"), "sounds that don't exist");
+	pack_file p;
+	p.open("sounds.pack");
+	check_sound(s, s.stream("one", p), "stream from a pack");
+}
+void check_changes() {
+	check(file_put_contents("sounds/new.txt", "mine") and file_get_contents("sounds/new.txt") == "mine", "a new file among the assets");
+	check(sorted(find_files("sounds/*.txt")) == "new.txt note.txt", "listing both kinds of files");
+	check(sorted(glob("sounds/*.txt")) == "sounds/new.txt sounds/note.txt", "globbing both kinds of files");
+	check(file_put_contents("text.txt", "!", true) and file_get_contents("text.txt") == "hello world!", "appending");
+	file f("sounds/deep/a.txt", "ab");
+	f.write(" more");
+	f.close();
+	check(file_get_contents("sounds/deep/a.txt") == "deep more" and file_get_size("sounds/deep/a.txt") == 9, "appending with a stream");
+	check(sorted(find_files("sounds/deep/*")) == "a.txt", "a replaced file must only be listed once");
+	check(file_put_contents("text.txt", "new") and file_get_contents("text.txt") == "new", "replacing");
+	check(file_copy("sounds/note.txt", "copy.txt", false) and file_get_contents("copy.txt") == "note", "file_copy");
+	check(!file_copy("sounds/note.txt", "copy.txt", false) and get_last_error() == LAST_ERROR_ALREADY_EXISTS, "file_copy must not overwrite");
+	check(directory_create("copies") and file_copy("sounds", "copies/all", true) and file_get_contents("copies/all/déép/中.txt") == "unicode" and file_get_contents("copies/all/new.txt") == "mine" and file_get_contents("copies/all/deep/a.txt") == "deep more", "file_copy of a directory");
+	check(file_move("copy.txt", "sounds/deep/moved.txt") and file_exists("sounds/deep/moved.txt"), "file_move");
+	check(chdir("sounds") and file_exists("one.ogg") and file_get_contents("note.txt") == "note" and file_exists("../data.pack") and !file_exists("sounds/one.ogg"), "chdir");
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+	sound@ s = e.sound();
+	check_sound(s, s.stream("one.ogg"), "stream after chdir");
+	check(file_put_contents("here.txt", "x") and file_exists("../sounds/here.txt"), "writing after chdir");
+}
+void main() {
+	check_files();
+	check_streams();
+	check_sounds();
+	check_changes();
+	println("no difference");
+}

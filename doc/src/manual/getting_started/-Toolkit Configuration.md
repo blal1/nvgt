@@ -102,6 +102,7 @@ There are 2 kinds of options. Those listed below with a type take a value. The o
 
 #### app
 * callback_mode = boolean: true runs the script with `app_init` and the other callback functions, false with `main`. Without it, NVGT decides from the functions that the script has. The --callbacks and --legacy arguments do the same.
+* asset_directory: treat the files of this directory like the assets in an Android package, to test a game on a computer. They appear in the directory of the script, where a real file with the same path comes first, and are never changed. This only works for scripts that aren't compiled, and not together with no_auto_chdir.
 * no_auto_chdir: don't change to the script's directory when it starts, same as `#pragma no_auto_chdir`.
 
 #### build
@@ -220,7 +221,7 @@ A `#pragma` line in a script gives NVGT an instruction that isn't part of the pr
 ```
 
 ### Available directives
-* `#pragma asset "<path>"`: add a file or directory that the game uses to the bundle. Relative paths start at the directory of the main script. To give it another name in the bundle, write that name after a semicolon: `"data/sounds.dat;sounds.dat"`. A dollar sign before the path, as in `#pragma asset "$music"`, stores it without compression in .zip, .apk and .ipa packages.
+* `#pragma asset "<path>"`: add a file or directory that the game uses to the bundle. Relative paths start at the directory of the main script. To give it another name in the bundle, write that name after a semicolon: `"data/sounds.dat;sounds.dat"`. A dollar sign before the path, as in `#pragma asset "$music"`, stores it without compression in .zip, .apk and .ipa packages. In an .apk, sounds, packs and other data that hardly gets smaller are always stored this way.
 * `#pragma document "<path>"`: the same for files meant for the player to read, such as a manual.
 * `#pragma embed "<packname>"`: put a pack file into the executable itself.
 * `#pragma include "<directory>"`: search for included scripts in this directory as well.

@@ -10,7 +10,7 @@ You should be able to write a simple game already, and know the menus of menu.nv
 
 Phone support is the youngest part of NVGT, so it's fair to say what that means before you plan a big project:
 
-* **Android** is getting quite stable. The recognition of gestures works, but it is still young and needs more testing. Sounds that are bundled as separate files may not be playable from the package on every setup, so put them in a pack that is embedded in the game, as shown below.
+* **Android** is getting quite stable. The recognition of gestures works, but it is still young and needs more testing. Files that are bundled with `#pragma asset` can be used with the same paths as on a computer, but this was only tested with a simulated package and not yet on a device. If you want to rely on what has been used the longest, put your sounds in a pack that is embedded in the game, as shown below.
 * **iOS** is new and has been tested far less than any other platform. In particular gestures, motion sensors, `tts_voice`, recording, and what happens after an interruption such as a phone call still have to be tried on real devices.
 * The programs on this page were compiled, and their rules and gesture assignments were run on a computer with simulated fingers. They weren't tried on a phone.
 
@@ -18,7 +18,7 @@ The To do page in the appendix has the current state. Test on a real device earl
 
 ## From gestures to keys
 
-A touch screen reports fingers: where they are, when they land and when they leave. You could read them yourself with `query_touch_device`, but deciding whether two movements were a swipe or a double tap is harder than it sounds. Two includes do this for you. touch.nvgt knows taps, swipes and long presses. touch_gestures.nvgt builds on it, is more precise, and adds gestures with several fingers, drags, pinches, circles, an on-screen joystick and exploring by touch. This tutorial uses the second one.
+A touch screen reports fingers: where they are, when they land and when they leave. You could read them yourself with `query_touch_device`, but deciding whether two movements were a swipe or a double tap is harder than it sounds. Two includes do this for you. touch.nvgt knows taps, swipes and long presses. touch_gestures.nvgt builds on it, is more precise, and adds gestures with several fingers, drags, pinches, circles, an on-screen joystick, buttons and exploring by touch. This tutorial uses the second one.
 
 The easiest way to use them is to translate gestures to keys. You write a dictionary such as `{{"swipe_left1f", KEY_LEFT}, {"double_tap1f", KEY_RETURN}}`, and when the player swipes left, the game sees the left arrow key being pressed. The name of a gesture ends with the number of fingers and the letter f.
 

@@ -1,0 +1,37 @@
+// Tests that files in an Android package can be used like any others. There is no such package here, so NVGT is told to treat another directory like one.
+void asset_files_create(const string&in dir) {
+	assert(directory_create(dir + "/sounds/deep") and directory_create(dir + "/sounds/déép"));
+	assert(file_put_contents(dir + "/text.txt", "hello world") and file_put_contents(dir + "/sounds/note.txt", "note"));
+	assert(file_put_contents(dir + "/sounds/deep/a.txt", "deep") and file_put_contents(dir + "/sounds/déép/中.txt", "unicode"));
+	assert(file_copy("data/audio/one.ogg", dir + "/sounds/one.ogg", true) and file_copy("data/audio/points.ogg", dir + "/sounds/points.ogg", true));
+	pack_file p;
+	assert(p.create(dir + "/data.pack") and p.add_memory("a", "first") and p.add_memory("b", "second") and p.close());
+	assert(p.create(dir + "/sounds.pack") and p.add_file("data/audio/one.ogg", "one") and p.close());
+}
+string asset_files_run(const string&in script, const string&in assets = "") {
+	string[] args = {SCRIPT_EXECUTABLE, script};
+	if (assets != "") args.insert_at(1, "-sapp.asset_directory=" + assets);
+	process@ p = run(args, PROCESS_CAPTURE);
+	if (@p == null) return "not started";
+	p.wait();
+	return (p.stdout.read() + p.stderr.read()).trim_whitespace();
+}
+void test_asset_files() {
+	if (SCRIPT_COMPILED) return;
+	string dir = cwdir() + "/tmp/asset files";
+	if (directory_exists(dir)) directory_delete(dir);
+	asset_files_create(dir + "/computer");
+	asset_files_create(dir + "/package");
+	assert(directory_create(dir + "/phone"));
+	assert(file_copy("data/assets.nvgt", dir + "/computer/game.nvgt", true) and file_copy("data/assets.nvgt", dir + "/phone/game.nvgt", true));
+	string output = asset_files_run(dir + "/computer/game.nvgt");
+	assert(output == "no difference", "on a computer: " + output);
+	output = asset_files_run(dir + "/phone/game.nvgt");
+	assert(output != "no difference", "the assets must not be found without the option");
+	output = asset_files_run(dir + "/phone/game.nvgt", dir + "/package");
+	assert(output == "no difference", "in a package: " + output);
+	// Everything was written beside the script, and nothing in the package.
+	assert(file_get_contents(dir + "/package/text.txt") == "hello world" and !file_exists(dir + "/package/sounds/new.txt"));
+	assert(file_get_contents(dir + "/phone/text.txt") == "new" and !file_exists(dir + "/phone/sounds/one.ogg"));
+	assert(directory_delete(dir));
+}
