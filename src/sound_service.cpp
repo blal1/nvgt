@@ -442,7 +442,7 @@ std::istream *encryption_filter::wrap(std::istream &source, const directive_t di
 encryption_filter encryption_filter::instance;
 
 // Memory buffer sound service protocol implementation
-static std::atomic<uint64_t> next_memory_id = 0;
+static std::atomic<uint64_t> g_next_memory_id = 0;
 struct memory_args {
 	const void *data;
 	size_t size;
@@ -464,7 +464,7 @@ directive_t memory_protocol::directive(const void *data, size_t size) {
 	std::shared_ptr<memory_args> args = std::make_shared<memory_args>();
 	args->data = data;
 	args->size = size;
-	args->id = next_memory_id++;
+	args->id = g_next_memory_id++;
 	return args;
 }
 const memory_protocol memory_protocol::instance;

@@ -23,7 +23,7 @@
 
 using Vector3 = vector3;
 
-static asIScriptContext* fcallback_ctx = NULL;
+static asIScriptContext* g_callback_ctx = NULL;
 
 Vector3 rotate(const Vector3& p, const Vector3& o, double theta, bool maintain_z = true) {
 	double angle = std::abs((180.0 / M_PI) * theta);
@@ -81,7 +81,7 @@ bool boxes_intersect(float minx1, float maxx1, float miny1, float maxy1, float r
 	return polygons_intersect(p1, p2);
 }
 
-static asITypeInfo* g_MapAreaArrayType = NULL;
+static asITypeInfo* g_map_area_array_type = NULL;
 
 static const int frame_sizes[] = {8192, 256, 32, 0};
 int get_frame_size(float x, float y, float z) {
@@ -116,15 +116,15 @@ bool map_area::is_unfiltered(asIScriptFunction* filter_callback) {
 	bool new_context = ACtx == NULL || ACtx->PushState() < 0;
 	asIScriptContext* ctx = NULL;
 	if (new_context) {
-		if (!fcallback_ctx) fcallback_ctx = g_ScriptEngine->RequestContext();
-		ctx = fcallback_ctx;
+		if (!g_callback_ctx) g_callback_ctx = g_script_engine->RequestContext();
+		ctx = g_callback_ctx;
 	} else ctx = ACtx;
 	bool ret = true;
 	if (!ctx || ctx->Prepare(filter_callback) < 0 || ctx->SetArgObject(0, this) < 0 || ctx->Execute() != asEXECUTION_FINISHED) {
 		if (!new_context && ctx) end_nested_call(ctx, false);
 		return true;
 	}
-	profiler_last_func = NULL;
+	g_profiler_last_func = NULL;
 	ret = ctx->GetReturnByte() != 0;
 	if (!new_context) end_nested_call(ctx, false);
 	return ret;
@@ -346,8 +346,8 @@ void coordinate_map::get_areas(float minx, float maxx, float miny, float maxy, f
 CScriptArray* coordinate_map::get_areas_script(float x, float y, float z, float d, asIScriptFunction* filter_callback, asINT64 flags, asINT64 excluded_flags) {
 	std::vector<map_area*> local_areas;
 	local_areas.reserve(20);
-	if (!g_MapAreaArrayType) g_MapAreaArrayType = g_ScriptEngine->GetTypeInfoByDecl("array<coordinate_map_area@>");
-	CScriptArray* array = CScriptArray::Create(g_MapAreaArrayType);
+	if (!g_map_area_array_type) g_map_area_array_type = g_script_engine->GetTypeInfoByDecl("array<coordinate_map_area@>");
+	CScriptArray* array = CScriptArray::Create(g_map_area_array_type);
 	get_areas(x, x, y, y, z, z, d, local_areas, false, filter_callback, flags, excluded_flags);
 	array->Reserve(local_areas.size());
 	for (int i = 0; i < local_areas.size(); i++) {
@@ -359,8 +359,8 @@ CScriptArray* coordinate_map::get_areas_script(float x, float y, float z, float 
 CScriptArray* coordinate_map::get_areas_in_range_script(float minx, float maxx, float miny, float maxy, float minz, float maxz, float d, asIScriptFunction* filter_callback, asINT64 flags, asINT64 excluded_flags) {
 	std::vector<map_area*> local_areas;
 	local_areas.reserve(20);
-	if (!g_MapAreaArrayType) g_MapAreaArrayType = g_ScriptEngine->GetTypeInfoByDecl("array<coordinate_map_area@>");
-	CScriptArray* array = CScriptArray::Create(g_MapAreaArrayType);
+	if (!g_map_area_array_type) g_map_area_array_type = g_script_engine->GetTypeInfoByDecl("array<coordinate_map_area@>");
+	CScriptArray* array = CScriptArray::Create(g_map_area_array_type);
 	get_areas(minx, maxx, miny, maxy, minz, maxz, d, local_areas, false, filter_callback, flags, excluded_flags);
 	array->Reserve(local_areas.size());
 	for (int i = 0; i < local_areas.size(); i++) {

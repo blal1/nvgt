@@ -35,7 +35,7 @@ double dlerp(double a, double b, double c) { return std::lerp(a, b, c); }
 
 struct floating_point_characteristics;
 
-static std::unique_ptr<floating_point_characteristics> fp_characteristics = nullptr;
+static std::unique_ptr<floating_point_characteristics> g_fp_characteristics = nullptr;
 
 struct floating_point_characteristics {
 	struct {
@@ -71,8 +71,8 @@ struct floating_point_characteristics {
 };
 
 void compute_fp_characteristics() {
-	if (fp_characteristics) return;
-	fp_characteristics = std::make_unique<floating_point_characteristics>();
+	if (g_fp_characteristics) return;
+	g_fp_characteristics = std::make_unique<floating_point_characteristics>();
 	{ // float
 		int i, itemp, iz, j, k, mx, nxres;
 		float a, b, beta, betah, betain, t, temp, temp1, tempa, zero, one, two, y, z;
@@ -91,31 +91,31 @@ void compute_fp_characteristics() {
 			temp = a + b;
 			itemp = static_cast<int>(temp - a);
 		} while (itemp == 0);
-		fp_characteristics->flt.ibeta = itemp;
-		beta = fp_characteristics->flt.ibeta;
-		fp_characteristics->flt.it = 0;
+		g_fp_characteristics->flt.ibeta = itemp;
+		beta = g_fp_characteristics->flt.ibeta;
+		g_fp_characteristics->flt.it = 0;
 		b = one;
 		do {
-			fp_characteristics->flt.it++;
+			g_fp_characteristics->flt.it++;
 			b *= beta;
 			temp = b + one;
 			temp1 = temp - b;
 		} while (temp1 - one == zero);
-		fp_characteristics->flt.irnd = 0;
+		g_fp_characteristics->flt.irnd = 0;
 		betah = beta / two;
 		temp = a + betah;
 		if (temp - a != zero) {
-			fp_characteristics->flt.irnd = 1;
+			g_fp_characteristics->flt.irnd = 1;
 		}
 		tempa = a + beta;
 		temp = tempa + betah;
-		if (fp_characteristics->flt.irnd == 0 && temp - tempa != zero) {
-			fp_characteristics->flt.irnd = 2;
+		if (g_fp_characteristics->flt.irnd == 0 && temp - tempa != zero) {
+			g_fp_characteristics->flt.irnd = 2;
 		}
-		fp_characteristics->flt.negep = fp_characteristics->flt.it + 3;
+		g_fp_characteristics->flt.negep = g_fp_characteristics->flt.it + 3;
 		betain = one / beta;
 		a = one;
-		for (i = 1; i <= fp_characteristics->flt.negep; i++) {
+		for (i = 1; i <= g_fp_characteristics->flt.negep; i++) {
 			a *= betain;
 		}
 		b = a;
@@ -125,11 +125,11 @@ void compute_fp_characteristics() {
 				break;
 			}
 			a *= beta;
-			fp_characteristics->flt.negep--;
+			g_fp_characteristics->flt.negep--;
 		}
-		fp_characteristics->flt.negep = -fp_characteristics->flt.negep;
-		fp_characteristics->flt.epsneg = a;
-		fp_characteristics->flt.machep = -fp_characteristics->flt.it - 3;
+		g_fp_characteristics->flt.negep = -g_fp_characteristics->flt.negep;
+		g_fp_characteristics->flt.epsneg = a;
+		g_fp_characteristics->flt.machep = -g_fp_characteristics->flt.it - 3;
 		a = b;
 		while (true) {
 			temp = one + a;
@@ -137,18 +137,18 @@ void compute_fp_characteristics() {
 				break;
 			}
 			a *= beta;
-			fp_characteristics->flt.machep++;
+			g_fp_characteristics->flt.machep++;
 		}
-		fp_characteristics->flt.eps = a;
-		fp_characteristics->flt.ngrd = 0;
-		temp = one + fp_characteristics->flt.eps;
-		if (fp_characteristics->flt.irnd == 0 && temp * one - one != zero) {
-			fp_characteristics->flt.ngrd = 1;
+		g_fp_characteristics->flt.eps = a;
+		g_fp_characteristics->flt.ngrd = 0;
+		temp = one + g_fp_characteristics->flt.eps;
+		if (g_fp_characteristics->flt.irnd == 0 && temp * one - one != zero) {
+			g_fp_characteristics->flt.ngrd = 1;
 		}
 		i = 0;
 		k = 1;
 		z = betain;
-		t = one + fp_characteristics->flt.eps;
+		t = one + g_fp_characteristics->flt.eps;
 		nxres = 0;
 		while (true) {
 			y = z;
@@ -165,66 +165,66 @@ void compute_fp_characteristics() {
 			i++;
 			k += k;
 		}
-		if (fp_characteristics->flt.ibeta != 10) {
-			fp_characteristics->flt.iexp = i + 1;
+		if (g_fp_characteristics->flt.ibeta != 10) {
+			g_fp_characteristics->flt.iexp = i + 1;
 			mx = k + k;
 		} else {
-			fp_characteristics->flt.iexp = 2;
-			iz = fp_characteristics->flt.ibeta;
+			g_fp_characteristics->flt.iexp = 2;
+			iz = g_fp_characteristics->flt.ibeta;
 			while (k >= iz) {
-				iz *= fp_characteristics->flt.ibeta;
-				fp_characteristics->flt.iexp++;
+				iz *= g_fp_characteristics->flt.ibeta;
+				g_fp_characteristics->flt.iexp++;
 			}
 			mx = iz + iz - 1;
 		}
 		while (true) {
-			fp_characteristics->flt.xmin = y;
+			g_fp_characteristics->flt.xmin = y;
 			y = y * betain;
 			a = y * one;
 			temp = y * t;
-			if (a + a != zero && std::abs(y) < fp_characteristics->flt.xmin) {
+			if (a + a != zero && std::abs(y) < g_fp_characteristics->flt.xmin) {
 				k++;
 				temp1 = temp * betain;
 				if (temp1 * beta == y && temp != y) {
 					nxres = 3;
-					fp_characteristics->flt.xmin = y;
+					g_fp_characteristics->flt.xmin = y;
 					break;
 				}
 			} else {
 				break;
 			}
 		}
-		fp_characteristics->flt.minexp = -k;
-		if (mx <= k + k - 3 && fp_characteristics->flt.ibeta != 10) {
+		g_fp_characteristics->flt.minexp = -k;
+		if (mx <= k + k - 3 && g_fp_characteristics->flt.ibeta != 10) {
 			mx = mx + mx;
-			fp_characteristics->flt.iexp++;
+			g_fp_characteristics->flt.iexp++;
 		}
-		fp_characteristics->flt.maxexp = mx + fp_characteristics->flt.minexp;
-		fp_characteristics->flt.irnd = fp_characteristics->flt.irnd + nxres;
-		if (fp_characteristics->flt.irnd >= 2) {
-			fp_characteristics->flt.maxexp = fp_characteristics->flt.maxexp - 2;
+		g_fp_characteristics->flt.maxexp = mx + g_fp_characteristics->flt.minexp;
+		g_fp_characteristics->flt.irnd = g_fp_characteristics->flt.irnd + nxres;
+		if (g_fp_characteristics->flt.irnd >= 2) {
+			g_fp_characteristics->flt.maxexp = g_fp_characteristics->flt.maxexp - 2;
 		}
-		i = fp_characteristics->flt.maxexp + fp_characteristics->flt.minexp;
-		if (fp_characteristics->flt.ibeta == 2 && i == 0) {
-			fp_characteristics->flt.maxexp = fp_characteristics->flt.maxexp - 1;
+		i = g_fp_characteristics->flt.maxexp + g_fp_characteristics->flt.minexp;
+		if (g_fp_characteristics->flt.ibeta == 2 && i == 0) {
+			g_fp_characteristics->flt.maxexp = g_fp_characteristics->flt.maxexp - 1;
 		}
 		if (i > 20) {
-			fp_characteristics->flt.maxexp = fp_characteristics->flt.maxexp - 1;
+			g_fp_characteristics->flt.maxexp = g_fp_characteristics->flt.maxexp - 1;
 		}
 		if (a != y) {
-			fp_characteristics->flt.maxexp = fp_characteristics->flt.maxexp - 2;
+			g_fp_characteristics->flt.maxexp = g_fp_characteristics->flt.maxexp - 2;
 		}
-		fp_characteristics->flt.xmax = one - fp_characteristics->flt.epsneg;
-		if (fp_characteristics->flt.xmax * one != fp_characteristics->flt.xmax) {
-			fp_characteristics->flt.xmax = one - beta * fp_characteristics->flt.epsneg;
+		g_fp_characteristics->flt.xmax = one - g_fp_characteristics->flt.epsneg;
+		if (g_fp_characteristics->flt.xmax * one != g_fp_characteristics->flt.xmax) {
+			g_fp_characteristics->flt.xmax = one - beta * g_fp_characteristics->flt.epsneg;
 		}
-		fp_characteristics->flt.xmax /= fp_characteristics->flt.xmin * beta * beta * beta;
-		i = fp_characteristics->flt.maxexp + fp_characteristics->flt.minexp + 3;
+		g_fp_characteristics->flt.xmax /= g_fp_characteristics->flt.xmin * beta * beta * beta;
+		i = g_fp_characteristics->flt.maxexp + g_fp_characteristics->flt.minexp + 3;
 		for (j = 1; j <= i; j++) {
-			if (fp_characteristics->flt.ibeta == 2) {
-				fp_characteristics->flt.xmax += fp_characteristics->flt.xmax;
+			if (g_fp_characteristics->flt.ibeta == 2) {
+				g_fp_characteristics->flt.xmax += g_fp_characteristics->flt.xmax;
 			} else {
-				fp_characteristics->flt.xmax *= beta;
+				g_fp_characteristics->flt.xmax *= beta;
 			}
 		}
 	}
@@ -246,31 +246,31 @@ void compute_fp_characteristics() {
 			temp = a + b;
 			itemp = static_cast<int>(temp - a);
 		} while (itemp == 0);
-		fp_characteristics->dbl.ibeta = itemp;
-		beta = fp_characteristics->dbl.ibeta;
-		fp_characteristics->dbl.it = 0;
+		g_fp_characteristics->dbl.ibeta = itemp;
+		beta = g_fp_characteristics->dbl.ibeta;
+		g_fp_characteristics->dbl.it = 0;
 		b = one;
 		do {
-			fp_characteristics->dbl.it++;
+			g_fp_characteristics->dbl.it++;
 			b *= beta;
 			temp = b + one;
 			temp1 = temp - b;
 		} while (temp1 - one == zero);
-		fp_characteristics->dbl.irnd = 0;
+		g_fp_characteristics->dbl.irnd = 0;
 		betah = beta / two;
 		temp = a + betah;
 		if (temp - a != zero) {
-			fp_characteristics->dbl.irnd = 1;
+			g_fp_characteristics->dbl.irnd = 1;
 		}
 		tempa = a + beta;
 		temp = tempa + betah;
-		if (fp_characteristics->dbl.irnd == 0 && temp - tempa != zero) {
-			fp_characteristics->dbl.irnd = 2;
+		if (g_fp_characteristics->dbl.irnd == 0 && temp - tempa != zero) {
+			g_fp_characteristics->dbl.irnd = 2;
 		}
-		fp_characteristics->dbl.negep = fp_characteristics->dbl.it + 3;
+		g_fp_characteristics->dbl.negep = g_fp_characteristics->dbl.it + 3;
 		betain = one / beta;
 		a = one;
-		for (i = 1; i <= fp_characteristics->dbl.negep; i++) {
+		for (i = 1; i <= g_fp_characteristics->dbl.negep; i++) {
 			a *= betain;
 		}
 		b = a;
@@ -280,11 +280,11 @@ void compute_fp_characteristics() {
 				break;
 			}
 			a *= beta;
-			fp_characteristics->dbl.negep--;
+			g_fp_characteristics->dbl.negep--;
 		}
-		fp_characteristics->dbl.negep = -fp_characteristics->dbl.negep;
-		fp_characteristics->dbl.epsneg = a;
-		fp_characteristics->dbl.machep = -fp_characteristics->dbl.it - 3;
+		g_fp_characteristics->dbl.negep = -g_fp_characteristics->dbl.negep;
+		g_fp_characteristics->dbl.epsneg = a;
+		g_fp_characteristics->dbl.machep = -g_fp_characteristics->dbl.it - 3;
 		a = b;
 		while (true) {
 			temp = one + a;
@@ -292,18 +292,18 @@ void compute_fp_characteristics() {
 				break;
 			}
 			a *= beta;
-			fp_characteristics->dbl.machep++;
+			g_fp_characteristics->dbl.machep++;
 		}
-		fp_characteristics->dbl.eps = a;
-		fp_characteristics->dbl.ngrd = 0;
-		temp = one + fp_characteristics->dbl.eps;
-		if (fp_characteristics->dbl.irnd == 0 && temp * one - one != zero) {
-			fp_characteristics->dbl.ngrd = 1;
+		g_fp_characteristics->dbl.eps = a;
+		g_fp_characteristics->dbl.ngrd = 0;
+		temp = one + g_fp_characteristics->dbl.eps;
+		if (g_fp_characteristics->dbl.irnd == 0 && temp * one - one != zero) {
+			g_fp_characteristics->dbl.ngrd = 1;
 		}
 		i = 0;
 		k = 1;
 		z = betain;
-		t = one + fp_characteristics->dbl.eps;
+		t = one + g_fp_characteristics->dbl.eps;
 		nxres = 0;
 		while (true) {
 			y = z;
@@ -320,66 +320,66 @@ void compute_fp_characteristics() {
 			i++;
 			k += k;
 		}
-		if (fp_characteristics->dbl.ibeta != 10) {
-			fp_characteristics->dbl.iexp = i + 1;
+		if (g_fp_characteristics->dbl.ibeta != 10) {
+			g_fp_characteristics->dbl.iexp = i + 1;
 			mx = k + k;
 		} else {
-			fp_characteristics->dbl.iexp = 2;
-			iz = fp_characteristics->dbl.ibeta;
+			g_fp_characteristics->dbl.iexp = 2;
+			iz = g_fp_characteristics->dbl.ibeta;
 			while (k >= iz) {
-				iz *= fp_characteristics->dbl.ibeta;
-				fp_characteristics->dbl.iexp++;
+				iz *= g_fp_characteristics->dbl.ibeta;
+				g_fp_characteristics->dbl.iexp++;
 			}
 			mx = iz + iz - 1;
 		}
 		while (true) {
-			fp_characteristics->dbl.xmin = y;
+			g_fp_characteristics->dbl.xmin = y;
 			y = y * betain;
 			a = y * one;
 			temp = y * t;
-			if (a + a != zero && std::abs(y) < fp_characteristics->dbl.xmin) {
+			if (a + a != zero && std::abs(y) < g_fp_characteristics->dbl.xmin) {
 				k++;
 				temp1 = temp * betain;
 				if (temp1 * beta == y && temp != y) {
 					nxres = 3;
-					fp_characteristics->dbl.xmin = y;
+					g_fp_characteristics->dbl.xmin = y;
 					break;
 				}
 			} else {
 				break;
 			}
 		}
-		fp_characteristics->dbl.minexp = -k;
-		if (mx <= k + k - 3 && fp_characteristics->dbl.ibeta != 10) {
+		g_fp_characteristics->dbl.minexp = -k;
+		if (mx <= k + k - 3 && g_fp_characteristics->dbl.ibeta != 10) {
 			mx = mx + mx;
-			fp_characteristics->dbl.iexp++;
+			g_fp_characteristics->dbl.iexp++;
 		}
-		fp_characteristics->dbl.maxexp = mx + fp_characteristics->dbl.minexp;
-		fp_characteristics->dbl.irnd = fp_characteristics->dbl.irnd + nxres;
-		if (fp_characteristics->dbl.irnd >= 2) {
-			fp_characteristics->dbl.maxexp = fp_characteristics->dbl.maxexp - 2;
+		g_fp_characteristics->dbl.maxexp = mx + g_fp_characteristics->dbl.minexp;
+		g_fp_characteristics->dbl.irnd = g_fp_characteristics->dbl.irnd + nxres;
+		if (g_fp_characteristics->dbl.irnd >= 2) {
+			g_fp_characteristics->dbl.maxexp = g_fp_characteristics->dbl.maxexp - 2;
 		}
-		i = fp_characteristics->dbl.maxexp + fp_characteristics->dbl.minexp;
-		if (fp_characteristics->dbl.ibeta == 2 && i == 0) {
-			fp_characteristics->dbl.maxexp = fp_characteristics->dbl.maxexp - 1;
+		i = g_fp_characteristics->dbl.maxexp + g_fp_characteristics->dbl.minexp;
+		if (g_fp_characteristics->dbl.ibeta == 2 && i == 0) {
+			g_fp_characteristics->dbl.maxexp = g_fp_characteristics->dbl.maxexp - 1;
 		}
 		if (i > 20) {
-			fp_characteristics->dbl.maxexp = fp_characteristics->dbl.maxexp - 1;
+			g_fp_characteristics->dbl.maxexp = g_fp_characteristics->dbl.maxexp - 1;
 		}
 		if (a != y) {
-			fp_characteristics->dbl.maxexp = fp_characteristics->dbl.maxexp - 2;
+			g_fp_characteristics->dbl.maxexp = g_fp_characteristics->dbl.maxexp - 2;
 		}
-		fp_characteristics->dbl.xmax = one - fp_characteristics->dbl.epsneg;
-		if (fp_characteristics->dbl.xmax * one != fp_characteristics->dbl.xmax) {
-			fp_characteristics->dbl.xmax = one - beta * fp_characteristics->dbl.epsneg;
+		g_fp_characteristics->dbl.xmax = one - g_fp_characteristics->dbl.epsneg;
+		if (g_fp_characteristics->dbl.xmax * one != g_fp_characteristics->dbl.xmax) {
+			g_fp_characteristics->dbl.xmax = one - beta * g_fp_characteristics->dbl.epsneg;
 		}
-		fp_characteristics->dbl.xmax /= fp_characteristics->dbl.xmin * beta * beta * beta;
-		i = fp_characteristics->dbl.maxexp + fp_characteristics->dbl.minexp + 3;
+		g_fp_characteristics->dbl.xmax /= g_fp_characteristics->dbl.xmin * beta * beta * beta;
+		i = g_fp_characteristics->dbl.maxexp + g_fp_characteristics->dbl.minexp + 3;
 		for (j = 1; j <= i; j++) {
-			if (fp_characteristics->dbl.ibeta == 2) {
-				fp_characteristics->dbl.xmax += fp_characteristics->dbl.xmax;
+			if (g_fp_characteristics->dbl.ibeta == 2) {
+				g_fp_characteristics->dbl.xmax += g_fp_characteristics->dbl.xmax;
 			} else {
-				fp_characteristics->dbl.xmax *= beta;
+				g_fp_characteristics->dbl.xmax *= beta;
 			}
 		}
 	}
@@ -634,30 +634,30 @@ void RegisterScriptMath(asIScriptEngine *engine) {
 	engine->RegisterEnumValue("floating_point_classification", "FP_ZERO", FP_ZERO);
 	engine->RegisterEnumValue("floating_point_classification", "FP_INFINITE", FP_INFINITE);
 	engine->RegisterEnumValue("floating_point_classification", "FP_NAN", FP_NAN);
-	engine->RegisterGlobalProperty("const int FLOAT_RADIX", &fp_characteristics->flt.ibeta);
-	engine->RegisterGlobalProperty("const int FLOAT_MANTISSA_DIGITS", &fp_characteristics->flt.it);
-	engine->RegisterGlobalProperty("const int FLOAT_EPSILON_EXPONENT", &fp_characteristics->flt.machep);
-	engine->RegisterGlobalProperty("const float FLOAT_EPSILON", &fp_characteristics->flt.eps);
-	engine->RegisterGlobalProperty("const int FLOAT_NEG_EPSILON_EXPONENT", &fp_characteristics->flt.negep);
-	engine->RegisterGlobalProperty("const float FLOAT_NEG_EPSILON", &fp_characteristics->flt.epsneg);
-	engine->RegisterGlobalProperty("const int FLOAT_EXPONENT_BITS", &fp_characteristics->flt.iexp);
-	engine->RegisterGlobalProperty("const int FLOAT_MIN_EXPONENT", &fp_characteristics->flt.minexp);
-	engine->RegisterGlobalProperty("const float FLOAT_MIN_NORMALIZED", &fp_characteristics->flt.xmin);
-	engine->RegisterGlobalProperty("const int FLOAT_MAX_EXPONENT", &fp_characteristics->flt.maxexp);
-	engine->RegisterGlobalProperty("const float FLOAT_MAX", &fp_characteristics->flt.xmax);
-	engine->RegisterGlobalProperty("const int FLOAT_ROUNDING_MODE", &fp_characteristics->flt.irnd);
-	engine->RegisterGlobalProperty("const int FLOAT_GUARD_DIGITS", &fp_characteristics->flt.ngrd);
-	engine->RegisterGlobalProperty("const int DOUBLE_RADIX", &fp_characteristics->dbl.ibeta);
-	engine->RegisterGlobalProperty("const int DOUBLE_MANTISSA_DIGITS", &fp_characteristics->dbl.it);
-	engine->RegisterGlobalProperty("const int DOUBLE_EPSILON_EXPONENT", &fp_characteristics->dbl.machep);
-	engine->RegisterGlobalProperty("const double DOUBLE_EPSILON", &fp_characteristics->dbl.eps);
-	engine->RegisterGlobalProperty("const int DOUBLE_NEG_EPSILON_EXPONENT", &fp_characteristics->dbl.negep);
-	engine->RegisterGlobalProperty("const double DOUBLE_NEG_EPSILON", &fp_characteristics->dbl.epsneg);
-	engine->RegisterGlobalProperty("const int DOUBLE_EXPONENT_BITS", &fp_characteristics->dbl.iexp);
-	engine->RegisterGlobalProperty("const int DOUBLE_MIN_EXPONENT", &fp_characteristics->dbl.minexp);
-	engine->RegisterGlobalProperty("const double DOUBLE_MIN_NORMALIZED", &fp_characteristics->dbl.xmin);
-	engine->RegisterGlobalProperty("const int DOUBLE_MAX_EXPONENT", &fp_characteristics->dbl.maxexp);
-	engine->RegisterGlobalProperty("const double DOUBLE_MAX", &fp_characteristics->dbl.xmax);
-	engine->RegisterGlobalProperty("const int DOUBLE_ROUNDING_MODE", &fp_characteristics->dbl.irnd);
-	engine->RegisterGlobalProperty("const int DOUBLE_GUARD_DIGITS", &fp_characteristics->dbl.ngrd);
+	engine->RegisterGlobalProperty("const int FLOAT_RADIX", &g_fp_characteristics->flt.ibeta);
+	engine->RegisterGlobalProperty("const int FLOAT_MANTISSA_DIGITS", &g_fp_characteristics->flt.it);
+	engine->RegisterGlobalProperty("const int FLOAT_EPSILON_EXPONENT", &g_fp_characteristics->flt.machep);
+	engine->RegisterGlobalProperty("const float FLOAT_EPSILON", &g_fp_characteristics->flt.eps);
+	engine->RegisterGlobalProperty("const int FLOAT_NEG_EPSILON_EXPONENT", &g_fp_characteristics->flt.negep);
+	engine->RegisterGlobalProperty("const float FLOAT_NEG_EPSILON", &g_fp_characteristics->flt.epsneg);
+	engine->RegisterGlobalProperty("const int FLOAT_EXPONENT_BITS", &g_fp_characteristics->flt.iexp);
+	engine->RegisterGlobalProperty("const int FLOAT_MIN_EXPONENT", &g_fp_characteristics->flt.minexp);
+	engine->RegisterGlobalProperty("const float FLOAT_MIN_NORMALIZED", &g_fp_characteristics->flt.xmin);
+	engine->RegisterGlobalProperty("const int FLOAT_MAX_EXPONENT", &g_fp_characteristics->flt.maxexp);
+	engine->RegisterGlobalProperty("const float FLOAT_MAX", &g_fp_characteristics->flt.xmax);
+	engine->RegisterGlobalProperty("const int FLOAT_ROUNDING_MODE", &g_fp_characteristics->flt.irnd);
+	engine->RegisterGlobalProperty("const int FLOAT_GUARD_DIGITS", &g_fp_characteristics->flt.ngrd);
+	engine->RegisterGlobalProperty("const int DOUBLE_RADIX", &g_fp_characteristics->dbl.ibeta);
+	engine->RegisterGlobalProperty("const int DOUBLE_MANTISSA_DIGITS", &g_fp_characteristics->dbl.it);
+	engine->RegisterGlobalProperty("const int DOUBLE_EPSILON_EXPONENT", &g_fp_characteristics->dbl.machep);
+	engine->RegisterGlobalProperty("const double DOUBLE_EPSILON", &g_fp_characteristics->dbl.eps);
+	engine->RegisterGlobalProperty("const int DOUBLE_NEG_EPSILON_EXPONENT", &g_fp_characteristics->dbl.negep);
+	engine->RegisterGlobalProperty("const double DOUBLE_NEG_EPSILON", &g_fp_characteristics->dbl.epsneg);
+	engine->RegisterGlobalProperty("const int DOUBLE_EXPONENT_BITS", &g_fp_characteristics->dbl.iexp);
+	engine->RegisterGlobalProperty("const int DOUBLE_MIN_EXPONENT", &g_fp_characteristics->dbl.minexp);
+	engine->RegisterGlobalProperty("const double DOUBLE_MIN_NORMALIZED", &g_fp_characteristics->dbl.xmin);
+	engine->RegisterGlobalProperty("const int DOUBLE_MAX_EXPONENT", &g_fp_characteristics->dbl.maxexp);
+	engine->RegisterGlobalProperty("const double DOUBLE_MAX", &g_fp_characteristics->dbl.xmax);
+	engine->RegisterGlobalProperty("const int DOUBLE_ROUNDING_MODE", &g_fp_characteristics->dbl.irnd);
+	engine->RegisterGlobalProperty("const int DOUBLE_GUARD_DIGITS", &g_fp_characteristics->dbl.ngrd);
 }

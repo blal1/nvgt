@@ -955,7 +955,7 @@ static void dispatch_contact_event(asIScriptFunction* cb, const jolt_contact_eve
 	if (!cb) return;
 	asIScriptContext* ctx = asGetActiveContext();
 	bool new_ctx = !ctx || ctx->PushState() < 0;
-	if (new_ctx) ctx = g_ScriptEngine->RequestContext();
+	if (new_ctx) ctx = g_script_engine->RequestContext();
 	if (!ctx) return;
 	if (ctx->Prepare(cb) < 0) { end_nested_call(ctx, new_ctx); return; }
 	ctx->SetArgObject(0, (void*)&ev.body1);
@@ -1169,7 +1169,7 @@ static bool jolt_world_cast_shape_simple(jolt_physics_world* w, jolt_shape_ref* 
 static CScriptArray* body_id_array(vector<BodyID>& ids) { // Sorted, so that the order doesn't depend on that of the broadphase, and without the duplicates that shapes with several parts cause.
 	sort(ids.begin(), ids.end());
 	ids.erase(unique(ids.begin(), ids.end()), ids.end());
-	CScriptArray* array = CScriptArray::Create(g_ScriptEngine->GetTypeInfoByDecl("array<physics_body_id>"), (uint32_t)ids.size());
+	CScriptArray* array = CScriptArray::Create(g_script_engine->GetTypeInfoByDecl("array<physics_body_id>"), (uint32_t)ids.size());
 	for (uint32_t i = 0; i < ids.size(); i++) array->SetValue(i, &ids[i]);
 	return array;
 }
@@ -1690,7 +1690,7 @@ static void jolt_constraints_post_simulation(jolt_physics_world* w) {
 		if (cb) {
 			asIScriptContext* ctx = asGetActiveContext();
 			const bool new_ctx = !ctx || ctx->PushState() < 0;
-			if (new_ctx) ctx = g_ScriptEngine->RequestContext();
+			if (new_ctx) ctx = g_script_engine->RequestContext();
 			if (ctx) {
 				cb->AddRef(); // The callback may replace itself.
 				if (ctx->Prepare(cb) >= 0) {
@@ -1710,7 +1710,7 @@ static void jolt_world_set_constraint_listener(jolt_physics_world* w, asIScriptF
 }
 static uint32_t jolt_world_get_num_constraints(jolt_physics_world* w) { return (uint32_t)w->constraints.size(); }
 static CScriptArray* jolt_world_get_constraints(jolt_physics_world* w, const BodyID& body) {
-	CScriptArray* array = CScriptArray::Create(g_ScriptEngine->GetTypeInfoByDecl("array<physics_constraint@>"));
+	CScriptArray* array = CScriptArray::Create(g_script_engine->GetTypeInfoByDecl("array<physics_constraint@>"));
 	for (jolt_constraint* c : w->constraints) {
 		if (body.IsInvalid() || jolt_constraint_get_body1(c) == body || jolt_constraint_get_body2(c) == body) array->InsertLast(&c);
 	}

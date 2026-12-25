@@ -480,12 +480,12 @@ struct android_permission_request_callback_data {
 			completed.set();
 			return;
 		}
-		asIScriptContext* ctx = g_ScriptEngine->RequestContext();
+		asIScriptContext* ctx = g_script_engine->RequestContext();
 		if (!ctx || ctx->Prepare(func) < 0) goto done;
 		if (ctx->SetArgObject(0, &permission) < 0 || ctx->SetArgByte(1, granted) < 0 || ctx->SetArgObject(2, &callback_data) < 0) goto done;
 		ctx->Execute();
 		done:
-		g_ScriptEngine->ReturnContext(ctx);
+		g_script_engine->ReturnContext(ctx);
 		if (func) func->Release();
 		completed.set();
 	}

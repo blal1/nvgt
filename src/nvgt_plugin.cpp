@@ -52,24 +52,24 @@ typedef struct {
 	nvgt_plugin_entry* e;
 	nvgt_plugin_version_func* v;
 } static_plugin_vtable;
-std::unordered_map<std::string, SDL_SharedObject*> loaded_plugins; // Contains handles to sdl objects.
-std::unordered_map<std::string, static_plugin_vtable>* static_plugins = NULL; // Contains pointers to static plugin entry points. This doesn't contain entry points for plugins loaded from a dll, rather those that have been linked statically into the executable produced by a custom build of nvgt. This is a pointer because the map is initialized the first time register_static_plugin is called so that we are not trusting in global initialization order.
-std::vector<nvgt_plugin_shutdown_callback*> plugin_shutdown_callbacks; // Called in reverse registration order by notify_nvgt_plugins_shutdown.
+std::unordered_map<std::string, SDL_SharedObject*> g_loaded_plugins; // Contains handles to sdl objects.
+std::unordered_map<std::string, static_plugin_vtable>* g_static_plugins = NULL; // Contains pointers to static plugin entry points. This doesn't contain entry points for plugins loaded from a dll, rather those that have been linked statically into the executable produced by a custom build of nvgt. This is a pointer because the map is initialized the first time register_static_plugin is called so that we are not trusting in global initialization order.
+std::vector<nvgt_plugin_shutdown_callback*> g_plugin_shutdown_callbacks; // Called in reverse registration order by notify_nvgt_plugins_shutdown.
 
 void nvgt_register_shutdown_notification(nvgt_plugin_shutdown_callback* callback) {
-	if (!callback || std::find(plugin_shutdown_callbacks.begin(), plugin_shutdown_callbacks.end(), callback) != plugin_shutdown_callbacks.end()) return;
-	plugin_shutdown_callbacks.push_back(callback);
+	if (!callback || std::find(g_plugin_shutdown_callbacks.begin(), g_plugin_shutdown_callbacks.end(), callback) != g_plugin_shutdown_callbacks.end()) return;
+	g_plugin_shutdown_callbacks.push_back(callback);
 }
-static std::unordered_map<int, nvgt_raycast_provider_getter*> raycast_provider_types; // Keyed by script type id without handle flags.
+static std::unordered_map<int, nvgt_raycast_provider_getter*> g_raycast_provider_types; // Keyed by script type id without handle flags.
 void nvgt_register_raycast_provider_type(int type_id, nvgt_raycast_provider_getter* getter) {
 	type_id &= ~(asTYPEID_OBJHANDLE | asTYPEID_HANDLETOCONST);
-	if (getter) raycast_provider_types[type_id] = getter;
-	else raycast_provider_types.erase(type_id);
+	if (getter) g_raycast_provider_types[type_id] = getter;
+	else g_raycast_provider_types.erase(type_id);
 }
 nvgt_raycast_provider* nvgt_get_raycast_provider(void* object, int type_id) { // object is the object itself, as returned by CScriptHandle::GetRef, any handle flags in type_id are ignored.
 	if (!object) return nullptr;
-	auto it = raycast_provider_types.find(type_id & ~(asTYPEID_OBJHANDLE | asTYPEID_HANDLETOCONST));
-	return it == raycast_provider_types.end() ? nullptr : it->second(object);
+	auto it = g_raycast_provider_types.find(type_id & ~(asTYPEID_OBJHANDLE | asTYPEID_HANDLETOCONST));
+	return it == g_raycast_provider_types.end() ? nullptr : it->second(object);
 }
 int nvgt_register_audio_panner(nvgt_spatializer_component_factory* factory, bool default_enabled) { return factory ? register_audio_panner(factory, default_enabled) : -1; }
 int nvgt_register_audio_attenuator(nvgt_spatializer_component_factory* factory, bool default_enabled, nvgt_audio_attenuation_function* attenuation) { return factory ? register_audio_attenuator(factory, default_enabled, attenuation) : -1; }
@@ -78,9 +78,9 @@ spatializer_component_node* nvgt_audio_spatializer_component_create(audio_plugin
 audio_engine* nvgt_get_default_audio_engine() { return init_sound() ? g_audio_engine : nullptr; }
 reverb3d* nvgt_reverb3d_create_with_handler(reverb3d_attachment_handler* handler, audio_node* reverb, mixer* destination, audio_engine* engine) { return reverb3d::create_with_handler(handler, reverb, destination, engine ? engine : nvgt_get_default_audio_engine()); }
 void notify_nvgt_plugins_shutdown() {
-	while (!plugin_shutdown_callbacks.empty()) {
-		nvgt_plugin_shutdown_callback* callback = plugin_shutdown_callbacks.back();
-		plugin_shutdown_callbacks.pop_back();
+	while (!g_plugin_shutdown_callbacks.empty()) {
+		nvgt_plugin_shutdown_callback* callback = g_plugin_shutdown_callbacks.back();
+		g_plugin_shutdown_callbacks.pop_back();
 		callback();
 	}
 }
@@ -89,10 +89,10 @@ bool load_nvgt_plugin(const std::string& name, std::string* errmsg, void* user) 
 	nvgt_plugin_entry* entry = NULL;
 	nvgt_plugin_version_func* version = NULL;
 	SDL_SharedObject* obj = NULL;
-	if (loaded_plugins.contains(name)) return true; // plugin already loaded
-	if (static_plugins && static_plugins->contains(name)) {
-		entry = (*static_plugins)[name].e;
-		version = (*static_plugins)[name].v;
+	if (g_loaded_plugins.contains(name)) return true; // plugin already loaded
+	if (g_static_plugins && g_static_plugins->contains(name)) {
+		entry = (*g_static_plugins)[name].e;
+		version = (*g_static_plugins)[name].v;
 	}
 	else {
 		std::string dllname = name;
@@ -141,7 +141,7 @@ bool load_nvgt_plugin(const std::string& name, std::string* errmsg, void* user) 
 		return false;
 	}
 	nvgt_plugin_shared* shared = (nvgt_plugin_shared*)malloc(sizeof(nvgt_plugin_shared));
-	prepare_plugin_shared(shared, g_ScriptEngine, user);
+	prepare_plugin_shared(shared, g_script_engine, user);
 	script_permissions_plugin_begin();
 	bool success = entry && entry(shared);
 	script_permissions_plugin_end(name);
@@ -151,22 +151,22 @@ bool load_nvgt_plugin(const std::string& name, std::string* errmsg, void* user) 
 		return false;
 	}
 	if (obj) {
-		loaded_plugins[name] = obj;
+		g_loaded_plugins[name] = obj;
 		nvgt_bundle_shared_library(name);
 	}
-	else loaded_plugins[name] = NULL;
+	else g_loaded_plugins[name] = NULL;
 	free(shared);
 	return true;
 }
 
 bool register_static_plugin(const std::string& name, nvgt_plugin_entry* e, nvgt_plugin_version_func* v) {
-	if (!static_plugins) static_plugins = new std::unordered_map<std::string, static_plugin_vtable>;
-	static_plugins->insert(std::make_pair(name, static_plugin_vtable {e, v}));
+	if (!g_static_plugins) g_static_plugins = new std::unordered_map<std::string, static_plugin_vtable>;
+	g_static_plugins->insert(std::make_pair(name, static_plugin_vtable {e, v}));
 	return true;
 }
 std::string get_nvgt_plugin_path(const std::string& name) {
-	auto it = loaded_plugins.find(name);
-	if (it == loaded_plugins.end() || !it->second) return "";
+	auto it = g_loaded_plugins.find(name);
+	if (it == g_loaded_plugins.end() || !it->second) return "";
 	std::string path;
 	#ifdef _WIN32
 	std::wstring path_u(32768, 0);
@@ -178,9 +178,9 @@ std::string get_nvgt_plugin_path(const std::string& name) {
 	#endif
 	return path;
 }
-bool is_static_nvgt_plugin(const std::string& name) { return static_plugins && static_plugins->contains(name); }
+bool is_static_nvgt_plugin(const std::string& name) { return g_static_plugins && g_static_plugins->contains(name); }
 void list_loaded_nvgt_plugins(std::vector<std::string>& output) {
-	for (auto kv : loaded_plugins) output.push_back(kv.first);
+	for (auto kv : g_loaded_plugins) output.push_back(kv.first);
 }
 
 bool read_serialized_nvgt_plugins(Poco::BinaryReader& br, std::vector<std::string>& names) {
@@ -195,16 +195,16 @@ bool read_serialized_nvgt_plugins(Poco::BinaryReader& br, std::vector<std::strin
 }
 
 void serialize_nvgt_plugins(Poco::BinaryWriter& bw) {
-	uint16_t count = loaded_plugins.size();
+	uint16_t count = g_loaded_plugins.size();
 	bw << count;
-	for (const auto& i : loaded_plugins)
+	for (const auto& i : g_loaded_plugins)
 		bw << i.first;
 }
 
 void unload_nvgt_plugins() {
 	notify_nvgt_plugins_shutdown();
-	for (const auto& i : loaded_plugins) {
+	for (const auto& i : g_loaded_plugins) {
 		if (i.second) SDL_UnloadObject(i.second);
 	}
-	loaded_plugins.clear();
+	g_loaded_plugins.clear();
 }

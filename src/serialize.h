@@ -13,6 +13,6 @@
 #pragma once
 
 class asIScriptEngine;
-extern int g_StringTypeid;
+extern int g_string_typeid;
 
 void RegisterSerializationFunctions(asIScriptEngine* engine);

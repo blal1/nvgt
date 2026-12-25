@@ -114,20 +114,20 @@ public:
 };
 
 // Engine factory registry
-static vector<string> engine_names;
-static unordered_map<string, tts_engine_factory> engine_registry;
+static vector<string> g_tts_engine_names;
+static unordered_map<string, tts_engine_factory> g_tts_engine_registry;
 bool tts_engine_register(const string &name, tts_engine_factory factory) {
-	if (engine_registry.find(name) != engine_registry.end()) return false;
-	engine_registry[name] = factory;
-	engine_names.push_back(name);
+	if (g_tts_engine_registry.find(name) != g_tts_engine_registry.end()) return false;
+	g_tts_engine_registry[name] = factory;
+	g_tts_engine_names.push_back(name);
 	return true;
 }
 
-vector<string> tts_get_engine_names() { return engine_names; }
+vector<string> tts_get_engine_names() { return g_tts_engine_names; }
 
 shared_ptr<tts_engine> tts_create_engine(const string &name) {
-	auto it = engine_registry.find(name);
-	if (it == engine_registry.end()) return nullptr;
+	auto it = g_tts_engine_registry.find(name);
+	if (it == g_tts_engine_registry.end()) return nullptr;
 	try { return it->second(); }
 	catch (...) { return nullptr; }
 }
@@ -139,7 +139,7 @@ static void register_builtin_engines() {
 
 // tts_voice implementation
 tts_voice::tts_voice(const string &engine_list) : RefCount(1), current_voice_index(-1) {
-	if (engine_registry.empty()) register_builtin_engines();
+	if (g_tts_engine_registry.empty()) register_builtin_engines();
 	speaking.clear();
 	vector<string> names;
 	if (engine_list.empty()) names = tts_get_engine_names();
@@ -464,8 +464,8 @@ CScriptArray *tts_get_engines() {
 	asIScriptEngine *engine = ctx->GetEngine();
 	asITypeInfo *arrayType = engine->GetTypeInfoByDecl("array<string>");
 	CScriptArray *array = CScriptArray::Create(arrayType);
-	array->Reserve(engine_names.size());
-	for (const string &name : engine_names) array->InsertLast(&const_cast<string&>(name));
+	array->Reserve(g_tts_engine_names.size());
+	for (const string &name : g_tts_engine_names) array->InsertLast(&const_cast<string&>(name));
 	return array;
 }
 

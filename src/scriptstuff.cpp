@@ -39,74 +39,74 @@
 #include "scriptstuff.h"
 #include "timestuff.h"
 
-// The seemingly pointless few lines of code that follow are just a bit of structure that can be used to aid in some types of debugging if needed. Extra code can be added temporarily in the line callback that sets any needed info in the g_DebugInfo string which can easily be read by a c debugger.
-std::string g_DebugInfo;
+// The seemingly pointless few lines of code that follow are just a bit of structure that can be used to aid in some types of debugging if needed. Extra code can be added temporarily in the line callback that sets any needed info in the g_debug_info string which can easily be read by a c debugger.
+std::string g_debug_info;
 void debug_callback(asIScriptContext* ctx, void* obj) {
 }
 
-int g_GCMode = 2;
-Poco::Thread* g_GCThread = nullptr;
-asQWORD g_GCAutoFullTime = ticks();
-unsigned int g_GCAutoFrequency = 300000;
+int g_gc_mode = 2;
+Poco::Thread* g_gc_thread = nullptr;
+asQWORD g_gc_auto_full_time = ticks();
+unsigned int g_gc_auto_frequency = 300000;
 void garbage_collect(bool full = true) {
-	if (!full && g_GCMode < 3)
-		g_ScriptEngine->GarbageCollect(asGC_ONE_STEP | asGC_DETECT_GARBAGE);
-	else if (full && g_GCMode < 3)
-		g_ScriptEngine->GarbageCollect(asGC_FULL_CYCLE);
-	else if (full && g_GCMode == 3)
-		g_GCAutoFullTime = 0;
+	if (!full && g_gc_mode < 3)
+		g_script_engine->GarbageCollect(asGC_ONE_STEP | asGC_DETECT_GARBAGE);
+	else if (full && g_gc_mode < 3)
+		g_script_engine->GarbageCollect(asGC_FULL_CYCLE);
+	else if (full && g_gc_mode == 3)
+		g_gc_auto_full_time = 0;
 }
 void garbage_collect_action() {
-	g_ScriptEngine->GarbageCollect(asGC_ONE_STEP);
-	if (ticks() - g_GCAutoFullTime > g_GCAutoFrequency) {
-		g_ScriptEngine->GarbageCollect(asGC_ONE_STEP);
-		g_GCAutoFullTime = ticks();
+	g_script_engine->GarbageCollect(asGC_ONE_STEP);
+	if (ticks() - g_gc_auto_full_time > g_gc_auto_frequency) {
+		g_script_engine->GarbageCollect(asGC_ONE_STEP);
+		g_gc_auto_full_time = ticks();
 	}
 }
 void garbage_collect_thread(void* user) {
 	Poco::Thread::sleep(10);
-	while (g_GCMode == 3) {
+	while (g_gc_mode == 3) {
 		Poco::Thread::sleep(5);
 		garbage_collect_action();
 	}
-	delete g_GCThread;
-	g_GCThread = nullptr;
+	delete g_gc_thread;
+	g_gc_thread = nullptr;
 }
 int get_garbage_collect_mode() {
-	return g_GCMode;
+	return g_gc_mode;
 }
 bool set_garbage_collect_mode(int m) {
 	if (m < 1 || m > 3) return false;
-	if (m == 3 && !g_GCThread) {
-		g_GCThread = new Poco::Thread;
-		if (!g_GCThread)
+	if (m == 3 && !g_gc_thread) {
+		g_gc_thread = new Poco::Thread;
+		if (!g_gc_thread)
 			return false;
-		g_GCThread->start(garbage_collect_thread);
+		g_gc_thread->start(garbage_collect_thread);
 	}
-	g_GCMode = m;
+	g_gc_mode = m;
 	return true;
 }
 unsigned int get_garbage_collect_auto_frequency() {
-	return g_GCAutoFrequency;
+	return g_gc_auto_frequency;
 }
 bool set_garbage_collect_auto_frequency(unsigned int freq) {
 	if (freq < 2000 || freq > 86400000) return false;
-	g_GCAutoFrequency = freq;
+	g_gc_auto_frequency = freq;
 	return true;
 }
 
-std::map<asIScriptFunction*, std::chrono::high_resolution_clock::time_point> profiler_cache;
-bool is_profiling;
-std::chrono::high_resolution_clock::time_point profiler_ticks;
-std::chrono::high_resolution_clock::time_point profiler_start = std::chrono::high_resolution_clock::now();
-asIScriptFunction* profiler_last_func;
-int profiler_current_line = 0;
-const char* profiler_current_section = NULL;
+std::map<asIScriptFunction*, std::chrono::high_resolution_clock::time_point> g_profiler_cache;
+bool g_is_profiling;
+std::chrono::high_resolution_clock::time_point g_profiler_ticks;
+std::chrono::high_resolution_clock::time_point g_profiler_start = std::chrono::high_resolution_clock::now();
+asIScriptFunction* g_profiler_last_func;
+int g_profiler_current_line = 0;
+const char* g_profiler_current_section = NULL;
 
 void profiler_callback(asIScriptContext* ctx, void* obj) {
-	if (!is_profiling) return;
+	if (!g_is_profiling) return;
 	int col;
-	profiler_current_line = ctx->GetLineNumber(0, &col, &profiler_current_section);
+	g_profiler_current_line = ctx->GetLineNumber(0, &col, &g_profiler_current_section);
 	/*
 	const char* section;
 	int line, col;
@@ -120,69 +120,69 @@ void profiler_callback(asIScriptContext* ctx, void* obj) {
 	auto t = std::chrono::high_resolution_clock::now();
 	asIScriptFunction* sfunc = ctx->GetSystemFunction();
 	asIScriptFunction* func = (sfunc != NULL ? sfunc : ctx->GetFunction());
-	auto elapsed = t - profiler_ticks;
-	profiler_ticks = t;
-	if (func == profiler_last_func) {
-		profiler_cache[func] += elapsed;;
+	auto elapsed = t - g_profiler_ticks;
+	g_profiler_ticks = t;
+	if (func == g_profiler_last_func) {
+		g_profiler_cache[func] += elapsed;;
 		return;
 	}
-	if (profiler_last_func != NULL) {
-		std::map<asIScriptFunction*, std::chrono::high_resolution_clock::time_point>::iterator it = profiler_cache.find(func);
-		if (it == profiler_cache.end())
-			profiler_cache[func] = std::chrono::high_resolution_clock::time_point(profiler_start + elapsed);
+	if (g_profiler_last_func != NULL) {
+		std::map<asIScriptFunction*, std::chrono::high_resolution_clock::time_point>::iterator it = g_profiler_cache.find(func);
+		if (it == g_profiler_cache.end())
+			g_profiler_cache[func] = std::chrono::high_resolution_clock::time_point(g_profiler_start + elapsed);
 		else
-			profiler_cache[func] += elapsed;
+			g_profiler_cache[func] += elapsed;
 	}
-	profiler_last_func = func;
+	g_profiler_last_func = func;
 }
 void reset_profiler() {
-	profiler_cache.clear();
+	g_profiler_cache.clear();
 	auto now = std::chrono::high_resolution_clock::now();
-	profiler_ticks = now;
-	profiler_start = now;
-	profiler_last_func = NULL;
+	g_profiler_ticks = now;
+	g_profiler_start = now;
+	g_profiler_last_func = NULL;
 	prepare_profiler();
 }
 void prepare_profiler() {
-	if (!is_profiling) return;
+	if (!g_is_profiling) return;
 	asIScriptContext* ctx = asGetActiveContext();
 	if (!ctx) return;
-	profiler_last_func = ctx->GetFunction();
-	profiler_cache[profiler_last_func] = profiler_start;
+	g_profiler_last_func = ctx->GetFunction();
+	g_profiler_cache[g_profiler_last_func] = g_profiler_start;
 }
 void start_profiling() {
-	if (is_profiling) return;
+	if (g_is_profiling) return;
 	asIScriptContext* ctx = asGetActiveContext();
 	if (!ctx) return;
-	is_profiling = true;
+	g_is_profiling = true;
 	reset_profiler();
 }
 void stop_profiling() {
 	asIScriptContext* ctx = asGetActiveContext();
-	if (!is_profiling || !ctx)
+	if (!g_is_profiling || !ctx)
 		return;
-	is_profiling = false;
+	g_is_profiling = false;
 }
 static bool profiler_results_sort(asIScriptFunction* f1, asIScriptFunction* f2) {
-	return profiler_cache[f1] > profiler_cache[f2];
+	return g_profiler_cache[f1] > g_profiler_cache[f2];
 }
 std::string generate_profile(bool reset = true) {
-	if (profiler_cache.size() < 1) return "";
+	if (g_profiler_cache.size() < 1) return "";
 	std::vector<asIScriptFunction*> results;
-	results.reserve(profiler_cache.size());
-	for (auto const& i : profiler_cache)
+	results.reserve(g_profiler_cache.size());
+	for (auto const& i : g_profiler_cache)
 		results.push_back(i.first);
 	std::sort(results.begin(), results.end(), profiler_results_sort);
 	int size = results.size();
 	char tmp[128];
-	unsigned int total_ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::high_resolution_clock::now() - profiler_start).count();
+	unsigned int total_ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::high_resolution_clock::now() - g_profiler_start).count();
 	snprintf(tmp, 128, "total functions called: %d\r\ntotal execution time: %ums\r\n\r\n", size, total_ms);
 	std::string output(tmp);
 	for (int i = 0; i < size; i++) {
 		char text[4096];
 		if (!results[i]) continue;
 		const char* decl = results[i]->GetDeclaration(true, true, true);
-		float ms = std::chrono::duration_cast<std::chrono::milliseconds>(profiler_cache[results[i]] - profiler_start).count();
+		float ms = std::chrono::duration_cast<std::chrono::milliseconds>(g_profiler_cache[results[i]] - g_profiler_start).count();
 		float p = total_ms > 0 ? (ms / total_ms) * 100.0f : 0.0f;
 		snprintf(text, 4096, "%s: %.0fms (%.3f%%)\r\n", decl, ms, p);
 		output += text;
@@ -259,7 +259,7 @@ std::string get_script_path() {
 std::string get_function_signature(void* function, int type_id) {
 	asIScriptContext* ctx = asGetActiveContext();
 	if (!ctx) return "";
-	asIScriptEngine* engine = ctx ? ctx->GetEngine() : g_ScriptEngine;
+	asIScriptEngine* engine = ctx ? ctx->GetEngine() : g_script_engine;
 	asITypeInfo* t = engine->GetTypeInfoById(type_id);
 	asIScriptFunction* sig = t? t->GetFuncdefSignature() : nullptr;
 	if (!sig) {
@@ -287,7 +287,7 @@ bool script_compiled() {
 void dump_angelscript_engine_configuration(datastream* output) {
 	#ifndef NVGT_STUB
 	if (!output || !output->get_ostr()) return;
-	WriteConfigToStream(g_ScriptEngine, *output->get_ostr());
+	WriteConfigToStream(g_script_engine, *output->get_ostr());
 	#endif
 }
 void script_assert(bool expr, const std::string& failtext = "") {
@@ -356,7 +356,7 @@ static bool dictionary_value_to_primitive(const CScriptDictionary::CIterator& k,
 		case asTYPEID_UINT64: *(asQWORD*)dst = static_cast<asQWORD>(v); return true;
 		default: {
 			// Enum primitive types
-			int sz = g_ScriptEngine->GetSizeOfPrimitiveType(target_type_id);
+			int sz = g_script_engine->GetSizeOfPrimitiveType(target_type_id);
 			if (sz == 1) { *(int8_t*)dst = static_cast<int8_t>(v); return true; }
 			if (sz == 2) { *(int16_t*)dst = static_cast<int16_t>(v); return true; }
 			if (sz == 4) { *(int32_t*)dst = static_cast<int32_t>(v); return true; }
@@ -381,7 +381,7 @@ static void dictionary_set_value_widened(CScriptDictionary* dict, const std::str
 		case asTYPEID_DOUBLE: dict->Set(key, *(const double*)val); break;
 		default:
 			if (!(type_id & asTYPEID_MASK_OBJECT)) {
-				int sz = g_ScriptEngine->GetSizeOfPrimitiveType(type_id);
+				int sz = g_script_engine->GetSizeOfPrimitiveType(type_id);
 				if (sz == 1) { dict->Set(key, asINT64(*(const int8_t*)val)); break; }
 				if (sz == 2) { dict->Set(key, asINT64(*(const int16_t*)val)); break; }
 				if (sz == 4) { dict->Set(key, asINT64(*(const int32_t*)val)); break; }
@@ -402,12 +402,12 @@ CScriptDictionary* script_call(asIScriptFunction* func, asIScriptObject* object,
 	};
 	std::vector<asQWORD> ref_storage(func->GetParamCount(), 0);
 	std::vector<out_param_info> out_params;
-	g_ScriptEngine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
+	g_script_engine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
 	if (max_statement_count == 0 && func->GetModule()) max_statement_count = (int)(uintptr_t)func->GetModule()->GetUserData(SCRIPT_MODULE_STATEMENT_LIMIT_USERDATA); // 0 means use the default of the function's module, whereas a negative value means no limit.
 	script_function_call_data call_data {max_statement_count, 0};
 	asIScriptContext* ACtx = asGetActiveContext();
 	bool new_context = ACtx == NULL || ACtx->PushState() < 0;
-	asIScriptContext* ctx = (new_context ? g_ScriptEngine->RequestContext() : ACtx);
+	asIScriptContext* ctx = (new_context ? g_script_engine->RequestContext() : ACtx);
 	if (!ctx) {
 		failure_reason = "ERROR: Failed to acquire context.";
 		goto failure;
@@ -443,8 +443,8 @@ CScriptDictionary* script_call(asIScriptFunction* func, asIScriptObject* object,
 			int value_type_id = k.GetTypeId();
 			const void* o = k.GetAddressOfValue();
 			void* obj = (value_type_id & asTYPEID_OBJHANDLE)? *(void**)o : (void*)o;
-			asITypeInfo* value_type = g_ScriptEngine->GetTypeInfoById(value_type_id);
-			asITypeInfo* arg_type = g_ScriptEngine->GetTypeInfoById(arg_type_id);
+			asITypeInfo* value_type = g_script_engine->GetTypeInfoById(value_type_id);
+			asITypeInfo* arg_type = g_script_engine->GetTypeInfoById(arg_type_id);
 			bool compatible = value_type && arg_type && (value_type == arg_type || value_type->DerivesFrom(arg_type) || value_type->Implements(arg_type));
 			if (!compatible || (!obj && !(arg_type_id & asTYPEID_OBJHANDLE))) {
 				failure_reason = "ERROR: Type mismatch for parameter ";
@@ -476,7 +476,7 @@ CScriptDictionary* script_call(asIScriptFunction* func, asIScriptObject* object,
 				failure_reason += std::to_string(arg_index);
 				goto failure;
 			}
-			int sz = g_ScriptEngine->GetSizeOfPrimitiveType(arg_type_id);
+			int sz = g_script_engine->GetSizeOfPrimitiveType(arg_type_id);
 			if (arg_type_id == asTYPEID_FLOAT) ctx->SetArgFloat(arg_index - 1, *(float*)&prim_val);
 			else if (arg_type_id == asTYPEID_DOUBLE) ctx->SetArgDouble(arg_index - 1, *(double*)&prim_val);
 			else if (sz == 1) ctx->SetArgByte(arg_index - 1, *(uint8_t*)&prim_val);
@@ -545,12 +545,12 @@ CScriptDictionary* script_call(asIScriptFunction* func, asIScriptObject* object,
 	if (ret_type_id != asTYPEID_VOID) {
 		void* ret = ctx->GetAddressOfReturnValue();
 		if (ret && !args)
-			args = CScriptDictionary::Create(g_ScriptEngine);
+			args = CScriptDictionary::Create(g_script_engine);
 		if (args && ret)
 			dictionary_set_value_widened(args, "0", ret, ret_type_id);
 	}
 	end_nested_call(ctx, new_context);
-	g_ScriptEngine->ClearMessageCallback();
+	g_script_engine->ClearMessageCallback();
 	if (errors)
 		errors->Release();
 	return args;
@@ -568,7 +568,7 @@ failure:
 		args->Release();
 		args = NULL;
 	}
-	g_ScriptEngine->ClearMessageCallback();
+	g_script_engine->ClearMessageCallback();
 	if (errors)
 		errors->Release();
 	return NULL;
@@ -586,7 +586,7 @@ bool function_matches_signature(asIScriptFunction* func, asIScriptFunction* sig)
 	return true;
 }
 bool script_function_retrieve(asIScriptFunction* func, asIScriptFunction** out_func, int type_id) {
-	asITypeInfo* ti = g_ScriptEngine->GetTypeInfoById(type_id);
+	asITypeInfo* ti = g_script_engine->GetTypeInfoById(type_id);
 	asIScriptFunction* sig = ti? ti->GetFuncdefSignature() : nullptr;
 	if ((type_id & asTYPEID_OBJHANDLE) && sig && function_matches_signature(func, sig)) {
 		*out_func = func;
@@ -677,7 +677,7 @@ typedef std::vector<script_module_section> script_module_sections;
 // Removes the code from a module if it uses something that isn't allowed, so that nothing can call it.
 static int script_module_check(asIScriptModule* mod, int result) {
 	if (result < 0 || script_permissions_check(mod)) return result;
-	g_ScriptEngine->ClearMessageCallback();
+	g_script_engine->ClearMessageCallback();
 	script_module_bytecode_stream nothing;
 	mod->LoadByteCode(&nothing); // Unlike Build, this also works without the compiler. It fails, but only after it has emptied the module.
 	return asERROR;
@@ -697,8 +697,8 @@ int script_module_bind_import(asIScriptModule* mod, uint32_t index, asIScriptFun
 	return result;
 }
 void script_module_rebind_imports(const std::string& name, asIScriptModule* mod) {
-	for (uint32_t i = 0; i < g_ScriptEngine->GetModuleCount(); i++) {
-		asIScriptModule* user = g_ScriptEngine->GetModuleByIndex(i);
+	for (uint32_t i = 0; i < g_script_engine->GetModuleCount(); i++) {
+		asIScriptModule* user = g_script_engine->GetModuleByIndex(i);
 		script_module_imports* imports = (script_module_imports*)user->GetUserData(SCRIPT_MODULE_IMPORTS_USERDATA);
 		if (!imports) continue;
 		for (const auto& import : *imports) {
@@ -721,7 +721,7 @@ class script_module {
 		script_module_imports_cleanup(mod);
 		return script_module_check(mod, mod->Build());
 	}
-	asIScriptModule* get_mod() { return g_ScriptEngine->GetModule(mod_name.c_str(), asGM_ONLY_IF_EXISTS); }
+	asIScriptModule* get_mod() { return g_script_engine->GetModule(mod_name.c_str(), asGM_ONLY_IF_EXISTS); }
 	int RefCount;
 	bool exists;
 public:
@@ -749,10 +749,10 @@ public:
 	int build(CScriptArray* errors) {
 		if (!get_mod())
 			return asNO_MODULE;
-		g_ScriptEngine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
+		g_script_engine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
 		int result = build_sections(get_mod(), get_mod());
 		debug_adapter_modules_changed();
-		g_ScriptEngine->ClearMessageCallback();
+		g_script_engine->ClearMessageCallback();
 		if (result < 0) set_last_error(LAST_ERROR_INVALID_DATA, "the module " + mod_name + " can't be compiled, Angelscript error " + std::to_string(result));
 		if (errors)
 			errors->Release();
@@ -771,24 +771,24 @@ public:
 			if (running) throw Poco::IllegalStateException("can't reload a module that is running");
 			return result;
 		}
-		asIScriptModule* mod = g_ScriptEngine->GetModule((mod_name + " (reloading)").c_str(), asGM_ALWAYS_CREATE);
+		asIScriptModule* mod = g_script_engine->GetModule((mod_name + " (reloading)").c_str(), asGM_ALWAYS_CREATE);
 		uint32_t mask = old->SetAccessMask(0);
 		old->SetAccessMask(mask);
 		mod->SetAccessMask(mask);
 		script_permissions_copy(old, mod);
 		mod->SetUserData(old->GetUserData(SCRIPT_MODULE_STATEMENT_LIMIT_USERDATA), SCRIPT_MODULE_STATEMENT_LIMIT_USERDATA);
-		g_ScriptEngine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
+		g_script_engine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
 		result = build_sections(old, mod);
 		if (result >= 0) {
 			script_permissions_bind_imports(mod); // The initial values of variables can depend on them.
-			asIScriptContext* ctx = g_ScriptEngine->RequestContext();
+			asIScriptContext* ctx = g_script_engine->RequestContext();
 			result = ctx ? mod->ResetGlobalVars(ctx) : asERROR;
 			if (ctx) {
 				ctx->Unprepare();
-				g_ScriptEngine->ReturnContext(ctx);
+				g_script_engine->ReturnContext(ctx);
 			}
 		}
-		g_ScriptEngine->ClearMessageCallback();
+		g_script_engine->ClearMessageCallback();
 		if (errors) errors->Release();
 		if (result < 0) {
 			mod->Discard();
@@ -812,12 +812,12 @@ public:
 				errors->Release();
 			return asNO_MODULE;
 		}
-		g_ScriptEngine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
+		g_script_engine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
 		script_module_imports_cleanup(get_mod());
 		script_module_bytecode_stream b(code);
 		int ret = script_module_check(get_mod(), get_mod()->LoadByteCode(&b, release));
 		debug_adapter_modules_changed();
-		g_ScriptEngine->ClearMessageCallback();
+		g_script_engine->ClearMessageCallback();
 		if (errors)
 			errors->Release();
 		return ret;
@@ -828,22 +828,22 @@ public:
 				errors->Release();
 			return asNO_MODULE;
 		}
-		g_ScriptEngine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
-		asIScriptContext* ctx = g_ScriptEngine->RequestContext();
+		g_script_engine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
+		asIScriptContext* ctx = g_script_engine->RequestContext();
 		if (!ctx) {
 			std::string err = "ERROR: failed to acquire context";
 			if (errors)
 				errors->InsertLast(&err);
-			g_ScriptEngine->ClearMessageCallback();
+			g_script_engine->ClearMessageCallback();
 			if (errors)
 				errors->Release();
 			return asERROR;
 		}
 		int result = get_mod()->ResetGlobalVars(ctx);
-		g_ScriptEngine->ClearMessageCallback();
+		g_script_engine->ClearMessageCallback();
 		if (ctx) {
 			ctx->Unprepare();
-			g_ScriptEngine->ReturnContext(ctx);
+			g_script_engine->ReturnContext(ctx);
 		}
 		if (errors)
 			errors->Release();
@@ -866,7 +866,7 @@ public:
 			if (errors) errors->Release();
 			return NULL;
 		}
-		g_ScriptEngine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
+		g_script_engine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
 		asIScriptFunction* out_ptr;
 		int result = get_mod()->CompileFunction(section_name.c_str(), code.c_str(), line_offset, (add_to_module ? asCOMP_ADD_TO_MODULE : 0), &out_ptr);
 		if (result >= 0 && !script_permissions_check(get_mod(), {out_ptr})) {
@@ -874,7 +874,7 @@ public:
 			out_ptr->Release();
 			result = asERROR;
 		}
-		g_ScriptEngine->ClearMessageCallback();
+		g_script_engine->ClearMessageCallback();
 		if (result < 0) {
 			if (errors) errors->Release();
 			return NULL;
@@ -887,7 +887,7 @@ public:
 			if (errors) errors->Release();
 			return asNO_MODULE;
 		}
-		g_ScriptEngine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
+		g_script_engine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
 		asIScriptModule* mod = get_mod();
 		uint32_t count = mod->GetGlobalVarCount();
 		std::vector<asIScriptFunction*> known, added;
@@ -902,7 +902,7 @@ public:
 				result = asERROR;
 			}
 		}
-		g_ScriptEngine->ClearMessageCallback();
+		g_script_engine->ClearMessageCallback();
 		if (errors) errors->Release();
 		return result;
 	}
@@ -944,7 +944,7 @@ public:
 	}
 	CScriptArray* get_permissions() {
 		if (!get_mod() || !script_permissions_limited(get_mod())) return nullptr;
-		CScriptArray* result = CScriptArray::Create(g_ScriptEngine->GetTypeInfoByDecl("string[]"));
+		CScriptArray* result = CScriptArray::Create(g_script_engine->GetTypeInfoByDecl("string[]"));
 		for (std::string& rule : script_permissions_get(get_mod())) result->InsertLast(&rule);
 		return result;
 	}
@@ -999,10 +999,10 @@ public:
 			case asTYPEID_UINT16: int_value = *(uint16_t*)ref; break;
 			case asTYPEID_UINT32: int_value = *(uint32_t*)ref; break;
 			case asTYPEID_UINT64: int_value = asINT64(*(asQWORD*)ref); break;
-			case asTYPEID_FLOAT: float_value = *(float*)ref; return new CScriptAny(&float_value, asTYPEID_DOUBLE, g_ScriptEngine);
-			default: return new CScriptAny(ref, type_id, g_ScriptEngine);
+			case asTYPEID_FLOAT: float_value = *(float*)ref; return new CScriptAny(&float_value, asTYPEID_DOUBLE, g_script_engine);
+			default: return new CScriptAny(ref, type_id, g_script_engine);
 		}
-		return new CScriptAny(&int_value, asTYPEID_INT64, g_ScriptEngine);
+		return new CScriptAny(&int_value, asTYPEID_INT64, g_script_engine);
 	}
 	const std::string get_global_decl(uint32_t index) {
 		if (!get_mod())
@@ -1055,10 +1055,10 @@ public:
 	}
 };
 script_module* script_get_module(const std::string& name, int mode) {
-	asIScriptModule* existing = g_ScriptEngine->GetModule(name.c_str(), asGM_ONLY_IF_EXISTS);
+	asIScriptModule* existing = g_script_engine->GetModule(name.c_str(), asGM_ONLY_IF_EXISTS);
 	if (mode == asGM_ALWAYS_CREATE && existing && script_module_is_running(existing)) throw Poco::IllegalStateException("can't replace a module that is running");
 	bool exists = mode != asGM_ALWAYS_CREATE && existing;
-	asIScriptModule* mod = g_ScriptEngine->GetModule(name.c_str(), (asEGMFlags)mode);
+	asIScriptModule* mod = g_script_engine->GetModule(name.c_str(), (asEGMFlags)mode);
 	if (!mod) return NULL;
 	return new script_module(mod, exists);
 }
@@ -1133,7 +1133,7 @@ void RegisterScripting(asIScriptEngine* engine) {
 }
 void RegisterScriptstuff(asIScriptEngine* engine) {
 	engine->SetDefaultAccessMask(NVGT_SUBSYSTEM_UNCLASSIFIED);
-	engine->RegisterGlobalProperty("const bool profiler_is_running", &is_profiling);
+	engine->RegisterGlobalProperty("const bool profiler_is_running", &g_is_profiling);
 	engine->RegisterGlobalFunction("int get_garbage_collect_mode() property", asFUNCTION(get_garbage_collect_mode), asCALL_CDECL);
 	engine->RegisterGlobalFunction("void set_garbage_collect_mode(int mode) property", asFUNCTION(set_garbage_collect_mode), asCALL_CDECL);
 	engine->RegisterGlobalFunction("int get_garbage_collect_auto_frequency() property", asFUNCTION(get_garbage_collect_auto_frequency), asCALL_CDECL);

@@ -74,13 +74,13 @@ template<typename... Args> inline bool engine_event_listener::fire(Args&&... arg
 	if (obj && !obj_strong || !func) return false; // Object this listener belongs to has died or we have no calling function.
 	asIScriptContext* ACtx = asGetActiveContext();
 	bool new_context = ACtx == NULL || ACtx->PushState() < 0;
-	asIScriptContext* ctx = (new_context ? g_ScriptEngine->RequestContext() : ACtx);
+	asIScriptContext* ctx = (new_context ? g_script_engine->RequestContext() : ACtx);
 	if (!ctx) {
 		if (obj_strong) obj->GetRefType()->GetEngine()->ReleaseScriptObject(obj_strong, obj->GetRefType());
 		throw std::runtime_error(Poco::format("engine_event::fire %s acquire context fail", std::string(func->GetDeclaration())));
 	}
 	if (ctx->Prepare(func) < 0) {
-		new_context? g_ScriptEngine->ReturnContext(ctx) : (void)ctx->PopState();
+		new_context? g_script_engine->ReturnContext(ctx) : (void)ctx->PopState();
 		if (obj_strong) obj->GetRefType()->GetEngine()->ReleaseScriptObject(obj_strong, obj->GetRefType());
 		throw std::runtime_error(Poco::format("engine_event::fire %s context prepare fail", std::string(func->GetDeclaration())));
 	}
@@ -88,7 +88,7 @@ template<typename... Args> inline bool engine_event_listener::fire(Args&&... arg
 	bool ret = false; // pass to next event.
 	if (func->GetReturnTypeId() == asTYPEID_VOID) angelscript_call(ctx, std::forward<Args>(args)...);
 	else ret = angelscript_call<bool>(ctx, std::forward<Args>(args)...);
-	new_context? g_ScriptEngine->ReturnContext(ctx) : (void)ctx->PopState();
+	new_context? g_script_engine->ReturnContext(ctx) : (void)ctx->PopState();
 	if (obj_strong) obj->GetRefType()->GetEngine()->ReleaseScriptObject(obj_strong, obj->GetRefType());
 	return ret;
 }
@@ -131,17 +131,17 @@ public:
 };
 
 // Event externs.
-extern engine_key_event on_key_press;
-extern engine_key_event on_key_repeat;
-extern engine_key_event on_key_release;
-extern engine_character_event on_characters;
-extern engine_mouse_button_event on_mouse_button_down;
-extern engine_mouse_button_event on_mouse_button_up;
-extern engine_mouse_motion_event on_mouse_move;
-extern engine_mouse_wheel_event on_mouse_wheel;
-extern engine_touch_event on_touch_finger_down;
-extern engine_touch_event on_touch_finger_up;
-extern engine_touch_motion_event on_touch_finger_move;
-extern engine_touch_event on_touch_finger_cancel;
+extern engine_key_event g_on_key_press;
+extern engine_key_event g_on_key_repeat;
+extern engine_key_event g_on_key_release;
+extern engine_character_event g_on_characters;
+extern engine_mouse_button_event g_on_mouse_button_down;
+extern engine_mouse_button_event g_on_mouse_button_up;
+extern engine_mouse_motion_event g_on_mouse_move;
+extern engine_mouse_wheel_event g_on_mouse_wheel;
+extern engine_touch_event g_on_touch_finger_down;
+extern engine_touch_event g_on_touch_finger_up;
+extern engine_touch_motion_event g_on_touch_finger_move;
+extern engine_touch_event g_on_touch_finger_cancel;
 
 void RegisterEvents(asIScriptEngine* engine);

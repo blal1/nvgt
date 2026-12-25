@@ -23,9 +23,9 @@
 #include <array>
 
 #ifdef _WIN32
-static LPVOID mem_addr = nullptr;
-static PSAPI_WORKING_SET_EX_INFORMATION working_set_information;
-static PVOID ldr_dll_cookie = nullptr;
+static LPVOID g_mem_addr = nullptr;
+static PSAPI_WORKING_SET_EX_INFORMATION g_working_set_information;
+static PVOID g_ldr_dll_cookie = nullptr;
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -59,12 +59,12 @@ typedef VOID (NTAPI *PLDR_DLL_NOTIFICATION_FUNCTION)(ULONG, const PLDR_DLL_NOTIF
 #endif
 using PFN_LdrRegisterDllNotification = NTSTATUS (NTAPI*)(ULONG, PLDR_DLL_NOTIFICATION_FUNCTION, PVOID, PVOID*);
 using PFN_LdrUnregisterDllNotification = NTSTATUS (NTAPI*)(PVOID);
-static PFN_LdrRegisterDllNotification pfn_ldr_register   = nullptr;
-static PFN_LdrUnregisterDllNotification pfn_ldr_unregister = nullptr;
+static PFN_LdrRegisterDllNotification g_pfn_ldr_register   = nullptr;
+static PFN_LdrUnregisterDllNotification g_pfn_ldr_unregister = nullptr;
 #endif
-std::atomic_flag memory_scan_detected;
-std::atomic_flag speed_hack_detected;
-std::atomic_flag is_on_wine;
+std::atomic_flag g_memory_scan_detected;
+std::atomic_flag g_speed_hack_detected;
+std::atomic_flag g_is_on_wine;
 
 #ifdef _WIN32
 #if defined(__x86_64__) || defined(_M_X64) || defined(__amd64__)
@@ -232,27 +232,27 @@ bool is_function_hooked(void* func_ptr) {
 
 // This function is executed every  game iteration.
 void anticheat_check() {
-	memory_scan_detected.clear();
+	g_memory_scan_detected.clear();
 #ifdef _WIN32
-	std::memset(&working_set_information, 0, sizeof(working_set_information));
-	working_set_information.VirtualAddress = mem_addr;
-	const auto res = K32QueryWorkingSetEx((HANDLE)-1, &working_set_information, sizeof(working_set_information));
-	if (res && (working_set_information.VirtualAttributes.Flags & 1) != 0) {
-		memory_scan_detected.test_and_set();
-		if (VirtualFree(mem_addr, 0, MEM_RELEASE) == 0) FatalAppExit(0, L"Failed to release an internal memory block"); // Should we do this, or set a flag?
-		mem_addr = VirtualAlloc(nullptr, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+	std::memset(&g_working_set_information, 0, sizeof(g_working_set_information));
+	g_working_set_information.VirtualAddress = g_mem_addr;
+	const auto res = K32QueryWorkingSetEx((HANDLE)-1, &g_working_set_information, sizeof(g_working_set_information));
+	if (res && (g_working_set_information.VirtualAttributes.Flags & 1) != 0) {
+		g_memory_scan_detected.test_and_set();
+		if (VirtualFree(g_mem_addr, 0, MEM_RELEASE) == 0) FatalAppExit(0, L"Failed to release an internal memory block"); // Should we do this, or set a flag?
+		g_mem_addr = VirtualAlloc(nullptr, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
 	}
-	if (is_on_wine.test(std::memory_order_relaxed)) return;
+	if (g_is_on_wine.test(std::memory_order_relaxed)) return;
 	std::array<void*, 4> funcs {{&QueryPerformanceCounter, &timeGetTime, &GetTickCount, &GetTickCount64}};
 	for (void* func: funcs)
 		if (is_function_hooked(func))
-			speed_hack_detected.test_and_set();
+			g_speed_hack_detected.test_and_set();
 #endif
 }
 
 void anticheat_deinit() {
 	#ifdef _WIN32
-	if (pfn_ldr_unregister && ldr_dll_cookie) pfn_ldr_unregister(ldr_dll_cookie);
+	if (g_pfn_ldr_unregister && g_ldr_dll_cookie) g_pfn_ldr_unregister(g_ldr_dll_cookie);
 	#endif
 }
 
@@ -262,12 +262,12 @@ void handle_dll_loader_notification(ULONG reason, const PLDR_DLL_NOTIFICATION_DA
 		case LDR_DLL_NOTIFICATION_REASON_LOADED: {
 			const auto name = std::wstring_view(data->Loaded.BaseDllName->Buffer);
 			if (name == L"speedhack-i386.dll" || name == L"speedhack-x86_64.dll") {
-				speed_hack_detected.test_and_set();
+				g_speed_hack_detected.test_and_set();
 			}
 			HMODULE module_handle = nullptr;
 			if (GetModuleHandleEx(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(data->Loaded.DllBase), &module_handle)) {
 				if (GetProcAddress(module_handle, "InitializeSpeedhack") || GetProcAddress(module_handle, "realGetTickCount") || GetProcAddress(module_handle, "realGetTickCount64") || GetProcAddress(module_handle, "realQueryPerformanceCounter") || GetProcAddress(module_handle, "speedhackversion_GetTickCount") || GetProcAddress(module_handle, "speedhackversion_GetTickCount64") || GetProcAddress(module_handle, "speedhackversion_QueryPerformanceCounter")) {
-					speed_hack_detected.test_and_set();
+					g_speed_hack_detected.test_and_set();
 				}
 				FreeLibrary(module_handle);
 			}
@@ -275,12 +275,12 @@ void handle_dll_loader_notification(ULONG reason, const PLDR_DLL_NOTIFICATION_DA
 		case LDR_DLL_NOTIFICATION_REASON_UNLOADED: {
 			const auto name = std::wstring_view(data->Unloaded.BaseDllName->Buffer);
 			if (name == L"speedhack-i386.dll" || name == L"speedhack-x86_64.dll") {
-				speed_hack_detected.clear();
+				g_speed_hack_detected.clear();
 			}
 			HMODULE module_handle = nullptr;
 			if (GetModuleHandleEx(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(data->Unloaded.DllBase), &module_handle)) {
 				if (GetProcAddress(module_handle, "InitializeSpeedhack") || GetProcAddress(module_handle, "realGetTickCount") || GetProcAddress(module_handle, "realGetTickCount64") || GetProcAddress(module_handle, "realQueryPerformanceCounter") || GetProcAddress(module_handle, "speedhackversion_GetTickCount") || GetProcAddress(module_handle, "speedhackversion_GetTickCount64") || GetProcAddress(module_handle, "speedhackversion_QueryPerformanceCounter")) {
-					speed_hack_detected.clear();
+					g_speed_hack_detected.clear();
 				}
 				FreeLibrary(module_handle);
 			}
@@ -291,19 +291,19 @@ void handle_dll_loader_notification(ULONG reason, const PLDR_DLL_NOTIFICATION_DA
 
 void register_anticheat(asIScriptEngine* engine) {
 #ifdef _WIN32
-	mem_addr = VirtualAlloc(nullptr, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+	g_mem_addr = VirtualAlloc(nullptr, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
 	HMODULE ntdll_handle = GetModuleHandle(L"ntdll.dll");
 	assert(ntdll_handle != INVALID_HANDLE_VALUE || ntdll_handle != NULL);
 	// If this fails, consider it a fatal exit condition, because ntdll.dll should (always) be loaded
 	if (ntdll_handle == INVALID_HANDLE_VALUE || ntdll_handle == NULL) FatalAppExit(0, L"NtDll.dll was not found in the module list!");
-	pfn_ldr_register = reinterpret_cast<PFN_LdrRegisterDllNotification>(GetProcAddress(ntdll_handle, "LdrRegisterDllNotification"));
-	pfn_ldr_unregister = reinterpret_cast<PFN_LdrUnregisterDllNotification>(GetProcAddress(ntdll_handle, "LdrUnregisterDllNotification"));
-	assert(pfn_ldr_register != NULL);
-	assert(pfn_ldr_unregister != NULL);
-	if (pfn_ldr_register) pfn_ldr_register(0, &handle_dll_loader_notification, nullptr, &ldr_dll_cookie);
+	g_pfn_ldr_register = reinterpret_cast<PFN_LdrRegisterDllNotification>(GetProcAddress(ntdll_handle, "LdrRegisterDllNotification"));
+	g_pfn_ldr_unregister = reinterpret_cast<PFN_LdrUnregisterDllNotification>(GetProcAddress(ntdll_handle, "LdrUnregisterDllNotification"));
+	assert(g_pfn_ldr_register != NULL);
+	assert(g_pfn_ldr_unregister != NULL);
+	if (g_pfn_ldr_register) g_pfn_ldr_register(0, &handle_dll_loader_notification, nullptr, &g_ldr_dll_cookie);
 	if (GetProcAddress(ntdll_handle, "wine_get_version") != nullptr)
-		is_on_wine.test_and_set();
+		g_is_on_wine.test_and_set();
 #endif
-	engine->RegisterGlobalProperty("const atomic_flag speed_hack_detected", (void*)&speed_hack_detected);
-	engine->RegisterGlobalProperty("const atomic_flag memory_scan_detected", (void*)&memory_scan_detected);
+	engine->RegisterGlobalProperty("const atomic_flag speed_hack_detected", (void*)&g_speed_hack_detected);
+	engine->RegisterGlobalProperty("const atomic_flag memory_scan_detected", (void*)&g_memory_scan_detected);
 }

@@ -53,7 +53,7 @@
 #endif
 #include "random.h"    // random_seed()
 #include "random_interface.h"    // cleanup_default_random()
-#include "serialize.h" // current location of g_StringTypeid (subject to change)
+#include "serialize.h" // current location of g_string_typeid (subject to change)
 #include "sound.h"
 #include "threading.h" // stop_script_threads
 #include "tts.h"
@@ -65,7 +65,7 @@
 using namespace std;
 using namespace Poco;
 using namespace Poco::Util;
-extern string g_scriptMessagesErr, g_scriptMessagesLine0; // nvgt_angelscript.cpp
+extern string g_script_messages_err, g_script_messages_line0; // nvgt_angelscript.cpp
 
 class nvgt_application : public Poco::Util::Application {
 	enum run_mode {
@@ -121,7 +121,7 @@ protected:
 		#ifndef NVGT_STUB
 		string resources_dir = Path(config().getString("application.dir")).parent().pushDirectory("Resources").toString();
 		if (File(resources_dir).exists())
-			g_IncludeDirs.push_back(Path(resources_dir).pushDirectory("include").toString());
+			g_include_dirs.push_back(Path(resources_dir).pushDirectory("include").toString());
 		#endif
 		#elif defined(__ANDROID__)
 		config().setString("application.gui", "");
@@ -130,8 +130,8 @@ protected:
 		#if defined(NVGT_WIN_APP) || defined(NVGT_STUB)
 		config().setString("application.gui", "");
 		#endif
-		g_ScriptEngine = asCreateScriptEngine();
-		if (!g_ScriptEngine || PreconfigureEngine(g_ScriptEngine) < 0) throw ApplicationException("unable to initialize script engine");
+		g_script_engine = asCreateScriptEngine();
+		if (!g_script_engine || PreconfigureEngine(g_script_engine) < 0) throw ApplicationException("unable to initialize script engine");
 	}
 	// Called with the exit code when the script has ended, returns it if the program can shut down normally.
 	int leave(int retcode) {
@@ -147,14 +147,14 @@ protected:
 	}
 	void setupCommandLineProperty(const vector<string>& argv, int offset = 0) {
 		// Prepare the COMMAND_LINE property used by scripts by combining all arguments into one string, for bgt backwards compatibility. NVGT also has a new ARGS array which we will also set up here.
-		if (!g_StringTypeid)
-			g_StringTypeid = g_ScriptEngine->GetStringFactory();
-		g_command_line_args = CScriptArray::Create(g_ScriptEngine->GetTypeInfoByDecl("string[]"));
+		if (!g_string_typeid)
+			g_string_typeid = g_script_engine->GetStringFactory();
+		g_command_line_args = CScriptArray::Create(g_script_engine->GetTypeInfoByDecl("string[]"));
 		for (unsigned int i = offset; i < argv.size(); i++) {
-			g_CommandLine += argv[i];
+			g_command_line += argv[i];
 			g_command_line_args->InsertLast((void*)&argv[i]);
 			if (i < argv.size() - 1)
-				g_CommandLine += " ";
+				g_command_line += " ";
 		}
 	}
 	#ifndef NVGT_STUB
@@ -192,9 +192,9 @@ protected:
 			mode = NVGT_COMPILE;
 			g_debug = name == "compile-debug";
 		} else if (name == "include-directory")
-			g_IncludeDirs.push_back(value);
+			g_include_dirs.push_back(value);
 		else if (name == "include")
-			g_IncludeScripts.push_back(value);
+			g_include_scripts.push_back(value);
 		else if (name == "asset")
 			add_game_asset_to_bundle(value);
 		else if (name == "asset-document")
@@ -288,7 +288,7 @@ protected:
 		return ""; // How did we get here?
 	}
 	int generatePredefined() {
-		if (!GenerateScriptPredefined(g_ScriptEngine, predefined_path)) {
+		if (!GenerateScriptPredefined(g_script_engine, predefined_path)) {
 			message("Failed to write " + predefined_path, "error");
 			return Application::EXIT_CANTCREAT;
 		}
@@ -338,7 +338,7 @@ protected:
 				cout << ver << endl;
 			return Application::EXIT_OK;
 		} else if (mode == NVGT_GENERATE_PREDEFINED && scriptfile.empty()) {
-			if (ConfigureEngine(g_ScriptEngine) < 0) return Application::EXIT_SOFTWARE;
+			if (ConfigureEngine(g_script_engine) < 0) return Application::EXIT_SOFTWARE;
 			return generatePredefined();
 		} else if (scriptfile.empty()) {
 			message("error, no input files.\nType " + commandName() + " --help for usage instructions\n", commandName());
@@ -382,10 +382,10 @@ protected:
 		g_scriptpath = Path(scriptfile).makeAbsolute().makeParent().toString();
 		setupCommandLineProperty(script_args, 1);
 		g_command_line_args->InsertAt(0, (void*)&scriptfile);
-		ConfigureEngineOptions(g_ScriptEngine);
+		ConfigureEngineOptions(g_script_engine);
 		if (mode == NVGT_RUN || mode == NVGT_GENERATE_PREDEFINED) {
-			if (CompileScript(g_ScriptEngine, scriptfile.c_str()) < 0) {
-				string errors = g_scriptMessagesErr.empty() ? g_scriptMessagesLine0 : g_scriptMessagesErr;
+			if (CompileScript(g_script_engine, scriptfile.c_str()) < 0) {
+				string errors = g_script_messages_err.empty() ? g_script_messages_line0 : g_script_messages_err;
 				ShowAngelscriptMessages();
 				if (dap) {
 					debug_adapter_compilation_failed("The script contains errors:\n" + trim(errors));
@@ -395,7 +395,7 @@ protected:
 			}
 			if (mode == NVGT_GENERATE_PREDEFINED) return generatePredefined(); // The script was only compiled to load its plugins.
 			if (dap) {
-				InitializeDebugger(g_ScriptEngine);
+				InitializeDebugger(g_script_engine);
 				if (!debug_adapter_configure()) return leave(Application::EXIT_OK);
 			} else if (config().hasOption("application.as_debug")) {
 				if (config().hasOption("application.gui")) {
@@ -404,12 +404,12 @@ protected:
 				}
 				#if !defined(NVGT_STUB) && !defined(NVGT_WIN_APP)
 				else
-					InitializeDebugger(g_ScriptEngine);
+					InitializeDebugger(g_script_engine);
 				#endif
 			}
 		}
 		int retcode = Application::EXIT_OK;
-		if (mode == NVGT_RUN && (retcode = ExecuteScript(g_ScriptEngine, scriptfile.c_str())) < 0 || mode == NVGT_COMPILE && CompileExecutable(g_ScriptEngine, scriptfile)) {
+		if (mode == NVGT_RUN && (retcode = ExecuteScript(g_script_engine, scriptfile.c_str())) < 0 || mode == NVGT_COMPILE && CompileExecutable(g_script_engine, scriptfile)) {
 			ShowAngelscriptMessages();
 			return leave(Application::EXIT_SOFTWARE);
 		}
@@ -422,11 +422,11 @@ protected:
 		std::string path_tmp;
 		g_command_line_args->InsertAt(0, (void*)&path_tmp);
 		int retcode = Application::EXIT_OK;
-		if (LoadCompiledExecutable(g_ScriptEngine) < 0) {
+		if (LoadCompiledExecutable(g_script_engine) < 0) {
 			ShowAngelscriptMessages();
 			return Application::EXIT_DATAERR;
 		}
-		if ((retcode = ExecuteScript(g_ScriptEngine, commandName().c_str())) < 0) {
+		if ((retcode = ExecuteScript(g_script_engine, commandName().c_str())) < 0) {
 			ShowAngelscriptMessages();
 			return leave(Application::EXIT_SOFTWARE);
 		}
@@ -449,9 +449,9 @@ protected:
 		uninit_sound();
 		anticheat_deinit();
 		cleanup_default_random();
-		if (g_ScriptEngine)
-			g_ScriptEngine->ShutDownAndRelease();
-		g_ScriptEngine = nullptr;
+		if (g_script_engine)
+			g_script_engine->ShutDownAndRelease();
+		g_script_engine = nullptr;
 	}
 };
 

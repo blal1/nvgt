@@ -413,7 +413,7 @@ public:
 		}
 	}
 	void release_value_args() {
-		for (const auto& obj : value_args) g_ScriptEngine->ReleaseScriptObject(obj.first, obj.second);
+		for (const auto& obj : value_args) g_script_engine->ReleaseScriptObject(obj.first, obj.second);
 		value_args.clear();
 	}
 	bool complete() { return ctx && progress.tryWait(0); }
@@ -649,13 +649,13 @@ public:
 		bool failed = false;
 		asIScriptContext* ctx = nullptr;
 		if (!func) goto finish;
-		ctx = g_ScriptEngine->RequestContext();
+		ctx = g_script_engine->RequestContext();
 		if (!ctx) goto finish;
 		if (ctx->Prepare(func) < 0) goto finish;
 		if (ctx->SetArgObject(0, args) < 0) goto finish;
 		if (script_thread_execute(ctx) == asEXECUTION_EXCEPTION) failed = thread_exception_report(ctx);
 	finish:
-		if (ctx) g_ScriptEngine->ReturnContext(ctx);
+		if (ctx) g_script_engine->ReturnContext(ctx);
 		if (args) args->Release();
 		if (func) func->Release();
 		if (thread) angelscript_refcounted_release<Thread>(thread);

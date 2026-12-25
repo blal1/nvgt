@@ -114,30 +114,30 @@ void engine_event::angelscript_register(asIScriptEngine* engine, engine_event* g
 }
 
 // Event declarations
-engine_key_event on_key_press("key_press");
-engine_key_event on_key_repeat("key_repeat");
-engine_key_event on_key_release("key_release");
-engine_character_event on_characters("characters");
-engine_mouse_button_event on_mouse_button_down("mouse_button_down");
-engine_mouse_button_event on_mouse_button_up("mouse_button_up");
-engine_mouse_motion_event on_mouse_move("mouse_move");
-engine_mouse_wheel_event on_mouse_wheel("mouse_wheel");
-engine_touch_event on_touch_finger_down("touch_finger_down");
-engine_touch_event on_touch_finger_up("touch_finger_up");
-engine_touch_motion_event on_touch_finger_move("touch_finger_move");
-engine_touch_event on_touch_finger_cancel("touch_finger_cancel");
+engine_key_event g_on_key_press("key_press");
+engine_key_event g_on_key_repeat("key_repeat");
+engine_key_event g_on_key_release("key_release");
+engine_character_event g_on_characters("characters");
+engine_mouse_button_event g_on_mouse_button_down("mouse_button_down");
+engine_mouse_button_event g_on_mouse_button_up("mouse_button_up");
+engine_mouse_motion_event g_on_mouse_move("mouse_move");
+engine_mouse_wheel_event g_on_mouse_wheel("mouse_wheel");
+engine_touch_event g_on_touch_finger_down("touch_finger_down");
+engine_touch_event g_on_touch_finger_up("touch_finger_up");
+engine_touch_motion_event g_on_touch_finger_move("touch_finger_move");
+engine_touch_event g_on_touch_finger_cancel("touch_finger_cancel");
 
 void RegisterEvents(asIScriptEngine* engine) {
-	on_key_press.angelscript_register(engine, &on_key_press);
-	on_key_repeat.angelscript_register(engine, &on_key_repeat);
-	on_key_release.angelscript_register(engine, &on_key_release);
-	on_characters.angelscript_register(engine, &on_characters);
-	on_mouse_button_down.angelscript_register(engine, &on_mouse_button_down);
-	on_mouse_button_up.angelscript_register(engine, &on_mouse_button_up);
-	on_mouse_move.angelscript_register(engine, &on_mouse_move);
-	on_mouse_wheel.angelscript_register(engine, &on_mouse_wheel);
-	on_touch_finger_down.angelscript_register(engine, &on_touch_finger_down);
-	on_touch_finger_up.angelscript_register(engine, &on_touch_finger_up);
-	on_touch_finger_move.angelscript_register(engine, &on_touch_finger_move);
-	on_touch_finger_cancel.angelscript_register(engine, &on_touch_finger_cancel);
+	g_on_key_press.angelscript_register(engine, &g_on_key_press);
+	g_on_key_repeat.angelscript_register(engine, &g_on_key_repeat);
+	g_on_key_release.angelscript_register(engine, &g_on_key_release);
+	g_on_characters.angelscript_register(engine, &g_on_characters);
+	g_on_mouse_button_down.angelscript_register(engine, &g_on_mouse_button_down);
+	g_on_mouse_button_up.angelscript_register(engine, &g_on_mouse_button_up);
+	g_on_mouse_move.angelscript_register(engine, &g_on_mouse_move);
+	g_on_mouse_wheel.angelscript_register(engine, &g_on_mouse_wheel);
+	g_on_touch_finger_down.angelscript_register(engine, &g_on_touch_finger_down);
+	g_on_touch_finger_up.angelscript_register(engine, &g_on_touch_finger_up);
+	g_on_touch_finger_move.angelscript_register(engine, &g_on_touch_finger_move);
+	g_on_touch_finger_cancel.angelscript_register(engine, &g_on_touch_finger_cancel);
 }

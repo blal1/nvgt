@@ -25,45 +25,45 @@
 
 // Define global error variable so linker can find it
 
-static jclass TTSClass = nullptr;
-static jclass DialogUtilsClass = nullptr;
-static jmethodID midIsScreenReaderActive = nullptr;
-static jmethodID midScreenReaderDetect = nullptr;
-static jmethodID midScreenReaderSpeak = nullptr;
-static jmethodID midScreenReaderSilence = nullptr;
-static jmethodID midTTSGetEnginePackages = nullptr;
-static jmethodID midGetExceptionInfo = nullptr;
+static jclass g_tts_class = nullptr;
+static jclass g_dialog_utils_class = nullptr;
+static jmethodID g_mid_is_screen_reader_active = nullptr;
+static jmethodID g_mid_screen_reader_detect = nullptr;
+static jmethodID g_mid_screen_reader_speak = nullptr;
+static jmethodID g_mid_screen_reader_silence = nullptr;
+static jmethodID g_mid_tts_get_engine_packages = nullptr;
+static jmethodID g_mid_get_exception_info = nullptr;
 
 void android_setup_jni() {
-	if (TTSClass && DialogUtilsClass) return;
+	if (g_tts_class && g_dialog_utils_class) return;
 	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
 	if (!env) throw Poco::Exception("cannot retrieve JNI environment");
 	
-	TTSClass = env->FindClass("com/samtupy/nvgt/TTS");
-	if (!TTSClass) throw Poco::Exception("cannot find TTS class");
-	TTSClass = (jclass)env->NewGlobalRef(TTSClass);
+	g_tts_class = env->FindClass("com/samtupy/nvgt/TTS");
+	if (!g_tts_class) throw Poco::Exception("cannot find TTS class");
+	g_tts_class = (jclass)env->NewGlobalRef(g_tts_class);
 	
-	DialogUtilsClass = env->FindClass("com/samtupy/nvgt/DialogUtils");
-	if (!DialogUtilsClass) throw Poco::Exception("cannot find DialogUtils class");
-	DialogUtilsClass = (jclass)env->NewGlobalRef(DialogUtilsClass);
+	g_dialog_utils_class = env->FindClass("com/samtupy/nvgt/DialogUtils");
+	if (!g_dialog_utils_class) throw Poco::Exception("cannot find DialogUtils class");
+	g_dialog_utils_class = (jclass)env->NewGlobalRef(g_dialog_utils_class);
 
-	midIsScreenReaderActive = env->GetStaticMethodID(TTSClass, "isScreenReaderActive", "()Z");
-	midScreenReaderDetect = env->GetStaticMethodID(TTSClass, "screenReaderDetect", "()Ljava/lang/String;");
-	midScreenReaderSpeak = env->GetStaticMethodID(TTSClass, "screenReaderSpeak", "(Ljava/lang/String;Z)Z");
-	midScreenReaderSilence = env->GetStaticMethodID(TTSClass, "screenReaderSilence", "()Z");
-	midTTSGetEnginePackages = env->GetStaticMethodID(TTSClass, "getEnginePackages", "()Ljava/util/List;");
-	midGetExceptionInfo = env->GetStaticMethodID(DialogUtilsClass, "getExceptionInfo", "(Ljava/lang/Throwable;)Ljava/lang/String;");
+	g_mid_is_screen_reader_active = env->GetStaticMethodID(g_tts_class, "isScreenReaderActive", "()Z");
+	g_mid_screen_reader_detect = env->GetStaticMethodID(g_tts_class, "screenReaderDetect", "()Ljava/lang/String;");
+	g_mid_screen_reader_speak = env->GetStaticMethodID(g_tts_class, "screenReaderSpeak", "(Ljava/lang/String;Z)Z");
+	g_mid_screen_reader_silence = env->GetStaticMethodID(g_tts_class, "screenReaderSilence", "()Z");
+	g_mid_tts_get_engine_packages = env->GetStaticMethodID(g_tts_class, "getEnginePackages", "()Ljava/util/List;");
+	g_mid_get_exception_info = env->GetStaticMethodID(g_dialog_utils_class, "getExceptionInfo", "(Ljava/lang/Throwable;)Ljava/lang/String;");
 }
 
 std::string get_java_exception_details(JNIEnv* env, jthrowable ex) {
-	if (!midGetExceptionInfo) {
+	if (!g_mid_get_exception_info) {
 		try {
 			android_setup_jni();
 		} catch(...) {
 			return "CRITICAL: Unable to setup JNI to print exception.";
 		}
 	}
-	jstring jdetails = (jstring)env->CallStaticObjectMethod(DialogUtilsClass, midGetExceptionInfo, ex);
+	jstring jdetails = (jstring)env->CallStaticObjectMethod(g_dialog_utils_class, g_mid_get_exception_info, ex);
 	if (!jdetails) return "Unknown Java Exception (null details)";
 	
 	const char* utf = env->GetStringUTFChars(jdetails, nullptr);
@@ -100,13 +100,13 @@ inline std::string from_jstring(JNIEnv* env, jstring jstr) {
 bool android_is_screen_reader_active() {
 	android_setup_jni();
 	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
-	return env->CallStaticBooleanMethod(TTSClass, midIsScreenReaderActive);
+	return env->CallStaticBooleanMethod(g_tts_class, g_mid_is_screen_reader_active);
 }
 
 std::string android_screen_reader_detect() {
 	android_setup_jni();
 	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
-	jstring jreader = (jstring)env->CallStaticObjectMethod(TTSClass, midScreenReaderDetect);
+	jstring jreader = (jstring)env->CallStaticObjectMethod(g_tts_class, g_mid_screen_reader_detect);
 	std::string result = from_jstring(env, jreader);
 	if (jreader) env->DeleteLocalRef(jreader);
 	return result;
@@ -116,7 +116,7 @@ bool android_screen_reader_speak(const std::string& text, bool interrupt) {
 	android_setup_jni();
 	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
 	jstring jtext = env->NewStringUTF(text.c_str());
-	bool result = env->CallStaticBooleanMethod(TTSClass, midScreenReaderSpeak, jtext, interrupt);
+	bool result = env->CallStaticBooleanMethod(g_tts_class, g_mid_screen_reader_speak, jtext, interrupt);
 	env->DeleteLocalRef(jtext);
 	return result;
 }
@@ -124,14 +124,14 @@ bool android_screen_reader_speak(const std::string& text, bool interrupt) {
 bool android_screen_reader_silence() {
 	android_setup_jni();
 	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
-	return env->CallStaticBooleanMethod(TTSClass, midScreenReaderSilence);
+	return env->CallStaticBooleanMethod(g_tts_class, g_mid_screen_reader_silence);
 }
 
 std::string android_input_box(const std::string& title, const std::string& text, const std::string& default_value) {
 	android_setup_jni();
 	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
 	
-	jmethodID mid = env->GetStaticMethodID(DialogUtilsClass, "inputBoxSync", "(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
+	jmethodID mid = env->GetStaticMethodID(g_dialog_utils_class, "inputBoxSync", "(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
 	if (!mid) {
 		check_jni_exception(env, "GetStaticMethodID inputBoxSync");
 		throw JNIException("Unable to find inputBoxSync method");
@@ -142,7 +142,7 @@ std::string android_input_box(const std::string& title, const std::string& text,
 	LocalRef<jstring> prompt(env, env->NewStringUTF(text.c_str()));
 	LocalRef<jstring> default_text(env, env->NewStringUTF(default_value.c_str()));
 
-	LocalRef<jstring> jresult(env, static_cast<jstring>(env->CallStaticObjectMethod(DialogUtilsClass, mid, activity.get(), caption.get(), prompt.get(), default_text.get())));
+	LocalRef<jstring> jresult(env, static_cast<jstring>(env->CallStaticObjectMethod(g_dialog_utils_class, mid, activity.get(), caption.get(), prompt.get(), default_text.get())));
 	check_jni_exception(env, "CallStaticObjectMethod inputBoxSync");
 	
 	std::string result = from_jstring(env, jresult.get());
@@ -159,7 +159,7 @@ bool android_info_box(const std::string& title, const std::string& text, const s
 	android_setup_jni();
 	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
 
-	jmethodID mid = env->GetStaticMethodID(DialogUtilsClass, "infoBoxSync", "(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
+	jmethodID mid = env->GetStaticMethodID(g_dialog_utils_class, "infoBoxSync", "(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
 	if (!mid) {
 		check_jni_exception(env, "GetStaticMethodID infoBoxSync");
 		throw JNIException("Unable to find infoBoxSync method");
@@ -170,7 +170,7 @@ bool android_info_box(const std::string& title, const std::string& text, const s
 	LocalRef<jstring> prompt(env, env->NewStringUTF(text.c_str()));
 	LocalRef<jstring> info(env, env->NewStringUTF(value.c_str()));
 
-	env->CallStaticVoidMethod(DialogUtilsClass, mid, activity.get(), caption.get(), prompt.get(), info.get());
+	env->CallStaticVoidMethod(g_dialog_utils_class, mid, activity.get(), caption.get(), prompt.get(), info.get());
 	check_jni_exception(env, "CallStaticVoidMethod infoBoxSync");
 	return true;
 }
@@ -179,14 +179,14 @@ bool android_is_window_active() {
 	android_setup_jni();
 	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
 
-	jmethodID mid = env->GetStaticMethodID(DialogUtilsClass, "isWindowActive", "(Landroid/app/Activity;)Z");
+	jmethodID mid = env->GetStaticMethodID(g_dialog_utils_class, "isWindowActive", "(Landroid/app/Activity;)Z");
 	if (!mid) {
 		check_jni_exception(env, "GetStaticMethodID isWindowActive");
 		return false;
 	}
 
 	LocalRef<jobject> activity(env, (jobject)SDL_GetAndroidActivity());
-	bool result = env->CallStaticBooleanMethod(DialogUtilsClass, mid, activity.get());
+	bool result = env->CallStaticBooleanMethod(g_dialog_utils_class, mid, activity.get());
 	check_jni_exception(env, "CallStaticBooleanMethod isWindowActive");
 	
 	return result;
@@ -219,8 +219,8 @@ std::vector<std::string> android_get_tts_engine_packages() {
 		return {};
 	}
 	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
-	if (!env || !midTTSGetEnginePackages) return {};
-	jobject jpackageList = env->CallStaticObjectMethod(TTSClass, midTTSGetEnginePackages);
+	if (!env || !g_mid_tts_get_engine_packages) return {};
+	jobject jpackageList = env->CallStaticObjectMethod(g_tts_class, g_mid_tts_get_engine_packages);
 	if (env->ExceptionCheck()) {
 		env->ExceptionClear();
 		return {};

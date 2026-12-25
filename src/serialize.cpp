@@ -38,15 +38,15 @@
 #include "script_reflection.h"
 #include "serialize.h"
 
-int g_StringTypeid = 0;
-static int g_DictionaryTypeId = 0;
+int g_string_typeid = 0;
+static int g_dictionary_typeid = 0;
 static int string_type_id() {
-	if (!g_StringTypeid) g_StringTypeid = g_ScriptEngine->GetStringFactory();
-	return g_StringTypeid;
+	if (!g_string_typeid) g_string_typeid = g_script_engine->GetStringFactory();
+	return g_string_typeid;
 }
 static int dictionary_type_id() {
-	if (!g_DictionaryTypeId) g_DictionaryTypeId = g_ScriptEngine->GetTypeInfoByName("dictionary")->GetTypeId();
-	return g_DictionaryTypeId;
+	if (!g_dictionary_typeid) g_dictionary_typeid = g_script_engine->GetTypeInfoByName("dictionary")->GetTypeId();
+	return g_dictionary_typeid;
 }
 static int dictionary_handle_type_id() { return dictionary_type_id() | asTYPEID_OBJHANDLE; }
 // The module of whatever script function is currently calling into us, needed to resolve array element types and user script classes by name/declaration when deserializing.
@@ -86,7 +86,7 @@ public:
 // Runs a registered/script function (which must return an object handle) through a pooled context. Only needed for the script_object contract below, everything else we can talk to directly in c++.
 static void* invoke(asIScriptFunction* func, void* obj, void* arg = nullptr) {
 	if (!func) return nullptr;
-	asIScriptContext* ctx = g_ScriptEngine->RequestContext();
+	asIScriptContext* ctx = g_script_engine->RequestContext();
 	if (!ctx) return nullptr;
 	void* result = nullptr;
 	if (ctx->Prepare(func) >= 0) {
@@ -94,7 +94,7 @@ static void* invoke(asIScriptFunction* func, void* obj, void* arg = nullptr) {
 		if (arg) ctx->SetArgObject(0, arg);
 		if (ctx->Execute() == asEXECUTION_FINISHED) {
 			result = ctx->GetReturnObject();
-			if (result) g_ScriptEngine->AddRefScriptObject(result, g_ScriptEngine->GetTypeInfoById(func->GetReturnTypeId()));
+			if (result) g_script_engine->AddRefScriptObject(result, g_script_engine->GetTypeInfoById(func->GetReturnTypeId()));
 		}
 	}
 	end_nested_call(ctx, true);
@@ -159,8 +159,8 @@ public:
 	object_writer() : outer(active), needed(false), enabled(false) { active = this; }
 	~object_writer() {
 		active = outer;
-		for (entry& e : entries) g_ScriptEngine->ReleaseScriptObject(e.object, e.type);
-		for (late_value& v : late) g_ScriptEngine->ReleaseScriptObject(v.object, v.type);
+		for (entry& e : entries) g_script_engine->ReleaseScriptObject(e.object, e.type);
+		for (late_value& v : late) g_script_engine->ReleaseScriptObject(v.object, v.type);
 	}
 	uint32_t add(void* object, asITypeInfo* ti);
 	void write(std::ostream& stream, CScriptDictionary& dict);
@@ -211,7 +211,7 @@ static bool write_script_object(Poco::BinaryWriter& w, void* obj, asITypeInfo* t
 	asIScriptFunction* opcast = find_dictionary_opcast(ti);
 	if ((!factory || !opcast) && !(is_null && is_auto_serializable(ti))) return false;
 	w << (unsigned char)value_tag::script_object;
-	w << std::string(g_ScriptEngine->GetTypeDeclaration(ti->GetTypeId(), true)); // The namespace is needed to find the class again.
+	w << std::string(g_script_engine->GetTypeDeclaration(ti->GetTypeId(), true)); // The namespace is needed to find the class again.
 	w << is_null;
 	if (is_null) return true;
 	CScriptDictionary* d = (CScriptDictionary*)invoke(opcast, obj);
@@ -241,10 +241,10 @@ static bool write_value(Poco::BinaryWriter& w, const void* ref, int type_id) {
 		return true;
 	}
 	// Enums and any other type angelscript considers primitive-sized fall back to a raw byte copy keyed on their declaration, the same mechanism used for POD value types like vector below.
-	int prim_size = g_ScriptEngine->GetSizeOfPrimitiveType(type_id);
+	int prim_size = g_script_engine->GetSizeOfPrimitiveType(type_id);
 	if (prim_size > 0) {
 		w << (unsigned char)value_tag::pod;
-		w << std::string(g_ScriptEngine->GetTypeDeclaration(type_id, true));
+		w << std::string(g_script_engine->GetTypeDeclaration(type_id, true));
 		w << (uint32_t)prim_size;
 		w.writeRaw((const char*)ref, prim_size);
 		return true;
@@ -253,7 +253,7 @@ static bool write_value(Poco::BinaryWriter& w, const void* ref, int type_id) {
 	bool is_handle = type_id & asTYPEID_OBJHANDLE;
 	void* obj = is_handle ? *(void**)ref : const_cast<void*>(ref);
 	bool is_null = is_handle && !obj;
-	asITypeInfo* ti = g_ScriptEngine->GetTypeInfoById(type_id);
+	asITypeInfo* ti = g_script_engine->GetTypeInfoById(type_id);
 	object_writer* objects = object_writer::active;
 	if (asITypeInfo* object_type = ti ? get_auto_serializable_type(obj, ti) : nullptr) {
 		objects->needed = true;
@@ -275,7 +275,7 @@ static bool write_value(Poco::BinaryWriter& w, const void* ref, int type_id) {
 	}
 	if (!strcmp(name, "array")) {
 		w << (unsigned char)value_tag::array;
-		w << std::string(g_ScriptEngine->GetTypeDeclaration(ti->GetSubTypeId(0), true));
+		w << std::string(g_script_engine->GetTypeDeclaration(ti->GetSubTypeId(0), true));
 		w << is_null;
 		return is_null ? true : write_array_body(w, (CScriptArray*)obj);
 	}
@@ -313,7 +313,7 @@ static bool write_value(Poco::BinaryWriter& w, const void* ref, int type_id) {
 	if ((ti->GetFlags() & asOBJ_POD) && !is_handle) {
 		uint32_t size = ti->GetSize();
 		w << (unsigned char)value_tag::pod;
-		w << std::string(g_ScriptEngine->GetTypeDeclaration(type_id, false));
+		w << std::string(g_script_engine->GetTypeDeclaration(type_id, false));
 		w << (uint32_t)size;
 		w.writeRaw((const char*)ref, size);
 		return true;
@@ -335,7 +335,7 @@ bool object_writer::can_write(void* object, asITypeInfo* ti) {
 	CScriptArray* arr = (CScriptArray*)object;
 	int type_id = arr->GetElementTypeId();
 	if (!(type_id & asTYPEID_MASK_OBJECT)) return true;
-	asITypeInfo* element_type = g_ScriptEngine->GetTypeInfoById(type_id);
+	asITypeInfo* element_type = g_script_engine->GetTypeInfoById(type_id);
 	if (!element_type) return false;
 	for (uint32_t i = 0; i < arr->GetSize(); i++) {
 		void* element = type_id & asTYPEID_OBJHANDLE ? *(void**)arr->At(i) : arr->At(i);
@@ -349,7 +349,7 @@ uint32_t object_writer::add(void* object, asITypeInfo* ti) {
 	auto type = type_indices.emplace(ti, uint32_t(types.size()));
 	if (type.second) types.push_back(ti);
 	entries.push_back({object, ti, type.first->second, 0});
-	g_ScriptEngine->AddRefScriptObject(object, ti);
+	g_script_engine->AddRefScriptObject(object, ti);
 	return result.first->second;
 }
 // Writes a property, an element of an array, or if there is a key, a value of a dictionary. Returns false if nothing was written, either because it isn't supported or because it is stored elsewhere.
@@ -357,7 +357,7 @@ bool object_writer::write_slot(Poco::BinaryWriter& w, const void* ref, int type_
 	if (!(type_id & asTYPEID_MASK_OBJECT)) {
 		if (key || type_id <= asTYPEID_DOUBLE) return write_value(w, ref, type_id);
 		asINT64 value = 0; // The type of an enum is known where it's read.
-		switch (g_ScriptEngine->GetSizeOfPrimitiveType(type_id)) {
+		switch (g_script_engine->GetSizeOfPrimitiveType(type_id)) {
 			case 1: value = *(int8_t*)ref; break;
 			case 2: value = *(int16_t*)ref; break;
 			case 4: value = *(int32_t*)ref; break;
@@ -367,7 +367,7 @@ bool object_writer::write_slot(Poco::BinaryWriter& w, const void* ref, int type_
 		w << (unsigned char)value_tag::int64 << (int64_t)value;
 		return true;
 	}
-	asITypeInfo* ti = g_ScriptEngine->GetTypeInfoById(type_id);
+	asITypeInfo* ti = g_script_engine->GetTypeInfoById(type_id);
 	if (!ti || (ti->GetFlags() & asOBJ_FUNCDEF)) return false;
 	bool is_handle = type_id & asTYPEID_OBJHANDLE;
 	void* obj = is_handle ? *(void**)ref : const_cast<void*>(ref);
@@ -391,7 +391,7 @@ bool object_writer::write_slot(Poco::BinaryWriter& w, const void* ref, int type_
 	if (ti->GetFlags() & asOBJ_SCRIPT_OBJECT) {
 		if (!has_dictionary_conversion(ti)) ti = ((asIScriptObject*)obj)->GetObjectType();
 		late.push_back({index, slot, key ? *key : "", obj, ti});
-		g_ScriptEngine->AddRefScriptObject(obj, ti);
+		g_script_engine->AddRefScriptObject(obj, ti);
 		return false;
 	}
 	return write_value(w, ref, type_id);
@@ -431,7 +431,7 @@ void object_writer::write(std::ostream& stream, CScriptDictionary& dict) {
 	enabled = true;
 	std::ostringstream contents, late_contents;
 	Poco::BinaryWriter contents_writer(contents), late_writer(late_contents);
-	add(&dict, g_ScriptEngine->GetTypeInfoById(dictionary_type_id()));
+	add(&dict, g_script_engine->GetTypeInfoById(dictionary_type_id()));
 	uint32_t written = 0, late_count = 0;
 	while (written < entries.size() || !late.empty()) {
 		if (written < entries.size()) {
@@ -445,7 +445,7 @@ void object_writer::write(std::ostream& stream, CScriptDictionary& dict) {
 		Poco::BinaryWriter value_writer(value);
 		open_container_guard container(v.object);
 		bool success = write_script_object(value_writer, v.object, v.type, false);
-		g_ScriptEngine->ReleaseScriptObject(v.object, v.type);
+		g_script_engine->ReleaseScriptObject(v.object, v.type);
 		if (!success) continue;
 		late_writer << v.entry;
 		if (v.entry < entries.size() && is_dictionary(entries[v.entry].type)) late_writer << v.key;
@@ -459,7 +459,7 @@ void object_writer::write(std::ostream& stream, CScriptDictionary& dict) {
 	for (asITypeInfo* ti : types) {
 		bool is_class = ti->GetFlags() & asOBJ_SCRIPT_OBJECT;
 		w << (unsigned char)(is_class ? value_tag::script_object : is_array(ti) ? value_tag::array : value_tag::dictionary);
-		w << std::string(g_ScriptEngine->GetTypeDeclaration(ti->GetTypeId(), true));
+		w << std::string(g_script_engine->GetTypeDeclaration(ti->GetTypeId(), true));
 		if (!is_class) continue;
 		w << (uint32_t)ti->GetPropertyCount();
 		for (uint32_t i = 0; i < ti->GetPropertyCount(); i++) {
@@ -511,7 +511,7 @@ static CScriptDictionary* read_dictionary_body(Poco::BinaryReader& r, asIScriptM
 // Whether deserialized data may contain arrays with elements of this type, so that it can't create any object of the engine.
 static bool can_read_element(int type_id) {
 	if (!(type_id & asTYPEID_MASK_OBJECT)) return type_id != asTYPEID_VOID;
-	asITypeInfo* ti = g_ScriptEngine->GetTypeInfoById(type_id);
+	asITypeInfo* ti = g_script_engine->GetTypeInfoById(type_id);
 	if (!ti || (ti->GetFlags() & asOBJ_FUNCDEF)) return false;
 	if (ti->GetFlags() & asOBJ_SCRIPT_OBJECT) return (type_id & asTYPEID_OBJHANDLE) || is_auto_serializable(ti) || has_dictionary_conversion(ti);
 	if (is_array(ti)) return can_read_element(ti->GetSubTypeId());
@@ -523,7 +523,7 @@ static asIScriptObject* create_auto_serializable(asITypeInfo* ti) {
 	for (uint32_t i = 0; i < ti->GetFactoryCount(); i++) {
 		if (!ti->GetFactoryByIndex(i)->GetParamCount()) return (asIScriptObject*)invoke(ti->GetFactoryByIndex(i), nullptr);
 	}
-	return (asIScriptObject*)g_ScriptEngine->CreateUninitializedScriptObject(ti);
+	return (asIScriptObject*)g_script_engine->CreateUninitializedScriptObject(ti);
 }
 // Reads what object_writer writes. The data is not to be trusted: it only decides which of the classes that implement auto_serializable are created, and every value must fit where it is stored.
 class object_reader {
@@ -559,7 +559,7 @@ public:
 	~object_reader() {
 		active = outer;
 		for (entry& e : entries) {
-			if (e.object) g_ScriptEngine->ReleaseScriptObject(e.object, e.type);
+			if (e.object) g_script_engine->ReleaseScriptObject(e.object, e.type);
 		}
 	}
 	void read_reference(Poco::BinaryReader& r, const value_setter& set);
@@ -636,7 +636,7 @@ static void read_value(Poco::BinaryReader& r, asIScriptModule* mod, const value_
 		case value_tag::json_object: {
 			bool is_null;
 			r >> is_null;
-			asITypeInfo* ti = g_ScriptEngine->GetTypeInfoByName("json_object");
+			asITypeInfo* ti = g_script_engine->GetTypeInfoByName("json_object");
 			if (is_null) { if (ti) { void* n = nullptr; int tid = ti->GetTypeId() | asTYPEID_OBJHANDLE; set(&n, tid); } return; }
 			std::string text = read_string(r);
 			Poco::JSON::Parser parser;
@@ -649,7 +649,7 @@ static void read_value(Poco::BinaryReader& r, asIScriptModule* mod, const value_
 		case value_tag::json_array: {
 			bool is_null;
 			r >> is_null;
-			asITypeInfo* ti = g_ScriptEngine->GetTypeInfoByName("json_array");
+			asITypeInfo* ti = g_script_engine->GetTypeInfoByName("json_array");
 			if (is_null) { if (ti) { void* n = nullptr; int tid = ti->GetTypeId() | asTYPEID_OBJHANDLE; set(&n, tid); } return; }
 			std::string text = read_string(r);
 			Poco::JSON::Parser parser;
@@ -662,7 +662,7 @@ static void read_value(Poco::BinaryReader& r, asIScriptModule* mod, const value_
 		case value_tag::name_value_collection: {
 			bool is_null;
 			r >> is_null;
-			asITypeInfo* ti = g_ScriptEngine->GetTypeInfoByName("name_value_collection");
+			asITypeInfo* ti = g_script_engine->GetTypeInfoByName("name_value_collection");
 			if (is_null) { if (ti) { void* n = nullptr; int tid = ti->GetTypeId() | asTYPEID_OBJHANDLE; set(&n, tid); } return; }
 			uint32_t count = read_count(r);
 			std::unique_ptr<Poco::Net::NameValueCollection, void(*)(Poco::Net::NameValueCollection*)> guard(new (angelscript_refcounted_create<Poco::Net::NameValueCollection>()) Poco::Net::NameValueCollection(), angelscript_refcounted_release<Poco::Net::NameValueCollection>);
@@ -702,7 +702,7 @@ static void read_value(Poco::BinaryReader& r, asIScriptModule* mod, const value_
 					}
 					int tid = ti->GetTypeId() | asTYPEID_OBJHANDLE;
 					set(&obj, tid);
-					g_ScriptEngine->ReleaseScriptObject(obj, ti);
+					g_script_engine->ReleaseScriptObject(obj, ti);
 				}
 			}
 			d->Release();
@@ -716,7 +716,7 @@ static void read_value(Poco::BinaryReader& r, asIScriptModule* mod, const value_
 	}
 }
 static CScriptDictionary* read_dictionary_body(Poco::BinaryReader& r, asIScriptModule* mod) {
-	std::unique_ptr<CScriptDictionary, void(*)(CScriptDictionary*)> dict(CScriptDictionary::Create(g_ScriptEngine), [](CScriptDictionary* d) { d->Release(); });
+	std::unique_ptr<CScriptDictionary, void(*)(CScriptDictionary*)> dict(CScriptDictionary::Create(g_script_engine), [](CScriptDictionary* d) { d->Release(); });
 	uint32_t count = read_count(r);
 	for (uint32_t i = 0; i < count; i++) {
 		std::string key = read_string(r);
@@ -779,7 +779,7 @@ void object_reader::set_object(entry& e, void* object, asITypeInfo* ti) {
 	if (object && types[e.type_index].kind == value_tag::array) {
 		CScriptArray* arr = (CScriptArray*)object;
 		if (e.count && !can_read_element(arr->GetElementTypeId())) {
-			g_ScriptEngine->ReleaseScriptObject(object, ti);
+			g_script_engine->ReleaseScriptObject(object, ti);
 			e.object = nullptr;
 		} else arr->Resize(e.count);
 	}
@@ -787,7 +787,7 @@ void object_reader::set_object(entry& e, void* object, asITypeInfo* ti) {
 void object_reader::create(entry& e) {
 	const type& t = types[e.type_index];
 	if (t.kind == value_tag::dictionary) {
-		set_object(e, CScriptDictionary::Create(g_ScriptEngine), g_ScriptEngine->GetTypeInfoById(dictionary_type_id()));
+		set_object(e, CScriptDictionary::Create(g_script_engine), g_script_engine->GetTypeInfoById(dictionary_type_id()));
 		return;
 	}
 	asITypeInfo* ti = mod ? mod->GetTypeInfoByDecl(t.decl.c_str()) : nullptr;
@@ -814,9 +814,9 @@ void object_reader::create_all() {
 			value_tag kind = types[c.type_index].kind;
 			int type_id;
 			void* object = get_slot(e, child.first, type_id);
-			asITypeInfo* ti = object && (type_id & asTYPEID_MASK_OBJECT) && !(type_id & asTYPEID_OBJHANDLE) ? g_ScriptEngine->GetTypeInfoById(type_id) : nullptr;
+			asITypeInfo* ti = object && (type_id & asTYPEID_MASK_OBJECT) && !(type_id & asTYPEID_OBJHANDLE) ? g_script_engine->GetTypeInfoById(type_id) : nullptr;
 			if (ti && (kind == value_tag::array ? is_array(ti) : kind == value_tag::dictionary ? is_dictionary(ti) : is_auto_serializable(ti))) {
-				g_ScriptEngine->AddRefScriptObject(object, ti);
+				g_script_engine->AddRefScriptObject(object, ti);
 				set_object(c, object, ti);
 				if (kind == value_tag::dictionary) ((CScriptDictionary*)object)->DeleteAll(); // The constructor can have put something in it.
 			}
@@ -948,7 +948,7 @@ CScriptDictionary* object_reader::read(Poco::BinaryReader& r) {
 
 // Cleaned up but format-compatible reimplementation of the pre-2025 dictionary format (bool/int64/double/string only, keyed on a 1 byte type tag). Bounds every read against the remaining buffer instead of trusting embedded lengths, since that trust is what made the original implementation crash-prone on truncated or malformed input.
 static CScriptDictionary* deserialize_legacy(const std::string& input) {
-	CScriptDictionary* dict = CScriptDictionary::Create(g_ScriptEngine);
+	CScriptDictionary* dict = CScriptDictionary::Create(g_script_engine);
 	size_t pos = 4; // The 4 byte legacy magic was already matched by the caller.
 	auto fits = [&](size_t n) { return pos + n <= input.size(); };
 	if (!fits(4)) return dict;
@@ -1016,7 +1016,7 @@ std::string serialize(CScriptDictionary& dict) {
 }
 CScriptDictionary* deserialize(const std::string& input) {
 	if (input.size() >= 4 && !memcmp(input.data(), LEGACY_MAGIC, 4)) return deserialize_legacy(input);
-	if (input.size() < sizeof(CURRENT_HEADER) || memcmp(input.data(), CURRENT_HEADER, 4) != 0) return CScriptDictionary::Create(g_ScriptEngine);
+	if (input.size() < sizeof(CURRENT_HEADER) || memcmp(input.data(), CURRENT_HEADER, 4) != 0) return CScriptDictionary::Create(g_script_engine);
 	Poco::MemoryInputStream ms(input.data() + sizeof(CURRENT_HEADER), input.size() - sizeof(CURRENT_HEADER));
 	Poco::BinaryReader r(ms);
 	r.setExceptions();

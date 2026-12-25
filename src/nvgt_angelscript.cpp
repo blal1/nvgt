@@ -111,22 +111,22 @@ using namespace std;
 using namespace Poco;
 using namespace Poco::Util;
 
-CContextMgr* g_ctxMgr = nullptr;
+CContextMgr* g_ctx_mgr = nullptr;
 #ifndef NVGT_STUB
 	CDebugger* g_dbg = nullptr;
 #endif
-int g_bcCompressionLevel = 9;
+int g_bc_compression_level = 9;
 static thread_local string g_last_exception_callstack;
 static string get_last_exception_callstack() { return g_last_exception_callstack; }
-vector<asIScriptContext*> g_ctxPool;
-Mutex g_ctxPoolMutex;
-vector<string> g_IncludeDirs;
-vector<string> g_IncludeScripts;
-std::string g_CommandLine;
+vector<asIScriptContext*> g_ctx_pool;
+Mutex g_ctx_pool_mutex;
+vector<string> g_include_dirs;
+vector<string> g_include_scripts;
+std::string g_command_line;
 CScriptArray* g_command_line_args = 0;
 bool g_debug = true;         // Whether script has been compiled with extra debug information in the bytecode, true by default because source runs contain such information.
-bool g_ASDebugBreak = false; // If the angelscript debugger is in use, user can ctrl+c to perform a manual break.
-asIScriptEngine* g_ScriptEngine = NULL;
+bool g_as_debug_break = false; // If the angelscript debugger is in use, user can ctrl+c to perform a manual break.
+asIScriptEngine* g_script_engine = NULL;
 int g_retcode = 0;
 bool g_initialising_globals = true;
 bool g_shutting_down = false;
@@ -134,7 +134,7 @@ std::string g_stub = "";
 std::string g_scriptpath = "";
 std::string g_platform = "auto";
 bool g_make_console = false;
-std::unordered_map<std::string, asITypeInfo*> g_TypeInfoCache;
+std::unordered_map<std::string, asITypeInfo*> g_type_info_cache;
 Timestamp g_script_build_time;
 unordered_map<string, string> g_system_namespaces;
 vector<string> g_pending_plugins;
@@ -177,7 +177,7 @@ public:
 		if (!content) {
 			content = (unsigned char*)malloc(buffer_size);
 			zstr.data_type = 0;
-			deflateInit(&zstr, g_bcCompressionLevel);
+			deflateInit(&zstr, g_bc_compression_level);
 			zstr.next_out = (Bytef*)content;
 			cursor = 0;
 			written_size = 0;
@@ -272,28 +272,28 @@ public:
 };
 
 static const string g_payload_signature = "NVGTcod2"; // Begins the encrypted data section, followed by the versions that produced it. Change the number at its end, which must stay one character, if anything but the bytecode is stored differently.
-string g_scriptMessagesWarn;
-string g_scriptMessagesErr;
-string g_scriptMessagesLine0;
-string g_scriptMessagesInfo;
-int g_scriptMessagesErrNum;
+string g_script_messages_warn;
+string g_script_messages_err;
+string g_script_messages_line0;
+string g_script_messages_info;
+int g_script_messages_err_num;
 void ShowAngelscriptMessages() {
-	if (g_scriptMessagesErr == "" && g_scriptMessagesWarn == "" && g_scriptMessagesLine0 == "")
+	if (g_script_messages_err == "" && g_script_messages_warn == "" && g_script_messages_line0 == "")
 		return;
 	#ifdef _WIN32
 	if (Util::Application::instance().config().hasOption("application.gui") && !Util::Application::instance().config().hasOption("application.silent")) {
-		if (g_scriptMessagesErrNum)
-			info_box("Compilation error", "", (g_ScriptEngine->GetEngineProperty(asEP_COMPILER_WARNINGS) == 2 ? g_scriptMessagesWarn : "") + (g_scriptMessagesErr != "" ? g_scriptMessagesErr : g_scriptMessagesLine0));
+		if (g_script_messages_err_num)
+			info_box("Compilation error", "", (g_script_engine->GetEngineProperty(asEP_COMPILER_WARNINGS) == 2 ? g_script_messages_warn : "") + (g_script_messages_err != "" ? g_script_messages_err : g_script_messages_line0));
 		else
-			info_box("Compilation warnings", "", g_scriptMessagesWarn);
+			info_box("Compilation warnings", "", g_script_messages_warn);
 	} else {
 	#endif
-		if (g_scriptMessagesErrNum) message((g_ScriptEngine->GetEngineProperty(asEP_COMPILER_WARNINGS) == 2 ? g_scriptMessagesWarn : "") + (g_scriptMessagesErr != "" ? g_scriptMessagesErr : g_scriptMessagesLine0), "Compilation error");
-		else message(g_scriptMessagesWarn, "Compilation warnings");
+		if (g_script_messages_err_num) message((g_script_engine->GetEngineProperty(asEP_COMPILER_WARNINGS) == 2 ? g_script_messages_warn : "") + (g_script_messages_err != "" ? g_script_messages_err : g_script_messages_line0), "Compilation error");
+		else message(g_script_messages_warn, "Compilation warnings");
 		#ifdef _WIN32
 	} // endif gui
 		#endif
-	g_scriptMessagesErr = g_scriptMessagesWarn = g_scriptMessagesLine0 = ""; // Clear out the message buffers such that only new messages will be displayed upon a second call to this function.
+	g_script_messages_err = g_script_messages_warn = g_script_messages_line0 = ""; // Clear out the message buffers such that only new messages will be displayed upon a second call to this function.
 }
 
 void MessageCallback(const asSMessageInfo *msg, void* param) {
@@ -303,17 +303,17 @@ void MessageCallback(const asSMessageInfo *msg, void* param) {
 	else if (msg->type == asMSGTYPE_INFORMATION)
 		type = "INFO";
 	else
-		g_scriptMessagesErrNum += 1;
+		g_script_messages_err_num += 1;
 	std::string buffer = format(Util::Application::instance().config().getString("application.compilation_message_template", "file: %s\r\nline: %u (%u)\r\n%s: %s\r\n") + "\r\n"s, string(msg->section), uint32_t(msg->row > 0 ? msg->row : 0), uint32_t(msg->col > 0 ? msg->col : 0), string(type), string(msg->message));
 	if (msg->type == asMSGTYPE_INFORMATION)
-		g_scriptMessagesInfo = buffer;
+		g_script_messages_info = buffer;
 	else if (msg->type == asMSGTYPE_ERROR) {
 		if (msg->row != 0)
-			g_scriptMessagesErr += g_scriptMessagesInfo + buffer;
+			g_script_messages_err += g_script_messages_info + buffer;
 		else
-			g_scriptMessagesLine0 += g_scriptMessagesInfo + buffer;
+			g_script_messages_line0 += g_script_messages_info + buffer;
 	} else
-		g_scriptMessagesWarn += g_scriptMessagesInfo + buffer;
+		g_script_messages_warn += g_script_messages_info + buffer;
 }
 // Whether an error can be printed, otherwise it must be shown in a dialog. A console without a window, which a console program gets when it is started by a service or by another program that captures its output, counts too as nobody might be there to close the dialog.
 static bool errors_go_to_console() {
@@ -332,8 +332,8 @@ void nvgt_line_callback(asIScriptContext *ctx, void* obj) {
 	script_thread_line_callback(ctx);
 	#ifndef NVGT_STUB
 	if (g_dbg) {
-		if (g_ASDebugBreak) {
-			g_ASDebugBreak = false;
+		if (g_as_debug_break) {
+			g_as_debug_break = false;
 			cout << "user debug break" << endl;
 			g_dbg->TakeCommands(ctx);
 		}
@@ -357,8 +357,8 @@ int IncludeCallback(const char* filename, const char* sectionname, CScriptBuilde
 		include_file = include;
 		if (include_file.exists() && include_file.isFile())
 			return builder->AddSectionFromFile(include.toString().c_str());
-		for (int i = 0; i < g_IncludeDirs.size(); i++) {
-			include = Path(g_IncludeDirs[i]).append(filename).makeAbsolute();
+		for (int i = 0; i < g_include_dirs.size(); i++) {
+			include = Path(g_include_dirs[i]).append(filename).makeAbsolute();
 			include_file = include;
 			if (include_file.exists() && include_file.isFile())
 				return builder->AddSectionFromFile(include.toString().c_str());
@@ -370,9 +370,9 @@ int IncludeCallback(const char* filename, const char* sectionname, CScriptBuilde
 		Glob::glob(Path(sectionname).parent().append(filename), includes, Glob::GLOB_DOT_SPECIAL | Glob::GLOB_FOLLOW_SYMLINKS | Glob::GLOB_CASELESS);
 		if (includes.size() == 0)
 			Glob::glob(Path(filename).makeAbsolute(), includes, Glob::GLOB_DOT_SPECIAL | Glob::GLOB_FOLLOW_SYMLINKS | Glob::GLOB_CASELESS);
-		for (int i = 0; i < g_IncludeDirs.size(); i++) {
+		for (int i = 0; i < g_include_dirs.size(); i++) {
 			if (includes.size() == 0)
-				Glob::glob(Path(g_IncludeDirs[i]).append(filename), includes, Glob::GLOB_DOT_SPECIAL | Glob::GLOB_FOLLOW_SYMLINKS | Glob::GLOB_CASELESS);
+				Glob::glob(Path(g_include_dirs[i]).append(filename), includes, Glob::GLOB_DOT_SPECIAL | Glob::GLOB_FOLLOW_SYMLINKS | Glob::GLOB_CASELESS);
 		}
 		for (const std::string &i : includes) {
 			include_file = i;
@@ -408,13 +408,13 @@ void Exit(int retcode = 0) {
 	g_shutting_down = true;
 	g_retcode = retcode;
 	g_exit_pending = true;
-	g_ctxMgr->AbortAll();
+	g_ctx_mgr->AbortAll();
 	if (g_callback_ctx) g_callback_ctx->Abort(); // Callback mode runs its entry points outside of the context manager.
 	if (asIScriptContext* ctx = asGetActiveContext()) ctx->Abort(); // Neither does the context manager know about the one that initializes the global variables.
 }
 void end_nested_call(asIScriptContext* ctx, bool new_context) {
 	if (new_context) {
-		if (ctx) g_ScriptEngine->ReturnContext(ctx);
+		if (ctx) g_script_engine->ReturnContext(ctx);
 		ctx = asGetActiveContext();
 	} else ctx->PopState();
 	if (g_exit_pending && ctx) ctx->Abort(); // The script called exit(), but that only stopped the innermost call and not the code around it.
@@ -484,7 +484,7 @@ std::string get_system_namespace(const std::string& system) {
 	else return "";
 }
 inline void system_namespace(const string& system = "") {
-	g_ScriptEngine->SetDefaultNamespace(get_system_namespace(system).c_str());
+	g_script_engine->SetDefaultNamespace(get_system_namespace(system).c_str());
 }
 
 int PreconfigureEngine(asIScriptEngine* engine) {
@@ -648,16 +648,16 @@ int ConfigureEngine(asIScriptEngine *engine) {
 	RegisterGraphics(engine);
 	RegisterUI(engine);
 	engine->EndConfigGroup();
-	g_ctxMgr = new CContextMgr();
-	g_ctxMgr->SetGetTimeCallback(GetTimeCallback);
-	g_ctxMgr->SetExceptionCallback(uncaught_exception_callback);
+	g_ctx_mgr = new CContextMgr();
+	g_ctx_mgr->SetGetTimeCallback(GetTimeCallback);
+	g_ctx_mgr->SetExceptionCallback(uncaught_exception_callback);
 	engine->BeginConfigGroup("program");
 	RegisterUnsorted(engine);
 	engine->EndConfigGroup();
 	engine->SetDefaultAccessMask(NVGT_SUBSYSTEM_UNCLASSIFIED);
 	engine->BeginConfigGroup("coroutines");
-	g_ctxMgr->RegisterThreadSupport(engine);
-	g_ctxMgr->RegisterCoRoutineSupport(engine);
+	g_ctx_mgr->RegisterThreadSupport(engine);
+	g_ctx_mgr->RegisterCoRoutineSupport(engine);
 	engine->EndConfigGroup();
 	engine->SetContextCallbacks(RequestContextCallback, ReturnContextCallback, 0);
 	engine->SetDefaultAccessMask(NVGT_SUBSYSTEM_GENERAL);
@@ -728,7 +728,7 @@ static void define_platform_words(CScriptBuilder& builder) {
 int CompileScript(asIScriptEngine *engine, const string &scriptFile) {
 	g_pending_plugins.clear();
 	Path global_include(Path(Path::self()).parent().append("include"));
-	g_IncludeDirs.push_back(global_include.toString());
+	g_include_dirs.push_back(global_include.toString());
 	if (!g_debug)
 		engine->SetEngineProperty(asEP_BUILD_WITHOUT_LINE_CUES, true);
 	if (g_platform == "auto")
@@ -745,8 +745,8 @@ int CompileScript(asIScriptEngine *engine, const string &scriptFile) {
 	try {
 		if (builder.AddSectionFromFile(scriptFile.c_str()) < 0)
 			return -1;
-		for (unsigned int i = 0; i < g_IncludeScripts.size(); i++) {
-			if (builder.AddSectionFromFile(g_IncludeScripts[i].c_str()) < 0)
+		for (unsigned int i = 0; i < g_include_scripts.size(); i++) {
+			if (builder.AddSectionFromFile(g_include_scripts[i].c_str()) < 0)
 				return -1;
 		}
 		ConfigureEngineOptions(engine); // Again, as the script may have set some with #pragma config.
@@ -773,7 +773,7 @@ int CompileScript(asIScriptEngine *engine, const string &scriptFile) {
 		if (!iter_func)
 			iter_func = mod->GetFunctionByDecl("bool app_iterate()");
 		if (!func && !iter_func) {
-			g_scriptMessagesInfo = "";
+			g_script_messages_info = "";
 			engine->WriteMessage(scriptFile.c_str(), 0, 0, asMSGTYPE_ERROR, "No entry point found (expected 'int main()', 'void main()', 'app_result app_iterate()', or 'bool app_iterate()'.)");
 			return -1;
 		}
@@ -787,8 +787,8 @@ int CompileScript(asIScriptEngine *engine, const string &scriptFile) {
 	#ifndef NVGT_MOBILE
 	g_main_script_file = Path(scriptFile).makeAbsolute().toString();
 	g_main_script_cwd = Path::current();
-	for (string& i : g_IncludeScripts) i = Path(i).makeAbsolute().toString();
-	for (string& i : g_IncludeDirs) i = Path(i).makeAbsolute().toString();
+	for (string& i : g_include_scripts) i = Path(i).makeAbsolute().toString();
+	for (string& i : g_include_dirs) i = Path(i).makeAbsolute().toString();
 	#endif
 	return 0;
 }
@@ -828,7 +828,7 @@ public:
 	void run() {
 		try {
 			output->set_status("compiling...");
-			if (CompileScript(g_ScriptEngine, script_file.c_str()) < 0) { fail = true; return; }
+			if (CompileScript(g_script_engine, script_file.c_str()) < 0) { fail = true; return; }
 			output->prepare();
 			unsigned char* code = NULL;
 			uint32_t code_size = SaveCompiledScript(engine, &code);
@@ -1107,7 +1107,7 @@ void report_script_runtime_failure(asIScriptContext* ctx, int r, int& retcode) {
 int execute_callback(asIScriptContext* ctx) {
 	asIScriptContext* outer = g_callback_ctx; // SDL can deliver an event while another entry point is running.
 	g_callback_ctx = ctx;
-	g_ctxMgr->AttachContext(ctx); // So that create_coroutine() and yield() work, iterate runs the coroutines.
+	g_ctx_mgr->AttachContext(ctx); // So that create_coroutine() and yield() work, iterate runs the coroutines.
 	int r = ctx->Execute();
 	g_callback_ctx = outer;
 	return r;
@@ -1180,9 +1180,9 @@ SDL_AppResult SDLCALL nvgt_sdl_app_iterate(void* appstate) {
 	nvgt_sdl_callback_state* state = static_cast<nvgt_sdl_callback_state*>(appstate);
 	if (!state) return SDL_APP_FAILURE;
 	nvgt_callback_frame_begin();
-	if (g_GCMode == 2) garbage_collect_action();
+	if (g_gc_mode == 2) garbage_collect_action();
 	if (g_thread_exception_pending) end_after_thread_exception();
-	int coroutines = g_ctxMgr ? g_ctxMgr->ExecuteScripts() : 0;
+	int coroutines = g_ctx_mgr ? g_ctx_mgr->ExecuteScripts() : 0;
 	if (g_script_reload_pending && !coroutines && !g_shutting_down && !g_callback_ctx && !asGetActiveContext()) {
 		switch_to_reloaded_script(state->engine, state->ep, state->retcode);
 		if (state->retcode) {
@@ -1235,11 +1235,11 @@ int run_app_callbacks() {
 
 static int end_script(asIScriptEngine* engine, asIScriptModule* mod, int retcode) {
 	if (!stop_script_threads()) return retcode; // A thread may still use any of this, the process is about to end without cleaning up.
-	if (g_ctxMgr) {
-		delete g_ctxMgr;
-		g_ctxMgr = 0;
+	if (g_ctx_mgr) {
+		delete g_ctx_mgr;
+		g_ctx_mgr = 0;
 	}
-	g_ctxPool.clear();
+	g_ctx_pool.clear();
 	mod->Discard();
 	engine->GarbageCollect();
 	return retcode;
@@ -1254,7 +1254,7 @@ int ExecuteScript(asIScriptEngine *engine, const string &scriptFile) {
 	nvgt_entry_points ep;
 	string entry_err;
 	if (!resolve_entry_points(mod, ep, entry_err)) {
-		g_scriptMessagesInfo = "";
+		g_script_messages_info = "";
 		engine->WriteMessage(scriptFile.c_str(), 0, 0, asMSGTYPE_ERROR, entry_err.c_str());
 		return -1;
 	}
@@ -1285,12 +1285,12 @@ int ExecuteScript(asIScriptEngine *engine, const string &scriptFile) {
 	if (g_exit_pending) {
 		// exit() was called or a thread failed. on_exit() isn't run, it could for example overwrite saved settings with those of variables that have no value yet.
 		g_exit_pending = g_threads_end_program = false;
-		g_scriptMessagesErr = g_scriptMessagesLine0 = ""; // Angelscript complains that a variable could not be initialized.
+		g_script_messages_err = g_script_messages_line0 = ""; // Angelscript complains that a variable could not be initialized.
 		return end_script(engine, mod, g_retcode);
 	}
 	if (globals_result < 0) {
 		// In this case any extra information is printed as an info message, we usually filter those out.
-		g_scriptMessagesErr += g_scriptMessagesInfo;
+		g_script_messages_err += g_script_messages_info;
 		return -1;
 	}
 	ShowAngelscriptMessages(); // Display any warnings or extra info if the user has asked for it.
@@ -1308,18 +1308,18 @@ int ExecuteScript(asIScriptEngine *engine, const string &scriptFile) {
 		g_active_callback_state = &state;
 		int r = run_app_callbacks();
 		g_active_callback_state = nullptr;
-		g_ctxMgr->AbortAll(); // Coroutines end with the app, and a context that is still suspended can't be returned to the pool.
+		g_ctx_mgr->AbortAll(); // Coroutines end with the app, and a context that is still suspended can't be returned to the pool.
 		retcode = state.retcode != 0 ? state.retcode : r; // SDL itself can fail to start, without calling any of ours.
 	} else for (;;) {
 		asIScriptFunction *func = ep.main_func;
-		ctx = g_ctxMgr->AddContext(engine, func, true);
+		ctx = g_ctx_mgr->AddContext(engine, func, true);
 		#ifndef NVGT_STUB
 		if (g_dbg && !debug_adapter_active()) {
 			cout << "Debugging, waiting for commands. Type 'h' for help." << endl;
 			g_dbg->TakeCommands(ctx);
 		}
 		#endif
-		while (g_ctxMgr->ExecuteScripts())
+		while (g_ctx_mgr->ExecuteScripts())
 			;
 		if (g_thread_exception_pending) end_after_thread_exception(); // The main function may have been waiting for the thread and returned right after that.
 		int r = ctx->GetState();
@@ -1332,7 +1332,7 @@ int ExecuteScript(asIScriptEngine *engine, const string &scriptFile) {
 			else
 				retcode = 0;
 		}
-		g_ctxMgr->DoneWithContext(ctx);
+		g_ctx_mgr->DoneWithContext(ctx);
 		if (g_shutting_down || r != asEXECUTION_FINISHED || !switch_to_reloaded_script(engine, ep, retcode)) break;
 	}
 	#ifndef NVGT_STUB
@@ -1343,10 +1343,10 @@ int ExecuteScript(asIScriptEngine *engine, const string &scriptFile) {
 	asIScriptFunction *outfunc = mod->GetFunctionByDecl("void on_exit()");
 	g_exit_pending = g_threads_end_program = false;
 	if (outfunc) {
-		ctx = g_ctxMgr->AddContext(engine, outfunc);
+		ctx = g_ctx_mgr->AddContext(engine, outfunc);
 		if (ctx) {
 			ctx->Execute();
-			g_ctxMgr->DoneWithContext(ctx);
+			g_ctx_mgr->DoneWithContext(ctx);
 		}
 	}
 	return end_script(engine, mod, retcode);
@@ -1383,13 +1383,13 @@ int PragmaCallback(const string &pragmaText, CScriptBuilder &builder, void* relo
 		// Anything else is in effect since the start of the program, or only matters when it is compiled.
 		if (cleanText.starts_with("include ")) {
 			string directory = Path(cleanText.substr(8)).makeAbsolute(Path(g_main_script_cwd)).toString();
-			if (find(g_IncludeDirs.begin(), g_IncludeDirs.end(), directory) == g_IncludeDirs.end()) g_IncludeDirs.insert(g_IncludeDirs.begin(), directory);
+			if (find(g_include_dirs.begin(), g_include_dirs.end(), directory) == g_include_dirs.end()) g_include_dirs.insert(g_include_dirs.begin(), directory);
 		}
 		return 0;
 	}
 	if (cleanText.starts_with("include ")) {
 		cleanText.erase(0, 8);
-		g_IncludeDirs.insert(g_IncludeDirs.begin(), cleanText);
+		g_include_dirs.insert(g_include_dirs.begin(), cleanText);
 	} else if (cleanText.starts_with("stub ")) g_stub = cleanText.substr(5);
 	else if (cleanText.starts_with("embed ")) embed_pack(cleanText.substr(6), Path(cleanText.substr(6)).getFileName());
 	else if (cleanText.starts_with("asset $")) add_game_asset_to_bundle(cleanText.substr(7), GAME_ASSET_UNCOMPRESSED);
@@ -1405,8 +1405,8 @@ int PragmaCallback(const string &pragmaText, CScriptBuilder &builder, void* relo
 		if (bn == "*") config.remove("build.output_basename");
 		else config.setString("build.output_basename", bn);
 	} else if (cleanText.starts_with("bytecode_compression ")) {
-		g_bcCompressionLevel = strtol(cleanText.substr(21).c_str(), NULL, 10);
-		if (g_bcCompressionLevel < 0 || g_bcCompressionLevel > 9)
+		g_bc_compression_level = strtol(cleanText.substr(21).c_str(), NULL, 10);
+		if (g_bc_compression_level < 0 || g_bc_compression_level > 9)
 			return -1;
 	} else if (cleanText.starts_with("config ")) {
 		int sep = cleanText.find("=");
@@ -1428,7 +1428,7 @@ int PragmaCallback(const string &pragmaText, CScriptBuilder &builder, void* relo
 	return 0;
 }
 int script_reload(CScriptArray* errors) {
-	asIScriptEngine* engine = g_ScriptEngine;
+	asIScriptEngine* engine = g_script_engine;
 	auto fail = [&](const string& reason) {
 		string text = "ERROR: " + reason;
 		if (errors) {
@@ -1461,7 +1461,7 @@ int script_reload(CScriptArray* errors) {
 			define_platform_words(builder);
 			result = builder.AddSectionFromFile(g_main_script_file.c_str());
 		}
-		for (size_t i = 0; i < g_IncludeScripts.size() && result >= 0; i++) result = builder.AddSectionFromFile(g_IncludeScripts[i].c_str());
+		for (size_t i = 0; i < g_include_scripts.size() && result >= 0; i++) result = builder.AddSectionFromFile(g_include_scripts[i].c_str());
 		vector<string> plugins;
 		list_loaded_nvgt_plugins(plugins);
 		for (const string& i : g_pending_plugins) {
@@ -1559,7 +1559,7 @@ std::string Vector3ToString(void* obj, int expandMembers, CDebugger *dbg) {
 BOOL WINAPI debugger_ctrlc(DWORD event) {
 	if ((event != CTRL_C_EVENT && event != CTRL_BREAK_EVENT) || !g_dbg || g_dbg->IsTakingCommands())
 		return FALSE;
-	g_ASDebugBreak = true;
+	g_as_debug_break = true;
 	return TRUE;
 }
 #endif
@@ -1611,11 +1611,11 @@ asIScriptContext* RequestContextCallback(asIScriptEngine *engine, void* /*param*
 	asIScriptContext *ctx = 0;
 	int pool_size = 0;
 	{
-		ScopedLock<Mutex> l(g_ctxPoolMutex);
-		pool_size = g_ctxPool.size();
+		ScopedLock<Mutex> l(g_ctx_pool_mutex);
+		pool_size = g_ctx_pool.size();
 		if (pool_size) {
-			ctx = g_ctxPool.back();
-			g_ctxPool.pop_back();
+			ctx = g_ctx_pool.back();
+			g_ctx_pool.pop_back();
 		}
 	}
 	if (!pool_size) {
@@ -1628,8 +1628,8 @@ asIScriptContext* RequestContextCallback(asIScriptEngine *engine, void* /*param*
 void ReturnContextCallback(asIScriptEngine *engine, asIScriptContext *ctx, void* /*param*/) {
 	ctx->Unprepare();
 	ctx->SetUserData(nullptr, CONTEXT_MGR); // Or yield() would act on the context manager wherever this context is reused, such as in an async call.
-	ScopedLock<Mutex> l(g_ctxPoolMutex);
-	g_ctxPool.push_back(ctx);
+	ScopedLock<Mutex> l(g_ctx_pool_mutex);
+	g_ctx_pool.push_back(ctx);
 }
 void ExceptionHandlerCallback(asIScriptContext *ctx, void* obj) {
 	g_last_exception_callstack = get_call_stack();
@@ -1641,14 +1641,14 @@ void ExceptionHandlerCallback(asIScriptContext *ctx, void* obj) {
 asITypeInfo* get_array_type(const std::string &decl) {
 	static Mutex cache_mutex; // Many functions that return arrays can be called from any thread.
 	ScopedLock<Mutex> l(cache_mutex);
-	if (auto it = g_TypeInfoCache.find(decl); it != g_TypeInfoCache.end()) return it->second;
-	asITypeInfo *t = g_ScriptEngine->GetTypeInfoByDecl(decl.c_str());
-	if (t) g_TypeInfoCache[decl] = t;
+	if (auto it = g_type_info_cache.find(decl); it != g_type_info_cache.end()) return it->second;
+	asITypeInfo *t = g_script_engine->GetTypeInfoByDecl(decl.c_str());
+	if (t) g_type_info_cache[decl] = t;
 	return t;
 }
 // As of Angelscript 2.38.0, we need a custom dictionary method to retrieve strings because our string class has constructors for int and double, causing dictionary::get(string, ?&out) to throw a multiple defined signature error.
 bool script_dictionary_get_string(CScriptDictionary* dict, const std::string& key, std::string* value) {
-	return dict->Get(key, value, g_ScriptEngine->GetStringFactory());
+	return dict->Get(key, value, g_script_engine->GetStringFactory());
 }
 
 // Try not to register things here unless absolutely no other place can be found for them.

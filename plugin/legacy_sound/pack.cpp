@@ -566,13 +566,13 @@ legacy_pack* ScriptPack_Factory() {
 	return new legacy_pack();
 }
 
-int packmode1 = PACK_OPEN_MODE_NONE, packmode2 = PACK_OPEN_MODE_APPEND, packmode3 = PACK_OPEN_MODE_CREATE, packmode4 = PACK_OPEN_MODE_READ;
+int g_packmode1 = PACK_OPEN_MODE_NONE, g_packmode2 = PACK_OPEN_MODE_APPEND, g_packmode3 = PACK_OPEN_MODE_CREATE, g_packmode4 = PACK_OPEN_MODE_READ;
 void RegisterScriptLegacyPack(asIScriptEngine* engine) {
 	// engine->SetDefaultNamespace("legacy");
-	engine->RegisterGlobalProperty(_O("const int PACK_OPEN_MODE_NONE"), &packmode1);
-	engine->RegisterGlobalProperty(_O("const int PACK_OPEN_MODE_APPEND"), &packmode2);
-	engine->RegisterGlobalProperty(_O("const int PACK_OPEN_MODE_CREATE"), &packmode3);
-	engine->RegisterGlobalProperty(_O("const int PACK_OPEN_MODE_READ"), &packmode4);
+	engine->RegisterGlobalProperty(_O("const int PACK_OPEN_MODE_NONE"), &g_packmode1);
+	engine->RegisterGlobalProperty(_O("const int PACK_OPEN_MODE_APPEND"), &g_packmode2);
+	engine->RegisterGlobalProperty(_O("const int PACK_OPEN_MODE_CREATE"), &g_packmode3);
+	engine->RegisterGlobalProperty(_O("const int PACK_OPEN_MODE_READ"), &g_packmode4);
 	engine->RegisterGlobalProperty(_O("const string pack_global_identifier"), &g_pack_ident);
 	engine->RegisterGlobalFunction(_O("bool pack_set_global_identifier(const string&in)"), asFUNCTION(pack_set_global_identifier), asCALL_CDECL);
 	engine->RegisterObjectType(_O("pack"), 0, asOBJ_REF);

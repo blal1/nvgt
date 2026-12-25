@@ -27,7 +27,7 @@
 #include "jolt.h" // vector3
 #include "last_error.h"
 #include "misc_functions.h" // script_memory_buffer
-#include "nvgt.h" // g_ScriptEngine
+#include "nvgt.h" // g_script_engine
 #include "nvgt_angelscript.h" // get_array_type
 #include "nvgt_plugin.h"      // pack_interface
 #include "opus_packet.h"
@@ -374,11 +374,11 @@ class audio_engine_impl final : public audio_node_impl, public virtual audio_eng
 			if (callback) callback->AddRef(); // It may be replaced while it runs, even by itself.
 		}
 		bool failed = false;
-		asIScriptContext* ctx = callback? g_ScriptEngine->RequestContext() : nullptr;
+		asIScriptContext* ctx = callback? g_script_engine->RequestContext() : nullptr;
 		if (ctx) {
-			script_memory_buffer buf(g_ScriptEngine->GetTypeInfoByDecl("memory_buffer<float>"), output, samples); // Todo: Support all data formats.
+			script_memory_buffer buf(g_script_engine->GetTypeInfoByDecl("memory_buffer<float>"), output, samples); // Todo: Support all data formats.
 			if (ctx->Prepare(callback) >= 0 && ctx->SetArgObject(0, static_cast<audio_engine*>(this)) >= 0 && ctx->SetArgObject(1, &buf) >= 0 && ctx->SetArgQWord(2, frames) >= 0 && script_thread_execute(ctx) == asEXECUTION_EXCEPTION) failed = thread_exception_report(ctx);
-			g_ScriptEngine->ReturnContext(ctx);
+			g_script_engine->ReturnContext(ctx);
 		}
 		if (callback) callback->Release();
 		release();
@@ -3006,6 +3006,6 @@ void RegisterSoundsystem(asIScriptEngine *engine) {
 	engine->RegisterGlobalFunction("bool get_sound_3d_attenuator_enabled(int attenuator_id)", asFUNCTION(get_audio_attenuator_enabled), asCALL_CDECL);
 	engine->RegisterGlobalFunction("bool sound_set_spatialization(int panner, int attenuator, bool disable_previous = false, bool set_default = true)", asFUNCTION(sound_set_spatialization), asCALL_CDECL);
 }
-void nvgt_audio_plugin_node_register(const string& nodename) { RegisterSoundsystemAudioNode<plugin_node>(g_ScriptEngine, nodename); }
+void nvgt_audio_plugin_node_register(const string& nodename) { RegisterSoundsystemAudioNode<plugin_node>(g_script_engine, nodename); }
 plugin_node* nvgt_audio_plugin_node_create(audio_plugin_node_interface* impl, unsigned char input_bus_count, unsigned char output_bus_count, unsigned int flags, audio_engine* engine) { return plugin_node::create(impl, input_bus_count, output_bus_count, flags, engine); }
 audio_plugin_node_interface* nvgt_audio_plugin_node_get(plugin_node* node) { return node->get_plugin_interface(); }

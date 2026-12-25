@@ -419,9 +419,9 @@ void prebuffer_istream::cancel() {
 }
 
 // Global datastream singletons for cin, cout and cerr.
-datastream* ds_cout = nullptr;
-datastream* ds_cin = nullptr;
-datastream* ds_cerr = nullptr;
+datastream* g_ds_cout = nullptr;
+datastream* g_ds_cin = nullptr;
+datastream* g_ds_cerr = nullptr;
 
 datastream_handles::~datastream_handles() {
 	if (!owned) return;
@@ -1197,22 +1197,22 @@ datastream* dscmd(datastream* ds) {
 }
 // Todo: evaluate for sure whether these streams are being destroyed in the correct manner on application exit. This is low priority because the operating system should clean up for us on exit and there is no way for this to produce a serious memory leak if it does at all, but if we run into any issues, check here.
 datastream* get_cin() {
-	if (!ds_cin)
-		ds_cin = dscmd(new datastream(&std::cin));
-	ds_cin->duplicate();
-	return ds_cin;
+	if (!g_ds_cin)
+		g_ds_cin = dscmd(new datastream(&std::cin));
+	g_ds_cin->duplicate();
+	return g_ds_cin;
 }
 datastream* get_cout() {
-	if (!ds_cout)
-		ds_cout = dscmd(new datastream(&std::cout));
-	ds_cout->duplicate();
-	return ds_cout;
+	if (!g_ds_cout)
+		g_ds_cout = dscmd(new datastream(&std::cout));
+	g_ds_cout->duplicate();
+	return g_ds_cout;
 }
 datastream* get_cerr() {
-	if (!ds_cerr)
-		ds_cerr = dscmd(new datastream(&std::cerr));
-	ds_cerr->duplicate();
-	return ds_cerr;
+	if (!g_ds_cerr)
+		g_ds_cerr = dscmd(new datastream(&std::cerr));
+	g_ds_cerr->duplicate();
+	return g_ds_cerr;
 }
 
 void RegisterScriptDatastreams(asIScriptEngine* engine) {

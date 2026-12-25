@@ -35,7 +35,7 @@
 #include <atomic>
 #include <unordered_map>
 
-int g_StringTypeid = 0;  // Local copy for plugin use
+int g_string_typeid = 0;  // Local copy for plugin use
 
 // Don't want to enforce that pocostuff stays the same since this is a plugin.
 // We'll roll our own
@@ -810,7 +810,7 @@ public:
 				BulkString value = reply.get<BulkString>(i + 1);
 				if (!field.isNull() && !value.isNull()) {
 					std::string val = value.value();
-					dict->Set(field.value(), &val, g_StringTypeid);
+					dict->Set(field.value(), &val, g_string_typeid);
 				}
 			}
 		}
@@ -1787,7 +1787,7 @@ public:
 				continue;
 			}
 			CScriptDictionary* place = CScriptDictionary::Create(engine);
-			place->Set("member", &member, g_StringTypeid);
+			place->Set("member", &member, g_string_typeid);
 			place->Set("distance", &distance, asTYPEID_DOUBLE);
 			place->Set("hash", &hash, asTYPEID_INT64);
 			place->Set("longitude", &longitude, asTYPEID_DOUBLE);
@@ -2024,7 +2024,7 @@ public:
 				BulkString reply;
 				if (execute_command(make_command("OBJECT", "ENCODING", key), reply) && !reply.isNull()) {
 					std::string val = reply.value();
-					dict->Set("encoding", &val, g_StringTypeid);
+					dict->Set("encoding", &val, g_string_typeid);
 				}
 			} else {
 				int64_t reply;
@@ -2086,7 +2086,7 @@ public:
 								dict->Set(key, &val, asTYPEID_INT64);
 							} else if (val_val->is_string()) {
 								std::string val = val_val->get_string();
-								dict->Set(key, &val, g_StringTypeid);
+								dict->Set(key, &val, g_string_typeid);
 							}
 						}
 					}
@@ -2114,7 +2114,7 @@ public:
 				BulkString value = reply.get<BulkString>(i + 1);
 				if (!param.isNull() && !value.isNull()) {
 					std::string val = value.value();
-					dict->Set(param.value(), &val, g_StringTypeid);
+					dict->Set(param.value(), &val, g_string_typeid);
 				}
 			}
 		}
@@ -2800,7 +2800,7 @@ plugin_main(nvgt_plugin_shared* shared) {
 	CScriptArray::SetMemoryFunctions(std::malloc, std::free);
 	asITypeInfo* stringType = shared->script_engine->GetTypeInfoByDecl("string");
 	if (stringType)
-		g_StringTypeid = stringType->GetTypeId();
+		g_string_typeid = stringType->GetTypeId();
 	RegisterRedis(shared->script_engine);
 	return true;
 }

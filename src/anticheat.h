@@ -13,8 +13,8 @@
 #pragma once
 #include <atomic>
 
-extern std::atomic_flag memory_scan_detected;
-extern std::atomic_flag speed_hack_detected;
+extern std::atomic_flag g_memory_scan_detected;
+extern std::atomic_flag g_speed_hack_detected;
 
 class asIScriptEngine;
 

@@ -16,7 +16,7 @@
 
 class asIScriptEngine;
 extern bool g_debug;
-extern asIScriptEngine* g_ScriptEngine;
+extern asIScriptEngine* g_script_engine;
 extern int g_retcode;
 extern bool g_initialising_globals;
 extern bool g_shutting_down;

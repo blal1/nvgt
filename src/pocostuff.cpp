@@ -137,7 +137,7 @@ std::string string_recode(const std::string& text, const std::string& in_encodin
 }
 
 // Even more generic string manipulation routines, these used to be in a modified scriptstring_utils addon but now are here because we are taking advantage of Poco's UTF8 support.
-static UTF8Encoding g_UTF8;
+static UTF8Encoding g_utf8;
 bool character_is_alphanum(int ch) {
 	return Unicode::isAlpha(ch) || Unicode::isDigit(ch);
 }
@@ -146,7 +146,7 @@ bool character_is_whitespace(int ch) {
 }
 bool string_is(std::string* str, const std::string& encoding, bool(x(int))) {
 	if (str->size() < 1) return false;
-	TextEncoding* enc = &g_UTF8;
+	TextEncoding* enc = &g_utf8;
 	try {
 		if (encoding != "") enc = &TextEncoding::byName(encoding);
 	} catch (...) {
@@ -162,7 +162,7 @@ bool string_is(std::string* str, const std::string& encoding, bool(x(int))) {
 }
 std::string string_reverse(std::string* str, const std::string& encoding) {
 	if (str->size() < 1) return *str;
-	TextEncoding* enc = &g_UTF8;
+	TextEncoding* enc = &g_utf8;
 	try {
 		if (encoding != "") enc = &TextEncoding::byName(encoding);
 	} catch (...) {
@@ -627,7 +627,7 @@ void poco_json_array::stringify(datastream* ds, unsigned int indent, int step) c
 }
 
 // Some functions needed to wrap poco regular expression.
-static asITypeInfo* StringArrayType = NULL;
+static asITypeInfo* g_string_array_type = NULL;
 std::string poco_regular_expression_extract(RegularExpression* exp, const std::string& subject, std::string::size_type offset, int options) {
 	std::string str;
 	try {
@@ -676,8 +676,8 @@ int poco_regular_expression_subst(RegularExpression* exp, std::string& subject, 
 	return poco_regular_expression_subst(exp, subject, 0, replacement, options);
 }
 CScriptArray* poco_regular_expression_split(RegularExpression* exp, const std::string& subject, std::string::size_type offset, int options) {
-	if (!StringArrayType) StringArrayType = g_ScriptEngine->GetTypeInfoByDecl("array<string>");
-	CScriptArray* array = CScriptArray::Create(StringArrayType);
+	if (!g_string_array_type) g_string_array_type = g_script_engine->GetTypeInfoByDecl("array<string>");
+	CScriptArray* array = CScriptArray::Create(g_string_array_type);
 	std::vector<std::string> strings;
 	try {
 		if (!exp->split(subject, offset, strings, options)) return array;

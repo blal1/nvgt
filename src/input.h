@@ -22,7 +22,7 @@
 
 union SDL_Event;
 namespace JPH { class Vec3; }
-extern std::string g_UserInput;
+extern std::string g_user_input;
 
 struct joystick_power_info {
 	int state;

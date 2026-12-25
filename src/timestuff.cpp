@@ -46,13 +46,13 @@ Poco::DateTime g_time_values;
 Poco::FastMutex g_time_mutex;
 static bool g_time_cache_initialized = false;
 
-static asIScriptContext* callback_ctx = NULL;
+static asIScriptContext* g_callback_ctx = NULL;
 timer_queue_item::timer_queue_item(timer_queue *parent, const std::string &id, asIScriptFunction *callback, const std::string &callback_data, int timeout, bool repeating) : parent(parent), id(id), callback(callback), callback_data(callback_data), timeout(timeout), repeating(repeating), is_scheduled(true) {}
 void timer_queue_item::execute() {
 	is_scheduled = false;
 	asIScriptContext *ACtx = asGetActiveContext();
 	bool new_context = ACtx == NULL || ACtx->PushState() < 0;
-	asIScriptContext *ctx = (new_context ? g_ScriptEngine->RequestContext() : ACtx);
+	asIScriptContext *ctx = (new_context ? g_script_engine->RequestContext() : ACtx);
 	if (!ctx) {
 		parent->failures += id;
 		parent->failures += "; can't get context.\r\n";
@@ -270,7 +270,7 @@ int get_time_second() {
 	return g_time_values.second();
 }
 
-bool speedhack_protection = true;
+bool g_speedhack_protection = true;
 uint64_t secure_ticks() {
 	return g_secure_clock.elapsed() / Timespan::MILLISECONDS;
 }
@@ -282,11 +282,11 @@ uint64_t microticks(bool secure) {
 }
 
 // timer class
-uint64_t timer_default_accuracy = Timespan::MILLISECONDS;
+uint64_t g_timer_default_accuracy = Timespan::MILLISECONDS;
 static const uint64_t TIMESPAN_MICROSECONDS = 1;  // This so that all timer accuracies can have a constant named after them, Poco starts these at milliseconds.
-timer::timer() : value(microticks(speedhack_protection)), accuracy(timer_default_accuracy), paused(false), secure(speedhack_protection) {}
-timer::timer(bool secure) : value(microticks(secure)), accuracy(timer_default_accuracy), paused(false), secure(secure) {}
-timer::timer(int64_t initial_value, bool secure) : value(int64_t(microticks(secure)) - initial_value * timer_default_accuracy), accuracy(timer_default_accuracy), paused(false), secure(secure) {}
+timer::timer() : value(microticks(g_speedhack_protection)), accuracy(g_timer_default_accuracy), paused(false), secure(g_speedhack_protection) {}
+timer::timer(bool secure) : value(microticks(secure)), accuracy(g_timer_default_accuracy), paused(false), secure(secure) {}
+timer::timer(int64_t initial_value, bool secure) : value(int64_t(microticks(secure)) - initial_value * g_timer_default_accuracy), accuracy(g_timer_default_accuracy), paused(false), secure(secure) {}
 timer::timer(int64_t initial_value, uint64_t initial_accuracy, bool secure) : value(int64_t(microticks(secure)) - initial_value * initial_accuracy), accuracy(initial_accuracy), paused(false), secure(secure) {}
 int64_t timer::get_elapsed() const {
 	return int64_t(paused ? value : microticks(secure) - value) / int64_t(accuracy ? accuracy : 1);
@@ -647,7 +647,7 @@ void RegisterScriptTimestuffCore(asIScriptEngine *engine) {
 	engine->RegisterGlobalFunction("string get_TIMEZONE_STANDARD_NAME() property", asFUNCTION(Poco::Timezone::standardName), asCALL_CDECL);
 	engine->RegisterGlobalFunction("string get_TIMEZONE_DST_NAME() property", asFUNCTION(Poco::Timezone::dstName), asCALL_CDECL);
 	engine->SetDefaultAccessMask(NVGT_SUBSYSTEM_UNCLASSIFIED);
-	engine->RegisterGlobalProperty(_O("bool speedhack_protection"), &speedhack_protection);
+	engine->RegisterGlobalProperty(_O("bool speedhack_protection"), &g_speedhack_protection);
 	engine->SetDefaultAccessMask(NVGT_SUBSYSTEM_TMRQ);
 	engine->RegisterObjectType(_O("timer_queue"), 0, asOBJ_REF);
 	engine->RegisterObjectBehaviour(_O("timer_queue"), asBEHAVE_FACTORY, _O("timer_queue @q()"), asFUNCTION(timestuff_factory<timer_queue>), asCALL_CDECL);
@@ -700,7 +700,7 @@ void RegisterScriptTimestuffCore(asIScriptEngine *engine) {
 	engine->RegisterGlobalProperty(_O("const int64 MINUTES"), (void*)&Timespan::MINUTES);
 	engine->RegisterGlobalProperty(_O("const int64 HOURS"), (void*)&Timespan::HOURS);
 	engine->RegisterGlobalProperty(_O("const int64 DAYS"), (void*)&Timespan::DAYS);
-	engine->RegisterGlobalProperty(_O("uint64 timer_default_accuracy"), &timer_default_accuracy);
+	engine->RegisterGlobalProperty(_O("uint64 timer_default_accuracy"), &g_timer_default_accuracy);
 	angelscript_refcounted_register<LocalDateTime>(engine, "calendar");
 	angelscript_refcounted_register<DateTime>(engine, "datetime");
 	engine->RegisterObjectType("timespan", sizeof(Timespan), asOBJ_VALUE | asGetTypeTraits<Timespan>());

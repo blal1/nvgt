@@ -371,7 +371,7 @@ struct thread_state {
 	bool has_deadline = false;
 	script_value result; // Of the last evaluated expression.
 };
-thread_local thread_state t_state;
+thread_local thread_state g_thread_state;
 
 struct debug_error { string text; };
 
@@ -796,9 +796,9 @@ public:
 		l.lock();
 	}
 	void park(std::unique_lock<std::mutex>& l, asIScriptContext* ctx) { // Another thread has paused the script.
-		threads[t_state.id].paused = ctx;
+		threads[g_thread_state.id].paused = ctx;
 		wait_until(l, [&] { return !stopped; });
-		threads[t_state.id].paused = nullptr;
+		threads[g_thread_state.id].paused = nullptr;
 	}
 	void pause(asIScriptContext* ctx, const string& reason, const string& description, const string& text = "", const std::vector<int>& hit = {}) {
 		register_thread();
@@ -810,10 +810,10 @@ public:
 		pausing = false;
 		step = NO_STEP;
 		abort_evaluation = false;
-		threads[t_state.id].paused = ctx;
+		threads[g_thread_state.id].paused = ctx;
 		l.unlock();
 		sync_output();
-		Object::Ptr body = object({{"reason", reason}, {"description", description}, {"threadId", t_state.id}, {"allThreadsStopped", true}});
+		Object::Ptr body = object({{"reason", reason}, {"description", description}, {"threadId", g_thread_state.id}, {"allThreadsStopped", true}});
 		if (!text.empty()) body->set("text", valid_utf8(text));
 		if (!hit.empty()) {
 			Array::Ptr ids = new Array;
@@ -843,25 +843,25 @@ public:
 			l.lock();
 		}
 		has_queue = false;
-		threads[t_state.id].paused = nullptr;
+		threads[g_thread_state.id].paused = nullptr;
 		stopped = stopped_hint = false;
 		changed.notify_all();
 	}
 	void register_thread() {
-		if (t_state.id) return;
+		if (g_thread_state.id) return;
 		{
 			std::lock_guard<std::mutex> l(mutex);
-			t_state.id = thread_is_main() ? 1 : next_thread++;
+			g_thread_state.id = thread_is_main() ? 1 : next_thread++;
 			string name;
 			if (Poco::Thread* thread = Poco::Thread::current()) name = thread->getName();
-			if (name.empty() || name[0] == '#') name = "Thread " + std::to_string(t_state.id); // Poco names a thread after its number if the script doesn't.
-			threads[t_state.id].name = valid_utf8(name);
+			if (name.empty() || name[0] == '#') name = "Thread " + std::to_string(g_thread_state.id); // Poco names a thread after its number if the script doesn't.
+			threads[g_thread_state.id].name = valid_utf8(name);
 		}
-		if (session) send_event("thread", object({{"reason", string("started")}, {"threadId", t_state.id}}));
+		if (session) send_event("thread", object({{"reason", string("started")}, {"threadId", g_thread_state.id}}));
 	}
 	void thread_end() {
-		if (!t_state.id || t_state.id == 1) return;
-		const int id = std::exchange(t_state.id, 0);
+		if (!g_thread_state.id || g_thread_state.id == 1) return;
+		const int id = std::exchange(g_thread_state.id, 0);
 		{
 			std::lock_guard<std::mutex> l(mutex);
 			threads.erase(id);
@@ -872,13 +872,13 @@ public:
 	// Called while the script runs
 
 	void LineCallback(asIScriptContext* ctx) override {
-		if (t_state.evaluating) {
-			if (abort_evaluation || t_state.has_deadline && steady::now() > t_state.deadline) ctx->Abort();
+		if (g_thread_state.evaluating) {
+			if (abort_evaluation || g_thread_state.has_deadline && steady::now() > g_thread_state.deadline) ctx->Abort();
 			return;
 		}
 		if (terminating && thread_is_main() && !ending) return end_program();
 		if (!session || ctx->GetState() != asEXECUTION_ACTIVE) return;
-		if (!t_state.id) register_thread();
+		if (!g_thread_state.id) register_thread();
 		if (stopped_hint) {
 			std::unique_lock<std::mutex> l(mutex);
 			if (stopped) park(l, ctx);
@@ -905,7 +905,7 @@ public:
 	}
 	bool step_finished(asIScriptContext* ctx) {
 		switch (step) {
-			case STEP_IN: case STEP_ENTRY: return t_state.id == step_thread;
+			case STEP_IN: case STEP_ENTRY: return g_thread_state.id == step_thread;
 			case STEP_NEXT: return ctx == step_context && ctx->GetCallstackSize() <= step_depth;
 			case STEP_RETURN: return ctx == step_context && ctx->GetCallstackSize() < step_depth;
 			default: return false;
@@ -913,14 +913,14 @@ public:
 	}
 	bool pause_here() { // The selected thread may be waiting for something, in which case any other is paused.
 		std::lock_guard<std::mutex> l(mutex);
-		return pausing && (pause_thread == t_state.id || steady::now() - pause_time > std::chrono::milliseconds(200));
+		return pausing && (pause_thread == g_thread_state.id || steady::now() - pause_time > std::chrono::milliseconds(200));
 	}
 	void TakeCommands(asIScriptContext* ctx) override { // debug_break()
-		if (ctx && !t_state.evaluating && session) pause(ctx, "breakpoint", "Paused by debug_break");
+		if (ctx && !g_thread_state.evaluating && session) pause(ctx, "breakpoint", "Paused by debug_break");
 	}
 	void Output(const string& text) override { output("console", text); }
 	void exception(asIScriptContext* ctx) {
-		if (t_state.evaluating || !session || g_shutting_down) return;
+		if (g_thread_state.evaluating || !session || g_shutting_down) return;
 		const bool caught = ctx->WillExceptionBeCaught();
 		if (!break_all_exceptions && (caught || !break_uncaught_exceptions)) return;
 		{
@@ -1335,15 +1335,15 @@ public:
 		return true;
 	}
 	void release_held() {
-		const bool evaluating = std::exchange(t_state.evaluating, true); // Destructors of script classes shouldn't pause again.
-		const bool deadline = std::exchange(t_state.has_deadline, false);
+		const bool evaluating = std::exchange(g_thread_state.evaluating, true); // Destructors of script classes shouldn't pause again.
+		const bool deadline = std::exchange(g_thread_state.has_deadline, false);
 		for (const held_object& h : std::exchange(held, {})) {
 			GetEngine()->ReleaseScriptObject(h.ptr, h.type);
 			h.type->Release();
 		}
 		storage.clear();
-		t_state.evaluating = evaluating;
-		t_state.has_deadline = deadline;
+		g_thread_state.evaluating = evaluating;
+		g_thread_state.has_deadline = deadline;
 	}
 
 	// Expressions
@@ -1551,11 +1551,11 @@ public:
 	script_value execute(const frame_info& frame, const compiled_code& code, int timeout, const script_value& target = script_value()) {
 		asIScriptContext* ctx = GetEngine()->RequestContext();
 		if (!ctx) throw debug_error{"No context is available"};
-		const thread_state outer = t_state;
-		t_state.evaluating = true;
-		t_state.has_deadline = timeout > 0;
-		t_state.deadline = steady::now() + std::chrono::milliseconds(timeout);
-		t_state.result = script_value();
+		const thread_state outer = g_thread_state;
+		g_thread_state.evaluating = true;
+		g_thread_state.has_deadline = timeout > 0;
+		g_thread_state.deadline = steady::now() + std::chrono::milliseconds(timeout);
+		g_thread_state.result = script_value();
 		int r = ctx->Prepare(code.func);
 		for (uint32_t i = 0; r >= 0 && i < code.parameters.size(); i++) {
 			const script_value v = parameter_value(frame, code.parameters[i], target);
@@ -1565,14 +1565,14 @@ public:
 		if (r < 0) error = "A variable is not initialized yet";
 		else {
 			do r = ctx->Execute();
-			while (r == asEXECUTION_SUSPENDED && !abort_evaluation && (!t_state.has_deadline || steady::now() < t_state.deadline));
+			while (r == asEXECUTION_SUSPENDED && !abort_evaluation && (!g_thread_state.has_deadline || steady::now() < g_thread_state.deadline));
 			if (r == asEXECUTION_EXCEPTION) error = string("Exception: ") + ctx->GetExceptionString();
 			else if (r == asEXECUTION_SUSPENDED) ctx->Abort();
-			if (r == asEXECUTION_ABORTED || r == asEXECUTION_SUSPENDED) error = t_state.has_deadline && steady::now() >= t_state.deadline ? "The expression took too long" : "The expression was aborted";
+			if (r == asEXECUTION_ABORTED || r == asEXECUTION_SUSPENDED) error = g_thread_state.has_deadline && steady::now() >= g_thread_state.deadline ? "The expression took too long" : "The expression was aborted";
 		}
 		GetEngine()->ReturnContext(ctx);
-		const script_value result = t_state.result;
-		t_state = outer;
+		const script_value result = g_thread_state.result;
+		g_thread_state = outer;
 		if (!error.empty()) throw debug_error{error};
 		return result;
 	}
@@ -1603,7 +1603,7 @@ public:
 				}
 			} else memcpy(v.ptr, ptr, GetEngine()->GetSizeOfPrimitiveType(type_id));
 		}
-		t_state.result = v;
+		g_thread_state.result = v;
 	}
 	script_value evaluate_code(const frame_info& frame, const string& expression, std::shared_ptr<compiled_code>& code, int timeout) {
 		asIScriptFunction* func = frame.ctx->GetFunction(frame.level);
@@ -1642,7 +1642,7 @@ public:
 		if (id > 0 && size_t(id) <= frames.size()) return frames[id - 1];
 		if (id > 0) throw debug_error{"This stack frame doesn't exist any more"};
 		std::lock_guard<std::mutex> l(mutex);
-		return {threads[t_state.id].paused, 0};
+		return {threads[g_thread_state.id].paused, 0};
 	}
 	std::vector<named_value> container_values(const variable_container& c, uint32_t start, uint32_t count) {
 		std::vector<named_value> result;
@@ -1786,8 +1786,8 @@ public:
 			respond(request, body);
 		} else { // Only those that continue the script are left.
 			std::unique_lock<std::mutex> l(mutex);
-			asIScriptContext* ctx = threads[t_state.id].paused;
-			int thread = t_state.id;
+			asIScriptContext* ctx = threads[g_thread_state.id].paused;
+			int thread = g_thread_state.id;
 			const int wanted = get(arguments, "threadId", thread);
 			auto it = threads.find(wanted);
 			if (it != threads.end() && it->second.paused) {
@@ -1814,7 +1814,7 @@ public:
 debug_adapter* g_adapter = nullptr; // Never destroyed, as its threads run until the process ends.
 
 void debug_adapter::receive_result(asIScriptGeneric* gen) {
-	if (t_state.evaluating) g_adapter->store_result(gen->GetArgAddress(0), gen->GetArgTypeId(0));
+	if (g_thread_state.evaluating) g_adapter->store_result(gen->GetArgAddress(0), gen->GetArgTypeId(0));
 }
 } // namespace
 

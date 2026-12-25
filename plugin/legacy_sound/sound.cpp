@@ -56,34 +56,34 @@
 using namespace std;
 using namespace fast_float;
 
-static asIScriptEngine* g_ScriptEngine;
-static BOOL sound_initialized = FALSE;
-static legacy_mixer* output;
+static asIScriptEngine* g_script_engine;
+static BOOL g_sound_initialized = FALSE;
+static legacy_mixer* g_output;
 static legacy_mixer* g_default_mixer = NULL;
-static bool hrtf = TRUE;
+static bool g_hrtf = TRUE;
 #define hrtf_framesize 512
-static IPLContext phonon_context = NULL;
-static IPLAudioSettings phonon_audio_settings{44100, hrtf_framesize};
-static IPLHRTFSettings phonon_hrtfSettings{};
-static IPLHRTF phonon_hrtf = NULL;
-static IPLHRTF phonon_hrtf_reflections = NULL;
-static thread_mutex_t preload_mutex;
+static IPLContext g_phonon_context = NULL;
+static IPLAudioSettings g_phonon_audio_settings{44100, hrtf_framesize};
+static IPLHRTFSettings g_phonon_hrtf_settings{};
+static IPLHRTF g_phonon_hrtf = NULL;
+static IPLHRTF g_phonon_hrtf_reflections = NULL;
+static thread_mutex_t g_preload_mutex;
 static legacy_pack* g_sound_default_pack = nullptr;
 
-hstream_entry* last_channel = NULL;
+hstream_entry* g_last_channel = NULL;
 hstream_entry* register_hstream(unsigned int channel) {
 	if (!channel) return NULL;
 	hstream_entry* e = (hstream_entry*)malloc(sizeof(hstream_entry));
-	e->p = last_channel;
+	e->p = g_last_channel;
 	e->channel = channel;
 	e->n = NULL;
-	if (last_channel) last_channel->n = e;
-	last_channel = e;
+	if (g_last_channel) g_last_channel->n = e;
+	g_last_channel = e;
 	return e;
 }
 void unregister_hstream(hstream_entry* e) {
 	if (!e) return;
-	if (last_channel == e) last_channel = e->p;
+	if (g_last_channel == e) g_last_channel = e->p;
 	if (e->p) e->p->n = e->n;
 	if (e->n) e->n->p = e->p;
 	free(e);
@@ -101,7 +101,7 @@ BOOL sound_available() {
 	#endif
 }
 BOOL init_sound(unsigned int dev) {
-	if (sound_initialized)
+	if (g_sound_initialized)
 		return TRUE;
 	BASS_SetConfig(BASS_CONFIG_DEV_DEFAULT, TRUE);
 	BASS_SetConfig(BASS_CONFIG_DEV_PERIOD, -128);
@@ -115,15 +115,15 @@ BOOL init_sound(unsigned int dev) {
 	BASS_SetConfig(BASS_CONFIG_UPDATETHREADS, 8);
 	BASS_SetConfig(BASS_CONFIG_UNICODE, TRUE);
 	if (BASS_Init(dev, 44100, 0, NULL, NULL))
-		sound_initialized = TRUE;
-	if (sound_initialized) {
+		g_sound_initialized = TRUE;
+	if (g_sound_initialized) {
 		if (!BASS_PluginLoad("lib\\bassflac", 0))
 			BASS_PluginLoad("bassflac", 0);
 		if (!BASS_PluginLoad("lib\\bassopus", 0))
 			BASS_PluginLoad("bassopus", 0);
 		BASS_GetVersion();
 		BASS_FX_GetVersion();
-		output = new legacy_mixer(NULL);
+		g_output = new legacy_mixer(NULL);
 		/* HFX reverb=BASS_ChannelSetFX(output->channel, BASS_FX_BFX_FREEVERB, 0);
 		BASS_BFX_FREEVERB freeverb;
 		freeverb.fDryMix=1.0;
@@ -134,21 +134,21 @@ BOOL init_sound(unsigned int dev) {
 		freeverb.lChannel=BASS_BFX_CHANALL;
 		BASS_FXSetParameters(reverb, &freeverb);
 		*/
-		thread_mutex_init(&preload_mutex);
+		thread_mutex_init(&g_preload_mutex);
 	}
-	return sound_initialized;
+	return g_sound_initialized;
 }
 BOOL shutdown_sound() {
-	if (!sound_initialized)
+	if (!g_sound_initialized)
 		return TRUE;
-	while (last_channel) {
-		BASS_StreamFree(last_channel->channel);
-		unregister_hstream(last_channel);
+	while (g_last_channel) {
+		BASS_StreamFree(g_last_channel->channel);
+		unregister_hstream(g_last_channel);
 	}
 	BASS_Free();
 	BASS_RecordFree();
-	sound_initialized = FALSE;
-	return !sound_initialized;
+	g_sound_initialized = FALSE;
+	return !g_sound_initialized;
 }
 
 // A microclass for locking mutexes in scope, could likely do with error handling.
@@ -189,7 +189,7 @@ void basic_positioning_dsp(void* buffer, unsigned int length, float x, float y, 
 
 // Uses steam audio to position the sound and add other effects to it such as reverb and occlusion. Sorry if this is a bit messy, this function has seen some evolution to say the least as different things were tested and so as to not break compatibility with existing code, this should probably be cleaned up as time goes on.
 void phonon_dsp(void* buffer, unsigned int length, float x, float y, float z, sound_base& s) {
-	if (!buffer || length < 2 || !hrtf || !s.hrtf_effect)
+	if (!buffer || length < 2 || !g_hrtf || !s.hrtf_effect)
 		return;
 	float blend = (fabs(x * s.pan_step) + fabs(y * s.pan_step) + fabs(z * s.pan_step)) / 3;
 	if (blend > 1.0)
@@ -225,8 +225,8 @@ void phonon_dsp(void* buffer, unsigned int length, float x, float y, float z, so
 	}
 	IPLSimulationOutputs src_out{};
 	if (s.env) iplSourceGetOutputs(s.source, IPLSimulationFlags(IPL_SIMULATIONFLAGS_DIRECT | IPL_SIMULATIONFLAGS_REFLECTIONS), &src_out);
-	iplAudioBufferDeinterleave(phonon_context, (IPLfloat32*)buffer, &inbuffer);
-	iplAudioBufferDownmix(phonon_context, &inbuffer, &mono_inbuffer);
+	iplAudioBufferDeinterleave(g_phonon_context, (IPLfloat32*)buffer, &inbuffer);
+	iplAudioBufferDownmix(g_phonon_context, &inbuffer, &mono_inbuffer);
 	if (s.env) {
 		IPLDirectEffectParams dir_params = src_out.direct;
 		dir_params.flags = IPLDirectEffectFlags(IPL_DIRECTEFFECTFLAGS_APPLYDISTANCEATTENUATION | IPL_DIRECTEFFECTFLAGS_APPLYAIRABSORPTION | IPL_DIRECTEFFECTFLAGS_APPLYOCCLUSION);
@@ -234,10 +234,10 @@ void phonon_dsp(void* buffer, unsigned int length, float x, float y, float z, so
 	}
 	if ((x != 0 || y != 0 || z != 0) && s.hrtf_effect) {
 		IPLBinauralEffectParams effect_args{};
-		effect_args.direction = iplCalculateRelativeDirection(phonon_context, IPLVector3{s.x, s.y, s.z}, s.env ? IPLVector3{s.env->listener_x, s.env->listener_y, s.env->listener_z} : IPLVector3{s.listener_x, s.listener_y, s.listener_z}, s.env ? IPLVector3{sin(s.env->listener_rotation), cos(s.env->listener_rotation), 0} : IPLVector3{sin(s.rotation), cos(s.rotation), 0}, IPLVector3{0, 0, 1});
+		effect_args.direction = iplCalculateRelativeDirection(g_phonon_context, IPLVector3{s.x, s.y, s.z}, s.env ? IPLVector3{s.env->listener_x, s.env->listener_y, s.env->listener_z} : IPLVector3{s.listener_x, s.listener_y, s.listener_z}, s.env ? IPLVector3{sin(s.env->listener_rotation), cos(s.env->listener_rotation), 0} : IPLVector3{sin(s.rotation), cos(s.rotation), 0}, IPLVector3{0, 0, 1});
 		effect_args.interpolation = IPL_HRTFINTERPOLATION_BILINEAR;
 		effect_args.spatialBlend = blend;
-		effect_args.hrtf = phonon_hrtf;
+		effect_args.hrtf = g_phonon_hrtf;
 		iplBinauralEffectApply(s.hrtf_effect, &effect_args, s.env ? &mono_tmp_buffer : &inbuffer, &outbuffer);
 	} else { // Sound is at the same position as the listener, direct copy to output buffer
 		memcpy(out_left, in_left, sizeof(float) * hrtf_framesize * 2);
@@ -250,11 +250,11 @@ void phonon_dsp(void* buffer, unsigned int length, float x, float y, float z, so
 		iplReflectionEffectApply(s.reflection_effect, &reflect_params, &mono_inbuffer, &reflections_outbuffer, NULL);
 		// spacialize reflections
 		// IPLCoordinateSpace3{IPLVector3{1, 0, 0}, IPLVector3{0, 0, 1}, IPLVector3{0, 1, 0}, IPLVector3{s.x, s.y, s.z}}
-		IPLAmbisonicsDecodeEffectParams dec_params{2, phonon_hrtf_reflections, s.env->sim_inputs.listener, IPL_TRUE};
+		IPLAmbisonicsDecodeEffectParams dec_params{2, g_phonon_hrtf_reflections, s.env->sim_inputs.listener, IPL_TRUE};
 		iplAmbisonicsDecodeEffectApply(s.reflection_decode_effect, &dec_params, &reflections_outbuffer, &reflections_downmix_buffer);
-		iplAudioBufferMix(phonon_context, &reflections_downmix_buffer, &outbuffer);
+		iplAudioBufferMix(g_phonon_context, &reflections_downmix_buffer, &outbuffer);
 	}
-	iplAudioBufferInterleave(phonon_context, &outbuffer, (IPLfloat32*)buffer);
+	iplAudioBufferInterleave(g_phonon_context, &outbuffer, (IPLfloat32*)buffer);
 }
 
 void CALLBACK positioning_dsp(HDSP handle, DWORD channel, void* buffer, DWORD length, void* user) {
@@ -277,15 +277,15 @@ void CALLBACK positioning_dsp(HDSP handle, DWORD channel, void* buffer, DWORD le
 		x = rotational_x;
 		y = rotational_y;
 	}
-	if (s->hrtf_effect && (!hrtf || !s->use_hrtf)) {
+	if (s->hrtf_effect && (!g_hrtf || !s->use_hrtf)) {
 		iplBinauralEffectRelease(&s->hrtf_effect);
 		s->hrtf_effect = NULL;
-	} else if (!s->hrtf_effect && hrtf && s->use_hrtf) {
+	} else if (!s->hrtf_effect && g_hrtf && s->use_hrtf) {
 		IPLBinauralEffectSettings effect_settings{};
-		effect_settings.hrtf = phonon_hrtf;
-		iplBinauralEffectCreate(phonon_context, &phonon_audio_settings, &effect_settings, &s->hrtf_effect);
+		effect_settings.hrtf = g_phonon_hrtf;
+		iplBinauralEffectCreate(g_phonon_context, &g_phonon_audio_settings, &effect_settings, &s->hrtf_effect);
 	}
-	if (hrtf && s->hrtf_effect && s->use_hrtf)
+	if (g_hrtf && s->hrtf_effect && s->use_hrtf)
 		phonon_dsp(buffer, length, x, y, z, *s);
 	else
 		basic_positioning_dsp(buffer, length, x, y, z, s->pan_step, s->volume_step);
@@ -426,7 +426,7 @@ void CALLBACK bass_closeproc_script(void* user) {
 	legacy_sound* s = (legacy_sound*)user;
 	if (!s->close_callback)
 		return;
-	asIScriptContext* ctx = g_ScriptEngine->RequestContext();
+	asIScriptContext* ctx = g_script_engine->RequestContext();
 	if (!ctx) return;
 	if (ctx->Prepare(s->close_callback) < 0)
 		goto finish;
@@ -434,7 +434,7 @@ void CALLBACK bass_closeproc_script(void* user) {
 		goto finish;
 	ctx->Execute();
 finish:
-	g_ScriptEngine->ReturnContext(ctx);
+	g_script_engine->ReturnContext(ctx);
 	asThreadCleanup();
 }
 QWORD CALLBACK bass_lenproc_script(void* user) {
@@ -444,7 +444,7 @@ QWORD CALLBACK bass_lenproc_script(void* user) {
 	unsigned long long ret = 0;
 	if (!s->len_callback)
 		return 0;
-	asIScriptContext* ctx = g_ScriptEngine->RequestContext();
+	asIScriptContext* ctx = g_script_engine->RequestContext();
 	if (!ctx) return 0;
 	if (!ctx || ctx->Prepare(s->len_callback) < 0)
 		goto finish;
@@ -454,7 +454,7 @@ QWORD CALLBACK bass_lenproc_script(void* user) {
 		goto finish;
 	ret = ctx->GetReturnDWord();
 finish:
-	g_ScriptEngine->ReturnContext(ctx);
+	g_script_engine->ReturnContext(ctx);
 	asThreadCleanup();
 	return ret;
 }
@@ -466,7 +466,7 @@ DWORD CALLBACK bass_readproc_script(void* buffer, DWORD length, void* user) {
 	std::string data;
 	if (!s->read_callback)
 		return -1;
-	asIScriptContext* ctx = g_ScriptEngine->RequestContext();
+	asIScriptContext* ctx = g_script_engine->RequestContext();
 	if (!ctx) return -1;
 	if (ctx->Prepare(s->read_callback) < 0) goto finish;
 	if (ctx->SetArgObject(0, &data) < 0 || ctx->SetArgDWord(1, length) < 0 || ctx->SetArgObject(2, &s->callback_data) < 0)
@@ -477,7 +477,7 @@ DWORD CALLBACK bass_readproc_script(void* buffer, DWORD length, void* user) {
 	if (data.size() > 0)
 		memcpy(buffer, &data[0], data.size());
 finish:
-	g_ScriptEngine->ReturnContext(ctx);
+	g_script_engine->ReturnContext(ctx);
 	asThreadCleanup();
 	return ret;
 }
@@ -488,7 +488,7 @@ BOOL CALLBACK bass_seekproc_script(QWORD offset, void* user) {
 	bool ret = false;
 	if (!s->seek_callback)
 		return false;
-	asIScriptContext* ctx = g_ScriptEngine->RequestContext();
+	asIScriptContext* ctx = g_script_engine->RequestContext();
 	if (!ctx) return false;
 	if (ctx->Prepare(s->seek_callback) < 0)
 		goto finish;
@@ -496,16 +496,16 @@ BOOL CALLBACK bass_seekproc_script(QWORD offset, void* user) {
 	if (ctx->Execute() != asEXECUTION_FINISHED) goto finish;
 	ret = ctx->GetReturnByte();
 finish:
-	g_ScriptEngine->ReturnContext(ctx);
+	g_script_engine->ReturnContext(ctx);
 	asThreadCleanup();
 	return ret;
 }
 
-std::unordered_map<std::string, sound_preload*> sound_preloads;
+std::unordered_map<std::string, sound_preload*> g_sound_preloads;
 sound_preload* get_sound_preload(const std::string& filename, bool allow_creating = false) {
-	lock_mutex scopelock(&preload_mutex);
-	auto it = sound_preloads.find(filename);
-	if (it == sound_preloads.end()) return NULL;
+	lock_mutex scopelock(&g_preload_mutex);
+	auto it = g_sound_preloads.find(filename);
+	if (it == g_sound_preloads.end()) return NULL;
 	if (!allow_creating && it->second->t == -1) return NULL;
 	return it->second;
 }
@@ -519,9 +519,9 @@ void sound_preload_perform(HSTREAM channel, const std::string& filename) {
 	if (len == (DWORD)-1) return; // The length of some streams isn't known.
 	sound_preload* pre = new sound_preload();
 	pre->t = -1;
-	thread_mutex_lock(&preload_mutex);
-	sound_preloads[filename] = pre;
-	thread_mutex_unlock(&preload_mutex);
+	thread_mutex_lock(&g_preload_mutex);
+	g_sound_preloads[filename] = pre;
+	thread_mutex_unlock(&g_preload_mutex);
 	BASS_CHANNELINFO ci;
 	BASS_ChannelGetInfo(channel, &ci);
 	unsigned char* samples = (unsigned char*)malloc(len + 44);
@@ -533,9 +533,9 @@ void sound_preload_perform(HSTREAM channel, const std::string& filename) {
 	pre->size = len + 44;
 	pre->fn = filename;
 	BASS_ChannelSetPosition(channel, 0, BASS_POS_BYTE);
-	thread_mutex_lock(&preload_mutex);
+	thread_mutex_lock(&g_preload_mutex);
 	pre->t = ticks(false);
-	thread_mutex_unlock(&preload_mutex);
+	thread_mutex_unlock(&g_preload_mutex);
 }
 void sound_preload_transport_free(sound_preload_transport* t) {
 	if (t->p) t->p->Release();
@@ -580,24 +580,24 @@ void sound_preload_release(sound_preload* p) {
 	if (p->ref > 0)
 		p->ref -= 1;
 	if (p->ref < 1 && ticks(false) - p->t > 120000) {
-		lock_mutex scopelock(&preload_mutex);
-		auto it = sound_preloads.find(p->fn);
-		if (it != sound_preloads.end())
-			sound_preloads.erase(it);
+		lock_mutex scopelock(&g_preload_mutex);
+		auto it = g_sound_preloads.find(p->fn);
+		if (it != g_sound_preloads.end())
+			g_sound_preloads.erase(it);
 		free(p->data);
 		delete p;
 	}
 }
-static int sound_preloads_clean_counter = 0;
+static int g_sound_preloads_clean_counter = 0;
 void sound_preloads_clean() {
-	if (sound_preloads_clean_counter < 250) {
-		sound_preloads_clean_counter += 1;
+	if (g_sound_preloads_clean_counter < 250) {
+		g_sound_preloads_clean_counter += 1;
 		return;
 	}
-	sound_preloads_clean_counter = 0;
-	lock_mutex scopelock(&preload_mutex);
-	std::unordered_map<std::string, sound_preload*>::iterator i = sound_preloads.begin();
-	while (i != sound_preloads.end()) {
+	g_sound_preloads_clean_counter = 0;
+	lock_mutex scopelock(&g_preload_mutex);
+	std::unordered_map<std::string, sound_preload*>::iterator i = g_sound_preloads.begin();
+	while (i != g_sound_preloads.end()) {
 		if (i->second->t == -1) {
 			i++;
 			continue;
@@ -608,7 +608,7 @@ void sound_preloads_clean() {
 		}
 		free(i->second->data);
 		delete i->second;
-		i = sound_preloads.erase(i);
+		i = g_sound_preloads.erase(i);
 	}
 }
 
@@ -633,12 +633,12 @@ sound_environment::sound_environment() : scene_needs_commit(false), sim_needs_co
 	simulation_settings.maxOrder = 2;
 	simulation_settings.maxNumSources = 64;
 	simulation_settings.numThreads = 16;
-	simulation_settings.samplingRate = phonon_audio_settings.samplingRate;
-	simulation_settings.frameSize = phonon_audio_settings.frameSize;
-	iplSimulatorCreate(phonon_context, &simulation_settings, &sim);
+	simulation_settings.samplingRate = g_phonon_audio_settings.samplingRate;
+	simulation_settings.frameSize = g_phonon_audio_settings.frameSize;
+	iplSimulatorCreate(g_phonon_context, &simulation_settings, &sim);
 	IPLSceneSettings scene_settings{};
 	scene_settings.type = IPL_SCENETYPE_DEFAULT;
-	iplSceneCreate(phonon_context, &scene_settings, &scene);
+	iplSceneCreate(g_phonon_context, &scene_settings, &scene);
 	sim_inputs.numRays = 2048;
 	sim_inputs.numBounces = 32;
 	sim_inputs.duration = 2.0f;
@@ -724,14 +724,14 @@ bool sound_environment::add_box(const std::string& material, float minx, float m
 bool sound_environment::attach(sound_base* s) {
 	if (!s || s->env) return false;
 	IPLDirectEffectSettings direct_effect_settings{1};
-	iplDirectEffectCreate(phonon_context, &phonon_audio_settings, &direct_effect_settings, &s->direct_effect);
+	iplDirectEffectCreate(g_phonon_context, &g_phonon_audio_settings, &direct_effect_settings, &s->direct_effect);
 	IPLReflectionEffectSettings reflection_effect_settings{IPL_REFLECTIONEFFECTTYPE_CONVOLUTION, 88200, 9};
-	iplReflectionEffectCreate(phonon_context, &phonon_audio_settings, &reflection_effect_settings, &s->reflection_effect);
+	iplReflectionEffectCreate(g_phonon_context, &g_phonon_audio_settings, &reflection_effect_settings, &s->reflection_effect);
 	IPLAmbisonicsDecodeEffectSettings dec_settings{};
 	dec_settings.maxOrder = 2;
-	dec_settings.hrtf = phonon_hrtf_reflections;
+	dec_settings.hrtf = g_phonon_hrtf_reflections;
 	dec_settings.speakerLayout = IPLSpeakerLayout{IPL_SPEAKERLAYOUTTYPE_STEREO};
-	iplAmbisonicsDecodeEffectCreate(phonon_context, &phonon_audio_settings, &dec_settings, &s->reflection_decode_effect);
+	iplAmbisonicsDecodeEffectCreate(g_phonon_context, &g_phonon_audio_settings, &dec_settings, &s->reflection_decode_effect);
 	IPLSourceSettings source_settings{IPLSimulationFlags(IPL_SIMULATIONFLAGS_DIRECT | IPL_SIMULATIONFLAGS_REFLECTIONS)};
 	iplSourceCreate(sim, &source_settings, &s->source);
 	IPLSimulationInputs inputs{};
@@ -850,7 +850,7 @@ legacy_sound::legacy_sound() {
 	memstream_legacy_encrypt = false;
 }
 legacy_sound::~legacy_sound() {
-	if (!sound_initialized)
+	if (!g_sound_initialized)
 		return;
 	close();
 }
@@ -872,16 +872,16 @@ void legacy_sound::Release() {
 // Tells get_last_error() why BASS could not open a sound.
 static void set_bass_error(const string& filename) {
 	switch (const int error = BASS_ErrorGetCode()) {
-		case BASS_ERROR_FILEOPEN: nvgt_set_last_error(g_ScriptEngine, LAST_ERROR_NOT_FOUND, filename + ": the sound doesn't exist or can't be opened"); break;
-		case BASS_ERROR_FILEFORM: case BASS_ERROR_FORMAT: case BASS_ERROR_CODEC: case BASS_ERROR_NOTAUDIO: nvgt_set_last_error(g_ScriptEngine, LAST_ERROR_INVALID_DATA, filename + ": the format isn't supported or the data is damaged"); break;
-		case BASS_ERROR_MEM: nvgt_set_last_error(g_ScriptEngine, LAST_ERROR_OUT_OF_MEMORY, filename + ": not enough memory"); break;
-		default: nvgt_set_last_error(g_ScriptEngine, LAST_ERROR_UNKNOWN, filename + ": BASS error " + std::to_string(error));
+		case BASS_ERROR_FILEOPEN: nvgt_set_last_error(g_script_engine, LAST_ERROR_NOT_FOUND, filename + ": the sound doesn't exist or can't be opened"); break;
+		case BASS_ERROR_FILEFORM: case BASS_ERROR_FORMAT: case BASS_ERROR_CODEC: case BASS_ERROR_NOTAUDIO: nvgt_set_last_error(g_script_engine, LAST_ERROR_INVALID_DATA, filename + ": the format isn't supported or the data is damaged"); break;
+		case BASS_ERROR_MEM: nvgt_set_last_error(g_script_engine, LAST_ERROR_OUT_OF_MEMORY, filename + ": not enough memory"); break;
+		default: nvgt_set_last_error(g_script_engine, LAST_ERROR_UNKNOWN, filename + ": BASS error " + std::to_string(error));
 	}
 }
 BOOL legacy_sound::load(const string& filename, legacy_pack* containing_pack, BOOL allow_preloads) {
-	if (!sound_initialized)
+	if (!g_sound_initialized)
 		init_sound();
-	if (!sound_initialized) {
+	if (!g_sound_initialized) {
 		if (containing_pack) containing_pack->Release();
 		return FALSE;
 	}
@@ -936,9 +936,9 @@ BOOL legacy_sound::load(const string& filename, legacy_pack* containing_pack, BO
 }
 
 BOOL legacy_sound::load_script(asIScriptFunction* close, asIScriptFunction* len, asIScriptFunction* read, asIScriptFunction* seek, const std::string& data, const std::string& preload_filename) {
-	if (!sound_initialized)
+	if (!g_sound_initialized)
 		init_sound();
-	if (!sound_initialized) {
+	if (!g_sound_initialized) {
 		if (close) close->Release();
 		if (len) len->Release();
 		if (read) read->Release();
@@ -984,9 +984,9 @@ BOOL legacy_sound::load_script(asIScriptFunction* close, asIScriptFunction* len,
 }
 
 BOOL legacy_sound::load_memstream(string& data, unsigned int size, const std::string& preload_filename, bool legacy_encrypt) {
-	if (!sound_initialized)
+	if (!g_sound_initialized)
 		init_sound();
-	if (!sound_initialized)
+	if (!g_sound_initialized)
 		return FALSE;
 	if (channel)
 		this->close();
@@ -1017,9 +1017,9 @@ BOOL legacy_sound::load_memstream(string& data, unsigned int size, const std::st
 }
 
 BOOL legacy_sound::load_url(const string& url) {
-	if (!sound_initialized)
+	if (!g_sound_initialized)
 		init_sound();
-	if (!sound_initialized)
+	if (!g_sound_initialized)
 		return FALSE;
 	if (channel)
 		this->close();
@@ -1028,9 +1028,9 @@ BOOL legacy_sound::load_url(const string& url) {
 }
 
 BOOL legacy_sound::push_memory(unsigned char* buffer, unsigned int length, BOOL stream_end, int pcm_rate, int pcm_chans) {
-	if (!sound_initialized)
+	if (!g_sound_initialized)
 		init_sound();
-	if (!sound_initialized || !stream_end && length < 1)
+	if (!g_sound_initialized || !stream_end && length < 1)
 		return FALSE;
 	if (loaded_filename != "") {
 		if (length > 0)
@@ -1083,13 +1083,13 @@ BOOL legacy_sound::postload(const string& filename) {
 		return FALSE;
 	BASS_ChannelGetInfo(channel, &channel_info);
 	loaded_filename = filename;
-	if (hrtf && !hrtf_effect) {
+	if (g_hrtf && !hrtf_effect) {
 		IPLBinauralEffectSettings effect_settings{};
-		effect_settings.hrtf = phonon_hrtf;
-		iplBinauralEffectCreate(phonon_context, &phonon_audio_settings, &effect_settings, &hrtf_effect);
+		effect_settings.hrtf = g_phonon_hrtf;
+		iplBinauralEffectCreate(g_phonon_context, &g_phonon_audio_settings, &effect_settings, &hrtf_effect);
 	}
 	if (!parent_mixer)
-		parent_mixer = g_default_mixer? g_default_mixer : output;
+		parent_mixer = g_default_mixer? g_default_mixer : g_output;
 	if (!output_mixer) {
 		output_mixer = new legacy_mixer(parent_mixer, !env);
 		if (listener_x != x || listener_y != y || listener_z != z || env)
@@ -1165,7 +1165,7 @@ int legacy_sound::set_fx(const std::string& fx, int idx) {
 
 BOOL legacy_sound::set_mixer(legacy_mixer* m) {
 	if (!m)
-		m = output;
+		m = g_output;
 	if (output_mixer) {
 		if (parent_mixer)
 			parent_mixer->remove_mixer(output_mixer, TRUE);
@@ -1245,7 +1245,7 @@ BOOL legacy_sound::pause() {
 	if (!is_playing())
 		return FALSE;
 	BOOL ret = (BASS_Mixer_ChannelFlags(channel, BASS_MIXER_CHAN_PAUSE, BASS_MIXER_CHAN_PAUSE)&BASS_MIXER_CHAN_PAUSE) > 0;
-	if (ret && hrtf && hrtf_effect)
+	if (ret && g_hrtf && hrtf_effect)
 		iplBinauralEffectReset(hrtf_effect);
 	return ret;
 }
@@ -1255,7 +1255,7 @@ BOOL legacy_sound::seek(float offset) {
 		return FALSE;
 	QWORD bytes = BASS_ChannelSeconds2Bytes(channel, offset / 1000);
 	BOOL ret = BASS_Mixer_ChannelSetPosition(channel, bytes, BASS_POS_BYTE);
-	if (ret && hrtf && hrtf_effect)
+	if (ret && g_hrtf && hrtf_effect)
 		iplBinauralEffectReset(hrtf_effect);
 	return ret;
 }
@@ -1265,7 +1265,7 @@ BOOL legacy_sound::stop() {
 		return FALSE;
 	BOOL ret = (BASS_Mixer_ChannelFlags(channel, BASS_MIXER_CHAN_PAUSE, BASS_MIXER_CHAN_PAUSE)&BASS_MIXER_CHAN_PAUSE) > 0;
 	BASS_Mixer_ChannelSetPosition(channel, 0, BASS_POS_BYTE);
-	if (ret && hrtf && hrtf_effect)
+	if (ret && g_hrtf && hrtf_effect)
 		iplBinauralEffectReset(hrtf_effect);
 	return ret;
 }
@@ -1456,11 +1456,11 @@ int legacy_mixer::get_effect_index(const std::string& id) {
 }
 
 legacy_mixer::legacy_mixer(legacy_mixer* parent, BOOL for_single_sound, BOOL for_decode, BOOL floatingpoint) {
-	if (!sound_initialized)
+	if (!g_sound_initialized)
 		init_sound();
 	RefCount = 1;
 	if (!parent)
-		parent = output;
+		parent = g_output;
 	parent_mixer = parent;
 	if (!parent) {
 		channel = BASS_Mixer_StreamCreate(44100, 2, BASS_MIXER_NONSTOP | (floatingpoint ? BASS_SAMPLE_FLOAT : 0));
@@ -1484,14 +1484,14 @@ legacy_mixer::legacy_mixer(legacy_mixer* parent, BOOL for_single_sound, BOOL for
 }
 
 legacy_mixer::~legacy_mixer() {
-	if (this != output) {
+	if (this != g_output) {
 		// These remove themselves from the originals.
 		auto child_mixers = mixers;
 		auto child_sounds = sounds;
 		for (auto i : child_mixers)
-			i->set_mixer(output);
+			i->set_mixer(g_output);
 		for (auto i : child_sounds)
-			i->set_mixer(output);
+			i->set_mixer(g_output);
 	}
 	mixers.clear();
 	sounds.clear();
@@ -1518,7 +1518,7 @@ int legacy_mixer::get_data(const unsigned char* buffer, int bufsize) {
 }
 
 BOOL legacy_mixer::add_mixer(legacy_mixer* m) {
-	if (!sound_initialized)
+	if (!g_sound_initialized)
 		init_sound();
 	if (find(mixers.begin(), mixers.end(), m) != mixers.end())
 		return FALSE;
@@ -1526,7 +1526,7 @@ BOOL legacy_mixer::add_mixer(legacy_mixer* m) {
 		return FALSE;
 	if (BASS_Mixer_ChannelGetMixer(m->channel) == channel)
 		return FALSE;
-	else if (BASS_Mixer_ChannelGetMixer(m->channel) == output->channel)
+	else if (BASS_Mixer_ChannelGetMixer(m->channel) == g_output->channel)
 		return FALSE;
 	else if (BASS_Mixer_ChannelGetMixer(m->channel) > 0)
 		return FALSE;
@@ -1550,7 +1550,7 @@ BOOL legacy_mixer::remove_mixer(legacy_mixer* m, BOOL internal) {
 	return TRUE;
 }
 BOOL legacy_mixer::add_sound(legacy_sound& s, BOOL internal) {
-	if (!sound_initialized)
+	if (!g_sound_initialized)
 		init_sound();
 	if (sounds.find(&s) != sounds.end())
 		return FALSE;
@@ -1725,8 +1725,8 @@ int legacy_mixer::set_fx(const std::string& fx, int idx) {
 
 BOOL legacy_mixer::set_mixer(legacy_mixer* m) {
 	if (!m)
-		m = output;
-	if (this == output)
+		m = g_output;
+	if (this == g_output)
 		return FALSE;
 	if (parent_mixer)
 		parent_mixer->remove_mixer(this, TRUE);
@@ -1855,7 +1855,7 @@ BOOL legacy_mixer::slide_volume_alt(float volume, unsigned int time) {
 
 
 float get_master_volume() {
-	if (!sound_initialized)
+	if (!g_sound_initialized)
 		init_sound();
 	return BASS_GetConfig(BASS_CONFIG_GVOL_STREAM) / 10000.0;
 }
@@ -1864,7 +1864,7 @@ float get_master_volume_r() {
 	return v * 100;
 }
 BOOL set_master_volume(float volume) {
-	if (!sound_initialized)
+	if (!g_sound_initialized)
 		init_sound();
 	return BASS_SetConfig(BASS_CONFIG_GVOL_STREAM, volume * 10000);
 }
@@ -1873,12 +1873,12 @@ BOOL set_master_volume_r(float volume) {
 	return set_master_volume(volume + 1.0);
 }
 unsigned int get_input_device() {
-	if (!sound_initialized)
+	if (!g_sound_initialized)
 		init_sound();
 	return BASS_RecordGetDevice();
 }
 unsigned int get_input_device_count() {
-	if (!sound_initialized)
+	if (!g_sound_initialized)
 		init_sound();
 	BASS_DEVICEINFO inf;
 	DWORD count = 0;
@@ -1889,7 +1889,7 @@ unsigned int get_input_device_count() {
 	return count;
 }
 unsigned int get_input_device_name(unsigned int device, char* buffer, unsigned int bufsize) {
-	if (!sound_initialized)
+	if (!g_sound_initialized)
 		init_sound();
 	BASS_DEVICEINFO i;
 	if (!BASS_RecordGetDeviceInfo(device, &i))
@@ -1915,19 +1915,19 @@ CScriptArray* list_input_devices() {
 	return array;
 }
 BOOL set_input_device(unsigned int device) {
-	if (!sound_initialized)
+	if (!g_sound_initialized)
 		init_sound();
 	if (!BASS_RecordInit(device))
 		return FALSE;
 	return BASS_RecordSetDevice(device);
 }
 unsigned int get_output_device() {
-	if (!sound_initialized)
+	if (!g_sound_initialized)
 		init_sound();
 	return BASS_GetDevice();
 }
 unsigned int get_output_device_count() {
-	if (!sound_initialized)
+	if (!g_sound_initialized)
 		init_sound();
 	BASS_DEVICEINFO inf;
 	DWORD count = 0;
@@ -1936,7 +1936,7 @@ unsigned int get_output_device_count() {
 	return count;
 }
 unsigned int get_output_device_name(unsigned int device, char* buffer, unsigned int bufsize) {
-	if (!sound_initialized)
+	if (!g_sound_initialized)
 		init_sound();
 	BASS_DEVICEINFO i;
 	if (!BASS_GetDeviceInfo(device, &i))
@@ -1962,41 +1962,41 @@ CScriptArray* list_output_devices() {
 	return array;
 }
 BOOL set_output_device(unsigned int device) {
-	if (!sound_initialized)
+	if (!g_sound_initialized)
 		init_sound(device);
 	else
 		BASS_Init(device, 44100, 0, NULL, NULL);
 	BOOL ret = BASS_SetDevice(device);
 	if (ret) {
-		for (hstream_entry * e = last_channel; e; e = e->p)
+		for (hstream_entry * e = g_last_channel; e; e = e->p)
 			BASS_ChannelSetDevice(e->channel, device);
 	}
 	return ret;
 }
 
 BOOL get_global_hrtf() {
-	return hrtf;
+	return g_hrtf;
 }
 BOOL set_global_hrtf(BOOL enable) {
 	if (!init_sound()) return FALSE;
-	if (enable && !phonon_context) {
+	if (enable && !g_phonon_context) {
 		IPLContextSettings phonon_context_settings{};
 		phonon_context_settings.version = STEAMAUDIO_VERSION;
-		iplContextCreate(&phonon_context_settings, &phonon_context);
+		iplContextCreate(&phonon_context_settings, &g_phonon_context);
 		IPLHRTFSettings phonon_hrtf_settings{};
 		phonon_hrtf_settings.type = IPL_HRTFTYPE_DEFAULT;
 		phonon_hrtf_settings.volume = 1.0;
-		iplHRTFCreate(phonon_context, &phonon_audio_settings, &phonon_hrtf_settings, &phonon_hrtf);
-		iplHRTFCreate(phonon_context, &phonon_audio_settings, &phonon_hrtf_settings, &phonon_hrtf_reflections);
-		BASS_ChannelSetAttribute(output->channel, BASS_ATTRIB_GRANULE, hrtf_framesize);
-	} else if (!enable && phonon_context) {
-		iplHRTFRelease(&phonon_hrtf);
-		iplContextRelease(&phonon_context);
-		phonon_hrtf = NULL;
-		phonon_context = NULL;
-		BASS_ChannelSetAttribute(output->channel, BASS_ATTRIB_GRANULE, 0);
+		iplHRTFCreate(g_phonon_context, &g_phonon_audio_settings, &phonon_hrtf_settings, &g_phonon_hrtf);
+		iplHRTFCreate(g_phonon_context, &g_phonon_audio_settings, &phonon_hrtf_settings, &g_phonon_hrtf_reflections);
+		BASS_ChannelSetAttribute(g_output->channel, BASS_ATTRIB_GRANULE, hrtf_framesize);
+	} else if (!enable && g_phonon_context) {
+		iplHRTFRelease(&g_phonon_hrtf);
+		iplContextRelease(&g_phonon_context);
+		g_phonon_hrtf = NULL;
+		g_phonon_context = NULL;
+		BASS_ChannelSetAttribute(g_output->channel, BASS_ATTRIB_GRANULE, 0);
 	}
-	hrtf = enable;
+	g_hrtf = enable;
 	return TRUE;
 }
 
@@ -2113,7 +2113,7 @@ void RegisterScriptSound(asIScriptEngine* engine) {
 }
 plugin_main(nvgt_plugin_shared* shared) {
 	prepare_plugin(shared);
-	g_ScriptEngine = shared->script_engine;
+	g_script_engine = shared->script_engine;
 	CScriptArray::SetMemoryFunctions(std::malloc, std::free);
 	#ifdef _WIN32
 	setlocale(LC_ALL, ".UTF8");

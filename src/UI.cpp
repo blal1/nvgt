@@ -449,11 +449,11 @@ void game_window::draw_menu(CScriptArray* items, float x, float y) {
 }
 
 Poco::AutoPtr<game_window> g_window;
-thread_id_t g_WindowThreadId = 0;
+thread_id_t g_window_thread_id = 0;
 static int g_tray_count = 0; // Live system_tray icons, so that wait() keeps pumping events for their menus even when no window is shown.
 static thread_id_t g_tray_thread_id = 0; // Tray menus are serviced by the event pump of the thread that created them, which on Windows is the thread owning SDL's hidden tray window.
 
-static std::vector<SDL_Event> post_events; // holds events that should be processed after the next wait() call.
+static std::vector<SDL_Event> g_post_events; // holds events that should be processed after the next wait() call.
 bool set_application_name(const std::string& name) {
 	return SDL_SetHintWithPriority(SDL_HINT_APP_NAME, name.c_str(), SDL_HINT_OVERRIDE);
 }
@@ -474,7 +474,7 @@ game_window* ShowNVGTWindow(const std::string& window_title, unsigned int flags)
 		g_window = nullptr;
 		return nullptr;
 	}
-	g_WindowThreadId = thread_current_thread_id();
+	g_window_thread_id = thread_current_thread_id();
 	ApplyMouseRelativeMode();
 	g_window->duplicate();
 	return g_window.get();
@@ -557,19 +557,19 @@ static void present_window() {
 	}
 }
 // If a key_down and then a key_up from the same key gets received in one frame, we need to move the key_up to the next frame to make sure that nvgt code can detect the keydown between calls to wait. Anything else that happens to that key must then wait behind the key_up, or a key that was quickly pressed again would end up released while it is held.
-static std::unordered_set<int> keys_pressed_this_frame;
+static std::unordered_set<int> g_keys_pressed_this_frame;
 static bool defer_key_event(const SDL_Event& evt) {
 	if (evt.type != SDL_EVENT_KEY_DOWN && evt.type != SDL_EVENT_KEY_UP) return false;
-	bool defer = evt.type == SDL_EVENT_KEY_UP && keys_pressed_this_frame.contains(evt.key.scancode);
-	for (const SDL_Event& e : post_events) defer |= e.key.scancode == evt.key.scancode;
-	if (defer) post_events.push_back(evt);
-	else if (evt.type == SDL_EVENT_KEY_DOWN) keys_pressed_this_frame.insert(evt.key.scancode);
+	bool defer = evt.type == SDL_EVENT_KEY_UP && g_keys_pressed_this_frame.contains(evt.key.scancode);
+	for (const SDL_Event& e : g_post_events) defer |= e.key.scancode == evt.key.scancode;
+	if (defer) g_post_events.push_back(evt);
+	else if (evt.type == SDL_EVENT_KEY_DOWN) g_keys_pressed_this_frame.insert(evt.key.scancode);
 	return defer;
 }
 static void push_deferred_events() {
-	for (SDL_Event& e : post_events)
+	for (SDL_Event& e : g_post_events)
 		SDL_PushEvent(&e);
-	post_events.clear();
+	g_post_events.clear();
 }
 static bool g_callback_frame_refreshed = false; // Set when the script called wait() or refresh_window() during the current frame of callback mode.
 bool nvgt_callback_event(SDL_Event* evt) {
@@ -590,7 +590,7 @@ void nvgt_callback_frame_end() {
 	// SDL delivers events before each frame, so what they changed has been seen by now. When the script refreshed the window itself, that already cleared the frame and may have gathered input that only the next frame can see.
 	if (!g_callback_frame_refreshed) {
 		InputClearFrame();
-		keys_pressed_this_frame.clear();
+		g_keys_pressed_this_frame.clear();
 	}
 	push_deferred_events();
 }
@@ -605,7 +605,7 @@ void refresh_window() {
 	present_window();
 	SDL_Event evt;
 	InputClearFrame();
-	keys_pressed_this_frame.clear();
+	g_keys_pressed_this_frame.clear();
 	while (SDL_PollEvent(&evt)) {
 		if (!defer_key_event(evt)) handle_sdl_event(&evt);
 	}
@@ -614,7 +614,7 @@ void refresh_window() {
 void wait(int ms) {
 	anticheat_check();
 	thread_id_t current_thread = thread_current_thread_id();
-	if (!(g_window && g_WindowThreadId == current_thread) && !(g_tray_count > 0 && g_tray_thread_id == current_thread)) {
+	if (!(g_window && g_window_thread_id == current_thread) && !(g_tray_count > 0 && g_tray_thread_id == current_thread)) {
 		const uint64_t end = SDL_GetTicksNS() + SDL_MS_TO_NS(ms);
 		if (ms > 50 && !thread_is_main() && !script_thread_wait(ms - 20)) return; // The program is ending.
 		const uint64_t now = SDL_GetTicksNS();
@@ -624,7 +624,7 @@ void wait(int ms) {
 	const uint64_t deadline = ms > 0 ? SDL_GetTicksNS() + SDL_MS_TO_NS(ms) : 0;
 	const uint64_t max_slice_ns = SDL_MS_TO_NS(25);
 	do {
-		if (g_GCMode == 2)
+		if (g_gc_mode == 2)
 			garbage_collect_action();
 		if (ms > 0) {
 			const uint64_t now = SDL_GetTicksNS();
@@ -714,7 +714,7 @@ void system_tray_menu_item::invoke_callback() {
 	if (!_callback || !_entry) return;
 	asIScriptContext* ACtx = asGetActiveContext();
 	bool new_context = ACtx == nullptr || ACtx->PushState() < 0;
-	asIScriptContext* ctx = new_context ? g_ScriptEngine->RequestContext() : ACtx;
+	asIScriptContext* ctx = new_context ? g_script_engine->RequestContext() : ACtx;
 	if (!ctx) return;
 	if (ctx->Prepare(_callback) >= 0) {
 		duplicate(); // give the script one reference for the item parameter
@@ -786,7 +786,7 @@ int system_tray_menu::get_entry_count() const {
 	return count;
 }
 CScriptArray* system_tray_menu::get_entries() {
-	asITypeInfo* array_type = g_ScriptEngine->GetTypeInfoByDecl("array<system_tray_menu_item@>");
+	asITypeInfo* array_type = g_script_engine->GetTypeInfoByDecl("array<system_tray_menu_item@>");
 	CScriptArray* arr = CScriptArray::Create(array_type);
 	for (auto& item : _items) {
 		system_tray_menu_item* ptr = item.get();

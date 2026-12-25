@@ -369,22 +369,22 @@ bool voice_over_announce(const std::string& message) {
 #endif
 }
 
-std::string speech_text = "";
-Poco::FastMutex speech_text_mutex;
-Poco::Event speech_new_event;
-Poco::Thread speech_thread;
-bool speech_shutdown = false;
+std::string g_speech_text = "";
+Poco::FastMutex g_speech_text_mutex;
+Poco::Event g_speech_new_event;
+Poco::Thread g_speech_thread;
+bool g_speech_shutdown = false;
 // So this really sucks, and if someone can come along and make this nonsense unneeded, it would be very very appreciated. So the apple documentation taunts us telling us that we can pass speech notification priorities to NSAccessibilityPostNotificationWithUserInfo to control speech interrupt, and quite simply it doesn't work. While this doesn't at all make non-interrupting speech events actually work, it does make it possible to queue multiple speak calls together with only the first being interrupting.
 void vo_speech_thread(void* extra) {
-	speech_new_event.wait();
-	if (speech_shutdown) {
-		speech_shutdown = false;
+	g_speech_new_event.wait();
+	if (g_speech_shutdown) {
+		g_speech_shutdown = false;
 		return;
 	}
-	while (speech_new_event.tryWait(10)) continue;
-	Poco::FastMutex::ScopedLock exclusive(speech_text_mutex);
-	voice_over_announce(speech_text);
-	speech_text = "";
+	while (g_speech_new_event.tryWait(10)) continue;
+	Poco::FastMutex::ScopedLock exclusive(g_speech_text_mutex);
+	voice_over_announce(g_speech_text);
+	g_speech_text = "";
 }
 
 void voice_over_window_created(game_window* window) {
@@ -411,14 +411,14 @@ bool voice_over_is_running() {
 
 bool voice_over_speak(const std::string& message, bool interrupt) {
 	if (!voice_over_is_running()) return false;
-	if (!speech_thread.isRunning()) speech_thread.start(vo_speech_thread);
-	Poco::FastMutex::ScopedLock exclusive(speech_text_mutex);
-	if (interrupt || speech_text == "") speech_text = message;
+	if (!g_speech_thread.isRunning()) g_speech_thread.start(vo_speech_thread);
+	Poco::FastMutex::ScopedLock exclusive(g_speech_text_mutex);
+	if (interrupt || g_speech_text == "") g_speech_text = message;
 	else {
-		speech_text += " . ";
-		speech_text += message;
+		g_speech_text += " . ";
+		g_speech_text += message;
 	}
-	speech_new_event.set();
+	g_speech_new_event.set();
 	#if TARGET_OS_IOS
 		return UIAccessibilityIsVoiceOverRunning();
 	#else
@@ -428,8 +428,8 @@ bool voice_over_speak(const std::string& message, bool interrupt) {
 }
 
 void voice_over_speech_shutdown() {
-	speech_shutdown = true;
-	speech_new_event.set();
+	g_speech_shutdown = true;
+	g_speech_new_event.set();
 }
 
 #if TARGET_OS_IOS

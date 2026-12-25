@@ -17,7 +17,7 @@
 #include <system_error>
 // Before this became a plugin it used to support obfuscation of angelscript function signatures, replace the below macro to reenable that.
 #define _O(s) s
-static asIScriptEngine* g_ScriptEngine = NULL;
+static asIScriptEngine* g_script_engine = NULL;
 int set_sqlite_error(int rc, const std::string& subject, sqlite3* db) {
 	int code = LAST_ERROR_UNKNOWN;
 	std::error_code ignored;
@@ -34,7 +34,7 @@ int set_sqlite_error(int rc, const std::string& subject, sqlite3* db) {
 		case SQLITE_ERROR: case SQLITE_MISUSE: case SQLITE_RANGE: code = LAST_ERROR_INVALID_ARGUMENT; break;
 	}
 	const std::string reason = db ? sqlite3_errmsg(db) : sqlite3_errstr(rc);
-	nvgt_set_last_error(g_ScriptEngine, code, subject.empty() ? reason : subject + ": " + reason);
+	nvgt_set_last_error(g_script_engine, code, subject.empty() ? reason : subject + ": " + reason);
 	return rc;
 }
 
@@ -132,10 +132,10 @@ std::string sqlite3value::get_text() { return stdstr((const char*)sqlite3_value_
 int sqlite_authorizer_callback(void* user_data, int action, const char* extra1, const char* extra2, const char* extra3, const char* extra4) {
 	sqlite3DB* db = (sqlite3DB*)user_data;
 	if (!db->authorizer) return SQLITE_ABORT;
-	asIScriptContext* ctx = g_ScriptEngine->RequestContext();
+	asIScriptContext* ctx = g_script_engine->RequestContext();
 	if (!ctx) return SQLITE_ABORT;
 	if (ctx->Prepare(db->authorizer) < 0) {
-		g_ScriptEngine->ReturnContext(ctx);
+		g_script_engine->ReturnContext(ctx);
 		return SQLITE_ABORT;
 	}
 	std::string x1 = (extra1 ? extra1 : ""), x2 = (extra2 ? extra2 : ""), x3 = (extra3 ? extra3 : ""), x4 = (extra4 ? extra4 : "");
@@ -146,11 +146,11 @@ int sqlite_authorizer_callback(void* user_data, int action, const char* extra1, 
 	ctx->SetArgObject(4, &x3);
 	ctx->SetArgObject(5, &x4);
 	if (ctx->Execute() != asEXECUTION_FINISHED) {
-		g_ScriptEngine->ReturnContext(ctx);
+		g_script_engine->ReturnContext(ctx);
 		return SQLITE_ABORT;
 	}
 	int ret = ctx->GetReturnDWord();
-	g_ScriptEngine->ReturnContext(ctx);
+	g_script_engine->ReturnContext(ctx);
 	return ret;
 }
 int sqlite3exec_callback(void* user, int colc, char** colvs, char** colns) {
@@ -170,7 +170,7 @@ typedef struct {
 } sqlite3func;
 void sqlite3func_callback(sqlite3_context* sctx, int argc, sqlite3_value** argv) {
 	sqlite3func* f = (sqlite3func*)sqlite3_user_data(sctx);
-	asIScriptContext* ctx = g_ScriptEngine->RequestContext();
+	asIScriptContext* ctx = g_script_engine->RequestContext();
 	if (!ctx) {
 		sqlite3_result_error(sctx, "Unable to acquire angelscript context", -1);
 		return;
@@ -316,7 +316,7 @@ plugin_main(nvgt_plugin_shared* shared) {
 	setlocale(LC_ALL, ".UTF8");
 	setlocale(LC_NUMERIC, "C");
 	#endif
-	g_ScriptEngine = shared->script_engine;
+	g_script_engine = shared->script_engine;
 	RegisterSqlite3(shared->script_engine);
 	RegisterScriptPack(shared->script_engine);
 	return true;

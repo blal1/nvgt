@@ -48,31 +48,31 @@ struct script_symbol {
 	bool unsafe = false;
 };
 
-static std::vector<bool> functions_before_plugin;
-static std::unordered_set<asITypeInfo*> types_before_plugin;
-static uint32_t properties_before_plugin = 0;
-static std::unordered_map<int, std::string> plugin_functions;
-static std::unordered_map<asITypeInfo*, std::string> plugin_types;
-static std::unordered_map<uint32_t, std::string> plugin_properties;
-static std::unordered_set<std::string> plugin_names;
+static std::vector<bool> g_functions_before_plugin;
+static std::unordered_set<asITypeInfo*> g_types_before_plugin;
+static uint32_t g_properties_before_plugin = 0;
+static std::unordered_map<int, std::string> g_plugin_functions;
+static std::unordered_map<asITypeInfo*, std::string> g_plugin_types;
+static std::unordered_map<uint32_t, std::string> g_plugin_properties;
+static std::unordered_set<std::string> g_plugin_names;
 
 void script_permissions_plugin_begin() {
-	functions_before_plugin.clear();
-	for (int i = 0; i <= g_ScriptEngine->GetLastFunctionId(); i++) functions_before_plugin.push_back(g_ScriptEngine->GetFunctionById(i));
-	types_before_plugin.clear();
-	for (uint32_t i = 0; i < g_ScriptEngine->GetObjectTypeCount(); i++) types_before_plugin.insert(g_ScriptEngine->GetObjectTypeByIndex(i));
-	properties_before_plugin = g_ScriptEngine->GetGlobalPropertyCount();
+	g_functions_before_plugin.clear();
+	for (int i = 0; i <= g_script_engine->GetLastFunctionId(); i++) g_functions_before_plugin.push_back(g_script_engine->GetFunctionById(i));
+	g_types_before_plugin.clear();
+	for (uint32_t i = 0; i < g_script_engine->GetObjectTypeCount(); i++) g_types_before_plugin.insert(g_script_engine->GetObjectTypeByIndex(i));
+	g_properties_before_plugin = g_script_engine->GetGlobalPropertyCount();
 }
 void script_permissions_plugin_end(const std::string& name) {
-	plugin_names.insert(name);
-	for (int i = 0; i <= g_ScriptEngine->GetLastFunctionId(); i++) {
-		if ((i >= functions_before_plugin.size() || !functions_before_plugin[i]) && g_ScriptEngine->GetFunctionById(i)) plugin_functions[i] = name;
+	g_plugin_names.insert(name);
+	for (int i = 0; i <= g_script_engine->GetLastFunctionId(); i++) {
+		if ((i >= g_functions_before_plugin.size() || !g_functions_before_plugin[i]) && g_script_engine->GetFunctionById(i)) g_plugin_functions[i] = name;
 	}
-	for (uint32_t i = 0; i < g_ScriptEngine->GetObjectTypeCount(); i++) {
-		asITypeInfo* type = g_ScriptEngine->GetObjectTypeByIndex(i);
-		if (!types_before_plugin.contains(type)) plugin_types[type] = name;
+	for (uint32_t i = 0; i < g_script_engine->GetObjectTypeCount(); i++) {
+		asITypeInfo* type = g_script_engine->GetObjectTypeByIndex(i);
+		if (!g_types_before_plugin.contains(type)) g_plugin_types[type] = name;
 	}
-	for (uint32_t i = properties_before_plugin; i < g_ScriptEngine->GetGlobalPropertyCount(); i++) plugin_properties[i] = name;
+	for (uint32_t i = g_properties_before_plugin; i < g_script_engine->GetGlobalPropertyCount(); i++) g_plugin_properties[i] = name;
 }
 
 template <class K> static std::string find_plugin(const std::unordered_map<K, std::string>& plugins, K key) {
@@ -93,8 +93,8 @@ static bool is_script_type(asITypeInfo* type) { return type->GetFlags() & asOBJ_
 // Instances of templates such as array<int> don't have the attributes that were registered for array<T>.
 static asITypeInfo* get_registered_type(asITypeInfo* type) {
 	if (!(type->GetFlags() & asOBJ_TEMPLATE)) return type;
-	for (uint32_t i = 0; i < g_ScriptEngine->GetObjectTypeCount(); i++) {
-		asITypeInfo* registered = g_ScriptEngine->GetObjectTypeByIndex(i);
+	for (uint32_t i = 0; i < g_script_engine->GetObjectTypeCount(); i++) {
+		asITypeInfo* registered = g_script_engine->GetObjectTypeByIndex(i);
 		if ((registered->GetFlags() & asOBJ_TEMPLATE) && !strcmp(registered->GetName(), type->GetName()) && !strcmp(registered->GetNamespace(), type->GetNamespace())) return registered;
 	}
 	return type;
@@ -104,14 +104,14 @@ static script_symbol describe_type(asITypeInfo* type) {
 	script_symbol result;
 	result.names.push_back(qualified_name(type->GetNamespace(), type->GetName()));
 	result.group = group_name(type->GetConfigGroup(), type->GetAccessMask());
-	result.plugin = find_plugin(plugin_types, type);
+	result.plugin = find_plugin(g_plugin_types, type);
 	result.mask = type->GetAccessMask();
 	result.unsafe = result.mask != 0xffffffff && (result.mask & unsafe_subsystems);
 	return result;
 }
 static asITypeInfo* get_function_type(asIScriptFunction* func) {
 	if (func->GetObjectType()) return func->GetObjectType();
-	return *func->GetName() == '$' ? g_ScriptEngine->GetTypeInfoById(func->GetReturnTypeId()) : nullptr; // This is a factory.
+	return *func->GetName() == '$' ? g_script_engine->GetTypeInfoById(func->GetReturnTypeId()) : nullptr; // This is a factory.
 }
 static script_symbol describe_function(asIScriptFunction* func) {
 	script_symbol result;
@@ -127,7 +127,7 @@ static script_symbol describe_function(asIScriptFunction* func) {
 			func = method;
 			break;
 		}
-		std::string type_name = result.names[0], plugin = find_plugin(plugin_functions, func->GetId());
+		std::string type_name = result.names[0], plugin = find_plugin(g_plugin_functions, func->GetId());
 		if (plugin != result.plugin) {
 			result = script_symbol(); // The plugin adds this to a type that isn't its own, which the permission for the type doesn't cover.
 			result.plugin = plugin;
@@ -140,7 +140,7 @@ static script_symbol describe_function(asIScriptFunction* func) {
 		result.names.push_back(qualified_name(func->GetNamespace(), name));
 		if (!property.empty()) result.names.push_back(qualified_name(func->GetNamespace(), property));
 		result.group = group_name(func->GetConfigGroup(), func->GetAccessMask());
-		result.plugin = find_plugin(plugin_functions, func->GetId());
+		result.plugin = find_plugin(g_plugin_functions, func->GetId());
 		for (const char* unsafe : unsafe_functions) result.unsafe |= name == unsafe;
 	}
 	if (func->GetAccessMask() != 0xffffffff) {
@@ -154,18 +154,18 @@ static script_symbol describe_property(uint32_t index, void** address = nullptr)
 	const char* name;
 	const char* name_space;
 	const char* group;
-	g_ScriptEngine->GetGlobalPropertyByIndex(index, &name, &name_space, nullptr, nullptr, &group, address, &result.mask);
+	g_script_engine->GetGlobalPropertyByIndex(index, &name, &name_space, nullptr, nullptr, &group, address, &result.mask);
 	result.names.push_back(qualified_name(name_space, name));
 	result.group = group_name(group, result.mask);
-	result.plugin = find_plugin(plugin_properties, index);
+	result.plugin = find_plugin(g_plugin_properties, index);
 	result.unsafe = result.mask != 0xffffffff && (result.mask & unsafe_subsystems);
 	return result;
 }
 template <class T> static void for_each_symbol(T callback) {
-	for (uint32_t i = 0; i < g_ScriptEngine->GetGlobalFunctionCount(); i++) callback(describe_function(g_ScriptEngine->GetGlobalFunctionByIndex(i)));
-	for (uint32_t i = 0; i < g_ScriptEngine->GetGlobalPropertyCount(); i++) callback(describe_property(i));
-	for (uint32_t i = 0; i < g_ScriptEngine->GetObjectTypeCount(); i++) {
-		asITypeInfo* type = g_ScriptEngine->GetObjectTypeByIndex(i);
+	for (uint32_t i = 0; i < g_script_engine->GetGlobalFunctionCount(); i++) callback(describe_function(g_script_engine->GetGlobalFunctionByIndex(i)));
+	for (uint32_t i = 0; i < g_script_engine->GetGlobalPropertyCount(); i++) callback(describe_property(i));
+	for (uint32_t i = 0; i < g_script_engine->GetObjectTypeCount(); i++) {
+		asITypeInfo* type = g_script_engine->GetObjectTypeByIndex(i);
 		callback(describe_type(type));
 		for (uint32_t m = 0; m < type->GetMethodCount(); m++) callback(describe_function(type->GetMethodByIndex(m)));
 	}
@@ -207,7 +207,7 @@ void script_permissions_set(asIScriptModule* mod, const std::vector<std::string>
 		if (name.empty()) throw Poco::InvalidArgumentException("empty permission", text);
 		result.text.push_back(text);
 		result.rules.push_back(rule);
-		known.push_back(rule.type == script_permission::everything || rule.type == script_permission::import || rule.type == script_permission::plugin && plugin_names.contains(name));
+		known.push_back(rule.type == script_permission::everything || rule.type == script_permission::import || rule.type == script_permission::plugin && g_plugin_names.contains(name));
 	}
 	// A mistake in a rule must not go unnoticed, as what it should take away would remain allowed.
 	std::vector<bool> usable = known;
@@ -295,7 +295,7 @@ class script_code_inspector {
 		if (!reported.insert(std::string(section) + ":" + std::to_string(row) + ":" + name).second) return;
 		std::string message = "'" + name + "' isn't allowed in module '" + mod->GetName() + "'";
 		if (func->GetModule() != mod) message += std::string(", but the shared code in ") + func->GetDeclaration(true, true) + " uses it";
-		g_ScriptEngine->WriteMessage(section, row, col, asMSGTYPE_ERROR, message.c_str());
+		g_script_engine->WriteMessage(section, row, col, asMSGTYPE_ERROR, message.c_str());
 	}
 	void add_type(asITypeInfo* type) {
 		for (; type && is_script_type(type) && seen.insert(type).second; type = type->GetBaseType()) {
@@ -324,18 +324,18 @@ class script_code_inspector {
 				case asBC_CALLINTF:
 				case asBC_CALLSYS:
 				case asBC_Thiscall1:
-					used = g_ScriptEngine->GetFunctionById(asBC_INTARG(i));
+					used = g_script_engine->GetFunctionById(asBC_INTARG(i));
 					break;
 				case asBC_FuncPtr: used = (asIScriptFunction*)asBC_PTRARG(i); break;
 				case asBC_ALLOC:
 					refused = check_type((asITypeInfo*)asBC_PTRARG(i));
-					if (asBC_INTARG(i + AS_PTR_SIZE)) used = g_ScriptEngine->GetFunctionById(asBC_INTARG(i + AS_PTR_SIZE));
+					if (asBC_INTARG(i + AS_PTR_SIZE)) used = g_script_engine->GetFunctionById(asBC_INTARG(i + AS_PTR_SIZE));
 					break;
 				case asBC_OBJTYPE: refused = check_type((asITypeInfo*)asBC_PTRARG(i)); break;
 				case asBC_ADDSi:
-				case asBC_LoadThisR: refused = check_type(g_ScriptEngine->GetTypeInfoById(asBC_INTARG(i))); break;
+				case asBC_LoadThisR: refused = check_type(g_script_engine->GetTypeInfoById(asBC_INTARG(i))); break;
 				case asBC_LoadRObjR:
-				case asBC_LoadVObjR: refused = check_type(g_ScriptEngine->GetTypeInfoById(asBC_INTARG(i + 1))); break;
+				case asBC_LoadVObjR: refused = check_type(g_script_engine->GetTypeInfoById(asBC_INTARG(i + 1))); break;
 				case asBC_PGA:
 				case asBC_PshGPtr:
 				case asBC_LDG:
@@ -357,9 +357,9 @@ public:
 	script_code_inspector(asIScriptModule* mod) : mod(mod), permissions(get_permissions(mod)), error_count(0) {
 		mask = mod->SetAccessMask(0);
 		mod->SetAccessMask(mask);
-		for (uint32_t i = 0; i < g_ScriptEngine->GetGlobalPropertyCount(); i++) {
+		for (uint32_t i = 0; i < g_script_engine->GetGlobalPropertyCount(); i++) {
 			void* address = nullptr;
-			g_ScriptEngine->GetGlobalPropertyByIndex(i, nullptr, nullptr, nullptr, nullptr, nullptr, &address);
+			g_script_engine->GetGlobalPropertyByIndex(i, nullptr, nullptr, nullptr, nullptr, nullptr, &address);
 			properties.emplace(address, i);
 		}
 	}
@@ -379,8 +379,8 @@ public:
 };
 std::vector<asIScriptFunction*> script_module_get_code(asIScriptModule* mod) {
 	std::vector<asIScriptFunction*> result;
-	for (int i = 1; i <= g_ScriptEngine->GetLastFunctionId(); i++) {
-		asIScriptFunction* func = g_ScriptEngine->GetFunctionById(i);
+	for (int i = 1; i <= g_script_engine->GetLastFunctionId(); i++) {
+		asIScriptFunction* func = g_script_engine->GetFunctionById(i);
 		if (func && func->GetFuncType() == asFUNC_SCRIPT && func->GetModule() == mod) result.push_back(func);
 	}
 	return result;
@@ -391,7 +391,7 @@ int script_permissions_bind_imports(asIScriptModule* mod) {
 	const script_permissions* permissions = get_permissions(mod);
 	bool complete = true;
 	for (uint32_t i = 0; i < mod->GetImportedFunctionCount(); i++) {
-		asIScriptModule* source = g_ScriptEngine->GetModule(mod->GetImportedFunctionSourceModule(i), asGM_ONLY_IF_EXISTS);
+		asIScriptModule* source = g_script_engine->GetModule(mod->GetImportedFunctionSourceModule(i), asGM_ONLY_IF_EXISTS);
 		asIScriptFunction* func = source ? source->GetFunctionByDecl(mod->GetImportedFunctionDeclaration(i)) : nullptr;
 		bool allowed = func && !permissions, denied = false;
 		for (size_t r = 0; func && permissions && r < permissions->rules.size(); r++) {

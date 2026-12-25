@@ -35,28 +35,28 @@
  * @literary: Since SDL requires pointer to the key name stay till the program life span,
  * following map variable makes this possible.
  */
-static std::unordered_map<unsigned int, std::string> g_KeyNames;
-static bool g_LegacyInputMode = true; // If true, pressed/released states last until queried. If false, they last for exactly one frame.
-static unsigned char g_KeysPressed[SDL_SCANCODE_COUNT];
-static unsigned char g_KeysRepeating[SDL_SCANCODE_COUNT];
-static unsigned char g_KeysForced[SDL_SCANCODE_COUNT];
+static std::unordered_map<unsigned int, std::string> g_key_names;
+static bool g_legacy_input_mode = true; // If true, pressed/released states last until queried. If false, they last for exactly one frame.
+static unsigned char g_keys_pressed[SDL_SCANCODE_COUNT];
+static unsigned char g_keys_repeating[SDL_SCANCODE_COUNT];
+static unsigned char g_keys_forced[SDL_SCANCODE_COUNT];
 enum key_override : unsigned char { KEY_OVERRIDE_NONE, KEY_OVERRIDE_DOWN, KEY_OVERRIDE_UP };
-static key_override g_KeyOverrides[SDL_SCANCODE_COUNT]; // Set by force_key_down and force_key_up. As long as a key has one, nothing but the override determines its state.
+static key_override g_key_overrides[SDL_SCANCODE_COUNT]; // Set by force_key_down and force_key_up. As long as a key has one, nothing but the override determines its state.
 static const uint32_t KEY_OVERRIDE_EVENT = 0x4b4f5652; // Marks, in the reserved field that SDL leaves at 0, the only key events that are accepted for such a key.
-static const bool* g_KeysDown = NULL;
-static int g_KeysDownArrayLen = 0;
-static unsigned char g_KeysReleased[SDL_SCANCODE_COUNT];
-static unsigned char g_MouseButtonsPressed[32];
-static unsigned char g_MouseButtonsReleased[32];
-std::string g_UserInput = "";
-float g_MouseX = 0, g_MouseY = 0, g_MouseZ = 0;
-float g_MouseAbsX = 0, g_MouseAbsY = 0, g_MouseAbsZ = 0;
-float g_MouseRelX = 0, g_MouseRelY = 0, g_MousePrevZ = 0;
-bool g_KeyboardStateChange = false;
-static bool g_MouseRelativeMode = false;
-SDL_TouchID g_TouchLastDevice = 0;
-static asITypeInfo* key_code_array_type = nullptr;
-static asITypeInfo* joystick_mapping_array_type = nullptr;
+static const bool* g_keys_down = NULL;
+static int g_keys_down_array_len = 0;
+static unsigned char g_keys_released[SDL_SCANCODE_COUNT];
+static unsigned char g_mouse_buttons_pressed[32];
+static unsigned char g_mouse_buttons_released[32];
+std::string g_user_input = "";
+float g_mouse_x = 0, g_mouse_y = 0, g_mouse_z = 0;
+float g_mouse_abs_x = 0, g_mouse_abs_y = 0, g_mouse_abs_z = 0;
+float g_mouse_rel_x = 0, g_mouse_rel_y = 0, g_mouse_prev_z = 0;
+bool g_keyboard_state_change = false;
+static bool g_mouse_relative_mode = false;
+SDL_TouchID g_touch_last_device = 0;
+static asITypeInfo* g_key_code_array_type = nullptr;
+static asITypeInfo* g_joystick_mapping_array_type = nullptr;
 // Wrapper function for sdl
 // This function is useful for getting keyboard, mice and touch devices.
 // Pass the callback with the signature `unsigned int*(int*)`
@@ -86,97 +86,97 @@ void JoystickInit() {
 void InputInit() {
 	if (SDL_WasInit(0) & SDL_INIT_VIDEO)
 		return;
-	memset(g_KeysPressed, 0, SDL_SCANCODE_COUNT);
-	memset(g_KeysRepeating, 0, SDL_SCANCODE_COUNT);
-	memset(g_KeysForced, 0, SDL_SCANCODE_COUNT);
-	memset(g_KeyOverrides, 0, sizeof(g_KeyOverrides));
-	memset(g_KeysReleased, 0, SDL_SCANCODE_COUNT);
+	memset(g_keys_pressed, 0, SDL_SCANCODE_COUNT);
+	memset(g_keys_repeating, 0, SDL_SCANCODE_COUNT);
+	memset(g_keys_forced, 0, SDL_SCANCODE_COUNT);
+	memset(g_key_overrides, 0, sizeof(g_key_overrides));
+	memset(g_keys_released, 0, SDL_SCANCODE_COUNT);
 	// Initialize video and joystick/gamepad if not already initialized
 	SDL_Init(SDL_INIT_VIDEO);
-	g_KeysDown = SDL_GetKeyboardState(&g_KeysDownArrayLen);
+	g_keys_down = SDL_GetKeyboardState(&g_keys_down_array_len);
 }
 void InputDestroy() {
 	#ifdef _WIN32
 	uninstall_keyhook();
 	#endif
 	if (SDL_WasInit(0) == 0) {
-		g_KeysDown = NULL;
+		g_keys_down = NULL;
 		return;
 	}
 	SDL_Quit();
-	g_KeysDown = NULL;
+	g_keys_down = NULL;
 }
 bool InputEvent(SDL_Event* evt) {
-	if ((evt->type == SDL_EVENT_KEY_DOWN || evt->type == SDL_EVENT_KEY_UP) && g_KeyOverrides[evt->key.scancode] && evt->key.reserved != KEY_OVERRIDE_EVENT) return true;
+	if ((evt->type == SDL_EVENT_KEY_DOWN || evt->type == SDL_EVENT_KEY_UP) && g_key_overrides[evt->key.scancode] && evt->key.reserved != KEY_OVERRIDE_EVENT) return true;
 	if (evt->type == SDL_EVENT_KEY_DOWN) {
 		if (!evt->key.repeat) {
-			g_KeyboardStateChange = true;
-			g_KeysReleased[evt->key.scancode] = 0;
-			g_KeysPressed[evt->key.scancode] = 1;
-			on_key_press(evt->key.scancode);
+			g_keyboard_state_change = true;
+			g_keys_released[evt->key.scancode] = 0;
+			g_keys_pressed[evt->key.scancode] = 1;
+			g_on_key_press(evt->key.scancode);
 		} else {
-			if (!g_KeysReleased[evt->key.scancode]) g_KeysRepeating[evt->key.scancode] = 1; // Otherwise the key was forced up while held, and only a new press may bring it back.
-			on_key_repeat(evt->key.scancode);
+			if (!g_keys_released[evt->key.scancode]) g_keys_repeating[evt->key.scancode] = 1; // Otherwise the key was forced up while held, and only a new press may bring it back.
+			g_on_key_repeat(evt->key.scancode);
 		}
 	} else if (evt->type == SDL_EVENT_KEY_UP) {
-		if (g_LegacyInputMode) g_KeysPressed[evt->key.scancode] = 0;
-		g_KeysRepeating[evt->key.scancode] = 0;
-		g_KeysReleased[evt->key.scancode] = 1;
-		g_KeyboardStateChange = true;
-		on_key_release(evt->key.scancode);
+		if (g_legacy_input_mode) g_keys_pressed[evt->key.scancode] = 0;
+		g_keys_repeating[evt->key.scancode] = 0;
+		g_keys_released[evt->key.scancode] = 1;
+		g_keyboard_state_change = true;
+		g_on_key_release(evt->key.scancode);
 	} else if (evt->type == SDL_EVENT_TEXT_INPUT) {
-		g_UserInput += evt->text.text;
-		on_characters(evt->text.text);
+		g_user_input += evt->text.text;
+		g_on_characters(evt->text.text);
 	}
 	else if (evt->type == SDL_EVENT_MOUSE_MOTION) {
-		g_MouseAbsX = evt->motion.x;
-		g_MouseAbsY = evt->motion.y;
-		g_MouseRelX += evt->motion.xrel;
-		g_MouseRelY += evt->motion.yrel;
-		on_mouse_move(evt->motion.x, evt->motion.y, evt->motion.xrel, evt->motion.yrel);
+		g_mouse_abs_x = evt->motion.x;
+		g_mouse_abs_y = evt->motion.y;
+		g_mouse_rel_x += evt->motion.xrel;
+		g_mouse_rel_y += evt->motion.yrel;
+		g_on_mouse_move(evt->motion.x, evt->motion.y, evt->motion.xrel, evt->motion.yrel);
 	} else if (evt->type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
 		if (evt->button.button < 32) {
-			g_MouseButtonsPressed[evt->button.button] = 1;
-			g_MouseButtonsReleased[evt->button.button] = 0;
+			g_mouse_buttons_pressed[evt->button.button] = 1;
+			g_mouse_buttons_released[evt->button.button] = 0;
 		}
-		on_mouse_button_down(evt->button.button, evt->button.clicks);
+		g_on_mouse_button_down(evt->button.button, evt->button.clicks);
 	} else if (evt->type == SDL_EVENT_MOUSE_BUTTON_UP) {
 		if (evt->button.button < 32) {
-			if (g_LegacyInputMode) g_MouseButtonsPressed[evt->button.button] = 0;
-			g_MouseButtonsReleased[evt->button.button] = 1;
+			if (g_legacy_input_mode) g_mouse_buttons_pressed[evt->button.button] = 0;
+			g_mouse_buttons_released[evt->button.button] = 1;
 		}
-		on_mouse_button_up(evt->button.button, evt->button.clicks);
+		g_on_mouse_button_up(evt->button.button, evt->button.clicks);
 	} else if (evt->type == SDL_EVENT_MOUSE_WHEEL) {
-		g_MouseAbsZ += evt->wheel.y;
-		on_mouse_wheel(evt->wheel.x, evt->wheel.y);
+		g_mouse_abs_z += evt->wheel.y;
+		g_on_mouse_wheel(evt->wheel.x, evt->wheel.y);
 	}
 	else if (evt->type == SDL_EVENT_FINGER_DOWN) {
-		g_TouchLastDevice = evt->tfinger.touchID;
-		on_touch_finger_down(evt->tfinger.touchID, {evt->tfinger.fingerID, evt->tfinger.x, evt->tfinger.y, evt->tfinger.pressure});
+		g_touch_last_device = evt->tfinger.touchID;
+		g_on_touch_finger_down(evt->tfinger.touchID, {evt->tfinger.fingerID, evt->tfinger.x, evt->tfinger.y, evt->tfinger.pressure});
 	} else if (evt->type == SDL_EVENT_FINGER_UP) {
-		g_TouchLastDevice = evt->tfinger.touchID;
-		on_touch_finger_up(evt->tfinger.touchID, {evt->tfinger.fingerID, evt->tfinger.x, evt->tfinger.y, evt->tfinger.pressure});
+		g_touch_last_device = evt->tfinger.touchID;
+		g_on_touch_finger_up(evt->tfinger.touchID, {evt->tfinger.fingerID, evt->tfinger.x, evt->tfinger.y, evt->tfinger.pressure});
 	} else if (evt->type == SDL_EVENT_FINGER_CANCELED) {
-		g_TouchLastDevice = evt->tfinger.touchID;
-		on_touch_finger_cancel(evt->tfinger.touchID, {evt->tfinger.fingerID, evt->tfinger.x, evt->tfinger.y, evt->tfinger.pressure});
+		g_touch_last_device = evt->tfinger.touchID;
+		g_on_touch_finger_cancel(evt->tfinger.touchID, {evt->tfinger.fingerID, evt->tfinger.x, evt->tfinger.y, evt->tfinger.pressure});
 	} else if (evt->type == SDL_EVENT_FINGER_MOTION) {
-		g_TouchLastDevice = evt->tfinger.touchID;
-		on_touch_finger_move(evt->tfinger.touchID, {evt->tfinger.fingerID, evt->tfinger.x, evt->tfinger.y, evt->tfinger.pressure}, evt->tfinger.dx, evt->tfinger.dy);
+		g_touch_last_device = evt->tfinger.touchID;
+		g_on_touch_finger_move(evt->tfinger.touchID, {evt->tfinger.fingerID, evt->tfinger.x, evt->tfinger.y, evt->tfinger.pressure}, evt->tfinger.dx, evt->tfinger.dy);
 	} else return false;
 	return true;
 }
 
 void InputClearFrame() {
-	if (g_LegacyInputMode) return;
-	memset(g_KeysPressed, 0, sizeof(g_KeysPressed));
-	memset(g_KeysRepeating, 0, sizeof(g_KeysRepeating));
+	if (g_legacy_input_mode) return;
+	memset(g_keys_pressed, 0, sizeof(g_keys_pressed));
+	memset(g_keys_repeating, 0, sizeof(g_keys_repeating));
 	// A key that is marked as released while still physically held was forced up by insure_key_up or simulate_key_up, and must stay that way until it is pressed again.
 	for (int i = 0; i < SDL_SCANCODE_COUNT; i++) {
-		if (!g_KeysDown || !g_KeysDown[i] || g_KeyOverrides[i]) g_KeysReleased[i] = 0;
+		if (!g_keys_down || !g_keys_down[i] || g_key_overrides[i]) g_keys_released[i] = 0;
 	}
-	memset(g_MouseButtonsPressed, 0, sizeof(g_MouseButtonsPressed));
-	memset(g_MouseButtonsReleased, 0, sizeof(g_MouseButtonsReleased));
-	g_KeyboardStateChange = true; // total_keys_down counts released keys, so its cache is now stale.
+	memset(g_mouse_buttons_pressed, 0, sizeof(g_mouse_buttons_pressed));
+	memset(g_mouse_buttons_released, 0, sizeof(g_mouse_buttons_released));
+	g_keyboard_state_change = true; // total_keys_down counts released keys, so its cache is now stale.
 }
 
 void lost_window_focus() {
@@ -218,38 +218,38 @@ std::string GetKeyCharacter(int key, bool command) {
 bool SetKeyName(int key, const std::string& name) {
 	if (key < 0 || key >= SDL_SCANCODE_COUNT || name.empty())
 		return false;
-	g_KeyNames[key] = name;
-	return SDL_SetScancodeName(static_cast<SDL_Scancode>(key), g_KeyNames[key].c_str());
+	g_key_names[key] = name;
+	return SDL_SetScancodeName(static_cast<SDL_Scancode>(key), g_key_names[key].c_str());
 }
 bool KeyPressed(int key) {
 	if (key < 0 || key >= SDL_SCANCODE_COUNT)
 		return false;
-	bool r = g_KeysPressed[key] == 1;
-	if (g_LegacyInputMode) g_KeysPressed[key] = 0;
+	bool r = g_keys_pressed[key] == 1;
+	if (g_legacy_input_mode) g_keys_pressed[key] = 0;
 	return r;
 }
 bool KeyRepeating(int key) {
 	if (key < 0 || key >= SDL_SCANCODE_COUNT)
 		return false;
-	bool r = g_KeysPressed[key] == 1 || g_KeysRepeating[key] == 1;
-	if (g_LegacyInputMode) g_KeysPressed[key] = g_KeysRepeating[key] = 0;
+	bool r = g_keys_pressed[key] == 1 || g_keys_repeating[key] == 1;
+	if (g_legacy_input_mode) g_keys_pressed[key] = g_keys_repeating[key] = 0;
 	return r;
 }
 bool key_down(int key) {
-	if (key < 0 || key >= SDL_SCANCODE_COUNT || !g_KeysDown)
+	if (key < 0 || key >= SDL_SCANCODE_COUNT || !g_keys_down)
 		return false;
-	if (g_KeyOverrides[key]) return g_KeyOverrides[key] == KEY_OVERRIDE_DOWN;
-	return g_KeysReleased[key] == 0 && (g_KeysDown[key] == 1 || g_KeysForced[key]);
+	if (g_key_overrides[key]) return g_key_overrides[key] == KEY_OVERRIDE_DOWN;
+	return g_keys_released[key] == 0 && (g_keys_down[key] == 1 || g_keys_forced[key]);
 }
 bool KeyReleased(int key) {
-	if (key < 0 || key >= SDL_SCANCODE_COUNT || !g_KeysDown)
+	if (key < 0 || key >= SDL_SCANCODE_COUNT || !g_keys_down)
 		return false;
-	bool r = g_KeysReleased[key] == 1;
-	if (r && g_KeysDown[key] == 1 && !g_KeyOverrides[key])
+	bool r = g_keys_released[key] == 1;
+	if (r && g_keys_down[key] == 1 && !g_key_overrides[key])
 		return false;
-	if (g_LegacyInputMode) {
-		g_KeysReleased[key] = 0;
-		if (r) g_KeyboardStateChange = true; // As in InputClearFrame.
+	if (g_legacy_input_mode) {
+		g_keys_released[key] = 0;
+		if (r) g_keyboard_state_change = true; // As in InputClearFrame.
 	}
 	return r;
 }
@@ -257,25 +257,25 @@ bool key_up(int key) {
 	return !key_down(key);
 }
 bool insure_key_up(int key) {
-	if (key < 0 || key >= SDL_SCANCODE_COUNT || !g_KeysDown || g_KeyOverrides[key])
+	if (key < 0 || key >= SDL_SCANCODE_COUNT || !g_keys_down || g_key_overrides[key])
 		return false;
-	if (g_KeysDown[key] == 1)
-		g_KeysReleased[key] = 1;
-	else if (!g_KeysForced[key])
+	if (g_keys_down[key] == 1)
+		g_keys_released[key] = 1;
+	else if (!g_keys_forced[key])
 		return false;
-	g_KeysForced[key] = false;
-	g_KeysRepeating[key] = 0;
+	g_keys_forced[key] = false;
+	g_keys_repeating[key] = 0;
 	return true;
 }
 inline bool post_key_event(int key, SDL_EventType evt_type, bool from_override = false) {
-	if (key < 0 || key >= SDL_SCANCODE_COUNT || !g_KeysDown || g_KeyOverrides[key] && !from_override)
+	if (key < 0 || key >= SDL_SCANCODE_COUNT || !g_keys_down || g_key_overrides[key] && !from_override)
 		return false;
 	SDL_Event e{};
 	e.type = evt_type;
 	if (from_override) e.key.reserved = KEY_OVERRIDE_EVENT;
 	e.common.timestamp = SDL_GetTicksNS();
 	e.key.scancode = (SDL_Scancode)key;
-	g_KeysForced[key] = evt_type == SDL_EVENT_KEY_DOWN && !from_override;
+	g_keys_forced[key] = evt_type == SDL_EVENT_KEY_DOWN && !from_override;
 	SDL_Keymod mods;
 	switch (key) {
 		case SDL_SCANCODE_LCTRL:
@@ -321,15 +321,15 @@ bool simulate_key_up(int key) {
 }
 // Changes who controls a key, and reports a press or release if this changes its state.
 static bool set_key_override(int key, key_override value) {
-	if (key < 0 || key >= SDL_SCANCODE_COUNT || !g_KeysDown)
+	if (key < 0 || key >= SDL_SCANCODE_COUNT || !g_keys_down)
 		return false;
-	if (g_KeyOverrides[key] == value)
+	if (g_key_overrides[key] == value)
 		return true;
 	bool was_down = key_down(key);
-	g_KeyOverrides[key] = value;
-	g_KeysForced[key] = 0; // Forgets simulate_key_down, so that a reset returns the key to the player.
-	g_KeyboardStateChange = true;
-	if (value == KEY_OVERRIDE_NONE) g_KeysReleased[key] = 0; // Only the real state of the key counts from now on.
+	g_key_overrides[key] = value;
+	g_keys_forced[key] = 0; // Forgets simulate_key_down, so that a reset returns the key to the player.
+	g_keyboard_state_change = true;
+	if (value == KEY_OVERRIDE_NONE) g_keys_released[key] = 0; // Only the real state of the key counts from now on.
 	bool down = key_down(key);
 	return down == was_down || post_key_event(key, down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP, true);
 }
@@ -343,7 +343,7 @@ bool reset_forced_key(int key) {
 	return set_key_override(key, KEY_OVERRIDE_NONE);
 }
 bool reset_all_forced_keys() {
-	if (!g_KeysDown)
+	if (!g_keys_down)
 		return false;
 	bool success = true;
 	for (int i = 0; i < SDL_SCANCODE_COUNT; i++) success = reset_forced_key(i) && success;
@@ -352,15 +352,15 @@ bool reset_all_forced_keys() {
 void reset_keyboard() {
 	SDL_ResetKeyboard();
 	for (int i = 0; i < SDL_SCANCODE_COUNT; i++) {
-		if (g_KeysForced[i]) simulate_key_up(i); // SDL doesn't know about these.
+		if (g_keys_forced[i]) simulate_key_up(i); // SDL doesn't know about these.
 	}
 }
 CScriptArray* keys_pressed() {
 	asIScriptContext* ctx = asGetActiveContext();
 	asIScriptEngine* engine = ctx->GetEngine();
-	if (!key_code_array_type)
-		key_code_array_type = engine->GetTypeInfoByDecl("array<int>");
-	CScriptArray* array = CScriptArray::Create(key_code_array_type);
+	if (!g_key_code_array_type)
+		g_key_code_array_type = engine->GetTypeInfoByDecl("array<int>");
+	CScriptArray* array = CScriptArray::Create(g_key_code_array_type);
 	for (int i = 0; i < SDL_SCANCODE_COUNT; i++) {
 		int k = (int)i;
 		if (KeyPressed(k))
@@ -371,77 +371,77 @@ CScriptArray* keys_pressed() {
 CScriptArray* keys_down() {
 	asIScriptContext* ctx = asGetActiveContext();
 	asIScriptEngine* engine = ctx->GetEngine();
-	if (!key_code_array_type)
-		key_code_array_type = engine->GetTypeInfoByDecl("array<int>");
-	CScriptArray* array = CScriptArray::Create(key_code_array_type);
-	if (!g_KeysDown)
+	if (!g_key_code_array_type)
+		g_key_code_array_type = engine->GetTypeInfoByDecl("array<int>");
+	CScriptArray* array = CScriptArray::Create(g_key_code_array_type);
+	if (!g_keys_down)
 		return array;
-	for (int i = 0; i < g_KeysDownArrayLen; i++) {
+	for (int i = 0; i < g_keys_down_array_len; i++) {
 		if (key_down(i))
 			array->InsertLast(&i);
 	}
 	return array;
 }
-int g_TotalKeysDownCache = -1;
+int g_total_keys_down_cache = -1;
 int total_keys_down() {
-	if (!g_KeysDown)
+	if (!g_keys_down)
 		return 0;
-	if (!g_KeyboardStateChange && g_TotalKeysDownCache > 0)
-		return g_TotalKeysDownCache;
+	if (!g_keyboard_state_change && g_total_keys_down_cache > 0)
+		return g_total_keys_down_cache;
 	int c = 0;
-	for (int i = 0; i < g_KeysDownArrayLen; i++) {
-		if (g_KeyOverrides[i] ? g_KeyOverrides[i] == KEY_OVERRIDE_DOWN : g_KeysDown[i] || g_KeysReleased[i])
+	for (int i = 0; i < g_keys_down_array_len; i++) {
+		if (g_key_overrides[i] ? g_key_overrides[i] == KEY_OVERRIDE_DOWN : g_keys_down[i] || g_keys_released[i])
 			c++;
 	}
-	g_KeyboardStateChange = false;
-	g_TotalKeysDownCache = c;
+	g_keyboard_state_change = false;
+	g_total_keys_down_cache = c;
 	return c;
 }
 CScriptArray* keys_released() {
 	asIScriptContext* ctx = asGetActiveContext();
 	asIScriptEngine* engine = ctx->GetEngine();
-	if (!key_code_array_type)
-		key_code_array_type = engine->GetTypeInfoByDecl("array<int>");
-	CScriptArray* array = CScriptArray::Create(key_code_array_type);
-	for (int i = 0; i < g_KeysDownArrayLen; i++) {
+	if (!g_key_code_array_type)
+		g_key_code_array_type = engine->GetTypeInfoByDecl("array<int>");
+	CScriptArray* array = CScriptArray::Create(g_key_code_array_type);
+	for (int i = 0; i < g_keys_down_array_len; i++) {
 		if (KeyReleased(i))
 			array->InsertLast(&i);
 	}
 	return array;
 }
 std::string get_characters() {
-	std::string tmp = g_UserInput;
-	g_UserInput = "";
+	std::string tmp = g_user_input;
+	g_user_input = "";
 	return tmp;
 }
 bool MousePressed(unsigned char button) {
 	if (button > 31)
 		return false;
-	bool r = g_MouseButtonsPressed[button] == 1;
-	if (g_LegacyInputMode) g_MouseButtonsPressed[button] = 0;
+	bool r = g_mouse_buttons_pressed[button] == 1;
+	if (g_legacy_input_mode) g_mouse_buttons_pressed[button] = 0;
 	return r;
 }
 bool mouse_down(unsigned char button) {
 	if (button == 0 || button > 31)
 		return false;
-	if (!g_KeysDown)
+	if (!g_keys_down)
 		return false;
-	return (SDL_GetMouseState(&g_MouseAbsX, &g_MouseAbsY) & SDL_BUTTON_MASK(button)) != 0;
+	return (SDL_GetMouseState(&g_mouse_abs_x, &g_mouse_abs_y) & SDL_BUTTON_MASK(button)) != 0;
 }
 bool MouseReleased(unsigned char button) {
 	if (button > 31)
 		return false;
-	bool r = g_MouseButtonsReleased[button] == 1;
-	if (g_LegacyInputMode) g_MouseButtonsReleased[button] = 0;
+	bool r = g_mouse_buttons_released[button] == 1;
+	if (g_legacy_input_mode) g_mouse_buttons_released[button] = 0;
 	return r;
 }
 bool mouse_up(unsigned char button) {
 	return !mouse_down(button);
 }
 static CScriptArray* create_button_array() {
-	if (!key_code_array_type)
-		key_code_array_type = asGetActiveContext()->GetEngine()->GetTypeInfoByDecl("array<int>");
-	return CScriptArray::Create(key_code_array_type);
+	if (!g_key_code_array_type)
+		g_key_code_array_type = asGetActiveContext()->GetEngine()->GetTypeInfoByDecl("array<int>");
+	return CScriptArray::Create(g_key_code_array_type);
 }
 CScriptArray* mouse_buttons_pressed() {
 	CScriptArray* array = create_button_array();
@@ -453,9 +453,9 @@ CScriptArray* mouse_buttons_pressed() {
 }
 CScriptArray* mouse_buttons_down() {
 	CScriptArray* array = create_button_array();
-	if (!g_KeysDown)
+	if (!g_keys_down)
 		return array;
-	SDL_MouseButtonFlags state = SDL_GetMouseState(&g_MouseAbsX, &g_MouseAbsY);
+	SDL_MouseButtonFlags state = SDL_GetMouseState(&g_mouse_abs_x, &g_mouse_abs_y);
 	for (int i = 1; i < 32; i++) {
 		if (state & SDL_BUTTON_MASK(i))
 			array->InsertLast(&i);
@@ -471,11 +471,11 @@ CScriptArray* mouse_buttons_released() {
 	return array;
 }
 void mouse_update() {
-	g_MouseX = g_MouseRelX;
-	g_MouseY = g_MouseRelY;
-	g_MouseZ = g_MouseAbsZ - g_MousePrevZ;
-	g_MouseRelX = g_MouseRelY = 0;
-	g_MousePrevZ = g_MouseAbsZ;
+	g_mouse_x = g_mouse_rel_x;
+	g_mouse_y = g_mouse_rel_y;
+	g_mouse_z = g_mouse_abs_z - g_mouse_prev_z;
+	g_mouse_rel_x = g_mouse_rel_y = 0;
+	g_mouse_prev_z = g_mouse_abs_z;
 }
 void SetCursorVisible(bool state) {
 	state ? SDL_ShowCursor() : SDL_HideCursor();
@@ -487,13 +487,13 @@ void SetMouseGrab(bool grabbed) {
 	SDL_SetWindowMouseGrab(g_window ? g_window->get_sdl_window() : nullptr, grabbed);
 }
 bool GetMouseRelativeMode() {
-	return g_window ? SDL_GetWindowRelativeMouseMode(g_window->get_sdl_window()) : g_MouseRelativeMode;
+	return g_window ? SDL_GetWindowRelativeMouseMode(g_window->get_sdl_window()) : g_mouse_relative_mode;
 }
 void ApplyMouseRelativeMode() {
-	if (g_window) SDL_SetWindowRelativeMouseMode(g_window->get_sdl_window(), g_MouseRelativeMode);
+	if (g_window) SDL_SetWindowRelativeMouseMode(g_window->get_sdl_window(), g_mouse_relative_mode);
 }
 void SetMouseRelativeMode(bool enabled) {
-	g_MouseRelativeMode = enabled;
+	g_mouse_relative_mode = enabled;
 	ApplyMouseRelativeMode();
 }
 CScriptArray* GetKeyboards() {
@@ -1049,8 +1049,8 @@ CScriptArray* query_touch_device(uint64_t device_id) {
 	CScriptArray* array = CScriptArray::Create(array_type);
 	if (!array)
 		return nullptr;
-	if (!device_id && g_TouchLastDevice)
-		device_id = g_TouchLastDevice;
+	if (!device_id && g_touch_last_device)
+		device_id = g_touch_last_device;
 	if (!device_id || !SDL_WasInit(SDL_INIT_VIDEO))
 		return array;
 	int finger_count;
@@ -1124,7 +1124,7 @@ void RegisterInput(asIScriptEngine* engine) {
 	engine->RegisterGlobalFunction(_O("string get_key_name(int key)"), asFUNCTION(GetKeyName), asCALL_CDECL);
 	engine->RegisterGlobalFunction(_O("string get_key_character(int key, bool command = false)"), asFUNCTION(GetKeyCharacter), asCALL_CDECL);
 	engine->RegisterGlobalFunction(_O("bool set_key_name(int key, const string&in name)"), asFUNCTION(SetKeyName), asCALL_CDECL);
-	engine->RegisterGlobalProperty(_O("bool legacy_input_mode"), &g_LegacyInputMode);
+	engine->RegisterGlobalProperty(_O("bool legacy_input_mode"), &g_legacy_input_mode);
 	engine->RegisterGlobalFunction(_O("bool key_pressed(int key)"), asFUNCTION(KeyPressed), asCALL_CDECL);
 	engine->RegisterGlobalFunction(_O("bool key_repeating(int key)"), asFUNCTION(KeyRepeating), asCALL_CDECL);
 	engine->RegisterGlobalFunction(_O("bool key_down(int key)"), asFUNCTION(key_down), asCALL_CDECL);
@@ -1172,12 +1172,12 @@ void RegisterInput(asIScriptEngine* engine) {
 	engine->RegisterGlobalFunction(_O("string get_touch_device_name(uint64 device_id)"), asFUNCTION(get_touch_device_name), asCALL_CDECL);
 	engine->RegisterGlobalFunction(_O("touch_device_type get_touch_device_type(uint64 device_id)"), asFUNCTION(get_touch_device_type), asCALL_CDECL);
 	engine->RegisterGlobalFunction(_O("touch_finger[]@ query_touch_device(uint64 device_id = 0)"), asFUNCTION(query_touch_device), asCALL_CDECL);
-	engine->RegisterGlobalProperty(_O("const float MOUSE_X"), &g_MouseX);
-	engine->RegisterGlobalProperty(_O("const float MOUSE_Y"), &g_MouseY);
-	engine->RegisterGlobalProperty(_O("const float MOUSE_Z"), &g_MouseZ);
-	engine->RegisterGlobalProperty(_O("const float MOUSE_ABSOLUTE_X"), &g_MouseAbsX);
-	engine->RegisterGlobalProperty(_O("const float MOUSE_ABSOLUTE_Y"), &g_MouseAbsY);
-	engine->RegisterGlobalProperty(_O("const float MOUSE_ABSOLUTE_Z"), &g_MouseAbsZ);
+	engine->RegisterGlobalProperty(_O("const float MOUSE_X"), &g_mouse_x);
+	engine->RegisterGlobalProperty(_O("const float MOUSE_Y"), &g_mouse_y);
+	engine->RegisterGlobalProperty(_O("const float MOUSE_Z"), &g_mouse_z);
+	engine->RegisterGlobalProperty(_O("const float MOUSE_ABSOLUTE_X"), &g_mouse_abs_x);
+	engine->RegisterGlobalProperty(_O("const float MOUSE_ABSOLUTE_Y"), &g_mouse_abs_y);
+	engine->RegisterGlobalProperty(_O("const float MOUSE_ABSOLUTE_Z"), &g_mouse_abs_z);
 	engine->RegisterEnumValue("touch_device_type", "TOUCH_DEVICE_TYPE_INVALID", SDL_TOUCH_DEVICE_INVALID);
 	engine->RegisterEnumValue("touch_device_type", "TOUCH_DEVICE_DIRECT", SDL_TOUCH_DEVICE_DIRECT);
 	engine->RegisterEnumValue("touch_device_type", "TOUCH_DEVICE_INDIRECT_ABSOLUTE", SDL_TOUCH_DEVICE_INDIRECT_ABSOLUTE);

@@ -19,9 +19,9 @@
 #include <sstream>
 #include "library.h"
 #include "last_error.h"
-#include "nvgt.h" // g_ScriptEngine, NVGT_SUBSYSTEM_DLLCALL
+#include "nvgt.h" // g_script_engine, NVGT_SUBSYSTEM_DLLCALL
 #include "pocostuff.h"
-#include "serialize.h" // g_StringTypeid
+#include "serialize.h" // g_string_typeid
 #undef GetObject
 
 // Maps AngelScript-style type name strings directly to the corresponding libffi
@@ -100,7 +100,7 @@ void library_function::invalidate() { func_ptr = nullptr; error_text = "library 
 // straight through via GetArgAddress.  Returns a typed poco_shared<Var>.
 poco_shared<Poco::Dynamic::Var>* library_function::invoke(asIScriptGeneric* gen, int arg_offset) {
 	if (!func_ptr) throw Poco::RuntimeException(error_text);
-	if (!g_StringTypeid) g_StringTypeid = g_ScriptEngine->GetStringFactory();
+	if (!g_string_typeid) g_string_typeid = g_script_engine->GetStringFactory();
 	int nffi = (int)arg_types.size();
 	int ngen = gen->GetArgCount() - arg_offset;
 	if (ngen < nffi) throw Poco::InvalidArgumentException("expected " + std::to_string(nffi) + " arguments but got " + std::to_string(ngen));
@@ -117,7 +117,7 @@ poco_shared<Poco::Dynamic::Var>* library_function::invoke(asIScriptGeneric* gen,
 	for (int i = 0; i < nffi; i++) {
 		int n = arg_offset + i;
 		int tid = gen->GetArgTypeId(n);
-		if (tid == g_StringTypeid && arg_types[i] == &ffi_type_pointer) {
+		if (tid == g_string_typeid && arg_types[i] == &ffi_type_pointer) {
 			std::string* str = (std::string*)gen->GetArgAddress(n);
 			#ifdef _WIN32
 			if (arg_type_strings[i] == "wchar*") {
@@ -132,7 +132,7 @@ poco_shared<Poco::Dynamic::Var>* library_function::invoke(asIScriptGeneric* gen,
 				cstrs.push_back(str->c_str());
 				arg_ptrs.push_back(&cstrs.back());
 			}
-		} else if (tid != asTYPEID_VOID && !(tid & asTYPEID_MASK_OBJECT) && g_ScriptEngine->GetSizeOfPrimitiveType(tid) > 0) {
+		} else if (tid != asTYPEID_VOID && !(tid & asTYPEID_MASK_OBJECT) && g_script_engine->GetSizeOfPrimitiveType(tid) > 0) {
 			void* addr = gen->GetArgAddress(n);
 			int64_t iv = 0;
 			double dv = 0;
@@ -148,7 +148,7 @@ poco_shared<Poco::Dynamic::Var>* library_function::invoke(asIScriptGeneric* gen,
 				case asTYPEID_FLOAT: dv = *(float*)addr; is_float = true; break;
 				case asTYPEID_DOUBLE: dv = *(double*)addr; is_float = true; break;
 				default: {
-					int size = g_ScriptEngine->GetSizeOfPrimitiveType(tid);
+					int size = g_script_engine->GetSizeOfPrimitiveType(tid);
 					iv = size == 1? *(int8_t*)addr : size == 2? *(int16_t*)addr : size == 8? *(int64_t*)addr : *(int32_t*)addr;
 					break;
 				}

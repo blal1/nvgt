@@ -20,7 +20,7 @@
 #include <scriptarray.h>
 #include <Poco/Format.h>
 #include "sound.h"
-#include "nvgt.h" // g_ScriptEngine
+#include "nvgt.h" // g_script_engine
 #include "nvgt_angelscript.h" // get_system_namespace
 
 tone_synth::tone_synth() {
@@ -178,7 +178,7 @@ init_sound();
 CScriptArray* tone_synth::write_samples() {
 	int size = el_tonar_output_sample_count(gen);
 	if (size <= 0) return NULL;
-	CScriptArray* arr = CScriptArray::Create(g_ScriptEngine->GetTypeInfoByDecl("int16[]"), size);
+	CScriptArray* arr = CScriptArray::Create(g_script_engine->GetTypeInfoByDecl("int16[]"), size);
 	if (!arr) return nullptr;
 	int16_t* data = reinterpret_cast<int16_t*>(arr->At(0));
 	if (!el_tonar_output_samples(gen, data, size)) {

@@ -19,8 +19,8 @@
 
 using namespace std;
 
-static asITypeInfo* VectorArrayType = NULL;
-static asITypeInfo* StringType = nullptr;
+static asITypeInfo* g_vector_array_type = NULL;
+static asITypeInfo* g_string_type = nullptr;
 #define NODE_BIT_SIZE 20 // Each axis gets 20 bits (range +/-524288, offset so it's never negative) and the desperation factor (0-10) gets the remaining 4 bits, filling the 64-bit state exactly.
 #define NODE_OFFSET (int64_t(1) << (NODE_BIT_SIZE - 1))
 static_assert(sizeof(void*) == 8, "pathfinder's state encoding packs 3 coordinates and a desperation factor into all 64 bits of a pointer, and so requires a 64-bit build");
@@ -153,7 +153,7 @@ float pathfinder::get_difficulty(int x, int y, int z, int parent_x, int parent_y
 		return FLT_MAX;
 	asIScriptContext* ACtx = asGetActiveContext();
 	bool new_context = ACtx == NULL || ACtx->PushState() < 0;
-	asIScriptContext* ctx = (new_context ? g_ScriptEngine->RequestContext() : ACtx);
+	asIScriptContext* ctx = (new_context ? g_script_engine->RequestContext() : ACtx);
 	if (!ctx)
 		return FLT_MAX;
 	if (ctx->Prepare(callback) < 0) {
@@ -182,10 +182,10 @@ float pathfinder::get_difficulty(int x, int y, int z, int parent_x, int parent_y
 			ctx->SetArgDWord(2, parent_x);
 			ctx->SetArgDWord(3, parent_y);
 			string ud;
-			if (StringType == nullptr)
-				StringType = g_ScriptEngine->GetTypeInfoByDecl("string");
+			if (g_string_type == nullptr)
+				g_string_type = g_script_engine->GetTypeInfoByDecl("string");
 			if (callback_data != nullptr)
-				callback_data->Retrieve((void*)&ud, StringType->GetTypeId());
+				callback_data->Retrieve((void*)&ud, g_string_type->GetTypeId());
 			ctx->SetArgObject(4, (void*)&ud);
 	}
 	if (ctx->Execute() != asEXECUTION_FINISHED) {
@@ -220,8 +220,8 @@ void pathfinder::reset() {
 	pf->Reset();
 }
 CScriptArray* pathfinder::find(int start_x, int start_y, int start_z, int end_x, int end_y, int end_z, CScriptAny* data) {
-	if (!VectorArrayType) VectorArrayType = g_ScriptEngine->GetTypeInfoByDecl("array<vector>");
-	CScriptArray* array = CScriptArray::Create(VectorArrayType);
+	if (!g_vector_array_type) g_vector_array_type = g_script_engine->GetTypeInfoByDecl("array<vector>");
+	CScriptArray* array = CScriptArray::Create(g_vector_array_type);
 	if (solving) return array;
 	abort = false;
 	must_reset = false;
@@ -276,10 +276,10 @@ CScriptArray* pathfinder::find(int start_x, int start_y, int start_z, int end_x,
 CScriptArray* pathfinder::find_legacy(int start_x, int start_y, int parent_x, int parent_y, string user_data) {
 	if (callback_mode != CALLBACK_LEGACY)
 		return nullptr;
-	if (StringType == nullptr)
-		StringType = g_ScriptEngine->GetTypeInfoByDecl("string");
-	CScriptAny* ud = new CScriptAny(g_ScriptEngine);
-	ud->Store((void*)&user_data, StringType->GetTypeId());
+	if (g_string_type == nullptr)
+		g_string_type = g_script_engine->GetTypeInfoByDecl("string");
+	CScriptAny* ud = new CScriptAny(g_script_engine);
+	ud->Store((void*)&user_data, g_string_type->GetTypeId());
 	CScriptArray* result = find(start_x, start_y, 0, parent_x, parent_y, 0, ud);
 	ud->Release();
 	return result;

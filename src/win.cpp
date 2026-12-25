@@ -96,10 +96,10 @@ int sapi5_engine::get_current_voice() { return sb_sapi_get_voice(inst); }
 bool sapi5_engine::refresh() { return sb_sapi_refresh_voices(inst); }
 
 // Thanks Quentin Cosendey (Universal Speech) for this jaws keyboard hook code as well as to male-srdiecko and silak for various improvements and fixes that have taken place since initial implementation.
-bool altPressed = false;
-bool capsPressed = false;
-bool insertPressed = false;
-static HHOOK g_keyhook_hHook = nullptr;
+bool g_alt_pressed = false;
+bool g_caps_pressed = false;
+bool g_insert_pressed = false;
+static HHOOK g_keyhook_handle = nullptr;
 std::atomic<bool> g_keyhook_active{false};
 static std::unique_ptr<ProcessWatcher> g_process_watcher = nullptr;
 static std::thread g_process_watcher_thread;
@@ -120,38 +120,38 @@ void send_keyboard_input(WORD vk_code, bool key_up) {
 }
 LRESULT CALLBACK HookKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
 	if (nCode != HC_ACTION)
-		return CallNextHookEx(g_keyhook_hHook, nCode, wParam, lParam);
+		return CallNextHookEx(g_keyhook_handle, nCode, wParam, lParam);
 	bool window_focused = g_window_focused.load();
 	bool process_running = g_jhookldr_process_running.load();
 	// Block keys only if both conditions are met:
 	// 1. Our NVGT window is focused
 	// 2. jhookldr.exe process is running
 	if (!window_focused || !process_running)
-		return CallNextHookEx(g_keyhook_hHook, nCode, wParam, lParam);
+		return CallNextHookEx(g_keyhook_handle, nCode, wParam, lParam);
 	PKBDLLHOOKSTRUCT p = reinterpret_cast<PKBDLLHOOKSTRUCT>(lParam);
 	UINT vkCode = p->vkCode;
 	bool altDown = p->flags & LLKHF_ALTDOWN;
 	bool keyDown = (p->flags & LLKHF_UP) == 0;
-	altPressed = altDown;
-	if (vkCode != VK_CAPITAL && vkCode != VK_INSERT && (capsPressed || insertPressed))
-		return CallNextHookEx(g_keyhook_hHook, nCode, wParam, lParam);
+	g_alt_pressed = altDown;
+	if (vkCode != VK_CAPITAL && vkCode != VK_INSERT && (g_caps_pressed || g_insert_pressed))
+		return CallNextHookEx(g_keyhook_handle, nCode, wParam, lParam);
 	switch (vkCode) {
 		case VK_INSERT:
-			insertPressed = keyDown;
-			return CallNextHookEx(g_keyhook_hHook, nCode, wParam, lParam);
+			g_insert_pressed = keyDown;
+			return CallNextHookEx(g_keyhook_handle, nCode, wParam, lParam);
 		case VK_CAPITAL:
-			capsPressed = keyDown;
-			return CallNextHookEx(g_keyhook_hHook, nCode, wParam, lParam);
+			g_caps_pressed = keyDown;
+			return CallNextHookEx(g_keyhook_handle, nCode, wParam, lParam);
 		case VK_NUMLOCK:
 		case VK_LCONTROL:
 		case VK_RCONTROL:
 		case VK_LSHIFT:
 		case VK_RSHIFT:
-			return CallNextHookEx(g_keyhook_hHook, nCode, wParam, lParam);
+			return CallNextHookEx(g_keyhook_handle, nCode, wParam, lParam);
 		default:
 			return 0; // Block other keys when window is focused
 	}
-	return CallNextHookEx(g_keyhook_hHook, nCode, wParam, lParam);
+	return CallNextHookEx(g_keyhook_handle, nCode, wParam, lParam);
 }
 void process_watcher_thread_func(const std::string& process_name) {
 	g_process_watcher = std::make_unique<ProcessWatcher>(process_name);
@@ -200,14 +200,14 @@ void stop_process_watcher() {
 // Function to only reinstall keyhook without affecting process watcher
 bool reinstall_keyhook_only() {
 	// Remove existing hook
-	if (g_keyhook_hHook) {
-		UnhookWindowsHookEx(g_keyhook_hHook);
-		g_keyhook_hHook = nullptr;
+	if (g_keyhook_handle) {
+		UnhookWindowsHookEx(g_keyhook_handle);
+		g_keyhook_handle = nullptr;
 	}
 	// Install new hook
-	g_keyhook_hHook = SetWindowsHookEx(WH_KEYBOARD_LL, HookKeyboardProc, GetModuleHandle(NULL), NULL);
+	g_keyhook_handle = SetWindowsHookEx(WH_KEYBOARD_LL, HookKeyboardProc, GetModuleHandle(NULL), NULL);
 	g_keyhook_active = true;
-	if (g_keyhook_hHook) {
+	if (g_keyhook_handle) {
 		send_keyboard_input(VK_INSERT, true);
 		return true;
 	} else {
@@ -216,11 +216,11 @@ bool reinstall_keyhook_only() {
 	}
 }
 bool install_keyhook() {
-	if (g_keyhook_hHook)
+	if (g_keyhook_handle)
 		uninstall_keyhook();
-	g_keyhook_hHook = SetWindowsHookEx(WH_KEYBOARD_LL, HookKeyboardProc, GetModuleHandle(NULL), NULL);
+	g_keyhook_handle = SetWindowsHookEx(WH_KEYBOARD_LL, HookKeyboardProc, GetModuleHandle(NULL), NULL);
 	g_keyhook_active = true;
-	if (g_keyhook_hHook) {
+	if (g_keyhook_handle) {
 		send_keyboard_input(VK_INSERT, true);
 		// Automatically start process watcher for jhookldr.exe (only on first install)
 		if (!g_process_watcher_running.load())
@@ -230,10 +230,10 @@ bool install_keyhook() {
 		return false;
 }
 void remove_keyhook() {
-	if (!g_keyhook_hHook)
+	if (!g_keyhook_handle)
 		return;
-	UnhookWindowsHookEx(g_keyhook_hHook);
-	g_keyhook_hHook = nullptr;
+	UnhookWindowsHookEx(g_keyhook_handle);
+	g_keyhook_handle = nullptr;
 }
 void uninstall_keyhook() {
 	remove_keyhook();
@@ -245,33 +245,33 @@ void process_keyhook_commands() {
 	if (g_keyhook_needs_uninstall) {
 		g_keyhook_needs_uninstall = false;
 		// Process died - actually uninstall hook via WinAPI to prevent JAWS from replacing it
-		if (g_keyhook_hHook) {
-			UnhookWindowsHookEx(g_keyhook_hHook);
-			g_keyhook_hHook = nullptr;
+		if (g_keyhook_handle) {
+			UnhookWindowsHookEx(g_keyhook_handle);
+			g_keyhook_handle = nullptr;
 		}
 	}
 	if (g_keyhook_needs_install) {
 		g_keyhook_needs_install = false;
 		// Process found - if window is focused and hook not installed, install it
-		if (!g_keyhook_hHook && g_window_focused.load()) {
-			g_keyhook_hHook = SetWindowsHookEx(WH_KEYBOARD_LL, HookKeyboardProc, GetModuleHandle(NULL), NULL);
-			if (g_keyhook_hHook)
+		if (!g_keyhook_handle && g_window_focused.load()) {
+			g_keyhook_handle = SetWindowsHookEx(WH_KEYBOARD_LL, HookKeyboardProc, GetModuleHandle(NULL), NULL);
+			if (g_keyhook_handle)
 				send_keyboard_input(VK_INSERT, true);
 		}
 	}
 }
 void lost_window_focus_platform() {
 	g_window_focused.store(false);
-	if (g_keyhook_hHook) {
-		UnhookWindowsHookEx(g_keyhook_hHook);
-		g_keyhook_hHook = nullptr;
+	if (g_keyhook_handle) {
+		UnhookWindowsHookEx(g_keyhook_handle);
+		g_keyhook_handle = nullptr;
 	}
 }
 void regained_window_focus_platform() {
 	g_window_focused.store(true);
-	if (!g_keyhook_hHook && g_keyhook_active) {
-		g_keyhook_hHook = SetWindowsHookEx(WH_KEYBOARD_LL, HookKeyboardProc, GetModuleHandle(NULL), NULL);
-		if (g_keyhook_hHook)
+	if (!g_keyhook_handle && g_keyhook_active) {
+		g_keyhook_handle = SetWindowsHookEx(WH_KEYBOARD_LL, HookKeyboardProc, GetModuleHandle(NULL), NULL);
+		if (g_keyhook_handle)
 			send_keyboard_input(VK_INSERT, true);
 	}
 }

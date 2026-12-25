@@ -13,17 +13,17 @@
 #include "../../src/nvgt_plugin.h"
 #include "git.h"
 
-static bool libgit2_inited = false;
-static asIScriptEngine* g_ScriptEngine = NULL;
+static bool g_libgit2_inited = false;
+static asIScriptEngine* g_script_engine = NULL;
 
 int nvgt_git_default_match_callback(const char* path, const char* matched, void* payload) {
 	nvgt_git_repository* repo = (nvgt_git_repository*)payload;
 	if (!repo->match_callback) return 0;
 	asIScriptContext* ACtx = asGetActiveContext();
 	bool new_context = !ACtx || ACtx->PushState() < 0;
-	asIScriptContext* ctx = new_context ? g_ScriptEngine->RequestContext() : ACtx;
+	asIScriptContext* ctx = new_context ? g_script_engine->RequestContext() : ACtx;
 	if (ctx->Prepare(repo->match_callback)) {
-		if (new_context) g_ScriptEngine->ReturnContext(ctx);
+		if (new_context) g_script_engine->ReturnContext(ctx);
 		else ctx->PopState();
 		return GIT_EUSER;
 	}
@@ -34,7 +34,7 @@ int nvgt_git_default_match_callback(const char* path, const char* matched, void*
 	int ret = GIT_EUSER;
 	if (ctx->Execute() == asEXECUTION_FINISHED)
 		ret = ctx->GetReturnDWord();
-	if (new_context) g_ScriptEngine->ReturnContext(ctx);
+	if (new_context) g_script_engine->ReturnContext(ctx);
 	else ctx->PopState();
 	return ret;
 }
@@ -56,9 +56,9 @@ inline git_strarray as_strarray2git_strarray(CScriptArray* as_array) {
 
 
 nvgt_git_repository::nvgt_git_repository() : index(NULL), ref_count(1), match_callback(NULL) {
-	if (!libgit2_inited) {
+	if (!g_libgit2_inited) {
 		git_libgit2_init();
-		libgit2_inited = true;
+		g_libgit2_inited = true;
 	}
 }
 void nvgt_git_repository::add_ref() {
@@ -452,7 +452,7 @@ void RegisterGit(asIScriptEngine* engine) {
 
 plugin_main(nvgt_plugin_shared* shared) {
 	prepare_plugin(shared);
-	g_ScriptEngine = shared->script_engine;
+	g_script_engine = shared->script_engine;
 	RegisterGit(shared->script_engine);
 	nvgt_bundle_shared_library("git2");
 	return true;
