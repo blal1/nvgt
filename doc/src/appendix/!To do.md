@@ -10,11 +10,6 @@ The extension in extra/vscode needs to be tried with screen readers, and could t
 ### Message boxes outside of Windows
 On Windows, `alert()`, `question()` and `message_box()` use the dialogs of the system. Other systems still use SDL's message boxes, where the buttons of `alert()` and `question()` are always English and buttons have no shortcuts. The buttons of `input_box()` and `info_box()` are English on every system.
 
-### Subscripting improvements
-* NVGT allows a scripter to execute Angelscript code from within their Angelscript code, such as the python eval function. The user is given control of what builtin NVGT functions and classes these subscripts have access to, but it's still a bit rough. Basically Angelscript provides us with this 32 bit DWORD where we can map certain registered functions to bitflags and restrict access to them if a calling module's access bitmask doesn't include a flag the functions were registered with. However this means that we have 32 systems or switches to choose from, so either we need to assign builtin systems to them in a better way, or see if the config groups that the engine already registers its systems in can be used for permission control. C++ plugins in particular complicate this issue.
-* Use what `script_object` and `script_type` do to serialize objects without the `dictionary@ opCast()` method and constructor that `dictionary.serialize()` needs today.
-* Hot reloading of the game itself: `script_module.reload()` replaces the code of a subscript while the game runs, but not that of the main nvgt_game module.
-
 ### Networking additions
 * TLS for `http_server` and `server_socket`. Today a reverse proxy has to provide it.
 

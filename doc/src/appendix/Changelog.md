@@ -12,6 +12,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
     * The stack of a script is limited to 256 MB by default, which the scripting.max_stack_size setting changes.
     * Discarding or replacing a script_module that is running throws an exception. A ref can only hold handles to reference types.
     * Functions declared in scripts can no longer have variadic parameters (`void f(int ...)`), which crashed the compiler.
+    * A script_module only has memory_allocate, memory_allocate_units, memory_reallocate and memory_free if its access mask includes NVGT_SUBSYSTEM_RAW_MEMORY, as untrusted code could corrupt memory with them.
     * An object can no longer be used in the expression that initializes it (`int[] a = a;`), which crashed.
     * An enum value that exists in several enums is now an error where nothing tells which one is meant, and so is a division of constants whose result is too large for the type.
     * Changing the size of an array or sorting it from within its own comparison function or a copy constructor throws an exception instead of corrupting memory.
@@ -31,6 +32,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
     * reset_keyboard also releases simulated keys. tts_voice::set_voice returns false and keeps the previous voice if the new one can't be selected.
 * Data:
     * serialize leaves out cycles and anything nested more than 127 levels deep, and deserialize rejects impossible sizes.
+    * deserialize throws an exception for data from a newer format, and leaves out arrays of types that can't be serialized. Enums and arrays of classes in a namespace are restored now.
     * file::open returns false for a name that the system doesn't allow instead of throwing an exception.
     * A missing or null JSON value is only equal to another one, no longer to 0 or an empty string.
     * Putting a json_object or json_array in itself, directly or through others, throws an exception. Such data was never freed and crashed when it was written. Writing data nested more than 500 levels deep also throws one, as does an indentation above 1000. Data nested up to 500 levels deep can also be read, where the limit was 128.
@@ -63,6 +65,9 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 ### Added
 * script_module::reload, which replaces the code of a module while the game runs and keeps the values of its variables, including objects of classes that changed.
 * script_type and script_object, which inspect classes, create objects, and use properties and methods by their names, along with script_get_type and script_module::get_type_by_name.
+* script_module::set_permissions, which limits a module to chosen functions, classes, groups, plugins and imports.
+* script_reload, which replaces the code of the running script and keeps the values of its global variables. SCRIPT_RELOAD_COUNT tells how often this has happened.
+* serialize saves objects of classes that implement auto_serializable without an opCast, including private properties, shared references and cycles.
 * The touch_gestures.nvgt include, which recognizes gestures made with several fingers, with an analog stick and explore by touch.
 * The state_machine.nvgt include, for enemies, menus and anything else that is always in one of several states.
 * The tween.nvgt include, which changes numbers and positions over time, with 20 easing functions.
@@ -123,6 +128,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
     * exit works while global variables are initialized, and sleep waits in functions that run in a thread.
     * Programs could crash while they ended if threads were still running, or when exit was called from a thread. Each thread now has its own last_exception_call_stack.
 * Audio:
+    * sound_environment doesn't play the reverb of older sounds again when a sound starts during or after its tail, and sounds after a pause no longer lack reverb until the next simulation.
     * Sounds that were stopped or sought no longer begin with up to 512 frames of audio from their old position, about 11 milliseconds, when they were played again.
     * Loads that failed could be reported as successful, and opening and closing files on several threads could wait forever.
     * An audio_engine that is no longer used is destroyed, along with its device and threads. Its processing callback can be replaced at any time.
