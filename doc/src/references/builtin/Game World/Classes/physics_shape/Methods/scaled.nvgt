@@ -4,7 +4,7 @@
 	## Arguments:
 		* const vector&in scale: how much to stretch along the x, y and z axes, where 1 is no change and 2 is twice the size. A negative value mirrors the shape along that axis.
 	## Returns:
-		physics_shape@: the scaled shape, or null if it could not be made, such as when the scale is zero.
+		physics_shape@: the scaled shape, or null if it could not be made, such as when one of the three values of the scale is zero or not a number.
 	## Remarks:
 		The shape this is called on is not changed. Unless the scale is 1, the result is usually a shape of type PHYSICS_SHAPE_DECORATED and sub type PHYSICS_SHAPE_SCALED that wraps the original, so it can't be cast to the kind of shape it was made from. A scale that `is_valid_scale()` says the shape can't take is approximated, see `make_scale_valid()`.
 		This makes it easy to use one shape at several sizes, but if a shape of a particular size is all that's needed, creating it at that size is faster to simulate.

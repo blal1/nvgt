@@ -97,6 +97,7 @@ These functions create the shapes that are available:
 * `physics_tapered_capsule_shape_create()` and `physics_tapered_cylinder_shape_create()`: the same with ends of different sizes.
 * `physics_plane_shape_create()`: a flat surface with everything behind it solid. Good for the ground, as nothing can fall through it.
 * `physics_height_field_shape_create()`: terrain, given by a grid of heights.
+* `physics_convex_hull_shape_create()`: anything solid without dents, given by its corners, such as a rock or a ramp.
 * `physics_mesh_shape_create()`: any other surface, given by triangles.
 * `physics_compound_shape_create()`: several of these shapes in one, such as a table.
 
@@ -318,6 +319,9 @@ So far, bodies only touch each other. With constraints you can connect them, or 
 * `create_distance_constraint()`: it hangs from a rope or a spring.
 * `create_point_constraint()`: it is held at one point, like a pendulum.
 * `create_fixed_constraint()`: it is glued on.
+* `create_cone_constraint()`: it is held at one point and can only tilt so far, like a shoulder.
+* `create_pulley_constraint()`: a rope over two wheels connects it to another body, like the buckets of a well.
+* `create_six_axis_constraint()`: you choose how it can move and turn along each axis.
 
 Each of them takes two bodies. To attach a body to the world itself, give `physics_body_id()` in place of the other. Points and axes are given as they are in the world at that moment.
 

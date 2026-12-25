@@ -1,0 +1,33 @@
+/**
+	Connect two bodies with a rope that runs over two fixed points.
+	physics_pulley_constraint@ physics_world::create_pulley_constraint(const physics_body_id&in body1, const physics_body_id&in body2, const vector&in point1, const vector&in point2, const vector&in fixed_point1, const vector&in fixed_point2, float ratio = 1.0f, float min_length = 0.0f, float max_length = -1.0f);
+	## Arguments:
+		* const physics_body_id&in body1: the first body, as returned by `create_and_add_body()`, or an invalid id, `physics_body_id()`, for the world itself.
+		* const physics_body_id&in body2: the second body, or an invalid id for the world itself.
+		* const vector&in point1: where the rope is attached to the first body, as a position in the world.
+		* const vector&in point2: where the rope is attached to the second body.
+		* const vector&in fixed_point1: the position of the wheel above the first body.
+		* const vector&in fixed_point2: the position of the wheel above the second body.
+		* float ratio = 1.0f: how many times farther the first body moves than the second. With 2, the first can hold a second one that is twice as heavy.
+		* float min_length = 0.0f: the shortest length of the rope in meters.
+		* float max_length = -1.0f: the longest length of the rope in meters. If this is negative, the current length is used.
+	## Returns:
+		physics_pulley_constraint@: the new constraint.
+	## Remarks:
+		The length of the rope is the distance between `point1` and `fixed_point1`, plus the distance between `point2` and `fixed_point2` multiplied by the ratio. What is between the two wheels doesn't count.
+		Nothing stops a body from being pulled past its wheel except for other bodies in the way, such as a ceiling.
+		An exception is thrown if both ids are invalid or the same, if a body is not in the world, if a point is not valid, if a body is attached exactly at its fixed point, if the ratio is not positive, or if the minimum length is greater than the maximum.
+*/
+
+// Example:
+void main() {
+	physics_world world;
+	physics_box_shape@ shape = physics_box_shape_create(vector(0.25, 0.25, 0.25)), heavy_shape = physics_box_shape_create(vector(0.25, 0.25, 0.25));
+	heavy_shape.density = 1200;
+	// Two buckets in a well, each 5 meters below its wheel. One is a little heavier.
+	physics_body_id bucket = world.create_and_add_body(shape, vector(-1, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	physics_body_id heavy = world.create_and_add_body(heavy_shape, vector(1, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	physics_pulley_constraint@ rope = world.create_pulley_constraint(bucket, heavy, vector(-1, 0, 0), vector(1, 0, 0), vector(-1, 0, 5), vector(1, 0, 5));
+	for (int i = 0; i < 120; i++) world.update(1.0 / 60);
+	alert("Well", "After 2 seconds the light bucket is at a height of " + round(world.get_position(bucket).z, 1) + " and the heavy one at " + round(world.get_position(heavy).z, 1) + ". The rope pulls with " + round(rope.force, 0) + " newtons.");
+}

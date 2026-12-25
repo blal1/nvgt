@@ -1,0 +1,250 @@
+// AI generated tests for the cone, pulley and six axis constraints of physics_world. Positions are compared with what geometry and Newton's laws predict.
+void physics_more_run(physics_world@ world, int steps) { for (int i = 0; i < steps; i++) world.update(1.0 / 60); }
+bool physics_more_throws(const string&in which) { // Whether an invalid call throws, rather than being accepted or crashing.
+	physics_world w;
+	physics_box_shape@ cube = physics_box_shape_create(vector(0.5, 0.5, 0.5));
+	physics_body_id a = w.create_and_add_body(cube, vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC), b = w.create_and_add_body(cube, vector(2, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	vector p(1, 0, 0), up(0, 0, 5);
+	float nan = sqrt(-1.0);
+	physics_six_axis_constraint@ six = w.create_six_axis_constraint(a, b, p);
+	try {
+		if (which == "cone bodies") w.create_cone_constraint(a, a, p, p, 1);
+		else if (which == "cone axis") w.create_cone_constraint(a, b, p, vector(0, 0, 0), 1);
+		else if (which == "cone angle") w.create_cone_constraint(a, b, p, p, 4);
+		else if (which == "cone negative angle") w.create_cone_constraint(a, b, p, p, 1).max_angle = -0.1;
+		else if (which == "cone nan angle") w.create_cone_constraint(a, b, p, p, 1).max_angle = nan;
+		else if (which == "pulley bodies") w.create_pulley_constraint(physics_body_id(), physics_body_id(), p, p, up, up);
+		else if (which == "pulley point") w.create_pulley_constraint(a, b, p, vector(0, nan, 0), up, up);
+		else if (which == "pulley no rope") w.create_pulley_constraint(a, b, p, p, p, up);
+		else if (which == "pulley ratio") w.create_pulley_constraint(a, b, p, p, up, up, 0);
+		else if (which == "pulley nan ratio") w.create_pulley_constraint(a, b, p, p, up, up, nan);
+		else if (which == "pulley lengths") w.create_pulley_constraint(a, b, p, p, up, up, 1, 5, 4);
+		else if (which == "pulley limits") w.create_pulley_constraint(a, b, p, p, up, up).set_limits(0, nan);
+		else if (which == "six axes") w.create_six_axis_constraint(a, b, p, vector(1, 0, 0), vector(-2, 0, 0));
+		else if (which == "six axis number") six.set_free(physics_constraint_axis(6));
+		else if (which == "six negative axis") six.get_min_limit(physics_constraint_axis(-1));
+		else if (which == "six limits") six.set_limits(PHYSICS_AXIS_TRANSLATION_X, 1, 0);
+		else if (which == "six nan limit") six.set_limits(PHYSICS_AXIS_TRANSLATION_X, nan, 0);
+		else if (which == "six rotation limits") six.set_limits(PHYSICS_AXIS_ROTATION_Z, 0.5, 1);
+		else if (which == "six rotation spring") six.set_limits_spring(PHYSICS_AXIS_ROTATION_Z, 2);
+		else if (which == "six spring") six.set_limits_spring(PHYSICS_AXIS_TRANSLATION_Z, -2);
+		else if (which == "six friction") six.set_max_friction(PHYSICS_AXIS_ROTATION_X, -1);
+		else if (which == "six motor") six.set_motor_state(PHYSICS_AXIS_ROTATION_X, physics_motor_state(9));
+		else if (which == "six motor force") six.set_max_motor_force(PHYSICS_AXIS_ROTATION_X, nan);
+		else if (which == "six motor spring") six.set_motor_spring(PHYSICS_AXIS_ROTATION_X, 1, -1);
+		else if (which == "six target") six.target_position = vector(0, nan, 0);
+		else if (which == "six target rotation") six.target_rotation = quaternion(0, 0, 0, 0);
+	} catch {
+		physics_more_run(w, 2);
+		return true;
+	}
+	return false;
+}
+void test_physics_cone() {
+	physics_world world;
+	physics_body_id nothing;
+	// A rod that hangs from the origin and is pushed sideways, much harder than its cone allows.
+	physics_body_id rod = world.create_and_add_body(physics_box_shape_create(vector(0.1, 0.1, 0.5)), vector(0, 0, -0.5), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	physics_cone_constraint@ cone = world.create_cone_constraint(nothing, rod, vector(0, 0, 0), vector(0, 0, -3), 0.5);
+	assert(cone.type == PHYSICS_CONSTRAINT_CONE and abs(cone.max_angle - 0.5) < 0.001 and cone.angle < 0.001 and world.num_constraints == 1, "new cone");
+	world.set_linear_velocity(rod, vector(3, 2, 0));
+	float widest = 0, torque = 0;
+	for (int i = 0; i < 120; i++) {
+		world.update(1.0 / 60);
+		vector pos = world.get_position(rod);
+		assert(abs(pos.length() - 0.5) < 0.02 and cone.angle < 0.56, "the rod left its joint or cone, at " + pos + " with an angle of " + cone.angle);
+		assert(abs(acos(fmin(1, -pos.z / pos.length())) - cone.angle) < 0.05, "angle " + cone.angle + " at " + pos);
+		widest = fmax(widest, cone.angle);
+		torque = fmax(torque, cone.torque);
+	}
+	assert(widest > 0.45 and torque > 1, "the rod only swung to " + widest + ", with a torque of " + torque);
+	// It may turn around the axis without end.
+	world.set_angular_velocity(rod, vector(0, 0, 5));
+	physics_more_run(world, 30);
+	assert(world.get_angular_velocity(rod).z > 4, "turning around the axis, at " + world.get_angular_velocity(rod));
+	cone.max_angle = 0;
+	physics_more_run(world, 120);
+	assert(cone.max_angle < 0.001 and cone.angle < 0.08 and abs(cone.force - 40 * 9.81) < 20, "an angle of 0 keeps it straight, but it is " + cone.angle + ", force " + cone.force);
+	physics_constraint@ c = cone;
+	assert(cast<physics_cone_constraint>(c) !is null and cast<physics_pulley_constraint>(c) is null and cast<physics_six_axis_constraint>(c) is null and cast<physics_hinge_constraint>(c) is null, "casts");
+}
+void test_physics_pulley() {
+	physics_world world;
+	// Two buckets on a rope over two wheels 10 meters up, the second twice as heavy.
+	physics_box_shape@ light = physics_box_shape_create(vector(0.25, 0.25, 0.25)), heavy = physics_box_shape_create(vector(0.25, 0.25, 0.25));
+	heavy.density = 2000;
+	physics_body_id a = world.create_and_add_body(light, vector(-1, 0, 5), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC), b = world.create_and_add_body(heavy, vector(1, 0, 5), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	physics_pulley_constraint@ rope = world.create_pulley_constraint(a, b, vector(-1, 0, 5), vector(1, 0, 5), vector(-1, 0, 10), vector(1, 0, 10));
+	assert(rope.type == PHYSICS_CONSTRAINT_PULLEY and rope.ratio == 1 and rope.min_length == 0 and abs(rope.max_length - 10) < 0.001 and abs(rope.length - 10) < 0.001, "new pulley");
+	assert((rope.fixed_point1 - vector(-1, 0, 10)).length() < 0.001 and (rope.fixed_point2 - vector(1, 0, 10)).length() < 0.001 and (rope.point1 - vector(-1, 0, 5)).length() < 0.001, "points");
+	physics_more_run(world, 60);
+	// The acceleration is g * (m2 - m1) / (m1 + m2), and the tension 2 * g * m1 * m2 / (m1 + m2).
+	float up = world.get_position(a).z - 5, down = 5 - world.get_position(b).z;
+	assert(abs(up - 0.5 * 9.81 / 3) < 0.1 and abs(up - down) < 0.02, "after a second the buckets moved " + up + " and " + down);
+	assert(abs(rope.length - 10) < 0.02, "length of the rope " + rope.length);
+	assert(abs(rope.force - 2 * 9.81 * 125 * 250 / 375) < 60 and rope.torque == 0, "tension " + rope.force);
+	// A longer rope lets both fall until it is tight.
+	rope.set_limits(0, 12);
+	assert(rope.max_length == 12, "new length");
+	physics_more_run(world, 30);
+	assert(rope.length > 10.5 and rope.length < 12.1, "the rope is let out, its length is " + rope.length);
+	physics_constraint@ c = rope;
+	assert(cast<physics_pulley_constraint>(c) !is null and cast<physics_cone_constraint>(c) is null and cast<physics_distance_constraint>(c) is null, "casts");
+	// With a ratio of 2 the first body holds one that is twice as heavy.
+	physics_world other;
+	a = other.create_and_add_body(light, vector(-1, 0, 5), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	b = other.create_and_add_body(heavy, vector(1, 0, 5), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	@rope = other.create_pulley_constraint(a, b, vector(-1, 0, 5), vector(1, 0, 5), vector(-1, 0, 10), vector(1, 0, 10), 2);
+	assert(rope.ratio == 2 and abs(rope.length - 15) < 0.001, "length with a ratio " + rope.length);
+	physics_more_run(other, 120);
+	assert(abs(other.get_position(a).z - 5) < 0.05 and abs(other.get_position(b).z - 5) < 0.05, "should be in balance, but they are at " + other.get_position(a) + " and " + other.get_position(b));
+	other.set_linear_velocity(a, vector(0, 0, -1));
+	other.set_linear_velocity(b, vector(0, 0, 0.5));
+	physics_more_run(other, 60);
+	assert(abs(other.get_position(a).z - 4) < 0.1 and abs(other.get_position(b).z - 5.5) < 0.05, "the first should move twice as far, they are at " + other.get_position(a) + " and " + other.get_position(b));
+	// It breaks when a bucket is pulled down too hard.
+	rope.break_force = 5000;
+	physics_more_run(other, 10);
+	assert(rope.is_valid, "the weight alone must not break it, at " + rope.force);
+	other.add_impulse(a, vector(0, 0, -2000));
+	physics_more_run(other, 5);
+	assert(rope.broken and !rope.is_valid and rope.length == 0 and rope.ratio == 0 and rope.fixed_point1 == vector(0, 0, 0), "should have broken");
+}
+void test_physics_six_axis() {
+	physics_world world;
+	physics_body_id nothing, box = world.create_and_add_body(physics_box_shape_create(vector(0.5, 0.5, 0.5)), vector(0, 0, 5), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	physics_six_axis_constraint@ six = world.create_six_axis_constraint(nothing, box, vector(0, 0, 5));
+	assert(six.type == PHYSICS_CONSTRAINT_SIX_AXIS, "type");
+	for (int i = 0; i < 6; i++) assert(six.is_fixed(physics_constraint_axis(i)) and !six.is_free(physics_constraint_axis(i)), "axis " + i + " should be fixed at first");
+	world.add_impulse(box, vector(500, 500, 0), vector(0, 0.3, 5.3));
+	physics_more_run(world, 60);
+	assert((world.get_position(box) - vector(0, 0, 5)).length() < 0.01 and six.angles.length() < 0.01 and abs(six.force - 9810) < 200, "a fixed box moved to " + world.get_position(box) + ", force " + six.force);
+	// A lift that moves up and down within limits.
+	six.set_limits(PHYSICS_AXIS_TRANSLATION_Z, -2, 1);
+	assert(six.get_min_limit(PHYSICS_AXIS_TRANSLATION_Z) == -2 and six.get_max_limit(PHYSICS_AXIS_TRANSLATION_Z) == 1 and !six.is_fixed(PHYSICS_AXIS_TRANSLATION_Z), "limits");
+	physics_more_run(world, 120);
+	assert(abs(six.position.z + 2) < 0.02 and abs(world.get_position(box).z - 3) < 0.02, "it should have fallen to its limit, but is at " + six.position);
+	six.set_motor_state(PHYSICS_AXIS_TRANSLATION_Z, PHYSICS_MOTOR_VELOCITY);
+	assert(six.get_motor_state(PHYSICS_AXIS_TRANSLATION_Z) == PHYSICS_MOTOR_VELOCITY and six.get_motor_state(PHYSICS_AXIS_TRANSLATION_X) == PHYSICS_MOTOR_OFF, "motor states");
+	six.target_velocity = vector(0, 0, 0.5);
+	physics_more_run(world, 60);
+	assert(abs(six.position.z + 1.5) < 0.05, "the motor should have lifted it to -1.5, but it is at " + six.position);
+	six.set_motor_state(PHYSICS_AXIS_TRANSLATION_Z, PHYSICS_MOTOR_POSITION);
+	six.target_position = vector(0, 0, 0.5);
+	physics_more_run(world, 240);
+	assert(abs(six.position.z - 0.438) < 0.02 and six.target_position == vector(0, 0, 0.5), "the motor should have moved it to 0.5, less the 6 centimeters by which its spring gives way under the weight, but it is at " + six.position);
+	six.set_max_motor_force(PHYSICS_AXIS_TRANSLATION_Z, 5000); // Half of what the weight needs.
+	assert(six.get_max_motor_force(PHYSICS_AXIS_TRANSLATION_Z) == 5000, "motor force");
+	physics_more_run(world, 240);
+	assert(abs(six.position.z + 2) < 0.02, "too weak a motor can't hold it, it is at " + six.position);
+	six.set_motor_state(PHYSICS_AXIS_TRANSLATION_Z, PHYSICS_MOTOR_OFF);
+	// Free sideways, with friction that slows it down.
+	six.set_free(PHYSICS_AXIS_TRANSLATION_X);
+	assert(six.is_free(PHYSICS_AXIS_TRANSLATION_X), "free");
+	world.set_linear_velocity(box, vector(2, 0, 0));
+	physics_more_run(world, 60);
+	assert(abs(six.position.x - 2) < 0.15 and abs(six.position.y) < 0.02, "it should have moved along x, but is at " + six.position);
+	six.set_max_friction(PHYSICS_AXIS_TRANSLATION_X, 4000);
+	assert(six.get_max_friction(PHYSICS_AXIS_TRANSLATION_X) == 4000, "friction");
+	physics_more_run(world, 60);
+	assert(abs(world.get_linear_velocity(box).x) < 0.01, "friction should have stopped it");
+	six.set_fixed(PHYSICS_AXIS_TRANSLATION_X);
+	physics_more_run(world, 120);
+	assert(abs(six.position.x) < 0.05, "fixing an axis brings it back, but it is at " + six.position);
+	physics_constraint@ c = six;
+	assert(cast<physics_six_axis_constraint>(c) !is null and cast<physics_fixed_constraint>(c) is null, "casts");
+}
+void test_physics_six_axis_rotation() {
+	physics_world world;
+	world.gravity = vector(0, 0, 0);
+	physics_body_id nothing, box = world.create_and_add_body(physics_box_shape_create(vector(0.5, 0.5, 0.5)), vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	physics_six_axis_constraint@ six = world.create_six_axis_constraint(nothing, box, vector(0, 0, 0));
+	vector[] axes = {vector(1, 0, 0), vector(0, 1, 0), vector(0, 0, 1)};
+	for (int i = 0; i < 3; i++) { // Each axis turns alone, to different limits on both sides.
+		physics_constraint_axis axis = physics_constraint_axis(PHYSICS_AXIS_ROTATION_X + i);
+		six.set_limits(axis, -0.3, 0.9);
+		assert(abs(six.get_min_limit(axis) + 0.3) < 0.001 and abs(six.get_max_limit(axis) - 0.9) < 0.001, "limits");
+		for (int side = -1; side <= 1; side += 2) {
+			for (int step = 0; step < 90; step++) {
+				world.set_angular_velocity(box, axes[i] * float(side));
+				world.update(1.0 / 60);
+			}
+			vector angles = six.angles;
+			float[] values = {angles.x, angles.y, angles.z};
+			assert(abs(values[i] - (side < 0 ? -0.3 : 0.9)) < 0.05 and abs(values[(i + 1) % 3]) < 0.03 and abs(values[(i + 2) % 3]) < 0.03, "axis " + i + " turned to " + angles);
+			vector turned = world.get_rotation(box) * axes[(i + 1) % 3];
+			assert(abs(turned.dot(axes[(i + 2) % 3]) - sin(values[i])) < 0.05, "the angle has the wrong direction");
+		}
+		six.set_fixed(axis);
+		physics_more_run(world, 120);
+		assert(six.angles.length() < 0.03, "should be straight again, but is at " + six.angles);
+	}
+	// A motor turns it to a rotation, then at a speed.
+	six.set_free(PHYSICS_AXIS_ROTATION_X);
+	six.set_free(PHYSICS_AXIS_ROTATION_Y);
+	six.set_free(PHYSICS_AXIS_ROTATION_Z);
+	for (int i = 3; i < 6; i++) six.set_motor_state(physics_constraint_axis(i), PHYSICS_MOTOR_POSITION);
+	quaternion target = quaternion_from_axis_angle(vector(0, 0, 1), 1);
+	six.target_rotation = target;
+	physics_more_run(world, 300);
+	vector side = world.get_rotation(box) * vector(1, 0, 0);
+	assert(abs(side.x - cos(1)) < 0.03 and abs(side.y - sin(1)) < 0.03 and abs(six.angles.z - 1) < 0.03, "the motor should have turned it by 1 around z, but the angles are " + six.angles);
+	assert(abs(six.target_rotation.z - target.z) < 0.001, "target rotation");
+	for (int i = 3; i < 6; i++) six.set_motor_state(physics_constraint_axis(i), PHYSICS_MOTOR_VELOCITY);
+	six.target_angular_velocity = vector(0, 0, 2);
+	six.set_motor_spring(PHYSICS_AXIS_ROTATION_Z, 4, 1);
+	physics_more_run(world, 60);
+	assert(abs(world.get_angular_velocity(box).z - 2) < 0.05, "turning at " + world.get_angular_velocity(box));
+}
+void test_physics_six_axis_frame_and_spring() {
+	physics_world world;
+	// The x axis of the constraint points up, and its limits are springy: a suspension.
+	physics_body_id nothing, box = world.create_and_add_body(physics_box_shape_create(vector(0.5, 0.5, 0.5)), vector(3, 4, 5), quaternion_from_axis_angle(vector(0, 0, 1), 0.5), PHYSICS_BODY_DYNAMIC);
+	physics_six_axis_constraint@ six = world.create_six_axis_constraint(nothing, box, vector(3, 4, 5), vector(0, 0, 2), vector(0.1, 1, 3));
+	six.set_limits(PHYSICS_AXIS_TRANSLATION_X, 0, 0.5);
+	six.set_limits_spring(PHYSICS_AXIS_TRANSLATION_X, 1, 0.5);
+	physics_more_run(world, 400);
+	// At rest a spring of this frequency gives way by g / (2 * pi * frequency)^2.
+	float sag = 9.81 / (6.2831853 * 6.2831853);
+	assert(abs(six.position.x + sag) < 0.03 and abs(world.get_position(box).z - 5 + sag) < 0.03, "a spring should give way by " + sag + ", but the position is " + six.position);
+	assert(abs(six.position.y) < 0.02 and abs(six.position.z) < 0.02, "the other axes are fixed");
+	// The handle outlives the world and then does nothing.
+	physics_six_axis_constraint@ kept;
+	{
+		physics_world other;
+		physics_body_id body = other.create_and_add_body(physics_sphere_shape_create(0.5), vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+		@kept = other.create_six_axis_constraint(nothing, body, vector(0, 0, 0));
+		other.remove_and_destroy_body(body);
+	}
+	kept.set_free(PHYSICS_AXIS_TRANSLATION_X);
+	kept.set_limits(PHYSICS_AXIS_ROTATION_X, 0, 1);
+	kept.set_motor_state(PHYSICS_AXIS_ROTATION_X, PHYSICS_MOTOR_POSITION);
+	kept.set_max_motor_force(PHYSICS_AXIS_ROTATION_X, 1);
+	kept.set_motor_spring(PHYSICS_AXIS_ROTATION_X, 1);
+	kept.set_limits_spring(PHYSICS_AXIS_TRANSLATION_X, 1);
+	kept.set_max_friction(PHYSICS_AXIS_ROTATION_X, 1);
+	kept.target_position = vector(1, 0, 0);
+	kept.target_rotation = IDENTITY_QUATERNION;
+	assert(!kept.is_valid and !kept.is_free(PHYSICS_AXIS_TRANSLATION_X) and kept.angles == vector(0, 0, 0) and kept.position == vector(0, 0, 0) and kept.get_max_motor_force(PHYSICS_AXIS_ROTATION_X) == 0 and kept.target_rotation == IDENTITY_QUATERNION, "a handle without a constraint");
+}
+void test_physics_more_constraint_errors() {
+	string[] mistakes = {"cone bodies", "cone axis", "cone angle", "cone negative angle", "cone nan angle", "pulley bodies", "pulley point", "pulley no rope", "pulley ratio", "pulley nan ratio", "pulley lengths", "pulley limits", "six axes", "six axis number", "six negative axis", "six limits", "six nan limit", "six rotation limits", "six rotation spring", "six spring", "six friction", "six motor", "six motor force", "six motor spring", "six target", "six target rotation"};
+	for (uint i = 0; i < mistakes.length(); i++) assert(physics_more_throws(mistakes[i]), mistakes[i] + " should throw an exception");
+}
+void test_physics_more_constraint_cycles() {
+	physics_world world;
+	physics_box_shape@ cube = physics_box_shape_create(vector(0.5, 0.5, 0.5));
+	physics_body_id anchor = world.create_and_add_body(cube, vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
+	for (int i = 0; i < 1500; i++) {
+		physics_body_id body = world.create_and_add_body(cube, vector(2, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+		physics_constraint@ c;
+		if (i % 3 == 0) @c = world.create_cone_constraint(anchor, body, vector(1, 0, 0), vector(1, 0, 0), 0.5);
+		else if (i % 3 == 1) @c = world.create_pulley_constraint(anchor, body, vector(0, 0, 0), vector(2, 0, 0), vector(0, 0, 5), vector(2, 0, 5));
+		else @c = world.create_six_axis_constraint(anchor, body, vector(1, 0, 0));
+		if (i % 100 == 0) world.update(1.0 / 60);
+		if (i % 2 == 0) c.remove();
+		world.remove_and_destroy_body(body);
+		assert(!c.is_valid, "should be gone");
+	}
+	assert(world.num_constraints == 0 and world.num_bodies == 1, "everything should be gone");
+}

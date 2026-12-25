@@ -54,21 +54,26 @@
 #include <Jolt/Physics/Collision/Shape/CylinderShape.h>
 #include <Jolt/Physics/Collision/Shape/TaperedCapsuleShape.h>
 #include <Jolt/Physics/Collision/Shape/TaperedCylinderShape.h>
+#include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
 #include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
 #include <Jolt/Physics/Collision/Shape/PlaneShape.h>
 #include <Jolt/Physics/Collision/Shape/MeshShape.h>
 #include <Jolt/Physics/Collision/Shape/HeightFieldShape.h>
 #include <Jolt/Physics/Collision/Shape/StaticCompoundShape.h>
 #include <Jolt/Physics/Collision/Shape/MutableCompoundShape.h>
+#include <Jolt/Physics/Constraints/ConeConstraint.h>
 #include <Jolt/Physics/Constraints/DistanceConstraint.h>
 #include <Jolt/Physics/Constraints/FixedConstraint.h>
 #include <Jolt/Physics/Constraints/HingeConstraint.h>
 #include <Jolt/Physics/Constraints/PointConstraint.h>
+#include <Jolt/Physics/Constraints/PulleyConstraint.h>
+#include <Jolt/Physics/Constraints/SixDOFConstraint.h>
 #include <Jolt/Physics/Constraints/SliderConstraint.h>
 #include <Jolt/Physics/Collision/CollidePointResult.h>
 #include <Jolt/Physics/Collision/CollideShape.h>
 #include <Jolt/Physics/Collision/CollisionDispatch.h>
 #include <Jolt/Physics/Collision/Shape/ScaledShape.h>
+#include <Jolt/Physics/Collision/Shape/ScaleHelpers.h>
 #include <Jolt/Physics/Collision/Shape/OffsetCenterOfMassShape.h>
 #include <Jolt/Physics/Collision/Shape/EmptyShape.h>
 #include <Jolt/Physics/Collision/PhysicsMaterialSimple.h>
@@ -266,7 +271,21 @@ struct jolt_shape_ref {
 	void Release() { if (--refcount <= 0) delete this; }
 };
 
+static void jolt_exception(const string& message) {
+	if (asIScriptContext* ctx = asGetActiveContext()) ctx->SetException(message.c_str());
+}
+static bool jolt_is_finite(Vec3Arg v) { return isfinite(v.GetX()) && isfinite(v.GetY()) && isfinite(v.GetZ()); }
+// Jolt refuses sizes that are too small or negative, for which the functions below return null, but not those that are not a number or infinite.
+static bool jolt_check_shape_size(std::initializer_list<float> sizes) {
+	for (const float size : sizes) {
+		if (isfinite(size)) continue;
+		jolt_exception("a size of the shape is not a valid number");
+		return false;
+	}
+	return true;
+}
 static jolt_shape_ref* jolt_sphere_shape_create(float radius, nvgt_physics_material* mat) {
+	if (!jolt_check_shape_size({radius})) return nullptr;
 	SphereShapeSettings settings(radius);
 	if (mat) settings.mMaterial = mat;
 	auto result = settings.Create();
@@ -274,6 +293,7 @@ static jolt_shape_ref* jolt_sphere_shape_create(float radius, nvgt_physics_mater
 	return new jolt_shape_ref(result.Get());
 }
 static jolt_shape_ref* jolt_box_shape_create(const Vec3& half_extents, float convex_radius, nvgt_physics_material* mat) {
+	if (!jolt_check_shape_size({half_extents.GetX(), half_extents.GetY(), half_extents.GetZ()})) return nullptr;
 	BoxShapeSettings settings(half_extents, convex_radius);
 	if (mat) settings.mMaterial = mat;
 	auto result = settings.Create();
@@ -281,6 +301,7 @@ static jolt_shape_ref* jolt_box_shape_create(const Vec3& half_extents, float con
 	return new jolt_shape_ref(result.Get());
 }
 static jolt_shape_ref* jolt_capsule_shape_create(float half_height, float radius, nvgt_physics_material* mat) {
+	if (!jolt_check_shape_size({half_height, radius})) return nullptr;
 	CapsuleShapeSettings settings(half_height, radius);
 	if (mat) settings.mMaterial = mat;
 	auto result = settings.Create();
@@ -288,6 +309,7 @@ static jolt_shape_ref* jolt_capsule_shape_create(float half_height, float radius
 	return new jolt_shape_ref(result.Get());
 }
 static jolt_shape_ref* jolt_cylinder_shape_create(float half_height, float radius, float convex_radius, nvgt_physics_material* mat) {
+	if (!jolt_check_shape_size({half_height, radius})) return nullptr;
 	CylinderShapeSettings settings(half_height, radius, convex_radius);
 	if (mat) settings.mMaterial = mat;
 	auto result = settings.Create();
@@ -296,6 +318,7 @@ static jolt_shape_ref* jolt_cylinder_shape_create(float half_height, float radiu
 }
 // Jolt substitutes a simpler shape for degenerate tapered shapes (a sphere when one end of a tapered capsule swallows the other, a plain cylinder when a tapered cylinder's radii are equal), so these return null in that case to guarantee that a typed shape handle always refers to the shape class its accessors cast to.
 static jolt_shape_ref* jolt_tapered_capsule_shape_create(float half_height, float top_radius, float bottom_radius, nvgt_physics_material* mat) {
+	if (!jolt_check_shape_size({half_height, top_radius, bottom_radius})) return nullptr;
 	TaperedCapsuleShapeSettings settings(half_height, top_radius, bottom_radius);
 	if (mat) settings.mMaterial = mat;
 	auto result = settings.Create();
@@ -303,6 +326,7 @@ static jolt_shape_ref* jolt_tapered_capsule_shape_create(float half_height, floa
 	return new jolt_shape_ref(result.Get());
 }
 static jolt_shape_ref* jolt_tapered_cylinder_shape_create(float half_height, float top_radius, float bottom_radius, float convex_radius, nvgt_physics_material* mat) {
+	if (!jolt_check_shape_size({half_height, top_radius, bottom_radius})) return nullptr;
 	TaperedCylinderShapeSettings settings(half_height, top_radius, bottom_radius, convex_radius);
 	if (mat) settings.mMaterial = mat;
 	auto result = settings.Create();
@@ -310,16 +334,16 @@ static jolt_shape_ref* jolt_tapered_cylinder_shape_create(float half_height, flo
 	return new jolt_shape_ref(result.Get());
 }
 static jolt_shape_ref* jolt_plane_shape_create(const Plane& plane, float half_extent, nvgt_physics_material* mat) {
+	if (!jolt_is_finite(plane.GetNormal()) || !isfinite(plane.GetConstant())) {
+		jolt_exception("the plane is not valid");
+		return nullptr;
+	}
 	if (!(half_extent > 0.0f)) return nullptr;
 	PlaneShapeSettings settings(plane, mat, half_extent);
 	auto result = settings.Create();
 	if (result.HasError()) return nullptr;
 	return new jolt_shape_ref(result.Get());
 }
-static void jolt_exception(const string& message) {
-	if (asIScriptContext* ctx = asGetActiveContext()) ctx->SetException(message.c_str());
-}
-static bool jolt_is_finite(Vec3Arg v) { return isfinite(v.GetX()) && isfinite(v.GetY()) && isfinite(v.GetZ()); }
 static bool jolt_is_in_range(Vec3Arg v, float limit) { return jolt_is_finite(v) && v.Abs().ReduceMax() <= limit; }
 static constexpr float MAX_SHAPE_COORDINATE = 60000.0f; // Jolt stores the bounds of the parts of meshes and compounds as 16 bit floats, which end at 65504.
 // Reads the materials given for the parts of a shape and which of them each part has. Returns false after setting an exception if they can't be used.
@@ -352,6 +376,39 @@ static bool jolt_read_materials(CScriptArray* materials, CScriptArray* indices, 
 		out_indices[i] = (uint8_t)index;
 	}
 	return true;
+}
+static jolt_shape_ref* jolt_convex_hull_shape_create(CScriptArray* points, float convex_radius, nvgt_physics_material* mat) {
+	const uint32_t num_points = points ? points->GetSize() : 0;
+	if (num_points < 4) {
+		jolt_exception("a convex hull needs at least 4 points, but " + to_string(num_points) + " were given");
+		return nullptr;
+	}
+	if (!(convex_radius >= 0.0f) || !isfinite(convex_radius)) {
+		jolt_exception("the convex radius must be a number that is not negative");
+		return nullptr;
+	}
+	ConvexHullShapeSettings settings;
+	settings.mPoints.reserve(num_points);
+	for (uint32_t i = 0; i < num_points; i++) {
+		const Vec3& p = *static_cast<Vec3*>(points->At(i));
+		if (!jolt_is_in_range(p, MAX_SHAPE_COORDINATE)) {
+			jolt_exception("point " + to_string(i) + " is not a number or too far from the origin");
+			return nullptr;
+		}
+		settings.mPoints.push_back(p);
+	}
+	settings.mMaxConvexRadius = convex_radius;
+	if (mat) settings.mMaterial = mat;
+	auto result = settings.Create();
+	if (result.HasError()) {
+		jolt_exception(result.GetError().c_str());
+		return nullptr;
+	}
+	if (!(result.Get()->GetVolume() > 0.0f)) { // Jolt accepts a flat hull, which would have no mass.
+		jolt_exception("the points of a convex hull must not all lie in a plane");
+		return nullptr;
+	}
+	return new jolt_shape_ref(result.Get());
 }
 static jolt_shape_ref* jolt_mesh_shape_create(CScriptArray* vertices, CScriptArray* indices, CScriptArray* materials, CScriptArray* material_indices) {
 	const uint32_t num_vertices = vertices ? vertices->GetSize() : 0, num_indices = indices ? indices->GetSize() : 0;
@@ -601,6 +658,7 @@ static Vec3* jolt_shape_closest_point(const jolt_shape_ref& s, const Vec3& point
 static bool jolt_shape_is_valid_scale(const jolt_shape_ref& s, const Vec3& scale) { return s.shape->IsValidScale(scale); }
 static Vec3* jolt_shape_make_scale_valid(const jolt_shape_ref& s, const Vec3& scale) { return new_vec3(s.shape->MakeScaleValid(scale)); }
 static jolt_shape_ref* jolt_shape_scaled(const jolt_shape_ref& s, const Vec3& scale) {
+	if (!jolt_is_finite(scale) || ScaleHelpers::IsZeroScale(scale)) return nullptr; // Jolt would make a shape whose bounds are not a number.
 	auto result = s.shape->ScaleShape(scale);
 	if (result.HasError()) return nullptr;
 	return new jolt_shape_ref(result.Get());
@@ -636,6 +694,10 @@ static jolt_shape_ref* jolt_convex_to_tapered_cylinder(jolt_shape_ref* s) {
 	if (!s || s->shape->GetSubType() != EShapeSubType::TaperedCylinder) return nullptr;
 	s->AddRef(); return s;
 }
+static jolt_shape_ref* jolt_convex_to_convex_hull(jolt_shape_ref* s) {
+	if (!s || s->shape->GetSubType() != EShapeSubType::ConvexHull) return nullptr;
+	s->AddRef(); return s;
+}
 static jolt_shape_ref* jolt_shape_to_plane(jolt_shape_ref* s) {
 	if (!s || s->shape->GetSubType() != EShapeSubType::Plane) return nullptr;
 	s->AddRef(); return s;
@@ -666,9 +728,9 @@ static float jolt_sphere_shape_get_radius(const jolt_shape_ref* s) { return stat
 static Vec3* jolt_box_shape_get_half_extent(const jolt_shape_ref* s) { return new_vec3(static_cast<const BoxShape*>(s->shape.GetPtr())->GetHalfExtent()); }
 static float jolt_box_shape_get_convex_radius(const jolt_shape_ref* s) { return static_cast<const BoxShape*>(s->shape.GetPtr())->GetConvexRadius(); }
 
-// -- CapsuleShape specific --
-static float jolt_capsule_shape_get_half_height(const jolt_shape_ref* s) { return static_cast<const CapsuleShape*>(s->shape.GetPtr())->GetHalfHeightOfCylinder(); }
-static float jolt_capsule_shape_get_radius(const jolt_shape_ref* s) { return static_cast<const CapsuleShape*>(s->shape.GetPtr())->GetRadius(); }
+// -- CapsuleShape specific. For a half height of 0 Jolt makes a sphere instead --
+static float jolt_capsule_shape_get_half_height(const jolt_shape_ref* s) { return s->shape->GetSubType() == EShapeSubType::Sphere ? 0.0f : static_cast<const CapsuleShape*>(s->shape.GetPtr())->GetHalfHeightOfCylinder(); }
+static float jolt_capsule_shape_get_radius(const jolt_shape_ref* s) { return s->shape->GetSubType() == EShapeSubType::Sphere ? static_cast<const SphereShape*>(s->shape.GetPtr())->GetRadius() : static_cast<const CapsuleShape*>(s->shape.GetPtr())->GetRadius(); }
 
 // -- CylinderShape specific --
 static float jolt_cylinder_shape_get_half_height(const jolt_shape_ref* s) { return static_cast<const CylinderShape*>(s->shape.GetPtr())->GetHalfHeight(); }
@@ -685,6 +747,17 @@ static float jolt_tapered_cylinder_shape_get_half_height(const jolt_shape_ref* s
 static float jolt_tapered_cylinder_shape_get_top_radius(const jolt_shape_ref* s) { return static_cast<const TaperedCylinderShape*>(s->shape.GetPtr())->GetTopRadius(); }
 static float jolt_tapered_cylinder_shape_get_bottom_radius(const jolt_shape_ref* s) { return static_cast<const TaperedCylinderShape*>(s->shape.GetPtr())->GetBottomRadius(); }
 static float jolt_tapered_cylinder_shape_get_convex_radius(const jolt_shape_ref* s) { return static_cast<const TaperedCylinderShape*>(s->shape.GetPtr())->GetConvexRadius(); }
+
+// -- ConvexHullShape specific --
+static uint32_t jolt_convex_hull_shape_get_num_points(const jolt_shape_ref* s) { return static_cast<const ConvexHullShape*>(s->shape.GetPtr())->GetNumPoints(); }
+static uint32_t jolt_convex_hull_shape_get_num_faces(const jolt_shape_ref* s) { return static_cast<const ConvexHullShape*>(s->shape.GetPtr())->GetNumFaces(); }
+static float jolt_convex_hull_shape_get_convex_radius(const jolt_shape_ref* s) { return static_cast<const ConvexHullShape*>(s->shape.GetPtr())->GetConvexRadius(); }
+static Vec3* jolt_convex_hull_shape_get_point(const jolt_shape_ref* s, uint32_t index) {
+	const ConvexHullShape* hull = static_cast<const ConvexHullShape*>(s->shape.GetPtr());
+	if (index < hull->GetNumPoints()) return new_vec3(hull->GetPoint(index) + hull->GetCenterOfMass());
+	jolt_exception("Index out of bounds");
+	return nullptr;
+}
 
 // -- PlaneShape specific --
 static Plane* new_plane(const Plane& p) { return ::new (scoped_alloc<Plane>()) Plane(p); }
@@ -996,9 +1069,16 @@ static void jolt_world_set_contact_listener(jolt_physics_world* w, asIScriptFunc
 	w->cb_contact_removed = on_removed;
 }
 
+static bool jolt_check_dynamic_shape(const Shape* shape) { // A dynamic body whose mass is 0 has an infinite inverse mass, so that its position is not a number after the next update.
+	const float mass = shape->GetMassProperties().mMass;
+	if (mass > 0.0f && isfinite(mass)) return true;
+	jolt_exception("the shape of a dynamic body needs a mass, but this one has a volume of " + to_string(shape->GetVolume()) + " and a mass of " + to_string(mass));
+	return false;
+}
 static BodyID jolt_world_create_and_add_body(jolt_physics_world* w, jolt_shape_ref* shape, const Vec3& pos, const Quat& rot, int motion_type, uint16_t layer, int activation) {
 	if (!shape || !shape->shape) return BodyID();
 	if (motion_type == (int)EMotionType::Dynamic && shape->shape->MustBeStatic()) return BodyID(); // Jolt only asserts on this in debug builds, otherwise creating a massless dynamic body.
+	if (motion_type == (int)EMotionType::Dynamic && !jolt_check_dynamic_shape(shape->shape)) return BodyID();
 	BodyCreationSettings settings(shape->shape.GetPtr(), pos, rot, (EMotionType)motion_type, (ObjectLayer)layer);
 	const PhysicsMaterial* material = jolt_shape_first_material(shape->shape);
 	if (material && material != PhysicsMaterial::sDefault.GetPtr()) { // Jolt only gives bodies friction and restitution, so those of the shape's material are copied to the body, which can still change them afterwards.
@@ -1087,6 +1167,10 @@ static void jolt_world_set_motion_type(jolt_physics_world* w, const BodyID& id, 
 		if (!lock.Succeeded()) return;
 		const Body& body = lock.GetBody();
 		if (motion_type != (int)EMotionType::Static && !body.GetMotionPropertiesUnchecked() || motion_type == (int)EMotionType::Dynamic && body.GetShape()->MustBeStatic()) return; // Such as a plane, for which Jolt would use a null pointer or a mass of 0.
+		if (motion_type == (int)EMotionType::Dynamic && !(body.GetMotionPropertiesUnchecked()->GetInverseMassUnchecked() < INFINITY)) { // A shape without a volume.
+			jolt_exception("a body whose shape has no mass can't become dynamic");
+			return;
+		}
 	}
 	w->system.GetBodyInterface().SetMotionType(id, (EMotionType)motion_type, (EActivation)activation);
 }
@@ -1096,6 +1180,7 @@ static int jolt_world_get_motion_type(jolt_physics_world* w, const BodyID& id) {
 static void jolt_world_set_shape(jolt_physics_world* w, const BodyID& id, jolt_shape_ref* shape, bool update_mass, int activation) {
 	if (!shape || !shape->shape) return;
 	if (shape->shape->MustBeStatic() && w->system.GetBodyInterface().GetMotionType(id) == EMotionType::Dynamic) return; // As in create_and_add_body.
+	if (update_mass && w->system.GetBodyInterface().GetMotionType(id) == EMotionType::Dynamic && !jolt_check_dynamic_shape(shape->shape)) return;
 	RefConst<Shape> previous = w->system.GetBodyInterface().GetShape(id);
 	if (!previous) return;
 	w->system.GetBodyInterface().SetShape(id, shape->shape.GetPtr(), update_mass && !shape->shape->MustBeStatic(), (EActivation)activation);
@@ -1280,7 +1365,7 @@ static void jolt_ensure_init() {
 		std::abort();
 	}
 	Factory::sInstance = new Factory();
-	// Rather than RegisterTypes(), only the shapes NVGT exposes are registered so that the linker can leave out the rest of Jolt (vehicles, soft bodies, hair, convex hulls and so on). A shape type NVGT exposes in future must be registered here, or collisions with it will crash.
+	// Rather than RegisterTypes(), only the shapes NVGT exposes are registered so that the linker can leave out the rest of Jolt (soft bodies, hair and so on). A shape type NVGT exposes in future must be registered here, or collisions with it will crash.
 	CollisionDispatch::sInit();
 	CompoundShape::sRegister(); // The order is that of RegisterTypes, as later shapes replace some of what earlier ones register.
 	ConvexShape::sRegister();
@@ -1293,6 +1378,7 @@ static void jolt_ensure_init() {
 	TaperedCapsuleShape::sRegister();
 	CylinderShape::sRegister();
 	TaperedCylinderShape::sRegister();
+	ConvexHullShape::sRegister();
 	MeshShape::sRegister();
 	HeightFieldShape::sRegister();
 	RotatedTranslatedShape::sRegister();
@@ -1496,11 +1582,18 @@ static Vec3 jolt_world_up(jolt_physics_world* w) {
 	Vec3 g = w->system.GetGravity();
 	return g.IsNearZero() ? Vec3::sAxisY() : -g.Normalized();
 }
+static bool jolt_character_check_mass(float mass) {
+	if (mass > 0.0f && isfinite(mass)) return true;
+	jolt_exception("the mass of a character must be a positive number");
+	return false;
+}
 static jolt_character* jolt_character_create(jolt_physics_world* w, jolt_shape_ref* shape, const Vec3& position, const Quat& rotation, float mass, float friction, uint16_t layer) {
 	if (!w || !shape || shape->shape->MustBeStatic() || w->system.GetNumBodies() >= w->system.GetMaxBodies()) return nullptr; // Jolt crashes when destroying a character for whose body there was no room.
+	if (!jolt_character_check_mass(mass)) return nullptr;
 	return new jolt_character(w, shape->shape.GetPtr(), jolt_world_up(w), position, rotation, mass, friction, layer);
 }
 static jolt_character* jolt_character_create_capsule(jolt_physics_world* w, float height, float radius, const Vec3& position, float mass, float friction, uint16_t layer) { // A capsule standing on the character's position along its up axis, which is derived from the world's gravity.
+	if (!jolt_check_shape_size({height, radius}) || !jolt_character_check_mass(mass)) return nullptr;
 	if (!w || radius <= 0.0f || height < radius * 2.0f || w->system.GetNumBodies() >= w->system.GetMaxBodies()) return nullptr;
 	Vec3 up = jolt_world_up(w);
 	float half_height = height * 0.5f - radius;
@@ -1654,6 +1747,9 @@ static float jolt_constraint_get_force(const jolt_constraint* c) {
 			impulse = Vec3(sideways[0], sideways[1], c->get<SliderConstraint>()->GetTotalLambdaPositionLimits()).Length();
 			break;
 		}
+		case EConstraintSubType::Cone: impulse = c->get<ConeConstraint>()->GetTotalLambdaPosition().Length(); break;
+		case EConstraintSubType::Pulley: impulse = fabs(c->get<PulleyConstraint>()->GetTotalLambdaPosition()); break;
+		case EConstraintSubType::SixDOF: impulse = c->get<SixDOFConstraint>()->GetTotalLambdaPosition().Length(); break;
 		case EConstraintSubType::Distance: impulse = fabs(c->get<DistanceConstraint>()->GetTotalLambdaPosition()); break;
 		default: break;
 	}
@@ -1670,6 +1766,8 @@ static float jolt_constraint_get_torque(const jolt_constraint* c) {
 			break;
 		}
 		case EConstraintSubType::Slider: impulse = c->get<SliderConstraint>()->GetTotalLambdaRotation().Length(); break;
+		case EConstraintSubType::Cone: impulse = fabs(c->get<ConeConstraint>()->GetTotalLambdaRotation()); break;
+		case EConstraintSubType::SixDOF: impulse = c->get<SixDOFConstraint>()->GetTotalLambdaRotation().Length(); break;
 		default: break;
 	}
 	return impulse / c->world->last_step_time;
@@ -1834,6 +1932,67 @@ static jolt_constraint* jolt_world_create_distance_constraint(jolt_physics_world
 	settings.mMaxDistance = max_distance;
 	return jolt_world_add_constraint(w, settings.Create(*body1, *body2));
 }
+static bool jolt_cone_check_angle(float& max_angle) {
+	if (!(max_angle >= 0.0f && max_angle <= JPH_PI + 1.0e-4f)) {
+		jolt_exception("the angle of a cone must be between 0 and pi");
+		return false;
+	}
+	max_angle = min(max_angle, JPH_PI);
+	return true;
+}
+static jolt_constraint* jolt_world_create_cone_constraint(jolt_physics_world* w, const BodyID& id1, const BodyID& id2, const Vec3& point, const Vec3& axis, float max_angle) {
+	Body *body1, *body2;
+	if (!jolt_constraint_find_bodies(w, id1, id2, body1, body2) || !jolt_constraint_check_point(point) || !jolt_constraint_check_axis(axis) || !jolt_cone_check_angle(max_angle)) return nullptr;
+	ConeConstraintSettings settings;
+	settings.mPoint1 = settings.mPoint2 = point;
+	settings.mTwistAxis1 = settings.mTwistAxis2 = axis.Normalized();
+	settings.mHalfConeAngle = max_angle;
+	return jolt_world_add_constraint(w, settings.Create(*body1, *body2));
+}
+static jolt_constraint* jolt_world_create_pulley_constraint(jolt_physics_world* w, const BodyID& id1, const BodyID& id2, const Vec3& point1, const Vec3& point2, const Vec3& fixed_point1, const Vec3& fixed_point2, float ratio, float min_length, float max_length) {
+	Body *body1, *body2;
+	if (!jolt_constraint_find_bodies(w, id1, id2, body1, body2)) return nullptr;
+	for (const Vec3* point : {&point1, &point2, &fixed_point1, &fixed_point2}) {
+		if (!jolt_constraint_check_point(*point)) return nullptr;
+	}
+	if (!(ratio > 0.0f) || !isfinite(ratio)) {
+		jolt_exception("the ratio of a pulley must be a positive number");
+		return nullptr;
+	}
+	const float length1 = (point1 - fixed_point1).Length(), length2 = (point2 - fixed_point2).Length();
+	if (!(length1 > 0.0f && length2 > 0.0f)) { // The rope would have no direction to pull in.
+		jolt_exception("the bodies of a pulley must not be at its fixed points");
+		return nullptr;
+	}
+	if (!jolt_distance_check(min_length, max_length, length1 + ratio * length2)) return nullptr;
+	PulleyConstraintSettings settings;
+	settings.mBodyPoint1 = point1;
+	settings.mBodyPoint2 = point2;
+	settings.mFixedPoint1 = fixed_point1;
+	settings.mFixedPoint2 = fixed_point2;
+	settings.mRatio = ratio;
+	settings.mMinLength = min_length;
+	settings.mMaxLength = max_length;
+	return jolt_world_add_constraint(w, settings.Create(*body1, *body2));
+}
+static jolt_constraint* jolt_world_create_six_axis_constraint(jolt_physics_world* w, const BodyID& id1, const BodyID& id2, const Vec3& point, const Vec3& axis_x, const Vec3& axis_y) {
+	Body *body1, *body2;
+	if (!jolt_constraint_find_bodies(w, id1, id2, body1, body2) || !jolt_constraint_check_point(point) || !jolt_constraint_check_axis(axis_x) || !jolt_constraint_check_axis(axis_y)) return nullptr;
+	const Vec3 x = axis_x.Normalized();
+	Vec3 y = axis_y.Normalized();
+	y -= x.Dot(y) * x;
+	if (y.LengthSq() < 1.0e-6f) {
+		jolt_exception("the axes of a constraint must point in different directions");
+		return nullptr;
+	}
+	SixDOFConstraintSettings settings;
+	settings.mPosition1 = settings.mPosition2 = point;
+	settings.mAxisX1 = settings.mAxisX2 = x;
+	settings.mAxisY1 = settings.mAxisY2 = y.Normalized();
+	settings.mSwingType = ESwingType::Pyramid; // A cone could only have limits that are the same in both directions.
+	for (int i = 0; i < SixDOFConstraintSettings::Num; i++) settings.MakeFixedAxis((SixDOFConstraintSettings::EAxis)i);
+	return jolt_world_add_constraint(w, settings.Create(*body1, *body2));
+}
 
 // Functions of every constraint
 static jolt_physics_world* jolt_constraint_get_world(const jolt_constraint* c) { if (c->world) c->world->AddRef(); return c->world; }
@@ -1936,6 +2095,155 @@ static float jolt_distance_constraint_get_max_distance(const jolt_constraint* c)
 static void jolt_distance_constraint_set_limits(jolt_constraint* c, float min_distance, float max_distance) {
 	if (!jolt_distance_check(min_distance, max_distance, jolt_distance_constraint_get_distance(c)) || !c->constraint) return;
 	c->get<DistanceConstraint>()->SetDistance(min_distance, max_distance);
+	jolt_constraint_activate(c);
+}
+
+// physics_cone_constraint specific
+static float jolt_cone_constraint_get_angle(const jolt_constraint* c) {
+	if (!c->constraint) return 0.0f;
+	const Vec3 axis1 = c->constraint->GetBody1()->GetRotation() * c->constraint->GetConstraintToBody1Matrix().GetAxisX(), axis2 = c->constraint->GetBody2()->GetRotation() * c->constraint->GetConstraintToBody2Matrix().GetAxisX();
+	return atan2(axis1.Cross(axis2).Length(), axis1.Dot(axis2));
+}
+static float jolt_cone_constraint_get_max_angle(const jolt_constraint* c) { return c->constraint ? ACos(c->get<ConeConstraint>()->GetCosHalfConeAngle()) : 0.0f; }
+static void jolt_cone_constraint_set_max_angle(jolt_constraint* c, float max_angle) {
+	if (!jolt_cone_check_angle(max_angle) || !c->constraint) return;
+	c->get<ConeConstraint>()->SetHalfConeAngle(max_angle);
+	jolt_constraint_activate(c);
+}
+
+// physics_pulley_constraint specific
+static Ref<PulleyConstraintSettings> jolt_pulley_constraint_settings(const jolt_constraint* c) { return static_cast<PulleyConstraintSettings*>(c->constraint->GetConstraintSettings().GetPtr()); } // The only way to get at the ratio and the fixed points.
+static float jolt_pulley_constraint_get_length(const jolt_constraint* c) { // Jolt's own is that of the last update.
+	if (!c->constraint) return 0.0f;
+	const Ref<PulleyConstraintSettings> settings = jolt_pulley_constraint_settings(c);
+	return (c->constraint->GetBody1()->GetCenterOfMassTransform() * settings->mBodyPoint1 - settings->mFixedPoint1).Length() + settings->mRatio * (c->constraint->GetBody2()->GetCenterOfMassTransform() * settings->mBodyPoint2 - settings->mFixedPoint2).Length();
+}
+static float jolt_pulley_constraint_get_ratio(const jolt_constraint* c) { return c->constraint ? jolt_pulley_constraint_settings(c)->mRatio : 0.0f; }
+static Vec3* jolt_pulley_constraint_get_fixed_point1(const jolt_constraint* c) { return new_vec3(c->constraint ? jolt_pulley_constraint_settings(c)->mFixedPoint1 : Vec3::sZero()); }
+static Vec3* jolt_pulley_constraint_get_fixed_point2(const jolt_constraint* c) { return new_vec3(c->constraint ? jolt_pulley_constraint_settings(c)->mFixedPoint2 : Vec3::sZero()); }
+static float jolt_pulley_constraint_get_min_length(const jolt_constraint* c) { return c->constraint ? c->get<PulleyConstraint>()->GetMinLength() : 0.0f; }
+static float jolt_pulley_constraint_get_max_length(const jolt_constraint* c) { return c->constraint ? c->get<PulleyConstraint>()->GetMaxLength() : 0.0f; }
+static void jolt_pulley_constraint_set_limits(jolt_constraint* c, float min_length, float max_length) {
+	if (!jolt_distance_check(min_length, max_length, jolt_pulley_constraint_get_length(c)) || !c->constraint) return;
+	c->get<PulleyConstraint>()->SetLength(min_length, max_length);
+	jolt_constraint_activate(c);
+}
+
+// physics_six_axis_constraint specific
+using six_axis = SixDOFConstraint::EAxis;
+static bool jolt_six_axis_check(int axis) {
+	if (axis >= 0 && axis < six_axis::Num) return true;
+	jolt_exception("invalid axis");
+	return false;
+}
+static bool jolt_six_axis_is_rotation(int axis) { return axis >= six_axis::RotationX; }
+static void jolt_six_axis_apply_limits(jolt_constraint* c, int axis, float min_limit, float max_limit) { // Jolt only sets those of three axes at once.
+	SixDOFConstraint* s = c->get<SixDOFConstraint>();
+	const bool rotation = jolt_six_axis_is_rotation(axis);
+	Vec3 min_limits = rotation ? s->GetRotationLimitsMin() : s->GetTranslationLimitsMin(), max_limits = rotation ? s->GetRotationLimitsMax() : s->GetTranslationLimitsMax();
+	min_limits.SetComponent(axis % 3, min_limit);
+	max_limits.SetComponent(axis % 3, max_limit);
+	if (rotation) {
+		s->SetRotationLimits(min_limits, max_limits);
+		s->SetTargetOrientationCS(s->GetTargetOrientationCS()); // Moves the target of the motors into the new limits.
+	} else s->SetTranslationLimits(min_limits, max_limits);
+	jolt_constraint_activate(c);
+}
+static void jolt_six_axis_set_limits(jolt_constraint* c, int axis, float min_limit, float max_limit) {
+	if (!jolt_six_axis_check(axis)) return;
+	if (jolt_six_axis_is_rotation(axis)) {
+		if (!(min_limit >= -JPH_PI - 1.0e-4f && min_limit <= 0.0f && max_limit >= 0.0f && max_limit <= JPH_PI + 1.0e-4f)) {
+			jolt_exception("the minimum limit of a rotation must be between -pi and 0, and the maximum between 0 and pi");
+			return;
+		}
+	} else if (!(min_limit <= max_limit) || !isfinite(min_limit) || !isfinite(max_limit)) {
+		jolt_exception("the minimum limit of an axis must not be greater than the maximum");
+		return;
+	}
+	if (c->constraint) jolt_six_axis_apply_limits(c, axis, min_limit, max_limit);
+}
+static void jolt_six_axis_set_free(jolt_constraint* c, int axis) { if (jolt_six_axis_check(axis) && c->constraint) jolt_six_axis_apply_limits(c, axis, -FLT_MAX, FLT_MAX); }
+static void jolt_six_axis_set_fixed(jolt_constraint* c, int axis) { if (jolt_six_axis_check(axis) && c->constraint) jolt_six_axis_apply_limits(c, axis, 0.0f, 0.0f); }
+static bool jolt_six_axis_is_free(const jolt_constraint* c, int axis) { return jolt_six_axis_check(axis) && c->constraint && c->get<SixDOFConstraint>()->IsFreeAxis((six_axis)axis); }
+static bool jolt_six_axis_is_fixed(const jolt_constraint* c, int axis) { return jolt_six_axis_check(axis) && c->constraint && c->get<SixDOFConstraint>()->IsFixedAxis((six_axis)axis); }
+static float jolt_six_axis_get_min_limit(const jolt_constraint* c, int axis) { return jolt_six_axis_check(axis) && c->constraint ? c->get<SixDOFConstraint>()->GetLimitsMin((six_axis)axis) : 0.0f; }
+static float jolt_six_axis_get_max_limit(const jolt_constraint* c, int axis) { return jolt_six_axis_check(axis) && c->constraint ? c->get<SixDOFConstraint>()->GetLimitsMax((six_axis)axis) : 0.0f; }
+static void jolt_six_axis_set_limits_spring(jolt_constraint* c, int axis, float frequency, float damping) {
+	if (!jolt_six_axis_check(axis) || !jolt_constraint_check_setting(frequency, "the frequency of a spring") || !jolt_constraint_check_setting(damping, "the damping of a spring")) return;
+	if (jolt_six_axis_is_rotation(axis)) {
+		jolt_exception("only the limits of a translation can have a spring");
+		return;
+	}
+	if (!c->constraint) return;
+	c->get<SixDOFConstraint>()->SetLimitsSpringSettings((six_axis)axis, SpringSettings(ESpringMode::FrequencyAndDamping, frequency, damping));
+	c->constraint->ResetWarmStart(); // Jolt may solve the translation in another way now.
+	jolt_constraint_activate(c);
+}
+static float jolt_six_axis_get_max_friction(const jolt_constraint* c, int axis) { return jolt_six_axis_check(axis) && c->constraint ? c->get<SixDOFConstraint>()->GetMaxFriction((six_axis)axis) : 0.0f; }
+static void jolt_six_axis_set_max_friction(jolt_constraint* c, int axis, float friction) {
+	if (!jolt_six_axis_check(axis) || !jolt_constraint_check_setting(friction, "the friction of a constraint") || !c->constraint) return;
+	c->get<SixDOFConstraint>()->SetMaxFriction((six_axis)axis, friction);
+	jolt_constraint_activate(c);
+}
+static int jolt_six_axis_get_motor_state(const jolt_constraint* c, int axis) { return jolt_six_axis_check(axis) && c->constraint ? (int)c->get<SixDOFConstraint>()->GetMotorState((six_axis)axis) : (int)EMotorState::Off; }
+static void jolt_six_axis_set_motor_state(jolt_constraint* c, int axis, int state) {
+	if (!jolt_six_axis_check(axis)) return;
+	if (state < (int)EMotorState::Off || state > (int)EMotorState::PositionAndVelocity) {
+		jolt_exception("invalid motor state");
+		return;
+	}
+	if (!c->constraint) return;
+	c->get<SixDOFConstraint>()->SetMotorState((six_axis)axis, (EMotorState)state);
+	jolt_constraint_activate(c);
+}
+static void jolt_six_axis_set_motor_spring(jolt_constraint* c, int axis, float frequency, float damping) {
+	if (!jolt_six_axis_check(axis) || !jolt_constraint_check_setting(frequency, "the frequency of a spring") || !jolt_constraint_check_setting(damping, "the damping of a spring") || !c->constraint) return;
+	c->get<SixDOFConstraint>()->GetMotorSettings((six_axis)axis).mSpringSettings = SpringSettings(ESpringMode::FrequencyAndDamping, frequency, damping);
+	jolt_constraint_activate(c);
+}
+static float jolt_six_axis_get_max_motor_force(const jolt_constraint* c, int axis) {
+	if (!jolt_six_axis_check(axis) || !c->constraint) return 0.0f;
+	const MotorSettings& motor = c->get<SixDOFConstraint>()->GetMotorSettings((six_axis)axis);
+	return jolt_six_axis_is_rotation(axis) ? motor.mMaxTorqueLimit : motor.mMaxForceLimit;
+}
+static void jolt_six_axis_set_max_motor_force(jolt_constraint* c, int axis, float force) {
+	if (!jolt_six_axis_check(axis) || !jolt_constraint_check_setting(force, "the force of a motor") || !c->constraint) return;
+	MotorSettings& motor = c->get<SixDOFConstraint>()->GetMotorSettings((six_axis)axis);
+	if (jolt_six_axis_is_rotation(axis)) motor.SetTorqueLimit(force);
+	else motor.SetForceLimit(force);
+	jolt_constraint_activate(c);
+}
+static Vec3* jolt_six_axis_get_position(const jolt_constraint* c) {
+	if (!c->constraint) return new_vec3(Vec3::sZero());
+	const Mat44 frame1 = c->constraint->GetBody1()->GetCenterOfMassTransform() * c->constraint->GetConstraintToBody1Matrix(), frame2 = c->constraint->GetBody2()->GetCenterOfMassTransform() * c->constraint->GetConstraintToBody2Matrix();
+	return new_vec3(frame1.InversedRotationTranslation() * frame2.GetTranslation());
+}
+static Vec3* jolt_six_axis_get_angles(const jolt_constraint* c) { // The same angles that the limits apply to.
+	if (!c->constraint) return new_vec3(Vec3::sZero());
+	Quat swing, twist;
+	c->get<SixDOFConstraint>()->GetRotationInConstraintSpace().GetSwingTwist(swing, twist);
+	swing = swing.EnsureWPositive();
+	twist = twist.EnsureWPositive();
+	return new_vec3(2.0f * atan2(twist.GetX(), twist.GetW()), 2.0f * atan2(swing.GetY(), swing.GetW()), 2.0f * atan2(swing.GetZ(), swing.GetW()));
+}
+template <Vec3 (SixDOFConstraint::*getter)() const> static Vec3* jolt_six_axis_get_target(const jolt_constraint* c) { return new_vec3(c->constraint ? (c->get<SixDOFConstraint>()->*getter)() : Vec3::sZero()); }
+template <void (SixDOFConstraint::*setter)(Vec3Arg)> static void jolt_six_axis_set_target(jolt_constraint* c, const Vec3& target) {
+	if (!jolt_is_finite(target)) {
+		jolt_exception("the target of a motor is not valid");
+		return;
+	}
+	if (!c->constraint) return;
+	(c->get<SixDOFConstraint>()->*setter)(target);
+	jolt_constraint_activate(c);
+}
+static Quat* jolt_six_axis_get_target_rotation(const jolt_constraint* c) { return new_quat(c->constraint ? c->get<SixDOFConstraint>()->GetTargetOrientationCS() : Quat::sIdentity()); }
+static void jolt_six_axis_set_target_rotation(jolt_constraint* c, const Quat& target) {
+	if (!isfinite(target.LengthSq()) || target.LengthSq() < 1.0e-6f) {
+		jolt_exception("the target of a motor is not valid");
+		return;
+	}
+	if (!c->constraint) return;
+	c->get<SixDOFConstraint>()->SetTargetOrientationCS(target.Normalized());
 	jolt_constraint_activate(c);
 }
 
@@ -2236,6 +2544,7 @@ static void RegisterJoltShape(asIScriptEngine* engine) {
 	engine->RegisterObjectType("physics_cylinder_shape", 0, asOBJ_REF);
 	engine->RegisterObjectType("physics_tapered_capsule_shape", 0, asOBJ_REF);
 	engine->RegisterObjectType("physics_tapered_cylinder_shape", 0, asOBJ_REF);
+	engine->RegisterObjectType("physics_convex_hull_shape", 0, asOBJ_REF);
 	engine->RegisterObjectType("physics_plane_shape", 0, asOBJ_REF);
 	engine->RegisterObjectType("physics_mesh_shape", 0, asOBJ_REF);
 	engine->RegisterObjectType("physics_height_field_shape", 0, asOBJ_REF);
@@ -2257,6 +2566,7 @@ static void RegisterJoltShape(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("physics_convex_shape", "physics_cylinder_shape@ opCast()", asFUNCTION(jolt_convex_to_cylinder), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("physics_convex_shape", "physics_tapered_capsule_shape@ opCast()", asFUNCTION(jolt_convex_to_tapered_capsule), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("physics_convex_shape", "physics_tapered_cylinder_shape@ opCast()", asFUNCTION(jolt_convex_to_tapered_cylinder), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_convex_shape", "physics_convex_hull_shape@ opCast()", asFUNCTION(jolt_convex_to_convex_hull), asCALL_CDECL_OBJFIRST);
 
 	// physics_sphere_shape
 	jolt_register_convex_shape_base(engine, "physics_sphere_shape");
@@ -2291,6 +2601,13 @@ static void RegisterJoltShape(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("physics_tapered_cylinder_shape", "float get_bottom_radius() const property", asFUNCTION(jolt_tapered_cylinder_shape_get_bottom_radius), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("physics_tapered_cylinder_shape", "float get_convex_radius() const property", asFUNCTION(jolt_tapered_cylinder_shape_get_convex_radius), asCALL_CDECL_OBJFIRST);
 
+	// physics_convex_hull_shape
+	jolt_register_convex_shape_base(engine, "physics_convex_hull_shape");
+	engine->RegisterObjectMethod("physics_convex_hull_shape", "uint get_num_points() const property", asFUNCTION(jolt_convex_hull_shape_get_num_points), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_convex_hull_shape", "uint get_num_faces() const property", asFUNCTION(jolt_convex_hull_shape_get_num_faces), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_convex_hull_shape", "float get_convex_radius() const property", asFUNCTION(jolt_convex_hull_shape_get_convex_radius), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_convex_hull_shape", "vector@ get_point(uint index) const", asFUNCTION(jolt_convex_hull_shape_get_point), asCALL_CDECL_OBJFIRST);
+
 	// physics_plane_shape
 	jolt_register_shape_base(engine, "physics_plane_shape");
 	engine->RegisterObjectMethod("physics_plane_shape", "plane@ get_plane() const property", asFUNCTION(jolt_plane_shape_get_plane), asCALL_CDECL_OBJFIRST);
@@ -2321,6 +2638,7 @@ static void RegisterJoltShape(asIScriptEngine* engine) {
 	engine->RegisterGlobalFunction("physics_cylinder_shape@ physics_cylinder_shape_create(float half_height, float radius, float convex_radius = 0.05f, physics_material@+ mat = null)", asFUNCTION(jolt_cylinder_shape_create), asCALL_CDECL);
 	engine->RegisterGlobalFunction("physics_tapered_capsule_shape@ physics_tapered_capsule_shape_create(float half_height, float top_radius, float bottom_radius, physics_material@+ mat = null)", asFUNCTION(jolt_tapered_capsule_shape_create), asCALL_CDECL);
 	engine->RegisterGlobalFunction("physics_tapered_cylinder_shape@ physics_tapered_cylinder_shape_create(float half_height, float top_radius, float bottom_radius, float convex_radius = 0.05f, physics_material@+ mat = null)", asFUNCTION(jolt_tapered_cylinder_shape_create), asCALL_CDECL);
+	engine->RegisterGlobalFunction("physics_convex_hull_shape@ physics_convex_hull_shape_create(const vector[]@+ points, float convex_radius = 0.05f, physics_material@+ mat = null)", asFUNCTION(jolt_convex_hull_shape_create), asCALL_CDECL);
 	engine->RegisterGlobalFunction("physics_plane_shape@ physics_plane_shape_create(const plane&in plane, float half_extent = 1000.0f, physics_material@+ mat = null)", asFUNCTION(jolt_plane_shape_create), asCALL_CDECL);
 	engine->RegisterGlobalFunction("physics_mesh_shape@ physics_mesh_shape_create(const vector[]@+ vertices, const uint[]@+ indices, physics_material@[]@+ materials = null, const uint[]@+ material_indices = null)", asFUNCTION(jolt_mesh_shape_create), asCALL_CDECL);
 	engine->RegisterGlobalFunction("physics_height_field_shape@ physics_height_field_shape_create(const float[]@+ heights, uint columns, uint rows, float spacing = 1.0f, const vector&in offset = vector(), physics_material@[]@+ materials = null, const uint[]@+ material_indices = null)", asFUNCTION(jolt_height_field_shape_create), asCALL_CDECL);
@@ -2548,19 +2866,32 @@ static void RegisterJoltConstraints(asIScriptEngine* engine) {
 	engine->RegisterEnumValue("physics_constraint_type", "PHYSICS_CONSTRAINT_HINGE", (int)EConstraintSubType::Hinge);
 	engine->RegisterEnumValue("physics_constraint_type", "PHYSICS_CONSTRAINT_SLIDER", (int)EConstraintSubType::Slider);
 	engine->RegisterEnumValue("physics_constraint_type", "PHYSICS_CONSTRAINT_DISTANCE", (int)EConstraintSubType::Distance);
+	engine->RegisterEnumValue("physics_constraint_type", "PHYSICS_CONSTRAINT_CONE", (int)EConstraintSubType::Cone);
+	engine->RegisterEnumValue("physics_constraint_type", "PHYSICS_CONSTRAINT_PULLEY", (int)EConstraintSubType::Pulley);
+	engine->RegisterEnumValue("physics_constraint_type", "PHYSICS_CONSTRAINT_SIX_AXIS", (int)EConstraintSubType::SixDOF);
+	engine->RegisterEnum("physics_constraint_axis");
+	engine->RegisterEnumValue("physics_constraint_axis", "PHYSICS_AXIS_TRANSLATION_X", (int)six_axis::TranslationX);
+	engine->RegisterEnumValue("physics_constraint_axis", "PHYSICS_AXIS_TRANSLATION_Y", (int)six_axis::TranslationY);
+	engine->RegisterEnumValue("physics_constraint_axis", "PHYSICS_AXIS_TRANSLATION_Z", (int)six_axis::TranslationZ);
+	engine->RegisterEnumValue("physics_constraint_axis", "PHYSICS_AXIS_ROTATION_X", (int)six_axis::RotationX);
+	engine->RegisterEnumValue("physics_constraint_axis", "PHYSICS_AXIS_ROTATION_Y", (int)six_axis::RotationY);
+	engine->RegisterEnumValue("physics_constraint_axis", "PHYSICS_AXIS_ROTATION_Z", (int)six_axis::RotationZ);
 	engine->RegisterEnum("physics_motor_state");
 	engine->RegisterEnumValue("physics_motor_state", "PHYSICS_MOTOR_OFF", (int)EMotorState::Off);
 	engine->RegisterEnumValue("physics_motor_state", "PHYSICS_MOTOR_VELOCITY", (int)EMotorState::Velocity);
 	engine->RegisterEnumValue("physics_motor_state", "PHYSICS_MOTOR_POSITION", (int)EMotorState::Position);
 	engine->RegisterEnumValue("physics_motor_state", "PHYSICS_MOTOR_POSITION_AND_VELOCITY", (int)EMotorState::PositionAndVelocity);
 
-	for (const char* type : {"physics_constraint", "physics_fixed_constraint", "physics_point_constraint", "physics_hinge_constraint", "physics_slider_constraint", "physics_distance_constraint"}) engine->RegisterObjectType(type, 0, asOBJ_REF);
+	for (const char* type : {"physics_constraint", "physics_fixed_constraint", "physics_point_constraint", "physics_hinge_constraint", "physics_slider_constraint", "physics_distance_constraint", "physics_cone_constraint", "physics_pulley_constraint", "physics_six_axis_constraint"}) engine->RegisterObjectType(type, 0, asOBJ_REF);
 	jolt_register_constraint_base(engine, "physics_constraint");
 	engine->RegisterObjectMethod("physics_constraint", "physics_fixed_constraint@ opCast()", asFUNCTION(jolt_constraint_downcast<EConstraintSubType::Fixed>), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("physics_constraint", "physics_point_constraint@ opCast()", asFUNCTION(jolt_constraint_downcast<EConstraintSubType::Point>), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("physics_constraint", "physics_hinge_constraint@ opCast()", asFUNCTION(jolt_constraint_downcast<EConstraintSubType::Hinge>), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("physics_constraint", "physics_slider_constraint@ opCast()", asFUNCTION(jolt_constraint_downcast<EConstraintSubType::Slider>), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("physics_constraint", "physics_distance_constraint@ opCast()", asFUNCTION(jolt_constraint_downcast<EConstraintSubType::Distance>), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_constraint", "physics_cone_constraint@ opCast()", asFUNCTION(jolt_constraint_downcast<EConstraintSubType::Cone>), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_constraint", "physics_pulley_constraint@ opCast()", asFUNCTION(jolt_constraint_downcast<EConstraintSubType::Pulley>), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_constraint", "physics_six_axis_constraint@ opCast()", asFUNCTION(jolt_constraint_downcast<EConstraintSubType::SixDOF>), asCALL_CDECL_OBJFIRST);
 	jolt_register_constraint_base(engine, "physics_fixed_constraint");
 	jolt_register_constraint_base(engine, "physics_point_constraint");
 	jolt_register_joint<HingeConstraint>(engine, "physics_hinge_constraint", "angle", "angular_velocity", "torque");
@@ -2571,6 +2902,44 @@ static void RegisterJoltConstraints(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("physics_distance_constraint", "float get_max_distance() const property", asFUNCTION(jolt_distance_constraint_get_max_distance), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("physics_distance_constraint", "void set_limits(float min_distance, float max_distance)", asFUNCTION(jolt_distance_constraint_set_limits), asCALL_CDECL_OBJFIRST);
 	jolt_register_constraint_spring<DistanceConstraint, jolt_limits_spring<DistanceConstraint>>(engine, "physics_distance_constraint", "");
+	jolt_register_constraint_base(engine, "physics_cone_constraint");
+	engine->RegisterObjectMethod("physics_cone_constraint", "float get_angle() const property", asFUNCTION(jolt_cone_constraint_get_angle), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_cone_constraint", "float get_max_angle() const property", asFUNCTION(jolt_cone_constraint_get_max_angle), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_cone_constraint", "void set_max_angle(float radians) property", asFUNCTION(jolt_cone_constraint_set_max_angle), asCALL_CDECL_OBJFIRST);
+	jolt_register_constraint_base(engine, "physics_pulley_constraint");
+	engine->RegisterObjectMethod("physics_pulley_constraint", "float get_length() const property", asFUNCTION(jolt_pulley_constraint_get_length), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_pulley_constraint", "float get_ratio() const property", asFUNCTION(jolt_pulley_constraint_get_ratio), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_pulley_constraint", "float get_min_length() const property", asFUNCTION(jolt_pulley_constraint_get_min_length), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_pulley_constraint", "float get_max_length() const property", asFUNCTION(jolt_pulley_constraint_get_max_length), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_pulley_constraint", "vector@ get_fixed_point1() const property", asFUNCTION(jolt_pulley_constraint_get_fixed_point1), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_pulley_constraint", "vector@ get_fixed_point2() const property", asFUNCTION(jolt_pulley_constraint_get_fixed_point2), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_pulley_constraint", "void set_limits(float min_length, float max_length)", asFUNCTION(jolt_pulley_constraint_set_limits), asCALL_CDECL_OBJFIRST);
+	jolt_register_constraint_base(engine, "physics_six_axis_constraint");
+	engine->RegisterObjectMethod("physics_six_axis_constraint", "void set_limits(physics_constraint_axis axis, float min_limit, float max_limit)", asFUNCTION(jolt_six_axis_set_limits), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_six_axis_constraint", "void set_free(physics_constraint_axis axis)", asFUNCTION(jolt_six_axis_set_free), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_six_axis_constraint", "void set_fixed(physics_constraint_axis axis)", asFUNCTION(jolt_six_axis_set_fixed), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_six_axis_constraint", "bool is_free(physics_constraint_axis axis) const", asFUNCTION(jolt_six_axis_is_free), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_six_axis_constraint", "bool is_fixed(physics_constraint_axis axis) const", asFUNCTION(jolt_six_axis_is_fixed), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_six_axis_constraint", "float get_min_limit(physics_constraint_axis axis) const", asFUNCTION(jolt_six_axis_get_min_limit), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_six_axis_constraint", "float get_max_limit(physics_constraint_axis axis) const", asFUNCTION(jolt_six_axis_get_max_limit), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_six_axis_constraint", "void set_limits_spring(physics_constraint_axis axis, float frequency, float damping = 1.0f)", asFUNCTION(jolt_six_axis_set_limits_spring), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_six_axis_constraint", "float get_max_friction(physics_constraint_axis axis) const", asFUNCTION(jolt_six_axis_get_max_friction), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_six_axis_constraint", "void set_max_friction(physics_constraint_axis axis, float friction)", asFUNCTION(jolt_six_axis_set_max_friction), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_six_axis_constraint", "physics_motor_state get_motor_state(physics_constraint_axis axis) const", asFUNCTION(jolt_six_axis_get_motor_state), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_six_axis_constraint", "void set_motor_state(physics_constraint_axis axis, physics_motor_state state)", asFUNCTION(jolt_six_axis_set_motor_state), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_six_axis_constraint", "void set_motor_spring(physics_constraint_axis axis, float frequency, float damping = 1.0f)", asFUNCTION(jolt_six_axis_set_motor_spring), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_six_axis_constraint", "float get_max_motor_force(physics_constraint_axis axis) const", asFUNCTION(jolt_six_axis_get_max_motor_force), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_six_axis_constraint", "void set_max_motor_force(physics_constraint_axis axis, float force)", asFUNCTION(jolt_six_axis_set_max_motor_force), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_six_axis_constraint", "vector@ get_position() const property", asFUNCTION(jolt_six_axis_get_position), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_six_axis_constraint", "vector@ get_angles() const property", asFUNCTION(jolt_six_axis_get_angles), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_six_axis_constraint", "vector@ get_target_position() const property", asFUNCTION(jolt_six_axis_get_target<&SixDOFConstraint::GetTargetPositionCS>), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_six_axis_constraint", "void set_target_position(const vector&in target) property", asFUNCTION(jolt_six_axis_set_target<&SixDOFConstraint::SetTargetPositionCS>), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_six_axis_constraint", "vector@ get_target_velocity() const property", asFUNCTION(jolt_six_axis_get_target<&SixDOFConstraint::GetTargetVelocityCS>), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_six_axis_constraint", "void set_target_velocity(const vector&in target) property", asFUNCTION(jolt_six_axis_set_target<&SixDOFConstraint::SetTargetVelocityCS>), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_six_axis_constraint", "vector@ get_target_angular_velocity() const property", asFUNCTION(jolt_six_axis_get_target<&SixDOFConstraint::GetTargetAngularVelocityCS>), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_six_axis_constraint", "void set_target_angular_velocity(const vector&in target) property", asFUNCTION(jolt_six_axis_set_target<&SixDOFConstraint::SetTargetAngularVelocityCS>), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_six_axis_constraint", "quaternion@ get_target_rotation() const property", asFUNCTION(jolt_six_axis_get_target_rotation), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_six_axis_constraint", "void set_target_rotation(const quaternion&in target) property", asFUNCTION(jolt_six_axis_set_target_rotation), asCALL_CDECL_OBJFIRST);
 
 	engine->RegisterFuncdef("void physics_constraint_broken_callback(physics_constraint@ constraint)");
 	engine->RegisterObjectMethod("physics_world", "physics_fixed_constraint@ create_fixed_constraint(const physics_body_id&in body1, const physics_body_id&in body2)", asFUNCTION(jolt_world_create_fixed_constraint), asCALL_CDECL_OBJFIRST);
@@ -2578,6 +2947,9 @@ static void RegisterJoltConstraints(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("physics_world", "physics_hinge_constraint@ create_hinge_constraint(const physics_body_id&in body1, const physics_body_id&in body2, const vector&in point, const vector&in axis, float min_limit = -3.14159265f, float max_limit = 3.14159265f)", asFUNCTION(jolt_world_create_hinge_constraint), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("physics_world", "physics_slider_constraint@ create_slider_constraint(const physics_body_id&in body1, const physics_body_id&in body2, const vector&in axis, float min_limit = -FLOAT_MAX, float max_limit = FLOAT_MAX)", asFUNCTION(jolt_world_create_slider_constraint), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("physics_world", "physics_distance_constraint@ create_distance_constraint(const physics_body_id&in body1, const physics_body_id&in body2, const vector&in point1, const vector&in point2, float min_distance = -1.0f, float max_distance = -1.0f)", asFUNCTION(jolt_world_create_distance_constraint), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_world", "physics_cone_constraint@ create_cone_constraint(const physics_body_id&in body1, const physics_body_id&in body2, const vector&in point, const vector&in axis, float max_angle)", asFUNCTION(jolt_world_create_cone_constraint), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_world", "physics_pulley_constraint@ create_pulley_constraint(const physics_body_id&in body1, const physics_body_id&in body2, const vector&in point1, const vector&in point2, const vector&in fixed_point1, const vector&in fixed_point2, float ratio = 1.0f, float min_length = 0.0f, float max_length = -1.0f)", asFUNCTION(jolt_world_create_pulley_constraint), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_world", "physics_six_axis_constraint@ create_six_axis_constraint(const physics_body_id&in body1, const physics_body_id&in body2, const vector&in point, const vector&in axis_x = vector(1, 0, 0), const vector&in axis_y = vector(0, 1, 0))", asFUNCTION(jolt_world_create_six_axis_constraint), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("physics_world", "uint get_num_constraints() const property", asFUNCTION(jolt_world_get_num_constraints), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("physics_world", "physics_constraint@[]@ get_constraints(const physics_body_id&in body = physics_body_id()) const", asFUNCTION(jolt_world_get_constraints), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("physics_world", "void set_constraint_listener(physics_constraint_broken_callback@ on_broken)", asFUNCTION(jolt_world_set_constraint_listener), asCALL_CDECL_OBJFIRST);
@@ -2590,7 +2962,7 @@ void RegisterJolt(asIScriptEngine* engine) {
 	RegisterJoltEnums(engine);
 	RegisterJoltBodyID(engine);
 	RegisterJoltShape(engine);
-	for (const char* type : {"physics_shape", "physics_convex_shape", "physics_sphere_shape", "physics_box_shape", "physics_capsule_shape", "physics_cylinder_shape", "physics_tapered_capsule_shape", "physics_tapered_cylinder_shape", "physics_plane_shape", "physics_mesh_shape", "physics_height_field_shape", "physics_compound_shape"}) register_sound_shape_type(engine->GetTypeIdByDecl(type), jolt_sound_shape_setup);
+	for (const char* type : {"physics_shape", "physics_convex_shape", "physics_sphere_shape", "physics_box_shape", "physics_capsule_shape", "physics_cylinder_shape", "physics_tapered_capsule_shape", "physics_tapered_cylinder_shape", "physics_convex_hull_shape", "physics_plane_shape", "physics_mesh_shape", "physics_height_field_shape", "physics_compound_shape"}) register_sound_shape_type(engine->GetTypeIdByDecl(type), jolt_sound_shape_setup);
 	RegisterJoltWorld(engine);
 	RegisterJoltCharacter(engine);
 	RegisterJoltConstraints(engine);

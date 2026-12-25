@@ -1,0 +1,2 @@
+# physics_cone_constraint
+A constraint that holds two bodies together at a point and limits how far one can tilt against the other, such as a shoulder, a joystick or a lamp on a short chain. It is derived from physics_constraint and has all of its properties and methods, as well as those listed here. Create one with `physics_world::create_cone_constraint()`.

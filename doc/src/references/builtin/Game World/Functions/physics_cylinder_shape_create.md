@@ -10,7 +10,7 @@ Create a cylinder shape.
 * physics_material@ mat = null: the material of the shape, which gives bodies made from the shape their friction and restitution, and determines how it absorbs, scatters and lets through sound in acoustic simulations such as sound_environment, see `physics_material_get()`. If null, the default material is used.
 
 ## Returns:
-physics_cylinder_shape@: the new shape, or null if it could not be created, such as when a size is negative. Cylinders with a size of 0 are accepted, but have no volume and shouldn't be used.
+physics_cylinder_shape@: the new shape, or null if it could not be created, such as when a size is negative. Cylinders with a size of 0 are accepted, but have no volume, so they can't be used for dynamic bodies. An exception is thrown if a size is not a number or infinite.
 
 ## Remarks:
 Like a capsule, a cylinder stands along the y axis of the shape, so rotate its body to stand it up in a z up world. Cylinders suit barrels, pillars and wheels.

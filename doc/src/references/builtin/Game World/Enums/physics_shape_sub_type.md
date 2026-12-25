@@ -18,4 +18,4 @@ This is a list of the specific kinds of shapes, the value of `physics_shape::sub
 * PHYSICS_SHAPE_OFFSET_CENTER_OF_MASS: another shape whose center of mass is moved.
 * PHYSICS_SHAPE_PLANE_SUBTYPE: a flat surface that is solid behind it.
 
-Currently the shape creation functions make the sphere, box, capsule, cylinder, tapered capsule, tapered cylinder, plane, mesh and height field shapes and compounds, which are static if they have several parts and mutable if they have only one, though neither can be changed by a script, and `physics_shape::scaled()` makes scaled shapes.
+Currently the shape creation functions make the sphere, box, capsule, cylinder, tapered capsule, tapered cylinder, convex hull, plane, mesh and height field shapes and compounds, which are static if they have several parts and mutable if they have only one, though neither can be changed by a script, and `physics_shape::scaled()` makes scaled shapes.

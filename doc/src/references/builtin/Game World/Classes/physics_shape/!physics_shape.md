@@ -10,6 +10,7 @@ The kinds of shape are:
 * physics_cylinder_shape: a cylinder with a `half_height` and a `radius`.
 * physics_tapered_capsule_shape: a capsule whose ends have a `top_radius` and a `bottom_radius`.
 * physics_tapered_cylinder_shape: a cylinder whose ends have a `top_radius` and a `bottom_radius`.
+* physics_convex_hull_shape: the smallest shape without dents around a set of points, such as a ramp or a rock.
 * physics_plane_shape: a flat surface with a `plane`, that is solid behind it, which is good for floors.
 * physics_mesh_shape: a surface made of triangles, for anything else that doesn't move.
 * physics_height_field_shape: a grid of heights, which is good for terrain.

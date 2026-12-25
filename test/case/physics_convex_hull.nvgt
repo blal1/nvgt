@@ -1,0 +1,177 @@
+// AI generated tests for convex hull shapes, and for the sizes that shapes refuse.
+vector[]@ physics_hull_wedge() { // A ramp of 4 by 2 by 1 meters, whose slope rises along x. The corner is at the origin.
+	return vector[] = {vector(0, 0, 0), vector(4, 0, 0), vector(4, 0, 1), vector(0, 2, 0), vector(4, 2, 0), vector(4, 2, 1)};
+}
+bool physics_hull_throws(const vector[]@ points, float convex_radius = 0.05) {
+	try {
+		physics_convex_hull_shape_create(points, convex_radius);
+	} catch {
+		return true;
+	}
+	return false;
+}
+bool physics_sizes_throw(int which, float value) { // Whether a size throws, rather than making a shape that nothing collides with.
+	try {
+		switch (which) {
+			case 0: physics_sphere_shape_create(value); break;
+			case 1: physics_box_shape_create(vector(1, value, 1)); break;
+			case 2: physics_capsule_shape_create(value, 1); break;
+			case 3: physics_capsule_shape_create(1, value); break;
+			case 4: physics_cylinder_shape_create(value, 1); break;
+			case 5: physics_cylinder_shape_create(1, value); break;
+			case 6: physics_tapered_capsule_shape_create(1, value, 2); break;
+			case 7: physics_tapered_cylinder_shape_create(1, 2, value); break;
+			case 8: physics_plane_shape_create(plane(vector(0, 0, 1), value)); break;
+			default: {
+				physics_world world;
+				if (which == 9) physics_character(world, value, 0.3, vector(0, 0, 0));
+				else if (which == 10) physics_character(world, 1.8, value, vector(0, 0, 0));
+				else if (which == 11) physics_character(world, 1.8, 0.3, vector(0, 0, 0), value);
+				else physics_character(world, physics_sphere_shape_create(0.5), vector(0, 0, 0), IDENTITY_QUATERNION, value);
+			}
+		}
+	} catch {
+		return true;
+	}
+	return false;
+}
+bool physics_dynamic_throws(physics_shape@ shape, int how) { // Whether making a dynamic body with that shape throws.
+	physics_world world;
+	physics_body_id body;
+	try {
+		if (how == 0) world.create_and_add_body(shape, vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+		else if (how == 1) {
+			body = world.create_and_add_body(shape, vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC);
+			world.set_motion_type(body, PHYSICS_BODY_DYNAMIC);
+		} else {
+			body = world.create_and_add_body(physics_sphere_shape_create(0.5), vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+			world.set_shape(body, shape);
+		}
+	} catch {
+		world.update(1.0 / 60);
+		return true;
+	}
+	return false;
+}
+void test_physics_convex_hull_shape() {
+	physics_material@ wood = physics_material_get("wood");
+	vector[]@ points = physics_hull_wedge();
+	points.insert_last(vector(3, 1, 0.25)); // Inside, so it isn't part of the hull.
+	physics_convex_hull_shape@ wedge = physics_convex_hull_shape_create(points, 0.02, wood);
+	assert(wedge.type == PHYSICS_SHAPE_CONVEX and wedge.sub_type == PHYSICS_SHAPE_CONVEX_HULL and !wedge.must_be_static, "type");
+	assert(wedge.num_points == 6 and wedge.num_faces == 5, "a wedge has 6 points and 5 faces, not " + wedge.num_points + " and " + wedge.num_faces);
+	assert(wedge.convex_radius > 0 and wedge.convex_radius <= 0.02, "convex radius " + wedge.convex_radius);
+	assert(abs(wedge.volume - 4) < 0.01 and abs(wedge.mass - 4000) < 10, "volume " + wedge.volume + ", mass " + wedge.mass);
+	assert((wedge.center_of_mass - vector(8.0 / 3, 1, 1.0 / 3)).length() < 0.001, "center of mass " + wedge.center_of_mass);
+	for (uint i = 0; i < wedge.num_points; i++) {
+		bool found = false;
+		for (uint j = 0; j < 6; j++) found = found or (wedge.get_point(i) - points[j]).length() < 0.001;
+		assert(found, "point " + i + " at " + wedge.get_point(i) + " is not one of those given");
+	}
+	bool thrown = false;
+	try { wedge.get_point(6); } catch { thrown = true; }
+	assert(thrown, "a point that doesn't exist");
+	assert(wedge.material is wood, "material");
+	physics_shape@ s = wedge;
+	physics_convex_shape@ c = cast<physics_convex_shape>(s), ball = physics_sphere_shape_create(1);
+	assert(c !is null and cast<physics_convex_hull_shape>(c) !is null and cast<physics_box_shape>(c) is null and cast<physics_convex_hull_shape>(ball) is null, "casts");
+	aabb bounds = wedge.local_bounds;
+	assert(((bounds.max - bounds.min) - vector(4, 2, 1)).length() < 0.01, "bounds from " + bounds.min + " to " + bounds.max);
+	// Queries on the shape itself.
+	assert(wedge.contains_point(vector(3.5, 1, 0.5)) and !wedge.contains_point(vector(0.5, 1, 0.5)), "contains_point");
+	vector closest = wedge.closest_point(vector(6, 1, 0.5));
+	assert((closest - vector(4, 1, 0.5)).length() < 0.02, "closest point " + closest);
+	float fraction;
+	assert(wedge.cast_ray(vector(2, 1, 2), vector(0, 0, -3), fraction) and abs(fraction - 0.5) < 0.01, "ray at the middle of the slope, " + fraction);
+	assert(!wedge.cast_ray(vector(-1, 1, 2), vector(0, 0, -3), fraction), "a ray that misses");
+	// Stretched, and as part of a compound.
+	physics_shape@ large = wedge.scaled(vector(2, 1, 3));
+	assert(large.contains_point(vector(7, 1, 2)) and !large.contains_point(vector(1, 1, 2)) and abs(large.volume - 24) < 0.1, "scaled, volume " + large.volume);
+	physics_shape@[] parts = {wedge, wedge};
+	physics_compound_shape@ both = physics_compound_shape_create(parts, vector[] = {vector(0, 0, 0), vector(4, 0, 1)});
+	assert(both.contains_point(vector(7.5, 1, 1.5)) and abs(both.volume - 8) < 0.05, "in a compound");
+}
+void test_physics_convex_hull_bodies() {
+	physics_material@ ice = physics_material_get("ice");
+	physics_convex_hull_shape@ wedge = physics_convex_hull_shape_create(physics_hull_wedge(), 0.02, ice);
+	physics_world world;
+	physics_body_id ramp = world.create_and_add_body(wedge, vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING), hit;
+	world.create_and_add_body(physics_box_shape_create(vector(20, 20, 0.5)), vector(0, 0, -0.5), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
+	assert(abs(world.get_friction(ramp) - ice.friction) < 0.0001, "a body takes its friction from the material of the hull");
+	float fraction;
+	assert(world.cast_ray(vector(3, 1, 5), vector(0, 0, -10), hit, fraction) and hit == ramp and abs(fraction - 0.425) < 0.002, "ray in a world, " + fraction);
+	assert((world.get_closest_point(ramp, vector(3, 5, 0.2)) - vector(3, 2, 0.2)).length() < 0.02, "closest point of the body");
+	vector probe = vector(3, 1, 0.5);
+	assert(world.get_bodies_at(probe).length() == 1 and world.get_bodies_at(vector(1, 1, 0.5)).is_empty(), "bodies at a point");
+	// A character stands on the slope of 14 degrees and knows what it is made of.
+	physics_character walker(world, 1.8, 0.3, vector(2, 1, 1));
+	for (int i = 0; i < 40; i++) {
+		walker.linear_velocity = vector(0, 0, walker.linear_velocity.z);
+		world.update(1.0 / 60);
+	}
+	assert(walker.ground_state == PHYSICS_GROUND_STATE_ON_GROUND and walker.ground_body == ramp and walker.ground_material is ice, "a character on a hull");
+	vector normal = walker.ground_normal;
+	assert(abs(normal.x + 0.2425) < 0.01 and abs(normal.z - 0.9701) < 0.01, "ground normal " + normal);
+	// Eight sided stones fall, collide with each other and come to rest on one of their faces.
+	vector[] corners;
+	for (int i = 0; i < 8; i++) {
+		corners.insert_last(vector(cos(i * 0.7853982) * 0.5, sin(i * 0.7853982) * 0.5, -0.2));
+		corners.insert_last(vector(cos(i * 0.7853982) * 0.5, sin(i * 0.7853982) * 0.5, 0.2));
+	}
+	physics_convex_hull_shape@ stone = physics_convex_hull_shape_create(corners);
+	physics_body_id[] stones;
+	for (int i = 0; i < 4; i++) stones.insert_last(world.create_and_add_body(stone, vector(-5, 0, 0.5 + i), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC));
+	for (int i = 0; i < 240; i++) world.update(1.0 / 60);
+	for (int i = 0; i < 4; i++) assert(abs(world.get_position(stones[i]).z - 0.2 - i * 0.4) < 0.03 + 0.02 * i, "stone " + i + " of the stack is at " + world.get_position(stones[i]));
+	// As a sensor.
+	world.set_sensor(ramp, true);
+	physics_body_id ball = world.create_and_add_body(physics_sphere_shape_create(0.2), vector(3, 1, 3), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	for (int i = 0; i < 90; i++) world.update(1.0 / 60);
+	assert(abs(world.get_position(ball).z - 0.2) < 0.03, "a ball should fall through a sensor, it is at " + world.get_position(ball));
+}
+void test_physics_convex_hull_errors() {
+	assert(physics_hull_throws(null) and physics_hull_throws(vector[] = {}), "no points");
+	assert(physics_hull_throws(vector[] = {vector(0, 0, 0), vector(1, 0, 0), vector(0, 1, 0)}), "three points");
+	assert(physics_hull_throws(vector[] = {vector(0, 0, 0), vector(1, 0, 0), vector(0, 1, 0), vector(1, 1, 0)}), "points in a plane");
+	assert(physics_hull_throws(vector[] = {vector(0, 0, 0), vector(1, 0, 0), vector(2, 0, 0), vector(3, 0, 0)}), "points on a line");
+	assert(physics_hull_throws(vector[](8, vector(1, 1, 1))), "all points in the same place");
+	vector[]@ points = physics_hull_wedge();
+	assert(!physics_hull_throws(points, 0) and physics_hull_throws(points, -0.1) and physics_hull_throws(points, sqrt(-1.0)), "convex radius");
+	points[2].z = sqrt(-1.0);
+	assert(physics_hull_throws(points), "not a number");
+	points[2].z = 1.0e20;
+	assert(physics_hull_throws(points), "too far away");
+	// Many points are simplified rather than refused.
+	vector[] many;
+	for (int i = 0; i < 3000; i++) {
+		float z = 1 - (i + 0.5) / 1500, r = sqrt(1 - z * z);
+		many.insert_last(vector(cos(i * 2.3999632) * r, sin(i * 2.3999632) * r, z));
+	}
+	physics_convex_hull_shape@ sphere = physics_convex_hull_shape_create(many);
+	assert(sphere.num_points <= 256 and abs(sphere.volume - 4.18879) < 0.2, "a sphere of 3000 points became one of " + sphere.num_points + " with a volume of " + sphere.volume);
+}
+void test_physics_shape_sizes() {
+	float nan = sqrt(-1.0), infinite = 1.0e30f * 1.0e30f;
+	for (int i = 0; i < 13; i++) assert(physics_sizes_throw(i, nan) and physics_sizes_throw(i, infinite), "size " + i + " should be a valid number");
+	assert(physics_sizes_throw(11, 0) and physics_sizes_throw(11, -1) and physics_sizes_throw(12, 0), "mass of a character");
+	// These returned null before and still do.
+	assert(physics_sphere_shape_create(0) is null and physics_sphere_shape_create(-1) is null and physics_box_shape_create(vector(1, -1, 1)) is null and physics_capsule_shape_create(1, 0) is null and physics_cylinder_shape_create(-1, 1) is null, "sizes for which null is returned");
+	physics_sphere_shape@ ball = physics_sphere_shape_create(1);
+	assert(ball.scaled(vector(0, 0, 0)) is null and ball.scaled(vector(nan, 1, 1)) is null and physics_box_shape_create(vector(1, 1, 1)).scaled(vector(1, 1, 0)) is null, "scales for which null is returned");
+	assert(physics_box_shape_create(vector(1, 1, 1)).scaled(vector(1, 1, -1)) !is null, "a mirrored box");
+	physics_capsule_shape@ round = physics_capsule_shape_create(0, 1.5);
+	assert(round.half_height == 0 and round.radius == 1.5, "a capsule without a cylinder has a half height of " + round.half_height + " and a radius of " + round.radius);
+	// A box without a thickness has no mass, but is a fine floor.
+	physics_box_shape@ sheet = physics_box_shape_create(vector(5, 5, 0));
+	physics_box_shape@ weightless = physics_box_shape_create(vector(1, 1, 1));
+	weightless.density = 0;
+	for (int i = 0; i < 3; i++) assert(physics_dynamic_throws(sheet, i) and physics_dynamic_throws(weightless, i), "a dynamic body without a mass, " + i);
+	weightless.density = nan;
+	assert(physics_dynamic_throws(weightless, 0), "a mass that is not a number");
+	physics_world world;
+	physics_body_id floor = world.create_and_add_body(sheet, vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING), body = world.create_and_add_body(physics_sphere_shape_create(0.25), vector(0, 0, 2), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	for (int i = 0; i < 120; i++) world.update(1.0 / 60);
+	assert(abs(world.get_position(body).z - 0.25) < 0.03, "a ball on a flat box is at " + world.get_position(body));
+	world.set_motion_type(floor, PHYSICS_BODY_KINEMATIC);
+	assert(world.get_motion_type(floor) == PHYSICS_BODY_KINEMATIC, "kinematic bodies need no mass");
+}

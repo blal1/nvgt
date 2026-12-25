@@ -1,0 +1,30 @@
+/**
+	Connect two bodies, and choose for each axis whether they can move along it or turn around it.
+	physics_six_axis_constraint@ physics_world::create_six_axis_constraint(const physics_body_id&in body1, const physics_body_id&in body2, const vector&in point, const vector&in axis_x = vector(1, 0, 0), const vector&in axis_y = vector(0, 1, 0));
+	## Arguments:
+		* const physics_body_id&in body1: the first body, as returned by `create_and_add_body()`, or an invalid id, `physics_body_id()`, for the world itself.
+		* const physics_body_id&in body2: the second body, or an invalid id for the world itself.
+		* const vector&in point: where the bodies are connected, as a position in the world. They turn around this point.
+		* const vector&in axis_x = vector(1, 0, 0): the direction of the x axis of the constraint. Its length doesn't matter.
+		* const vector&in axis_y = vector(0, 1, 0): the direction of the y axis. If it is not at a right angle to the x axis, the nearest direction that is gets used. The z axis is at a right angle to both.
+	## Returns:
+		physics_six_axis_constraint@: the new constraint, with every axis fixed.
+	## Remarks:
+		Call `set_limits()` or `set_free()` of the new constraint for those axes that should not be fixed.
+		If only one axis is to be free, a hinge or slider is simpler and more precise.
+		An exception is thrown if both ids are invalid or the same, if a body is not in the world, if the point or an axis is not valid, or if both axes point in the same or in opposite directions.
+*/
+
+// Example:
+void main() {
+	physics_world world;
+	// A boat that floats on the spot. It can rise and sink a little, roll a lot and pitch a little.
+	physics_body_id boat = world.create_and_add_body(physics_box_shape_create(vector(1, 3, 0.5)), vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	physics_six_axis_constraint@ water = world.create_six_axis_constraint(physics_body_id(), boat, vector(0, 0, 0));
+	water.set_limits(PHYSICS_AXIS_TRANSLATION_Z, -0.3, 0.3);
+	water.set_limits(PHYSICS_AXIS_ROTATION_Y, -0.5, 0.5);
+	water.set_limits(PHYSICS_AXIS_ROTATION_X, -0.1, 0.1);
+	world.add_impulse(boat, vector(0, 0, -4000), vector(1, 0, 0)); // Somebody jumps onto its right side.
+	for (int i = 0; i < 60; i++) world.update(1.0 / 60);
+	alert("Boat", "It leans to the right by " + round(water.angles.y * 180 / 3.14159, 0) + " degrees.");
+}

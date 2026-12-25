@@ -11,7 +11,7 @@ Create a cylinder shape whose two ends have different radii, a cone with the top
 * physics_material@ mat = null: the material of the shape, see `physics_material_get()`. If null, the default material is used.
 
 ## Returns:
-physics_tapered_cylinder_shape@: the new shape, or null if it could not be created, such as when half_height is not positive, a radius is negative or both radii are equal. For equal radii, use `physics_cylinder_shape_create()`.
+physics_tapered_cylinder_shape@: the new shape, or null if it could not be created, such as when half_height is not positive, a radius is negative or both radii are equal. For equal radii, use `physics_cylinder_shape_create()`. An exception is thrown if a size is not a number or infinite.
 
 ## Remarks:
 Like a cylinder, it stands along the y axis of the shape. Use it for shapes such as buckets, lamp shades and traffic cones.

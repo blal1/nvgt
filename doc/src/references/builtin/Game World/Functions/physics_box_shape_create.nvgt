@@ -6,7 +6,7 @@
 		* float convex_radius = 0.05f: how much the edges of the box are rounded, which makes collisions faster and more stable. The default is nearly always right. For a box with a half extent smaller than this, it is lowered to that half extent.
 		* physics_material@ mat = null: the material of the shape, which gives bodies made from the shape their friction and restitution, and determines how it absorbs, scatters and lets through sound in acoustic simulations such as sound_environment, see `physics_material_get()`. If null, the default material is used.
 	## Returns:
-		physics_box_shape@: the new shape, or null if it could not be created, such as when a size is negative. Boxes with a size of 0 are accepted, but have no volume and shouldn't be used.
+		physics_box_shape@: the new shape, or null if it could not be created, such as when a size is negative. Boxes with a size of 0 are accepted, but have no volume, so they can't be used for dynamic bodies. An exception is thrown if a size is not a number or infinite.
 	## Remarks:
 		Boxes are what you use for floors, walls, ceilings and crates, though `physics_plane_shape_create()` is simpler for a floor that goes on and on. A shape isn't a body, so it must be given to `physics_world::create_and_add_body()` before it does anything, and one shape can be used by any number of bodies.
 */

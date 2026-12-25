@@ -1,0 +1,2 @@
+# physics_convex_hull_shape
+The smallest shape without dents that contains a set of points, for things such as rocks, ramps, roofs and wedges. It is derived from physics_convex_shape and has all of its properties, as well as those listed here. Unlike a mesh it is solid, and any body can use it. Create one with `physics_convex_hull_shape_create()`, see physics_shape for an overview of the shapes.

@@ -7,6 +7,9 @@ There is a class for each kind of constraint, derived from physics_constraint, s
 * physics_hinge_constraint: lets them turn around one axis only, like a door or a wheel.
 * physics_slider_constraint: lets them move along one axis only, like a lift or a drawer.
 * physics_distance_constraint: keeps two points within a range of distances, like a rope, a rod or a spring.
+* physics_cone_constraint: holds them together at one point and limits how far they tilt, like a shoulder.
+* physics_pulley_constraint: connects them with a rope over two wheels, like the buckets of a well.
+* physics_six_axis_constraint: lets you choose how they can move along and around each axis.
 
 They are created with methods of the world, such as `physics_world::create_hinge_constraint()`. Handles can be cast, `cast<physics_hinge_constraint>(constraint)` returning null if the constraint is of a different kind.
 

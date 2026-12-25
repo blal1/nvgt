@@ -1,0 +1,27 @@
+/**
+	Create the smallest shape without dents that contains a set of points, as if a sheet was wrapped tightly around them.
+	physics_convex_hull_shape@ physics_convex_hull_shape_create(const vector[]@ points, float convex_radius = 0.05f, physics_material@ mat = null);
+	## Arguments:
+		* const vector[]@ points: at least 4 points that don't all lie in a plane. Points inside of the shape are left out.
+		* float convex_radius = 0.05f: how much the edges are rounded, which makes collisions faster and more stable. It is lowered if the shape is too thin for it.
+		* physics_material@ mat = null: the material of the shape, see `physics_material_get()`. If null, the default material is used.
+	## Returns:
+		physics_convex_hull_shape@: the new shape.
+	## Remarks:
+		Use this for solid things that are neither boxes nor round, such as ramps, rocks and roofs. Unlike those of a mesh, bodies with this shape can be dynamic. For something with dents, put several hulls into a compound, see `physics_compound_shape_create()`.
+		The points are positions relative to the origin of the shape, which is what the position of a body refers to. It doesn't have to be in the center.
+		A shape can have up to 256 corners. If more are needed it becomes a little smaller than the points given.
+		An exception is thrown if there are fewer than 4 points, if a coordinate is not a number or further than 60000 from 0, if the points lie in a plane or on a line, or if the convex radius is negative.
+*/
+
+// Example:
+void main() {
+	// A ramp that is 4 meters long, 2 meters wide and rises to 1 meter.
+	vector[] corners = {vector(0, 0, 0), vector(4, 0, 0), vector(4, 0, 1), vector(0, 2, 0), vector(4, 2, 0), vector(4, 2, 1)};
+	physics_convex_hull_shape@ ramp = physics_convex_hull_shape_create(corners);
+	physics_world world;
+	world.create_and_add_body(ramp, vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
+	physics_body_id ball = world.create_and_add_body(physics_sphere_shape_create(0.2), vector(3.5, 1, 1.5), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	for (int i = 0; i < 90; i++) world.update(1.0 / 60);
+	alert("Ramp", "It has " + ramp.num_faces + " sides. After one and a half seconds the ball has rolled down to x " + round(world.get_position(ball).x, 1));
+}
