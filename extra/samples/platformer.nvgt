@@ -1,0 +1,1359 @@
+// Rooftop Run, a side scroller that is played by ear. It needs no sound files, but stereo headphones or speakers.
+// The manual explains how such a game works in the page Side Scroller Tutorial: Rooftop Run. This is a larger version of the game built there.
+// To test it without a window: nvgt platformer.nvgt -- test
+#include "menu.nvgt" // Also provides speak().
+
+// The simulation. Nothing in this part speaks, plays sounds or reads keys.
+// Distances are in units, times in seconds. X grows to the right, y upward.
+
+const double step_time = 0.01; // The world moves in steps of a hundredth of a second.
+const double run_speed = 6;
+const double jump_speed = 12; // Upward speed at the start of a jump.
+const double gravity = 25; // How much upward speed is lost per second.
+const double edge_warning = 2.2; // How far before an edge the player hears that it is time to jump.
+const double platform_warning = 3; // The same for a moving platform, where the player has to stop.
+const double stride = 1.5; // Distance between two footsteps.
+const double late_jump = 0.12; // For this long after running over an edge, a jump still works.
+const double early_jump = 0.12; // A jump that is asked for this long before landing is made when landing.
+const double platform_speed = 2.5;
+const double platform_pause = 1.5; // How long a moving platform stays at each end.
+const double platform_width = 6;
+const double robot_speed = 2;
+const double robot_warning = 5.5;
+const double steam_on = 1.6;
+const double steam_off = 2.2;
+const double steam_warning = 0.4; // The click before the steam comes.
+const int initial_lives = 5;
+
+// Something to stand on. It can be jumped through from below.
+class roof {
+	int index;
+	double left, width, height;
+	// Only for moving platforms: where they begin, how far they go, and where they are now.
+	bool moving = false;
+	double start_left, start_height, travel, rise;
+	double part = 0; // From 0 at the left or lower end to 1 at the other.
+	int direction = 1;
+	double pause = platform_pause;
+	double old_height;
+
+	roof(int index, double left, double width, double height) {
+		this.index = index;
+		this.left = start_left = left;
+		this.width = width;
+		this.height = start_height = old_height = height;
+	}
+
+	double right {
+		get { return left + width; }
+	}
+
+	double middle {
+		get { return left + width / 2; }
+	}
+
+	bool is_below(double x) {
+		return x >= left and x <= right;
+	}
+
+	// Returns true if the platform has just arrived at one of its ends.
+	bool move() {
+		old_height = height;
+		if (!moving) {
+			return false;
+		}
+		if (pause > 0) {
+			pause -= step_time;
+			return false;
+		}
+		part += direction * platform_speed * step_time / sqrt(travel * travel + rise * rise);
+		bool arrived = part <= 0 or part >= 1;
+		if (arrived) {
+			part = clamp(part, 0.0, 1.0);
+			direction = part >= 1 ? -1 : 1;
+			pause = platform_pause;
+		}
+		left = start_left + part * travel;
+		height = start_height + part * rise;
+		return arrived;
+	}
+}
+
+class coin {
+	double x, y;
+	bool taken = false;
+
+	coin(double x, double y) {
+		this.x = x;
+		this.y = y;
+	}
+}
+
+class robot {
+	double left, right; // It walks back and forth between these.
+	double x, y;
+	double speed = -robot_speed;
+	bool destroyed = false;
+	bool announced = false;
+
+	robot(double left, double right, double y) {
+		this.left = left;
+		this.right = x = right;
+		this.y = y;
+	}
+
+	void move() {
+		x += speed * step_time;
+		if (x <= left) {
+			speed = robot_speed;
+		} else if (x >= right) {
+			speed = -robot_speed;
+		}
+	}
+}
+
+// A pipe that blows hot steam at intervals. It is too high to jump over.
+class steam_pipe {
+	double x, y;
+	double clock = 0;
+
+	steam_pipe(double x, double y) {
+		this.x = x;
+		this.y = y;
+	}
+
+	bool blowing {
+		get { return clock >= steam_off; }
+	}
+}
+
+class checkpoint {
+	double x;
+	roof@ place;
+	bool reached = false;
+
+	checkpoint(double x, roof@ place) {
+		this.x = x;
+		@this.place = place;
+	}
+}
+
+enum game_event_kind {
+	STEP, JUMPED, LANDED, // The value of LANDED is 1 on a moving platform.
+	EDGE_JUMP, // An edge, and a jump leads to the next roof. The value is how much higher that one is.
+	EDGE_WAIT, // An edge with a moving platform. It must be at the right end first.
+	PLATFORM_LEFT, PLATFORM_RIGHT, // A platform has arrived at its left or right end. A lift is at the bottom or the top.
+	ROBOT_NEAR, ROBOT_DESTROYED, STEAM_SOON, STEAM_ON, STEAM_OFF,
+	COIN_TAKEN, CHECKPOINT_REACHED, FELL, HURT, BURNT, GOAL_REACHED
+}
+
+class game_event {
+	game_event_kind kind;
+	double x, y; // Where it can be heard.
+	double value;
+
+	game_event(game_event_kind kind, double x, double y, double value = 0) {
+		this.kind = kind;
+		this.x = x;
+		this.y = y;
+		this.value = value;
+	}
+}
+
+class world {
+	string name;
+	roof@[] roofs; // From left to right.
+	coin@[] coins;
+	robot@[] robots;
+	steam_pipe@[] pipes;
+	checkpoint@[] checkpoints;
+	double goal_x, goal_y;
+	game_event@[] events; // The interface empties this list when it has read it.
+
+	// What the player wants: -1 to run left, 1 to run right, 0 to stand.
+	int direction = 0;
+	private double jump_wish = 0;
+
+	double x, y;
+	double vertical_speed = 0;
+	roof@ ground; // What the player is standing on, null in the air.
+	double time = 0;
+	int lives = initial_lives;
+	int coins_taken = 0;
+	bool won = false;
+	double protection = 0; // After losing a life, nothing can hurt the player for a moment.
+	private double standstill = 0; // And they can't move at first.
+	private double fallen_for = 0; // The time since the player ran over an edge. A jump sets it to a high value.
+	private double walked = 0;
+	private bool edge_announced = false;
+	private double start_x;
+	private roof@ start_roof;
+	private double lowest = 0;
+
+	// Building. Every roof is placed to the right of what is there already. Positions on a roof count from its left end.
+
+	private roof@ last_roof {
+		get { return roofs[roofs.length() - 1]; }
+	}
+
+	void add_roof(double gap, double width, double height) {
+		double left = 0;
+		if (roofs.length() > 0) {
+			roof@ last = last_roof;
+			left = last.right + (last.moving ? last.travel : 0) + gap;
+		} else {
+			start_x = 1;
+		}
+		roof r(roofs.length(), left, width, height);
+		roofs.insert_last(r);
+		if (@start_roof == null) {
+			@start_roof = r;
+		}
+		lowest = height < lowest ? height : lowest;
+		goal_x = r.right - 1;
+		goal_y = height;
+	}
+
+	// A platform that begins at the height of the roof before it, and goes to the right, up, or both.
+	void add_platform(double travel, double rise) {
+		double height = last_roof.height;
+		add_roof(2, platform_width, height);
+		roof@ r = last_roof;
+		r.moving = true;
+		r.travel = travel;
+		r.rise = rise;
+	}
+
+	void add_coin(double position, double above = 0) {
+		coins.insert_last(coin(last_roof.left + position, last_roof.height + above));
+	}
+
+	void add_robot(double from, double to) {
+		robots.insert_last(robot(last_roof.left + from, last_roof.left + to, last_roof.height));
+	}
+
+	void add_pipe(double position, double clock = 0) {
+		steam_pipe p(last_roof.left + position, last_roof.height);
+		p.clock = clock;
+		pipes.insert_last(p);
+	}
+
+	void add_checkpoint(double position) {
+		checkpoints.insert_last(checkpoint(last_roof.left + position, last_roof));
+	}
+
+	// Puts the player where they begin, or where they passed the last checkpoint.
+	void start() {
+		x = start_x;
+		y = start_roof.height;
+		@ground = start_roof;
+		vertical_speed = 0;
+		walked = 0;
+		jump_wish = 0;
+		edge_announced = false;
+	}
+
+	bool finished {
+		get { return won or lives <= 0; }
+	}
+
+	double length {
+		get { return last_roof.right; }
+	}
+
+	void press_jump() {
+		jump_wish = early_jump;
+	}
+
+	// Moves the world by one step of time.
+	void step() {
+		if (finished) {
+			return;
+		}
+		time += step_time;
+		move_roofs();
+		move_pipes();
+		if (standstill > 0) {
+			standstill -= step_time;
+			jump_wish = 0;
+		} else {
+			move_player();
+		}
+		if (protection > 0) {
+			protection -= step_time;
+		}
+		move_robots();
+		check_steam();
+		check_places();
+	}
+
+	private void tell(game_event_kind kind, double value = 0) {
+		events.insert_last(game_event(kind, x, y, value));
+	}
+
+	private void move_roofs() {
+		for (uint i = 0; i < roofs.length(); i++) {
+			roof@ r = roofs[i];
+			double old_left = r.left;
+			if (r.move()) {
+				events.insert_last(game_event(r.part <= 0 ? PLATFORM_LEFT : PLATFORM_RIGHT, r.middle, r.height));
+			}
+			if (@r == @ground) { // It takes the player along.
+				x += r.left - old_left;
+				y = r.height;
+			}
+		}
+	}
+
+	private void move_pipes() {
+		for (uint i = 0; i < pipes.length(); i++) {
+			steam_pipe@ p = pipes[i];
+			double old = p.clock;
+			p.clock += step_time;
+			if (old < steam_off - steam_warning and p.clock >= steam_off - steam_warning) {
+				events.insert_last(game_event(STEAM_SOON, p.x, p.y));
+			}
+			if (old < steam_off and p.clock >= steam_off) {
+				events.insert_last(game_event(STEAM_ON, p.x, p.y));
+			}
+			if (p.clock >= steam_off + steam_on) {
+				p.clock = 0;
+				events.insert_last(game_event(STEAM_OFF, p.x, p.y));
+			}
+		}
+	}
+
+	private void move_player() {
+		double distance = direction * run_speed * step_time;
+		x = clamp(x + distance, 0.0, length);
+		if (@ground != null and !ground.is_below(x)) {
+			@ground = null; // Ran over the edge.
+			vertical_speed = 0;
+			fallen_for = 0;
+		}
+		if (jump_wish > 0) {
+			jump_wish -= step_time;
+			if (@ground != null or fallen_for < late_jump) {
+				jump();
+			}
+		}
+		if (@ground != null) {
+			run_on_ground(abs(distance));
+		} else {
+			fly();
+		}
+	}
+
+	private void jump() {
+		@ground = null;
+		vertical_speed = jump_speed;
+		fallen_for = 1000;
+		jump_wish = 0;
+		tell(JUMPED);
+	}
+
+	private void run_on_ground(double distance) {
+		walked += distance;
+		if (walked >= stride) {
+			walked = 0;
+			tell(STEP, ground.moving ? 1 : 0);
+		}
+		// Warn once when the player runs toward an edge. At the ends of the world there is a wall.
+		int next = ground.index + direction;
+		if (direction == 0 or next < 0 or next >= int(roofs.length())) {
+			edge_announced = false;
+			return;
+		}
+		bool wait = ground.moving or roofs[next].moving;
+		double remaining = direction > 0 ? ground.right - x : x - ground.left;
+		if (remaining > (wait ? platform_warning : edge_warning)) {
+			edge_announced = false;
+		} else if (!edge_announced) {
+			edge_announced = true;
+			tell(wait ? EDGE_WAIT : EDGE_JUMP, roofs[next].height - ground.height);
+		}
+	}
+
+	private void fly() {
+		double old_y = y;
+		fallen_for += step_time;
+		vertical_speed -= gravity * step_time;
+		y += vertical_speed * step_time;
+		// The player lands on a roof if they were above it before this step and aren't any more. Both may be moving.
+		for (uint i = 0; i < roofs.length(); i++) {
+			roof@ r = roofs[i];
+			if (r.is_below(x) and old_y >= r.old_height and y <= r.height) {
+				y = r.height;
+				vertical_speed = 0;
+				@ground = r;
+				walked = 0;
+				edge_announced = false;
+				tell(LANDED, r.moving ? 1 : 0);
+				return;
+			}
+		}
+		if (y < lowest - 5) {
+			lose_life(FELL);
+		}
+	}
+
+	private void lose_life(game_event_kind reason) {
+		tell(reason);
+		lives--;
+		if (lives > 0) {
+			protection = 2;
+			standstill = 0.7;
+			start();
+		}
+	}
+
+	private void move_robots() {
+		for (uint i = 0; i < robots.length(); i++) {
+			robot@ r = robots[i];
+			if (r.destroyed) {
+				continue;
+			}
+			r.move();
+			double distance = abs(r.x - x);
+			double above = y - r.y;
+			if (distance > robot_warning + 1.5) {
+				r.announced = false;
+			} else if (!r.announced and distance < robot_warning and abs(above) < 3) {
+				r.announced = true;
+				events.insert_last(game_event(ROBOT_NEAR, r.x, r.y));
+			}
+			if (distance >= 0.8 or abs(above) >= 1) {
+				continue;
+			}
+			if (@ground == null and vertical_speed < 0 and above > 0) {
+				r.destroyed = true; // The player came down on top of it.
+				tell(ROBOT_DESTROYED);
+				vertical_speed = jump_speed / 2; // Bounce off.
+			} else if (protection <= 0) {
+				lose_life(HURT);
+				return;
+			}
+		}
+	}
+
+	private void check_steam() {
+		for (uint i = 0; i < pipes.length(); i++) {
+			steam_pipe@ p = pipes[i];
+			if (p.blowing and protection <= 0 and abs(p.x - x) < 0.8 and y > p.y - 1 and y < p.y + 5) {
+				lose_life(BURNT);
+				return;
+			}
+		}
+	}
+
+	private void check_places() {
+		for (uint i = 0; i < coins.length(); i++) {
+			if (!coins[i].taken and abs(coins[i].x - x) < 0.8 and abs(coins[i].y - y) < 1) {
+				coins[i].taken = true;
+				coins_taken++;
+				tell(COIN_TAKEN);
+			}
+		}
+		for (uint i = 0; i < checkpoints.length(); i++) {
+			checkpoint@ c = checkpoints[i];
+			if (!c.reached and @ground == @c.place and x >= c.x) {
+				c.reached = true;
+				start_x = c.x;
+				@start_roof = c.place;
+				tell(CHECKPOINT_REACHED);
+			}
+		}
+		if (abs(goal_x - x) < 1 and abs(goal_y - y) < 1) {
+			won = true;
+			tell(GOAL_REACHED);
+		}
+	}
+
+	// What is to the right of the player on this roof, for the key that asks.
+	string describe_ahead() {
+		if (@ground == null) {
+			return "You are in the air.";
+		}
+		string text;
+		for (uint i = 0; i < robots.length(); i++) {
+			if (!robots[i].destroyed and robots[i].x > x and ground.is_below(robots[i].x) and robots[i].y == ground.height) {
+				text += "Robot in " + round(robots[i].x - x, 0) + ". ";
+			}
+		}
+		for (uint i = 0; i < pipes.length(); i++) {
+			if (pipes[i].x > x and ground.is_below(pipes[i].x)) {
+				text += "Steam pipe in " + round(pipes[i].x - x, 0) + ". ";
+			}
+		}
+		if (ground.index == int(roofs.length()) - 1) {
+			return text + (goal_x > x ? "Goal in " + round(goal_x - x, 0) + "." : "The goal is behind you.");
+		}
+		text += "Edge in " + round(ground.right - x, 0) + ", ";
+		roof@ next = roofs[ground.index + 1];
+		if (next.moving) {
+			return text + (next.travel > 0 ? "then a moving platform." : "then a lift.");
+		}
+		double higher = next.height - (ground.moving ? ground.start_height + ground.rise : ground.height);
+		return text + (higher > 0 ? "then a higher roof." : higher < 0 ? "then a lower roof." : "then a roof at the same height.");
+	}
+}
+
+// The levels. Each new element first comes alone, where a mistake doesn't matter much.
+
+const string[] level_names = {"First Steps", "The Robot Quarter", "Across the River", "The Steam Works", "The Long Way Home"};
+
+world@ create_level(int number) {
+	world w;
+	w.name = level_names[number];
+	if (number == 0) {
+		w.add_roof(0, 22, 0); // A safe place to get used to the controls.
+		w.add_coin(8);
+		w.add_coin(14, 2); // Can only be reached with a jump.
+		w.add_roof(3, 20, 0);
+		w.add_coin(10);
+		w.add_roof(2, 18, 2); // Higher than the one before.
+		w.add_checkpoint(5);
+		w.add_coin(10, 2);
+		w.add_roof(3, 30, 2);
+		w.add_robot(12, 20);
+		w.add_coin(24);
+		w.add_roof(4, 20, 0);
+		w.add_coin(10, 2);
+		w.add_roof(3, 28, 0);
+		w.add_robot(10, 18);
+	} else if (number == 1) {
+		w.add_roof(0, 32, 0);
+		w.add_robot(14, 24);
+		w.add_coin(8, 2);
+		w.add_roof(3, 40, 0);
+		w.add_robot(9, 17);
+		w.add_robot(24, 32);
+		w.add_coin(20);
+		w.add_roof(2, 16, 2);
+		w.add_checkpoint(5);
+		w.add_coin(9, 2);
+		w.add_roof(2, 16, 4);
+		w.add_coin(8, 2);
+		w.add_roof(2, 32, 6);
+		w.add_robot(10, 24);
+		w.add_coin(20, 2);
+		w.add_roof(4, 14, 3);
+		w.add_roof(4, 44, 0);
+		w.add_checkpoint(5);
+		w.add_robot(12, 20);
+		w.add_robot(26, 34);
+		w.add_coin(23);
+	} else if (number == 2) {
+		w.add_roof(0, 18, 0);
+		w.add_coin(9, 2);
+		w.add_platform(8, 0); // The first ride goes straight to the right.
+		w.add_roof(2, 20, 0);
+		w.add_checkpoint(5);
+		w.add_coin(12);
+		w.add_platform(0, 5); // A lift.
+		w.add_roof(2, 28, 5);
+		w.add_checkpoint(5);
+		w.add_robot(12, 20);
+		w.add_coin(24, 2);
+		w.add_roof(3, 18, 3);
+		w.add_coin(9);
+		w.add_platform(12, 3); // To the right and up.
+		w.add_roof(2, 22, 6);
+		w.add_checkpoint(5);
+		w.add_coin(14, 2);
+		w.add_roof(4, 18, 3);
+	} else if (number == 3) {
+		w.add_roof(0, 30, 0);
+		w.add_pipe(15);
+		w.add_coin(22);
+		w.add_roof(3, 36, 0);
+		w.add_checkpoint(5);
+		w.add_pipe(13, 1);
+		w.add_pipe(24, 2);
+		w.add_coin(18, 2);
+		w.add_roof(2, 34, 2);
+		w.add_checkpoint(5);
+		w.add_robot(9, 15);
+		w.add_pipe(23, 0.5);
+		w.add_coin(28);
+		w.add_platform(0, 4);
+		w.add_roof(2, 34, 6);
+		w.add_checkpoint(5);
+		w.add_pipe(13);
+		w.add_pipe(21, 1.5);
+		w.add_coin(27, 2);
+	} else {
+		w.add_roof(0, 32, 0);
+		w.add_robot(12, 20);
+		w.add_coin(24, 2);
+		w.add_roof(2, 30, 2);
+		w.add_pipe(14);
+		w.add_coin(20);
+		w.add_platform(10, 0);
+		w.add_roof(2, 42, 2);
+		w.add_checkpoint(5);
+		w.add_robot(12, 18);
+		w.add_robot(24, 32);
+		w.add_coin(21);
+		w.add_platform(0, 6);
+		w.add_roof(2, 34, 8);
+		w.add_checkpoint(5);
+		w.add_pipe(13, 1);
+		w.add_pipe(23);
+		w.add_coin(18, 2);
+		w.add_roof(4, 14, 5);
+		w.add_roof(4, 14, 2);
+		w.add_coin(7, 2);
+		w.add_platform(9, -2);
+		w.add_roof(2, 46, 0);
+		w.add_checkpoint(5);
+		w.add_robot(12, 19);
+		w.add_pipe(27, 0.8);
+		w.add_robot(33, 38);
+	}
+	w.start();
+	return w;
+}
+
+string format_time(double seconds) {
+	int minutes = int(seconds / 60);
+	double rest = round(seconds - minutes * 60, 2);
+	return (minutes > 0 ? minutes + (minutes == 1 ? " minute " : " minutes ") : "") + rest + " seconds";
+}
+
+string count_of(int number, string word) {
+	return number + " " + word + (number == 1 ? "" : "s");
+}
+
+// What the player has achieved, as a JSON file.
+
+class progress {
+	json_object data; // One object for each finished level, with the entries time and coins.
+
+	void load(string text) {
+		try {
+			json_object@ loaded = parse_json(text);
+			if (@loaded != null) {
+				data = loaded;
+			}
+		} catch {} // A damaged file is the same as none.
+	}
+
+	// Returns -1 if the level hasn't been finished yet.
+	double get_value(string level_name, string kind) {
+		json_object@ entry = data.is_object(level_name) ? data.get_object(level_name) : null;
+		if (@entry == null or !entry.exists(kind)) {
+			return -1;
+		}
+		return double(entry[kind]);
+	}
+
+	// The first level can always be played, every other one when the one before it has been finished.
+	bool is_open(int number) {
+		return number == 0 or get_value(level_names[number - 1], "time") > 0;
+	}
+
+	// Remembers the result of a finished level. Returns true if the time is a new record.
+	bool add_result(string level_name, double time, int coins) {
+		double old_time = get_value(level_name, "time");
+		double old_coins = get_value(level_name, "coins");
+		bool record = old_time <= 0 or time < old_time;
+		json_object entry;
+		entry.set("time", record ? time : old_time);
+		entry.set("coins", coins > old_coins ? double(coins) : old_coins);
+		data.set(level_name, entry);
+		return record;
+	}
+
+	string describe(int number) {
+		string name = level_names[number];
+		if (!is_open(number)) {
+			return name + ": locked.";
+		}
+		double time = get_value(name, "time");
+		if (time <= 0) {
+			return name + ": not finished yet.";
+		}
+		return name + ": best time " + format_time(time) + ", " + count_of(int(get_value(name, "coins")), "coin") + ".";
+	}
+}
+
+// The interface. Everything from here on needs a window.
+
+progress saved;
+sound@ step_sound, metal_step_sound, jump_sound, land_sound, metal_land_sound, edge_sound, wait_sound, left_bell, right_bell;
+sound@ robot_near_sound, stomp_sound, click_sound, pickup_sound, checkpoint_sound, fall_sound, hurt_sound, burn_sound, win_sound;
+// The loops of the level that is being played, in the same order as the things in the world.
+sound@[] wind_loops, platform_loops, coin_loops, robot_loops, pipe_loops;
+sound@ goal_loop;
+
+// Short notes, given as frequencies, that follow each other. 0 is a pause.
+sound@ create_sound(double[]@ frequencies, int length, int waveform, double volume) {
+	tone_synth synth;
+	synth.waveform_type = waveform; // 1 sawtooth, 2 square, 3 sine, 4 triangle.
+	synth.volume = volume;
+	synth.allow_silent_output = true;
+	synth.set_edge_fades(2, length / 2);
+	for (uint i = 0; i < frequencies.length(); i++) {
+		if (frequencies[i] > 0) {
+			synth.freq_ms(frequencies[i], length);
+		}
+		synth.rest_ms(length);
+	}
+	return synth.write_wave_sound();
+}
+
+// Noise is made of random samples. Each is mixed with the one before, and the more of that one remains, the duller it gets.
+// It swells and fades within the given time, so it can be looped without a click.
+sound@ create_noise(double seconds, double dullness, double volume) {
+	float[] samples(int(44100 * seconds));
+	double last = 0;
+	for (uint i = 0; i < samples.length(); i++) {
+		last = last * dullness + (random_float() * 2 - 1) * (1 - dullness);
+		samples[i] = last * volume * (0.2 + 0.8 * sin(3.14159 * i / samples.length()));
+	}
+	sound s;
+	if (!s.load_pcm(samples, 44100, 1)) {
+		return null;
+	}
+	return s;
+}
+
+void create_sounds() {
+	@step_sound = create_sound({140}, 50, 4, -8);
+	@metal_step_sound = create_sound({420, 610}, 35, 4, -14);
+	@jump_sound = create_sound({300, 400, 550}, 40, 4, -8);
+	@land_sound = create_sound({120, 80}, 50, 4, -4);
+	@metal_land_sound = create_sound({330, 500, 330}, 50, 4, -8);
+	@edge_sound = create_sound({1000, 1000}, 30, 2, -14);
+	@wait_sound = create_sound({500, 0, 500, 0, 500}, 40, 2, -12);
+	@left_bell = create_sound({440, 330}, 160, 3, -4);
+	@right_bell = create_sound({660, 880}, 160, 3, -4);
+	@robot_near_sound = create_sound({250, 350, 250, 350}, 30, 1, -8);
+	@stomp_sound = create_sound({500, 250, 120}, 60, 1, -6);
+	@click_sound = create_sound({1800, 1400}, 15, 2, -12);
+	@pickup_sound = create_sound({1047, 1319, 1568}, 60, 3, -8);
+	@checkpoint_sound = create_sound({523, 659, 523, 784}, 90, 4, -6);
+	@fall_sound = create_sound({700, 600, 500, 400, 300, 200, 100}, 90, 3, -8);
+	@hurt_sound = create_sound({200, 150, 100}, 90, 2, -8);
+	@burn_sound = create_noise(0.7, 0.1, 0.6);
+	@win_sound = create_sound({523, 659, 784, 1047, 784, 1047}, 120, 4, -6);
+}
+
+sound@ create_wind() {
+	return create_noise(2, 0.95, 2);
+}
+
+sound@ create_platform_loop() {
+	return create_sound({110, 0, 116, 0}, 125, 1, -14);
+}
+
+sound@ create_coin_loop() {
+	return create_sound({1319, 1568, 0, 0, 0}, 100, 3, -12);
+}
+
+sound@ create_robot_loop() {
+	return create_sound({150, 0, 180, 0}, 80, 2, -12);
+}
+
+sound@ create_steam_loop() {
+	return create_noise(0.5, 0.1, 0.6);
+}
+
+sound@ create_goal_loop() {
+	return create_sound({523, 659, 784, 0, 0, 0}, 140, 4, -8);
+}
+
+// Gives every thing in the world its own sound.
+void create_loops(world@ w) {
+	for (uint i = 0; i < w.roofs.length(); i++) {
+		platform_loops.insert_last(w.roofs[i].moving ? create_platform_loop() : null);
+		if (i > 0) {
+			wind_loops.insert_last(create_wind());
+		}
+	}
+	for (uint i = 0; i < w.coins.length(); i++) {
+		coin_loops.insert_last(create_coin_loop());
+	}
+	for (uint i = 0; i < w.robots.length(); i++) {
+		robot_loops.insert_last(create_robot_loop());
+	}
+	for (uint i = 0; i < w.pipes.length(); i++) {
+		pipe_loops.insert_last(create_steam_loop());
+	}
+	@goal_loop = create_goal_loop();
+}
+
+// Sounds stop when nothing refers to them any more.
+void remove_loops() {
+	platform_loops.resize(0);
+	wind_loops.resize(0);
+	coin_loops.resize(0);
+	robot_loops.resize(0);
+	pipe_loops.resize(0);
+	@goal_loop = null;
+}
+
+void pause_loops() {
+	sound@[][] all = {platform_loops, wind_loops, coin_loops, robot_loops, pipe_loops, {goal_loop}};
+	for (uint i = 0; i < all.length(); i++) {
+		for (uint n = 0; n < all[i].length(); n++) {
+			update_loop(all[i][n], 0, -100, 100);
+		}
+	}
+}
+
+// Left and right are heard as such. The distance makes a sound quieter, and what is higher than the player has a higher pitch.
+double pan_of(world@ w, double x) {
+	return clamp((x - w.x) / 6, -1.0, 1.0);
+}
+
+double volume_of(world@ w, double x) {
+	return -abs(x - w.x) * 1.3;
+}
+
+double pitch_of(world@ w, double y) {
+	return clamp(100 + (y - w.y) * 8, 50.0, 200.0);
+}
+
+// Plays a sound once. The pan goes from -1 to 1.
+void play_at(sound@ s, double pan = 0, double volume = 0, double pitch = 100) {
+	if (@s != null and volume > -40) {
+		s.stop();
+		s.pan = pan * 30;
+		s.volume = volume;
+		s.pitch = pitch;
+		s.play();
+	}
+}
+
+// Changes a looping sound, and starts or stops it if necessary. Volumes are in decibels.
+void update_loop(sound@ s, double pan, double volume, double pitch) {
+	if (@s == null) {
+		return;
+	}
+	if (volume < -40) {
+		if (s.playing) {
+			s.stop();
+		}
+		return;
+	}
+	s.pan = pan * 30;
+	s.volume = volume;
+	s.pitch = pitch;
+	if (!s.playing) {
+		s.play_looped();
+	}
+}
+
+void update_thing(world@ w, sound@ s, double x, double y, double volume, bool heard = true) {
+	update_loop(s, pan_of(w, x), heard ? volume + volume_of(w, x) : -100, pitch_of(w, y));
+}
+
+void update_sounds(world@ w) {
+	for (uint i = 0; i < w.roofs.length(); i++) {
+		roof@ r = w.roofs[i];
+		update_thing(w, platform_loops[i], r.middle, r.height, -4);
+		if (i > 0) { // The wind blows in the middle of the gap to the roof before.
+			roof@ before = w.roofs[i - 1];
+			update_thing(w, wind_loops[i - 1], (before.right + r.left) / 2, w.y, -8);
+		}
+	}
+	for (uint i = 0; i < w.coins.length(); i++) {
+		update_thing(w, coin_loops[i], w.coins[i].x, w.coins[i].y, -10, !w.coins[i].taken);
+	}
+	for (uint i = 0; i < w.robots.length(); i++) {
+		update_thing(w, robot_loops[i], w.robots[i].x, w.robots[i].y, -4, !w.robots[i].destroyed);
+	}
+	for (uint i = 0; i < w.pipes.length(); i++) { // Between two bursts a pipe only whispers.
+		update_thing(w, pipe_loops[i], w.pipes[i].x, w.pipes[i].y, w.pipes[i].blowing ? -2 : -18);
+	}
+	update_thing(w, goal_loop, w.goal_x, w.goal_y, -4);
+}
+
+// The sound for an event, or null if only words belong to it.
+sound@ sound_of(game_event@ e) {
+	switch (e.kind) {
+		case STEP: return e.value > 0 ? metal_step_sound : step_sound;
+		case JUMPED: return jump_sound;
+		case LANDED: return e.value > 0 ? metal_land_sound : land_sound;
+		case EDGE_JUMP: return edge_sound;
+		case EDGE_WAIT: return wait_sound;
+		case PLATFORM_LEFT: return left_bell;
+		case PLATFORM_RIGHT: return right_bell;
+		case ROBOT_NEAR: return robot_near_sound;
+		case ROBOT_DESTROYED: return stomp_sound;
+		case STEAM_SOON: return click_sound;
+		case COIN_TAKEN: return pickup_sound;
+		case CHECKPOINT_REACHED: return checkpoint_sound;
+		case FELL: return fall_sound;
+		case HURT: return hurt_sound;
+		case BURNT: return burn_sound;
+		case GOAL_REACHED: return win_sound;
+	}
+	return null;
+}
+
+void tell_events(world@ w) {
+	for (uint i = 0; i < w.events.length(); i++) {
+		game_event@ e = w.events[i];
+		string reason = e.kind == FELL ? "You fell. " : e.kind == HURT ? "A robot got you. " : e.kind == BURNT ? "The steam burnt you. " : "";
+		if (e.kind == STEP or e.kind == JUMPED or e.kind == LANDED) {
+			play_at(sound_of(e), 0, 0, clamp(100 + e.y * 6, 50.0, 200.0)); // The player's own sounds tell how high the roof is.
+		} else if (e.kind == EDGE_JUMP) {
+			play_at(sound_of(e), 0, 0, 100 + e.value * 15); // Higher if the next roof is higher.
+		} else if (!reason.empty() or e.kind == GOAL_REACHED) {
+			play_at(sound_of(e)); // The player is somewhere else already.
+		} else {
+			play_at(sound_of(e), pan_of(w, e.x), volume_of(w, e.x));
+		}
+		if (!reason.empty() and w.lives > 0) {
+			speak(reason + (w.lives == 1 ? "This is your last life." : w.lives + " lives left."));
+		} else if (e.kind == CHECKPOINT_REACHED) {
+			speak("Checkpoint.", false);
+		}
+	}
+	w.events.resize(0);
+}
+
+void read_questions(world@ w) {
+	if (key_pressed(KEY_S)) {
+		speak((w.lives == 1 ? "1 life" : w.lives + " lives") + ", " + w.coins_taken + " of " + count_of(w.coins.length(), "coin") + ", " + int(w.x * 100 / w.length) + " percent of the way.");
+	}
+	if (key_pressed(KEY_D)) {
+		speak(w.describe_ahead());
+	}
+	if (key_pressed(KEY_T)) {
+		speak(format_time(w.time));
+	}
+}
+
+// Returns false if the player gave up.
+bool play_world(world@ w) {
+	timer clock;
+	double time_to_simulate = 0;
+	while (!w.finished) {
+		wait(5);
+		if (key_pressed(KEY_ESCAPE)) {
+			return false;
+		}
+		if (key_pressed(KEY_P)) {
+			pause_loops();
+			show_message("Paused.");
+			clock.restart(); // The time in the menu doesn't count.
+		}
+		w.direction = (key_down(KEY_RIGHT) ? 1 : 0) - (key_down(KEY_LEFT) ? 1 : 0);
+		if (key_pressed(KEY_SPACE) or key_pressed(KEY_UP)) {
+			w.press_jump();
+		}
+		read_questions(w);
+		time_to_simulate += clock.elapsed / 1000.0;
+		clock.restart();
+		if (time_to_simulate > 0.2) {
+			time_to_simulate = 0.2; // Don't try to catch up after a long delay.
+		}
+		while (time_to_simulate >= step_time) {
+			time_to_simulate -= step_time;
+			w.step();
+		}
+		tell_events(w);
+		update_sounds(w);
+	}
+	return true;
+}
+
+string progress_file() {
+	return DIRECTORY_PREFERENCES("NVGT Tutorials", "Rooftop Run") + "progress.json";
+}
+
+// Plays a level, and what the player chooses after it.
+void start_level(int number) {
+	while (true) {
+		world@ w = create_level(number);
+		speak("Level " + (number + 1) + ", " + w.name + ".");
+		create_loops(w);
+		bool ended = play_world(w);
+		remove_loops();
+		if (!ended) {
+			speak("You give up.");
+			return;
+		}
+		string text = "Game over. You came " + int(w.x * 100 / w.length) + " percent of the way.";
+		if (w.won) {
+			text = "You made it! Your time is " + format_time(w.time) + ", and you found " + w.coins_taken + " of " + count_of(w.coins.length(), "coin") + ". ";
+			if (saved.add_result(w.name, w.time, w.coins_taken)) {
+				text += "That is your best time in this level. ";
+			}
+			if (!file_put_contents(progress_file(), saved.data.stringify(4))) {
+				text += "Your progress could not be saved. ";
+			}
+			if (number == int(level_names.length()) - 1) {
+				text += "This was the last level. Can you find all coins, or be faster?";
+			}
+		}
+		menu m;
+		m.intro_text = text;
+		m.focus_first_item = true;
+		if (w.won and number < int(level_names.length()) - 1) {
+			m.add_item("Next level", "next");
+		}
+		m.add_item(w.won ? "Play this level again" : "Try again", "again");
+		m.add_item("Main menu", "menu");
+		m.run();
+		if (m.selected_item_id == "next") {
+			number++;
+		} else if (m.selected_item_id != "again") {
+			return;
+		}
+	}
+}
+
+void choose_level() {
+	menu m;
+	m.intro_text = "Which level?";
+	for (uint i = 0; i < level_names.length(); i++) {
+		m.add_item("Level " + (i + 1) + ", " + saved.describe(i), "" + i);
+	}
+	while (m.run() >= 0) {
+		if (saved.is_open(m.selected_item)) {
+			start_level(m.selected_item);
+			return;
+		}
+		speak("Finish the level before this one first.");
+		m.intro_text = "";
+	}
+}
+
+// The first level that hasn't been finished, or the last one.
+int next_level() {
+	for (uint i = 0; i < level_names.length(); i++) {
+		if (saved.get_value(level_names[i], "time") <= 0) {
+			return i;
+		}
+	}
+	return level_names.length() - 1;
+}
+
+// Shows a text until the player presses enter.
+void show_message(string text) {
+	menu m;
+	m.intro_text = text;
+	m.focus_first_item = true;
+	m.add_item("Continue");
+	m.run();
+}
+
+// Lets the player listen to the sounds before the first run.
+void show_sounds() {
+	string[] names = {"An edge, jump now", "The same, and the next roof is higher", "An edge with a moving platform, stop",
+		"The platform is at its left end, or the lift at the bottom: jump on", "The platform is at its right end, or the lift at the top: jump off",
+		"A step on a roof", "A step on a moving platform", "You land on a roof", "You land on a moving platform",
+		"A robot is close, jump", "You destroy a robot", "The steam comes in a moment", "You pick up a coin", "A checkpoint",
+		"The wind in a gap", "A moving platform", "A coin", "A robot", "Steam", "The goal"};
+	sound@[] sounds = {edge_sound, edge_sound, wait_sound, left_bell, right_bell, step_sound, metal_step_sound, land_sound, metal_land_sound,
+		robot_near_sound, stomp_sound, click_sound, pickup_sound, checkpoint_sound,
+		create_wind(), create_platform_loop(), create_coin_loop(), create_robot_loop(), create_steam_loop(), create_goal_loop()};
+	menu m;
+	m.intro_text = "Press enter to hear a sound, and escape to go back.";
+	m.add_items(names);
+	while (m.run() >= 0) {
+		int choice = m.selected_item;
+		play_at(sounds[choice], 0, 0, choice == 1 ? 130 : 100);
+	}
+}
+
+const string instructions = "Run across the roofs to the melody at the far right. Left and right arrow run, space or up arrow jumps. "
+	+ "Wind blows in the gaps between the roofs. Two quick beeps tell you that an edge is close: jump at once, and keep running. If the beeps are higher than usual, so is the next roof. "
+	+ "Three low beeps mean that a moving platform or a lift comes next: let go of the arrow. It hums as it moves. When a falling bell sounds, it is there: jump on, and stop again. When a rising bell sounds, it has reached the other side: jump off. "
+	+ "Robots rattle. When you hear a short alarm, one is close: jump over it, or land on top of it to destroy it. "
+	+ "Pipes blow hot steam, and you can't jump over it. Stop in front of the hiss, and run when it ends. A click warns you before it starts again. "
+	+ "Whatever is higher than you has a higher pitch. Coins ring, and some of them can only be reached with a jump. "
+	+ "You have five lives in each level. After losing one, you continue at the last checkpoint. "
+	+ "During the game, D describes what is ahead, S tells your lives, coins and position, and T the time. P pauses, escape gives up.";
+
+void main() {
+	if (ARGS.length() > 1 and ARGS[1] == "test") {
+		run_tests();
+		return;
+	}
+	show_window("Rooftop Run");
+	create_sounds();
+	if (file_exists(progress_file())) {
+		saved.load(file_get_contents(progress_file()));
+	}
+	speak("Welcome to Rooftop Run.");
+	while (true) {
+		menu m;
+		m.intro_text = "Main menu";
+		m.intro_interrupt = false;
+		m.wrap = true;
+		m.add_item("Play level " + (next_level() + 1) + ", " + level_names[next_level()], "play");
+		m.add_item("Choose a level", "choose");
+		m.add_item("Best times", "times");
+		m.add_item("Learn the sounds", "sounds");
+		m.add_item("Instructions", "help");
+		m.add_item("Exit", "exit");
+		m.run();
+		string choice = m.selected_item_id;
+		if (choice == "play") {
+			start_level(next_level());
+		} else if (choice == "choose") {
+			choose_level();
+		} else if (choice == "times") {
+			string text;
+			for (uint i = 0; i < level_names.length(); i++) {
+				text += saved.describe(i) + " ";
+			}
+			show_message(text);
+		} else if (choice == "sounds") {
+			show_sounds();
+		} else if (choice == "help") {
+			show_message(instructions);
+		} else {
+			break;
+		}
+	}
+}
+
+// Tests. They play whole levels, without a window and without a sound.
+
+int failures = 0;
+
+void check(bool passed, string what) {
+	if (!passed) {
+		failures++;
+		println("FAILED: " + what);
+	}
+}
+
+class heard_event {
+	game_event@ e;
+	double time; // When the player reacts to it.
+
+	heard_event(game_event@ e, double time) {
+		@this.e = e;
+		this.time = time;
+	}
+}
+
+// A player with only the information that can be heard. It knows neither the level nor its own position,
+// only from which side a sound comes and how loud it is, and it needs time to react.
+class ear_player {
+	double reaction;
+	heard_event@[] heard;
+	bool waiting = false; // For the bell of a platform.
+	bool on_platform = false;
+	double steam_over = -1; // Until when it is safe to run past a pipe.
+	double pipe_distance = 100; // As heard a moment ago.
+	double next_pipe_distance = 100;
+	int steps = 0;
+
+	ear_player(double reaction) {
+		this.reaction = reaction;
+	}
+
+	void play(world@ w) {
+		for (uint i = 0; i < w.events.length(); i++) {
+			heard.insert_last(heard_event(w.events[i], w.time + reaction));
+		}
+		w.events.resize(0);
+		while (heard.length() > 0 and heard[0].time <= w.time) {
+			react(w, heard[0].e);
+			heard.remove_at(0);
+		}
+		// Is there a pipe ahead? What was heard some time ago is what counts now.
+		if (steps++ % int(reaction / step_time) == 0) {
+			pipe_distance = next_pipe_distance;
+			next_pipe_distance = 100;
+			for (uint i = 0; i < w.pipes.length(); i++) {
+				double distance = w.pipes[i].x - w.x;
+				if (distance > 0 and distance < next_pipe_distance) {
+					next_pipe_distance = distance;
+				}
+			}
+		}
+		bool pipe_ahead = pipe_distance < 5.5 and w.time > steam_over;
+		w.direction = waiting or pipe_ahead ? 0 : 1;
+	}
+
+	private void react(world@ w, game_event@ e) {
+		double side = pan_of(w, e.x);
+		double volume = volume_of(w, e.x);
+		if (e.kind == EDGE_JUMP) {
+			w.press_jump();
+		} else if (e.kind == EDGE_WAIT) {
+			waiting = true;
+		} else if (e.kind == LANDED) {
+			on_platform = e.value > 0; // Metal sounds different.
+			waiting = false;
+		} else if ((e.kind == PLATFORM_LEFT and !on_platform or e.kind == PLATFORM_RIGHT and on_platform) and waiting and volume > -15) {
+			waiting = false;
+			w.press_jump();
+		} else if (e.kind == ROBOT_NEAR and side > 0) {
+			w.press_jump();
+		} else if (e.kind == STEAM_OFF and side > 0 and volume > -9) {
+			steam_over = w.time + 1.1;
+		} else if (e.kind == FELL or e.kind == HURT or e.kind == BURNT) {
+			waiting = on_platform = false;
+		}
+	}
+}
+
+// Plays a level until its end, or for at most five minutes.
+world@ simulate(int number, double reaction) {
+	world@ w = create_level(number);
+	ear_player ears(reaction);
+	while (!w.finished and w.time < 300) {
+		ears.play(w);
+		w.step();
+		check(w.x >= 0 and w.x <= w.length and (@w.ground == null or w.ground.is_below(w.x) and w.y == w.ground.height), "the player stays in the world");
+	}
+	println(w.name + ", reaction " + reaction + ": " + (w.won ? "finished" : "not finished") + " in " + format_time(w.time) + ", " + w.lives + " lives, " + w.coins_taken + " of " + w.coins.length() + " coins");
+	return w;
+}
+
+// Runs to the right without listening. If jumping is true, it also jumps all the time.
+world@ simulate_deaf(int number, bool jumping) {
+	world@ w = create_level(number);
+	while (!w.finished and w.time < 300) {
+		w.direction = 1;
+		if (jumping) {
+			w.press_jump();
+		}
+		w.step();
+		w.events.resize(0);
+	}
+	return w;
+}
+
+int count_events(world@ w, game_event_kind kind) {
+	int count = 0;
+	for (uint i = 0; i < w.events.length(); i++) {
+		if (w.events[i].kind == kind) {
+			count++;
+		}
+	}
+	return count;
+}
+
+void run_steps(world@ w, double seconds, int direction = 0) {
+	w.direction = direction;
+	for (int i = 0; i < int(round(seconds / step_time, 0)); i++) {
+		w.step();
+	}
+}
+
+void run_tests() {
+	// A jump.
+	world w;
+	w.add_roof(0, 30, 0);
+	w.add_coin(1, 2);
+	w.add_roof(3, 30, 0);
+	w.start();
+	w.press_jump();
+	double highest = 0;
+	for (int i = 0; i < 100; i++) {
+		w.step();
+		highest = w.y > highest ? w.y : highest;
+	}
+	check(highest > 2.7 and highest < 2.9 and w.y == 0 and @w.ground != null, "the height of a jump");
+	check(w.coins_taken == 1, "a coin in the air");
+	check(count_events(w, JUMPED) == 1 and count_events(w, LANDED) == 1, "a jump and a landing are heard once");
+	run_steps(w, 1, -1);
+	check(w.x == 0 and w.lives == initial_lives and count_events(w, EDGE_JUMP) == 0, "there is a wall at the left end");
+	w.x = 29.9;
+	run_steps(w, 0.08, 1);
+	check(@w.ground == null, "running over the edge");
+	w.press_jump();
+	run_steps(w, 0.01, 1);
+	check(w.vertical_speed > 0, "a jump that comes a little late");
+	run_steps(w, 1, 1);
+	check(@w.ground == @w.roofs[1], "it still reaches the next roof");
+	w.x = 31.5;
+	@w.ground = null;
+	run_steps(w, 1.2);
+	check(w.lives == initial_lives - 1 and w.x == 1, "falling costs a life");
+
+	// A robot.
+	world r;
+	r.add_roof(0, 40, 0);
+	r.add_checkpoint(5);
+	r.add_robot(10, 20);
+	r.start();
+	run_steps(r, 1, 1);
+	check(r.checkpoints[0].reached, "the checkpoint");
+	r.x = 15;
+	run_steps(r, 6);
+	check(r.lives == initial_lives - 1 and r.x == 5 and count_events(r, HURT) == 1, "a robot takes a life, and the player is back at the checkpoint");
+	r.x = r.robots[0].x;
+	r.y = 2;
+	r.vertical_speed = 0;
+	@r.ground = null;
+	run_steps(r, 1);
+	check(r.robots[0].destroyed and r.lives == initial_lives - 1, "landing on a robot destroys it");
+
+	// A lift, which must not lose anybody who is standing or jumping on it.
+	world l;
+	l.add_roof(0, 10, 0);
+	l.add_platform(0, 5);
+	l.add_roof(2, 10, 5);
+	l.start();
+	l.x = l.roofs[1].middle;
+	@l.ground = l.roofs[1];
+	double lift_top = 0;
+	for (int i = 0; i < 2000; i++) {
+		if (i % 130 == 0) {
+			l.press_jump();
+		}
+		l.step();
+		lift_top = l.y > lift_top ? l.y : lift_top;
+	}
+	check(l.lives == initial_lives and lift_top > 5, "the lift carries the player");
+	check(count_events(l, PLATFORM_LEFT) > 1 and count_events(l, PLATFORM_RIGHT) > 1, "the bells of the lift");
+
+	// Steam.
+	world s;
+	s.add_roof(0, 20, 0);
+	s.add_pipe(1);
+	s.start();
+	run_steps(s, steam_off - 0.05);
+	check(s.lives == initial_lives and count_events(s, STEAM_SOON) == 1, "a click comes before the steam");
+	run_steps(s, 0.1);
+	check(s.lives == initial_lives - 1, "steam burns");
+
+	// Every level can be finished by listening, and not without.
+	for (uint i = 0; i < level_names.length(); i++) {
+		world@ level = create_level(i);
+		for (uint c = 0; c < level.coins.length(); c++) {
+			bool reachable = false;
+			for (uint n = 0; n < level.roofs.length(); n++) {
+				double above = level.coins[c].y - level.roofs[n].height;
+				reachable = reachable or !level.roofs[n].moving and level.roofs[n].is_below(level.coins[c].x) and above >= 0 and above < 3.5;
+			}
+			check(reachable, level.name + ": every coin can be reached");
+		}
+		double[] reactions = {0.15, 0.2, 0.25, 0.3};
+		for (uint n = 0; n < reactions.length(); n++) {
+			world@ played = simulate(i, reactions[n]);
+			check(played.won and played.lives >= 3, played.name + " can be finished by ear");
+		}
+		check(!simulate_deaf(i, false).won and !simulate_deaf(i, true).won, level.name + " can't be finished without listening");
+	}
+
+	check(create_level(1).describe_ahead() == "Robot in 23. Edge in 31, then a roof at the same height.", "a description with a robot");
+	check(create_level(3).describe_ahead() == "Steam pipe in 14. Edge in 29, then a roof at the same height.", "a description with a pipe");
+
+	// Progress.
+	progress p;
+	check(p.is_open(0) and !p.is_open(1), "the levels are opened one after the other");
+	check(p.add_result(level_names[0], 60.5, 3) and !p.add_result(level_names[0], 70, 5) and p.add_result(level_names[0], 50.25, 1), "only better times count");
+	progress loaded;
+	loaded.load(p.data.stringify(4));
+	check(loaded.get_value(level_names[0], "time") == 50.25 and loaded.get_value(level_names[0], "coins") == 5 and loaded.is_open(1) and !loaded.is_open(2), "progress is saved");
+	loaded.load("{ damaged");
+	loaded.load("[1, 2]");
+	check(loaded.is_open(1), "a damaged file does no harm");
+	check(format_time(75.5) == "1 minute 15.5 seconds", "times are readable");
+
+	println(failures == 0 ? "All tests passed." : failures + " checks failed.");
+}

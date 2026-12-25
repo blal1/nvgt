@@ -2,6 +2,8 @@
 
 In a side scroller, the player runs along a line from left to right, jumps over gaps and lands on platforms. This tutorial builds one from the ground up. You should know the language and have written a small game before, such as Windows Attack from the Game Programming in Practice series.
 
+The folder `extra/samples` of the NVGT source repository contains a larger version of the game, as `platformer.nvgt`. It has five levels, needs no sound files, and section 9 explains what is different in it. You can play it before you read on.
+
 ## 1. The Game
 
 The player runs across the roofs of a city. Between the roofs there are gaps, and some roofs are higher than others. Robots patrol up and down. Touching one costs a life, but jumping on top of one destroys it. Coins are waiting along the way, and a melody marks the goal at the far right.
@@ -700,10 +702,43 @@ A few remarks on parts we haven't talked about:
 * Loops that remove something from an array run from the end to the beginning. Otherwise, the element after the removed one would be skipped.
 * `silence` empties the arrays. When nothing refers to a thing any more, it is destroyed together with its sound.
 
-## 9. Exercises
+## 9. The Larger Version
+
+The program `platformer.nvgt` in `extra/samples` is built on the same rules, but it is a whole game. It has a menu, instructions, a list of its sounds to listen to, five levels that open one after the other, moving platforms and lifts, steam pipes, checkpoints, and a file with the best times. These are the ideas that you won't find in the program above.
+
+### The rules know nothing about sounds
+
+In our program, `lose_life` speaks and `jump` plays a sound. In the larger one, the class `world` only puts an event into a list, such as `LANDED` or `ROBOT_NEAR`, with the place where it happened. Another part of the program reads this list and plays the sounds. That is more work at first, but the rules can now run without a window and without a sound, which makes the test at the end of this section possible.
+
+### Platforms that move
+
+A moving platform waits for a moment at each end of its way. When it arrives on the left, or a lift arrives at the bottom, a falling bell sounds, and that is the moment to jump on. A rising bell on the other side means that it is time to jump off. So nobody has to guess distances by the hum of the platform. The warning at an edge is another one, too, if a moving platform is involved. It means stop, and not jump.
+
+The function `fly` has to consider that the height of the platform changes as well. The player has landed if they were above the old height of the platform and aren't above its new one:
+
+```NVGT
+if (r.is_below(x) and old_y >= r.old_height and y <= r.height)
+```
+
+### Forgiving the player
+
+A player who hears a warning needs about a quarter of a second to press a key. The larger game warns earlier than ours, at 2.2 units instead of 1.5, and it is generous in two more ways that the player doesn't notice:
+
+* A jump still works for 0.12 seconds after the player has run over an edge.
+* If the player presses the jump key up to 0.12 seconds before landing, the jump is made as soon as they land.
+
+After losing a life, the player can't be hurt for two seconds, and continues at the last checkpoint.
+
+### A test that plays by ear
+
+`nvgt platformer.nvgt -- test` plays all levels in a few seconds. The class `ear_player` knows neither the level nor its own position. It reacts to the warnings and bells, and hears from which side a pipe hisses and how loud it is. It also reacts late, from 0.15 to 0.3 seconds after each sound. If it can't finish a level, a sound is missing, comes too late, or the level is unfair. Another test runs to the right without listening, and must fail.
+
+Whenever you change a level or a number, run this test. It finds a gap that is too wide at once, while you might need an hour to find out whether the gap or your own timing is to blame.
+
+## 10. Exercises
 
 1. **Tuning:** Change `gravity` and `jump_speed`, and work out how far the player can jump now. Which gaps would become impossible?
 2. **Shorter jumps:** Let the player control the height of the jump. If the jump key is released on the way up, reduce `vertical_speed`.
-3. **Moving platforms:** Create a class that inherits from `platform` and moves back and forth. The player has to move along with it while standing on it. How will they hear it coming?
+3. **Moving platforms:** Create a class that inherits from `platform` and moves back and forth. The player has to move along with it while standing on it. How will they hear it coming? The class `roof` of the larger version is one solution.
 4. **More levels:** Let `create_level` take the number of the level. Reaching the goal leads to the next one.
 5. **A level file:** Store levels in text files, with one element per line, such as `platform 0 20 0`. Then you can build levels without changing the program.
