@@ -732,6 +732,7 @@ std::string joystick_power_info::get_state_name() const {
 }
 
 std::string joystick_power_info::to_string() const {
+	if (percentage < 0) return get_state_name(); // Unknown.
 	return get_state_name() + " (" + std::to_string(percentage) + "%)";
 }
 

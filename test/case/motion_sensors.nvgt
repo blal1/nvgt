@@ -39,3 +39,9 @@ void test_joystick_motion_sensors() {
 	assert(!pad.is_motion_sensor_enabled(MOTION_SENSOR_GYROSCOPE));
 	assert(pad.get_motion(MOTION_SENSOR_GYROSCOPE) == vector(0, 0, 0));
 }
+
+void test_joystick_power_info_unknown() { // An unknown percentage was once shown as (-1%).
+	joystick_power_info unknown(0, -1), known(1, 50);
+	assert(unknown.to_string().find("%") < 0 and !unknown.to_string().empty(), unknown.to_string());
+	assert(known.to_string().find(" (50%)") > 0, known.to_string());
+}
