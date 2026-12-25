@@ -1,5 +1,6 @@
 #include "debugger.h"
 #include "scripthelper.h" // ExecuteString
+#include "../../src/nvgt_angelscript.h" // script_message_scope
 #include <iostream>  // cout
 #include <sstream>   // stringstream
 #include <stdlib.h>  // atoi
@@ -605,12 +606,12 @@ bool CDebugger::InterpretCommand(const string &cmd, asIScriptContext *ctx)
 			}
 			asIScriptModule* mod = ctx && ctx->GetFunction()? ctx->GetFunction()->GetModule() : nullptr;
 			asIScriptContext* execCtx = GetEngine()->RequestContext();
-			GetEngine()->SetMessageCallback(asFUNCTION(DebuggerMessageCallback), nullptr, asCALL_CDECL);
+			script_message_scope messages(DebuggerMessageCallback, nullptr);
 			DebugAction lastDebugAction = m_action;
 			m_action = CONTINUE;
 			int r = ExecuteString(GetEngine(), statement.c_str(), ref, typeId, mod, execCtx);
 			m_action = lastDebugAction;
-			GetEngine()->ClearMessageCallback();
+			messages.end();
 			if (r == asEXECUTION_FINISHED)
 			{
 				Output(ToString(ref, typeId, 0, GetEngine()) + "\n");

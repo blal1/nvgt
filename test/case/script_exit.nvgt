@@ -55,6 +55,15 @@ void test_exit_in_globals() { // on_exit() isn't called, because the variables i
 	script_exit_check("preglobals", code + "int g = leave(4);\nbool preglobals() { exit(3); return true; }\nvoid main() { print(\"wrong;\"); }", 3, "");
 	script_exit_check("preglobals_uncaught", "bool preglobals() { throw(\"oops\"); return true; }\nvoid main() { print(\"wrong;\"); }", 70, "", "oops");
 }
+void test_messages_after_script_module() { // Angelscript describes why a variable has no value with a message, which was lost once another module had been compiled.
+	string build = "string code() { script_module@ m = script_get_module(\"other\", 2); m.add_section(\"other\", \"%0\"); string[] errors; m.build(errors); return errors.length() > 0 ? \"refused;\" : m.get_bytecode(false); }\n";
+	string end = "int zero = 0; int broken = 1 / zero;\nvoid main() { print(\"wrong;\"); }";
+	script_exit_check("messages", "int n = 1;\n" + end, 70, "", "Failed to initialize global variable 'broken'");
+	script_exit_check("messages_build", build.format("void f() {}") + "int n = code().length();\n" + end, 70, "", "Failed to initialize global variable 'broken'");
+	script_exit_check("messages_failed_build", build.format("void f() { x }") + "int n = code().length();\n" + end, 70, "", "Failed to initialize global variable 'broken'");
+	script_exit_check("messages_bytecode", build.format("void f() {}") + "int load() { bool stripped; return script_get_module(\"third\", 2).set_bytecode(code(), stripped); }\nint n = load();\n" + end, 70, "", "Failed to initialize global variable 'broken'");
+	script_exit_check("messages_call", "void f() {}\nint call() { script_get_module(\"nvgt_game\").get_function_by_name(\"f\").call(null); return 1; }\nint n = call();\n" + end, 70, "", "Failed to initialize global variable 'broken'");
+}
 void test_exception_in_thread() {
 	string bad = "void bad(dictionary@ args) { throw(\"oops\"); }\n";
 	script_exit_check("thread_uncaught", bad + "void main() { thread t; t.start(bad); while (true) wait(5); }", 70, "on_exit;", "oops");

@@ -1525,23 +1525,18 @@ public:
 			if (code.find(';') == string::npos) attempts = {"nvgt_debug_result(@(" + expression + "\n));", "nvgt_debug_result((" + expression + "\n));"}; // The first keeps the identity of objects, but only works for those with handles.
 			attempts.push_back(expression + "\n;");
 		}
-		asSFuncPtr callback;
-		void* callback_object = nullptr;
-		asDWORD convention = 0;
-		const bool had_callback = GetEngine()->GetMessageCallback(&callback, &callback_object, &convention) >= 0;
 		const string space = mod->GetDefaultNamespace();
 		mod->SetDefaultNamespace(func->GetNamespace() ? func->GetNamespace() : "");
 		message_collector messages;
+		script_message_scope scope(collect_message, &messages);
 		for (const string& attempt : attempts) {
 			messages.first.clear();
-			GetEngine()->SetMessageCallback(asFUNCTION(collect_message), &messages, asCALL_CDECL);
 			const int r = mod->CompileFunction("debugger", ("void nvgt_debug_code(" + parameters + ") { " + attempt + " }").c_str(), 0, 0, &result->func);
 			if (r >= 0) break;
 			if (r == asBUILD_IN_PROGRESS) messages.first = "The script is compiling other code at the moment";
 		}
 		mod->SetDefaultNamespace(space.c_str());
-		if (had_callback) GetEngine()->SetMessageCallback(callback, callback_object, convention);
-		else GetEngine()->ClearMessageCallback();
+		scope.end();
 		if (!result->func) throw debug_error{messages.first.empty() ? "This expression can't be compiled" : messages.first};
 		return result;
 	}

@@ -299,7 +299,20 @@ void ShowAngelscriptMessages() {
 	g_script_messages_err = g_script_messages_warn = g_script_messages_line0 = ""; // Clear out the message buffers such that only new messages will be displayed upon a second call to this function.
 }
 
+static thread_local script_message_scope::message_function* g_thread_message_function = nullptr;
+static thread_local void* g_thread_message_param = nullptr;
+script_message_scope::script_message_scope(message_function* function, void* param) : previous_function(g_thread_message_function), previous_param(g_thread_message_param), active(true) {
+	g_thread_message_function = function;
+	g_thread_message_param = param;
+}
+void script_message_scope::end() {
+	if (!active) return;
+	active = false;
+	g_thread_message_function = previous_function;
+	g_thread_message_param = previous_param;
+}
 void MessageCallback(const asSMessageInfo *msg, void* param) {
+	if (g_thread_message_function) return g_thread_message_function(msg, g_thread_message_param);
 	string type = "ERROR";
 	if (msg->type == asMSGTYPE_WARNING)
 		type = "WARNING";
@@ -1492,7 +1505,7 @@ int script_reload(CScriptArray* errors) {
 	resume_script_threads();
 	if (asIScriptModule* previous = engine->GetModule(g_reloading_module_name, asGM_ONLY_IF_EXISTS)) previous->Discard();
 	g_script_reload_pending = false;
-	engine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
+	script_message_scope messages(script_message_callback, errors);
 	string reason;
 	int result = asERROR;
 	asIScriptModule* mod = nullptr;
@@ -1534,7 +1547,7 @@ int script_reload(CScriptArray* errors) {
 		result = asERROR;
 	}
 	g_pending_plugins.clear();
-	engine->ClearMessageCallback();
+	messages.end();
 	if (result < 0) {
 		if (mod) mod->Discard();
 		return fail(reason, LAST_ERROR_INVALID_DATA);

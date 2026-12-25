@@ -26,6 +26,21 @@ extern std::vector<std::string> g_include_scripts;
 extern int g_callback_mode_cli; // -1 = auto/config, 0 = force legacy main(), 1 = force SDL callbacks
 std::string get_system_namespace(const std::string& system);
 
+// Sends the messages that Angelscript writes on this thread to another function while such an object exists. The message callback of the engine belongs to all threads, so it can't be replaced for this.
+class script_message_scope {
+public:
+	typedef void message_function(const asSMessageInfo* msg, void* param);
+	script_message_scope(message_function* function, void* param);
+	~script_message_scope() { end(); }
+	script_message_scope(const script_message_scope&) = delete;
+	script_message_scope& operator=(const script_message_scope&) = delete;
+	void end(); // Does nothing if called again.
+private:
+	message_function* previous_function;
+	void* previous_param;
+	bool active;
+};
+
 void nvgt_line_callback(asIScriptContext* ctx, void* obj);
 void end_nested_call(asIScriptContext* ctx, bool new_context); // Call this when done with a context used to call a script function from c++, new_context is false if it was the active one with its state pushed.
 bool thread_exception_report(asIScriptContext* ctx); // Reports an exception that wasn't caught in a thread, returning true if thread_exception_end_program() must be called once the thread is done with the script engine.

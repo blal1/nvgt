@@ -410,7 +410,7 @@ CScriptDictionary* script_call(asIScriptFunction* func, asIScriptObject* object,
 	};
 	std::vector<asQWORD> ref_storage(func->GetParamCount(), 0);
 	std::vector<out_param_info> out_params;
-	g_script_engine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
+	script_message_scope messages(script_message_callback, errors);
 	if (max_statement_count == 0 && func->GetModule()) max_statement_count = (int)(uintptr_t)func->GetModule()->GetUserData(SCRIPT_MODULE_STATEMENT_LIMIT_USERDATA); // 0 means use the default of the function's module, whereas a negative value means no limit.
 	script_function_call_data call_data {max_statement_count, 0};
 	asIScriptContext* ACtx = asGetActiveContext();
@@ -563,7 +563,7 @@ CScriptDictionary* script_call(asIScriptFunction* func, asIScriptObject* object,
 			dictionary_set_value_widened(args, "0", ret, ret_type_id);
 	}
 	end_nested_call(ctx, new_context);
-	g_script_engine->ClearMessageCallback();
+	messages.end();
 	if (errors)
 		errors->Release();
 	return args;
@@ -582,7 +582,7 @@ failure:
 		args->Release();
 		args = NULL;
 	}
-	g_script_engine->ClearMessageCallback();
+	messages.end();
 	if (errors)
 		errors->Release();
 	return NULL;
@@ -695,7 +695,7 @@ typedef std::vector<script_module_section> script_module_sections;
 // Removes the code from a module if it uses something that isn't allowed, so that nothing can call it.
 static int script_module_check(asIScriptModule* mod, int result) {
 	if (result < 0 || script_permissions_check(mod)) return result;
-	g_script_engine->ClearMessageCallback();
+	script_message_scope messages(script_message_callback, nullptr);
 	set_last_error(LAST_ERROR_ACCESS_DENIED, "the module " + std::string(mod->GetName()) + " uses something that its permissions don't allow");
 	script_module_bytecode_stream nothing;
 	mod->LoadByteCode(&nothing); // Unlike Build, this also works without the compiler. It fails, but only after it has emptied the module.
@@ -794,11 +794,11 @@ public:
 	int build(CScriptArray* errors) {
 		if (!get_mod())
 			return asNO_MODULE;
-		g_script_engine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
+		script_message_scope messages(script_message_callback, errors);
 		const unsigned int error_count = last_error_count();
 		int result = build_sections(get_mod(), get_mod());
 		debug_adapter_modules_changed();
-		g_script_engine->ClearMessageCallback();
+		messages.end();
 		fail_code(result, error_count, "it can't be compiled");
 		if (errors)
 			errors->Release();
@@ -824,7 +824,7 @@ public:
 		mod->SetAccessMask(mask);
 		script_permissions_copy(old, mod);
 		mod->SetUserData(old->GetUserData(SCRIPT_MODULE_STATEMENT_LIMIT_USERDATA), SCRIPT_MODULE_STATEMENT_LIMIT_USERDATA);
-		g_script_engine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
+		script_message_scope messages(script_message_callback, errors);
 		const unsigned int error_count = last_error_count();
 		result = fail_code(build_sections(old, mod), error_count, "the new code can't be compiled");
 		if (result >= 0) {
@@ -837,7 +837,7 @@ public:
 				g_script_engine->ReturnContext(ctx);
 			}
 		}
-		g_script_engine->ClearMessageCallback();
+		messages.end();
 		if (errors) errors->Release();
 		if (result < 0) {
 			mod->Discard();
@@ -865,13 +865,13 @@ public:
 				errors->Release();
 			return asNO_MODULE;
 		}
-		g_script_engine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
+		script_message_scope messages(script_message_callback, errors);
 		script_module_imports_cleanup(get_mod());
 		script_module_bytecode_stream b(code);
 		const unsigned int error_count = last_error_count();
 		int ret = fail_code(script_module_check(get_mod(), get_mod()->LoadByteCode(&b, release)), error_count, "the bytecode can't be loaded");
 		debug_adapter_modules_changed();
-		g_script_engine->ClearMessageCallback();
+		messages.end();
 		if (errors)
 			errors->Release();
 		return ret;
@@ -882,20 +882,20 @@ public:
 				errors->Release();
 			return asNO_MODULE;
 		}
-		g_script_engine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
+		script_message_scope messages(script_message_callback, errors);
 		asIScriptContext* ctx = g_script_engine->RequestContext();
 		if (!ctx) {
 			std::string err = "ERROR: failed to acquire context";
 			if (errors)
 				errors->InsertLast(&err);
-			g_script_engine->ClearMessageCallback();
+			messages.end();
 			if (errors)
 				errors->Release();
 			return fail(asERROR, LAST_ERROR_UNKNOWN, "failed to acquire context");
 		}
 		const unsigned int error_count = last_error_count();
 		int result = fail_globals(get_mod()->ResetGlobalVars(ctx), error_count);
-		g_script_engine->ClearMessageCallback();
+		messages.end();
 		if (ctx) {
 			ctx->Unprepare();
 			g_script_engine->ReturnContext(ctx);
@@ -925,7 +925,7 @@ public:
 			if (errors) errors->Release();
 			return NULL;
 		}
-		g_script_engine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
+		script_message_scope messages(script_message_callback, errors);
 		asIScriptFunction* out_ptr;
 		const unsigned int error_count = last_error_count();
 		int result = get_mod()->CompileFunction(section_name.c_str(), code.c_str(), line_offset, (add_to_module ? asCOMP_ADD_TO_MODULE : 0), &out_ptr);
@@ -934,7 +934,7 @@ public:
 			out_ptr->Release();
 			result = fail(asERROR, LAST_ERROR_ACCESS_DENIED, "the function uses something that the permissions don't allow");
 		}
-		g_script_engine->ClearMessageCallback();
+		messages.end();
 		if (result < 0) {
 			fail_code(result, error_count, "the function can't be compiled");
 			if (errors) errors->Release();
@@ -948,7 +948,7 @@ public:
 			if (errors) errors->Release();
 			return asNO_MODULE;
 		}
-		g_script_engine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
+		script_message_scope messages(script_message_callback, errors);
 		asIScriptModule* mod = get_mod();
 		uint32_t count = mod->GetGlobalVarCount();
 		std::vector<asIScriptFunction*> known, added;
@@ -964,7 +964,7 @@ public:
 				result = fail(asERROR, LAST_ERROR_ACCESS_DENIED, "the variable uses something that the permissions don't allow");
 			}
 		}
-		g_script_engine->ClearMessageCallback();
+		messages.end();
 		if (errors) errors->Release();
 		return fail_code(result, error_count, "the variable can't be compiled");
 	}
