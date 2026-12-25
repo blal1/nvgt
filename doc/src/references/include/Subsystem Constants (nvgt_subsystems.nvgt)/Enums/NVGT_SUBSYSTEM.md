@@ -21,7 +21,7 @@ The parts of NVGT that a script module can be given access to.
 * NVGT_SUBSYSTEM_GIT: the git2nvgt plugin.
 * NVGT_SUBSYSTEM_DLLCALL: calling functions of native libraries.
 * NVGT_SUBSYSTEM_RAW_MEMORY: direct access to memory.
-* NVGT_SUBSYSTEM_UNCLASSIFIED: what fits nowhere else, such as the profiler, garbage collector settings and coroutines.
+* NVGT_SUBSYSTEM_UNCLASSIFIED: what fits nowhere else, such as the profiler, garbage collector settings and coroutines, and any plugin that doesn't choose another subsystem.
 * NVGT_SUBSYSTEM_EVERYTHING: all of the above.
 * NVGT_SUBSYSTEM_SCRIPTING_SANDBOX: GENERAL, DATA and DATETIME together. This is a good starting point for scripts that you don't trust.
 

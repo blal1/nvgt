@@ -267,6 +267,26 @@ void test_script_permissions_later_code() {
 	assert(m.get_function_by_name("run").call(null, errors).get("0", s) and s.find("default argument") > -1, s);
 	m.discard();
 }
+void test_access_mask_for_plugins() { // What a plugin added counted as harmless unless the plugin itself said otherwise.
+	string[] codes = {"void f() { redis_client c; }", "void f() { \"A\".get_script(); }"};
+	for (uint i = 0; i < codes.length(); i++) {
+		string[] errors;
+		script_module@ m = script_get_module("script_mask_plugins", 2);
+		m.set_access_mask(0xffffffff);
+		m.add_section("test", codes[i]);
+		assert(m.build(errors) >= 0, codes[i] + "\n" + join(errors, "\n"));
+		m.discard();
+		@m = script_get_module("script_mask_plugins", 2);
+		m.set_access_mask(0x205);
+		m.add_section("test", codes[i]);
+		assert(m.build(errors) < 0, codes[i]);
+		errors.resize(0);
+		m.set_access_mask(0x205 | 0x80000000); // With NVGT_SUBSYSTEM_UNCLASSIFIED.
+		m.add_section("test", codes[i]);
+		assert(m.build(errors) >= 0, codes[i] + "\n" + join(errors, "\n"));
+		m.discard();
+	}
+}
 void test_script_permissions_plugins() {
 	script_permissions_refused({"*"}, "void f() { redis_client c; }", "redis_client");
 	script_permissions_refused({"*", "group:core"}, "void f(redis_client@ c) { c.disconnect(); }", "redis_client::disconnect");
