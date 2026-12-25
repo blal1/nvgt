@@ -151,7 +151,7 @@ New programs from developers who are unknown to the system are often met with su
 Never ask players to switch their protection off.
 
 ### macOS refuses to open my game
-NVGT doesn't sign applications for macOS. Sign it with Apple's tools, or explain to your players that they can allow it in the Privacy and Security section of the system settings.
+NVGT only signs applications for macOS if you have a certificate from Apple and tell NVGT to use it, as described in Releasing for macOS and iOS. Do this, or explain to your players that they can allow it in the Privacy and Security section of the system settings.
 
 ### Can I put everything into one single executable?
 Yes, except the libraries of plugins. Put your sounds in a pack and embed it with `#pragma embed "sounds.dat"`. The Pack Files and Security Tutorial compares this with a separate file.

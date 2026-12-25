@@ -22,6 +22,9 @@ void add_game_asset_to_bundle(const std::string& path, int flags = 0);
 // Thread-safe message box for use in the bundling system. Dispatches to the main thread via SDL_RunOnMainThread and blocks until the result is available, allowing it to be called safely from worker threads such as during compilation. For multi-button (question) dialogs, returns -1 without showing anything when either application.quiet is set or is_console_available() returns true, since the user cannot interactively answer such dialogs in those modes. For single-button alerts in console mode, prints title/text to stdout instead of showing a dialog.
 int nvgt_compile_message_box(const std::string& title, const std::string& text, const std::vector<std::string>& buttons);
 
+// Runs a program without a shell and without showing its output, and returns true if it returned 0.
+bool system_command(const std::string& command, const std::vector<std::string>& args, const std::string& initial_directory, std::string& std_out, std::string& std_err);
+
 // The following class has a specific use case in which prepare, write_payload, and finalize are expected to be called once and in order. Ignoring these conditions will result in negatively undefined behavior. finalize() handles all post-build steps including platform packaging, the success dialog, and any final install steps. The class will throw exceptions on error and if this happens, the failed object instance should be discarded. This class is also expected to be used from a standalone thread, with the get_status() function being called in a loop on the main thread for updates. Usage is in CompileExecutableTask (angelscript.cpp).
 class nvgt_compilation_output {
 public:

@@ -163,7 +163,7 @@ A plugin is a library that must exist for the target. The releases of NVGT conta
 * **nvgt_sqlite, nvgt_curl, nvgt_phonon, git2nvgt, redis, unicode, systemd_notify:** for computers. The build for Android makes its plugins separately, in a directory called lib_android. If the one that you need is missing there, the game compiles without it and fails when it starts.
 * **legacy_sound:** not on Windows with an ARM processor.
 * **notifications:** shows something only on Windows 10 and later.
-* **iOS:** none at all. An application for iOS can only use plugins that were linked into the stub, and the normal stub contains none. NVGT doesn't warn you: a script with `#pragma plugin nvgt_sqlite` compiles for iOS, and the game can't start.
+* **iOS:** none at all. An application for iOS can only use plugins that were linked into the stub, and the normal stub contains none. A script with `#pragma plugin nvgt_sqlite` therefore can't be compiled for iOS, and NVGT shows an error.
 
 If your game should run on iPhones, do without plugins, or leave them out there:
 

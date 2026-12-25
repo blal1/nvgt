@@ -97,7 +97,7 @@ If you don't set it, NVGT uses com.NVGTUser. followed by the name of the script.
 
 `product_version_code` is what the system compares to know whether a version is newer. On Android it's a whole number that must be higher in each release. By default NVGT uses the current time in minutes, so you don't need to do anything. On iOS it's 1.0 unless you set it.
 
-NVGT doesn't write version information into Windows executables or macOS applications. If you need it there, for example because you distribute through a store, add it with other tools, for example in a `prepack_command`.
+NVGT doesn't write version information into Windows executables or macOS applications. If you need it there, for example because you distribute through a store, add it to Windows executables with other tools, for example in a `prepack_command`. For macOS, write it into a file and set the path of this file with `mac_info_plist`.
 
 ### Running your own commands
 `precommand`, `prepack_command` and `postcommand` run a command of your choice before the executable is written, between writing and packaging it, and at the end. You can use them to create your pack files first or to sign the executable. If a command fails, so does the compilation.
@@ -111,7 +111,7 @@ NVGT doesn't write version information into Windows executables or macOS applica
 Current systems may warn about programs from unknown developers, or refuse to start them.
 
 * Android: every .apk file must be signed. If you don't configure a keystore, NVGT creates one in your home directory, in a file called .nvgt_android.keystore, and uses it for all of your games. Make a backup of it: without it you can't release an update that installs over an earlier version. For a published game, create a keystore of your own with a safe password, and set `android_signature_cert` and `android_signature_password`.
-* macOS and iOS: NVGT doesn't sign applications. Use Apple's tools for it, as described step by step in Releasing for macOS and iOS.
+* macOS and iOS: NVGT signs the application if you set `mac_signature_identity` or `ios_signature_identity`. This usually needs a Mac. Releasing for macOS and iOS describes it step by step.
 * Windows: signing is optional. If you have a certificate, `prepack_command_windows` can sign the executable before it's packaged.
 
 Compiling for Android requires parts of the Android SDK (aapt2, zipalign, apksigner and the android.jar file of a platform) and Java. The options that begin with android in Toolkit Configuration tell NVGT where to find them. NVGT also looks for the tools in a directory called android-tools inside its own directory.
@@ -119,7 +119,7 @@ Compiling for Android requires parts of the Android SDK (aapt2, zipalign, apksig
 ## Libraries
 NVGT itself needs no other libraries to run a game. Only plugins do. For each `#pragma plugin` line in your scripts, the bundler copies the library of the plugin and those that it depends on. You don't need to list anything.
 
-This isn't possible for iOS. An application there can only use plugins that were linked into the stub when NVGT was built, and the stub in the releases contains none. NVGT doesn't report this: the game compiles, but can't start. Leave the plugin out for iOS with `#if_not ios`.
+This isn't possible for iOS. An application there can only use plugins that were linked into the stub when NVGT was built, and the stub in the releases contains none. NVGT therefore reports an error if a script with a plugin is compiled for iOS. Leave the plugin out for iOS with `#if_not ios`.
 
 If you have switched the bundler off and create the package yourself, copy the libraries from the lib directory of NVGT to a directory called lib beside your executable, or directly beside it. For another platform, take them from the directory for that platform, such as lib_linux, lib_mac, lib_windows or lib_android. These are the names on Windows:
 

@@ -1,0 +1,379 @@
+// Tests the applications made for macOS and iOS: Info.plist, icons, the check for plugins, and the commands that sign them. The tools of Apple only exist on a Mac, so a small program that writes down its arguments takes their place. This shows what NVGT asks for, but not whether Apple's tools accept it.
+string apple_dir = "tmp/apple bundles é";
+string apple_name = "Sören & <Kátia's> \"Game\"";
+string[] apple_created_stubs;
+
+// The beginning of a program with the first 2 bytes replaced like in a stub, made for iOS 16.1 with the SDK for 26.2.
+string apple_macho(const string&in magic) {
+	datastream ds;
+	ds.binary = true;
+	ds.write(magic + "\xed\xfe");
+	uint[] numbers = {0x0100000c, 0, 2, 2, 96, 0, 0, 0x19, 72};
+	for (uint i = 0; i < numbers.length(); i++) ds.write_uint(numbers[i]);
+	for (uint i = 0; i < 16; i++) ds.write_uint(0);
+	uint[] versions = {0x32, 24, 2, 0x100100, 0x1a0200, 0};
+	for (uint i = 0; i < versions.length(); i++) ds.write_uint(versions[i]);
+	return ds.str();
+}
+void apple_create_stub(const string&in platform) {
+	string directory = spec::path(SCRIPT_EXECUTABLE).make_parent().append("stub").to_string();
+	string stub = directory + "/nvgt_" + platform + ".bin";
+	if (file_exists(stub)) return;
+	if (!directory_exists(directory)) assert(directory_create(directory));
+	assert(file_put_contents(stub, apple_macho("NV")));
+	apple_created_stubs.insert_last(stub);
+}
+// Returns what the compiler wrote to stderr.
+string apple_compile(const string&in platform, string[]@ options, bool succeeds = true, const string&in script = "game") {
+	string[] args = {SCRIPT_EXECUTABLE, "-c", "-q", "-p" + platform};
+	for (uint i = 0; i < options.length(); i++) args.insert_last("-sbuild." + options[i]);
+	args.insert_last(apple_dir + "/" + script + ".nvgt");
+	process@ p = run(args, PROCESS_CAPTURE);
+	assert(@p != null);
+	string error;
+	while (p.running) { // The compiler can't end while its messages fill the pipe.
+		error += p.stderr.read();
+		wait(5);
+	}
+	error += p.stderr.read();
+	int result = p.wait();
+	assert((result == 0) == succeeds, "compiling with %0 returned %1: %2".format(join(options, " "), result, error));
+	return error;
+}
+void apple_expect_error(const string&in platform, string[]@ options, const string&in expected, const string&in script = "game") {
+	string error = apple_compile(platform, options, false, script);
+	assert(error.find(expected) > -1, "the error should contain %0: %1".format(expected, error));
+}
+
+// Reads a property list into a flat dictionary, in which the third item of an array called list is list/2.
+class apple_plist {
+	dictionary values;
+	private string text;
+	private int pos;
+	apple_plist(const string&in xml) {
+		text = xml;
+		pos = xml.find("<plist");
+		assert(pos > -1, "not a property list: " + xml);
+		next_tag();
+		read(next_tag(), "");
+		assert(next_tag() == "/plist");
+	}
+	private string next_tag() {
+		int begin = text.find("<", pos), end = text.find(">", begin);
+		assert(begin > -1 and end > begin and text.substr(pos, begin - pos).trim_whitespace().empty(), "invalid property list: " + text);
+		pos = end + 1;
+		return text.substr(begin + 1, end - begin - 1);
+	}
+	private string read_text(const string&in tag) {
+		int end = text.find("<", pos);
+		string result = text.substr(pos, end - pos);
+		pos = end;
+		assert(next_tag() == "/" + tag, "invalid property list: " + text);
+		assert(result.find(">") < 0);
+		return result.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&");
+	}
+	private void read(const string&in tag, const string&in path) {
+		if (tag == "dict" or tag == "array") {
+			for (int i = 0; true; i++) {
+				string item = next_tag(), key = i;
+				if (item == "/" + tag) break;
+				if (tag == "dict") {
+					assert(item == "key", "a key was expected instead of " + item);
+					key = read_text("key");
+					item = next_tag();
+				}
+				read(item, path.empty() ? key : path + "/" + key);
+			}
+			values[path] = tag;
+		} else if (tag.ends_with("/")) values[path] = tag.substr(0, tag.length() - 1);
+		else values[path] = read_text(tag);
+	}
+	string get_opIndex(const string&in path) const property {
+		string result;
+		return values.get(path, result) ? result : "(none)";
+	}
+	void check(const string&in path, const string&in expected) { assert(this[path] == expected, "%0 should be %1, not %2".format(path, expected, this[path])); }
+}
+apple_plist@ apple_read_info(const string&in path = "game.app/Info.plist") {
+	string xml = file_get_contents(apple_dir + "/" + path);
+	assert(!xml.empty(), path + " wasn't written");
+	return apple_plist(xml);
+}
+
+void apple_test_info() {
+	// Without any options.
+	apple_compile("ios", {"ios_bundle=1"});
+	apple_plist@ info = apple_read_info();
+	info.check("CFBundleName", "game");
+	info.check("CFBundleExecutable", "game");
+	info.check("NSMicrophoneUsageDescription", "game uses the microphone to record sound.");
+	info.check("NSMotionUsageDescription", "(none)");
+	info.check("CFBundleIcons", "(none)");
+	info.check("UILaunchScreen", "dict");
+	info.check("UIDeviceFamily/0", "1");
+	info.check("UIDeviceFamily/1", "2");
+	info.check("UISupportedInterfaceOrientations/3", "UIInterfaceOrientationLandscapeRight");
+	info.check("DTPlatformName", "iphoneos");
+	if (apple_created_stubs.length() > 0) {
+		info.check("MinimumOSVersion", "16.1");
+		info.check("DTSDKName", "iphoneos26.2");
+		assert(file_get_contents(apple_dir + "/game.app/game") == apple_macho("\xcf\xfa"), "the header of the program should be restored");
+	}
+	assert(!directory_exists(apple_dir + "/game.app/_CodeSignature") and !file_exists(apple_dir + "/game.app/embedded.mobileprovision"));
+	// With all of them.
+	assert(file_put_contents(apple_dir + "/more.plist", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict><key>ITSAppUsesNonExemptEncryption</key><false/><key>UIRequiresFullScreen</key><false/><key>Nested</key><dict><key>a</key><string>1 &amp; 2</string></dict></dict></plist>"));
+	string usage = "Für \"Töne\" & <Stimmen>, 中 ]]> '";
+	apple_compile("ios", {"ios_bundle=3", "product_name=" + apple_name, "product_identifier=com.example.game", "product_version=1.2", "product_version_code=7", "microphone_usage=" + usage, "ios_motion_usage=a < b", "ios_minimum_version=17.5", "ios_devices=iPad", "ios_orientations=landscape_left landscape_right", "ios_info_plist=more.plist", "product_icon=icon.png"});
+	@info = apple_read_info();
+	info.check("CFBundleName", apple_name);
+	info.check("CFBundleDisplayName", apple_name);
+	info.check("CFBundleIdentifier", "com.example.game");
+	info.check("CFBundleShortVersionString", "1.2");
+	info.check("CFBundleVersion", "7");
+	info.check("NSMicrophoneUsageDescription", usage);
+	info.check("NSMotionUsageDescription", "a < b");
+	info.check("MinimumOSVersion", "17.5");
+	info.check("UIDeviceFamily/0", "2");
+	info.check("UIDeviceFamily/1", "(none)");
+	info.check("UISupportedInterfaceOrientations/0", "UIInterfaceOrientationLandscapeLeft");
+	info.check("UISupportedInterfaceOrientations/2", "(none)");
+	info.check("ITSAppUsesNonExemptEncryption", "false");
+	info.check("UIRequiresFullScreen", "false");
+	info.check("Nested/a", "1 & 2");
+	info.check("CFBundleIcons/CFBundlePrimaryIcon/CFBundleIconFiles/0", "AppIcon60x60");
+	info.check("CFBundleIcons~ipad/CFBundlePrimaryIcon/CFBundleIconFiles/2", "AppIcon83.5x83.5");
+	string[] names = {"AppIcon60x60@2x.png", "AppIcon60x60@3x.png", "AppIcon76x76@2x~ipad.png", "AppIcon83.5x83.5@2x~ipad.png"};
+	int[] sizes = {120, 180, 152, 167};
+	for (uint i = 0; i < names.length(); i++) {
+		string path = apple_dir + "/game.app/" + names[i];
+		graphic@ icon = load_png(path);
+		assert(@icon != null and icon.width == sizes[i] and icon.height == sizes[i], names[i] + " has the wrong size");
+		assert(file_get_contents(path)[25] == "\x02", "an icon for iOS can't have transparent pixels");
+	}
+	assert(file_get_contents(apple_dir + "/game.ipa").find("Payload/game.app/AppIcon60x60@2x.png") > -1);
+	// Mistakes.
+	apple_expect_error("ios", {"ios_minimum_version=12.0"}, "at least iOS");
+	apple_expect_error("ios", {"ios_minimum_version=new"}, "build.ios_minimum_version");
+	apple_expect_error("ios", {"ios_devices=watch"}, "watch");
+	apple_expect_error("ios", {"ios_orientations=sideways"}, "sideways");
+	apple_expect_error("ios", {"product_icon=missing.png"}, "missing.png");
+	apple_expect_error("ios", {"product_icon=small.png"}, "1024 by 1024");
+	apple_expect_error("ios", {"ios_info_plist=game.nvgt"}, "property list");
+	apple_expect_error("ios", {"product_name=a\x01"}, "UTF-8");
+	assert(file_put_contents(apple_dir + "/game.properties", "build.product_name = a\xe9 b"));
+	apple_expect_error("ios", {}, "UTF-8");
+	assert(file_delete(apple_dir + "/game.properties"));
+	// macOS.
+	apple_compile("mac", {"mac_bundle=1", "product_name=" + apple_name, "microphone_usage=" + usage, "product_icon=icon.png", "mac_info_plist=more.plist"});
+	@info = apple_read_info("game.app/Contents/Info.plist");
+	info.check("CFBundleName", apple_name);
+	info.check("CFBundleExecutable", "game");
+	info.check("CFBundleIconFile", "AppIcon");
+	info.check("NSMicrophoneUsageDescription", usage);
+	info.check("LSEnvironment/MACOS_BUNDLED_APP", "1");
+	info.check("Nested/a", "1 & 2");
+	info.check("UIDeviceFamily", "(none)");
+	string icns = file_get_contents(apple_dir + "/game.app/Contents/Resources/AppIcon.icns");
+	datastream ds(icns, "", STREAM_BYTE_ORDER_BIG_ENDIAN);
+	ds.binary = true;
+	assert(ds.read(4) == "icns" and ds.read_uint() == icns.length());
+	uint count = 0;
+	while (ds.pos < icns.length()) {
+		string type = ds.read(4);
+		uint size = ds.read_uint();
+		assert(size > 8 and ds.read(size - 8).substr(1, 3) == "PNG", "invalid image " + type);
+		count++;
+	}
+	assert(count == 9);
+}
+
+void apple_test_plugins() {
+	assert(file_put_contents(apple_dir + "/plugin.nvgt", "#pragma plugin unicode\nvoid main() {}"));
+	apple_compile("ios", {"ios_bundle=1", "ios_plugins=other unicode"}, true, "plugin");
+	apple_expect_error("ios", {"ios_bundle=1"}, "unicode", "plugin");
+	assert(file_exists(apple_dir + "/plugin.app/Info.plist"), "an earlier build should be left alone if there is an error");
+	assert(file_put_contents(apple_dir + "/no_plugin.nvgt", "#if_not ios\n#pragma plugin unicode\n#endif\nvoid main() {}"));
+	apple_compile("ios", {"ios_bundle=1"}, true, "no_plugin");
+}
+
+// The commands of the last compilation without those that check a file, each with its arguments between vertical bars.
+string[]@ apple_commands() {
+	string path = apple_dir + "/tools/log.txt";
+	string[]@ result = file_get_contents(path).split("\n", false);
+	if (file_exists(path)) file_delete(path);
+	return result;
+}
+// In a pattern, * stands for any text and ? for one character, such as a slash or backslash.
+bool apple_matches(const string&in text, const string&in pattern, uint t = 0, uint p = 0) {
+	for (; p < pattern.length(); p++, t++) {
+		if (pattern[p] == "*") {
+			for (uint i = t; i <= text.length(); i++) {
+				if (apple_matches(text, pattern, i, p + 1)) return true;
+			}
+			return false;
+		}
+		if (t >= text.length() or pattern[p] != "?" and pattern[p] != text[t]) return false;
+	}
+	return t == text.length();
+}
+void apple_expect_command(string[]@ commands, uint index, const string&in expected) {
+	assert(index < commands.length() and apple_matches(commands[index], expected), "command %0 should be %1 in:\n%2".format(index, expected, join(commands, "\n")));
+}
+string apple_create_profile(const string&in name, const string&in application, const string&in expiration = "2099-01-01T00:00:00Z") {
+	string path = apple_dir + "/" + name + ".mobileprovision";
+	assert(file_put_contents(path, "\x30\x82\x00\x01<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict><key>Name</key><string>a &amp; b</string><key>ExpirationDate</key><date>" + expiration + "</date><key>Entitlements</key><dict><key>application-identifier</key><string>ABCDE12345." + application + "</string><key>keychain-access-groups</key><array><string>ABCDE12345.*</string><string>com.apple.token</string></array><key>com.apple.developer.team-identifier</key><string>ABCDE12345</string><key>get-task-allow</key><true/><key>com.apple.developer.icloud-services</key><string>*</string><key>some.list</key><array><string>b.*</string><string>c</string></array></dict></dict></plist>\x00\x01signature"));
+	return name + ".mobileprovision";
+}
+
+void apple_test_signing() {
+	// The tool for all commands.
+	assert(directory_create(apple_dir + "/tools"));
+	assert(file_put_contents(apple_dir + "/tool.nvgt", """#pragma console
+#pragma no_auto_chdir
+int main() {
+	string dir = spec::path(SCRIPT_EXECUTABLE).make_parent().to_string(), name = spec::path(SCRIPT_EXECUTABLE).get_basename(), line = name;
+	for (uint i = 1; i < ARGS.length(); i++) {
+		line += "|" + ARGS[i];
+		if (ARGS[i - 1].starts_with("--entitlements")) {
+			string source = ARGS[i];
+			if (source.starts_with("@main:")) source = source.substr(6);
+			file_put_contents(dir + "/entitlements.plist", file_get_contents(source));
+		}
+		if (ARGS[i - 1] == "--compile" and !file_exists(dir + "/no_catalog")) file_put_contents(ARGS[i] + "/Assets.car", "catalog");
+	}
+	file_put_contents(dir + "/log.txt", line + "\n", true);
+	if (line.starts_with("xcrun|notarytool|submit")) print(file_get_contents(dir + "/notary.json"));
+	if (line.starts_with("xcrun|notarytool|log")) print("the reason" + string("x") * 300000);
+	if (file_exists(dir + "/" + name + ".fail")) { print("this went wrong"); return 1; }
+	return 0;
+}"""));
+	process@ p = run({SCRIPT_EXECUTABLE, "-c", "-q", "-sbuild.windows_bundle=0", "-sbuild.linux_bundle=0", apple_dir + "/tool.nvgt"}, PROCESS_CAPTURE);
+	assert(@p != null and p.wait() == 0, "the replacement for the tools can't be compiled");
+	string extension = system_is_windows ? ".exe" : "";
+	string[] tools = {"codesign", "xcrun", "ditto", "xattr", "rcodesign"};
+	for (uint i = 0; i < tools.length(); i++) assert(file_copy(apple_dir + "/tool" + extension, apple_dir + "/tools/" + tools[i] + extension, true));
+	string tool_option = "apple_tools=tools", identity = "Developer ID Application: Jörg \"J\" O'Neil (ABCDE12345)";
+	// Something to sign in the application, and files that only look like it.
+	assert(directory_create(apple_dir + "/helper/Deep.framework") and directory_create(apple_dir + "/helper/plain.bundle"));
+	assert(file_put_contents(apple_dir + "/helper/Deep.framework/Info.plist", "x") and file_put_contents(apple_dir + "/helper/Deep.framework/Deep", apple_macho("\xcf\xfa")));
+	assert(file_put_contents(apple_dir + "/helper/plain.bundle/sound.dat", "x") and file_put_contents(apple_dir + "/helper/Java.class", "\xca\xfe\xba\xbe\x00\x00\x00\x34") and file_put_contents(apple_dir + "/helper/z.dylib", "\xca\xfe\xba\xbe\x00\x00\x00\x02"));
+	string app = "*apple bundles é?game.app";
+	// Without an identity, no tool is started.
+	apple_compile("mac", {"mac_bundle=1", tool_option});
+	assert(apple_commands().empty());
+	// A Mac application with notarization.
+	assert(file_put_contents(apple_dir + "/tools/notary.json", "{\"id\":\"1234-5\",\"status\":\"Accepted\"}"));
+	string[] mac = {"mac_bundle=1", tool_option, "mac_signature_identity=" + identity, "mac_notary_profile=my profile"};
+	assert(file_put_contents(apple_dir + "/game.nvgt", "#pragma asset helper\nvoid main() {}"));
+	apple_compile("mac", mac);
+	string[]@ commands = apple_commands();
+	string nested = "codesign|--force|--sign|" + identity + "|--timestamp|--options|runtime|--preserve-metadata=entitlements|" + app + "?Contents?Resources?helper?";
+	string submit = "xcrun|notarytool|submit|*application.zip|--keychain-profile|my profile|--wait|--output-format|json";
+	apple_expect_command(commands, 0, "xattr|-cr|" + app);
+	apple_expect_command(commands, 1, nested + "Deep.framework?Deep");
+	apple_expect_command(commands, 2, nested + "Deep.framework");
+	apple_expect_command(commands, 3, nested + "z.dylib");
+	apple_expect_command(commands, 4, "codesign|--force|--sign|" + identity + "|--timestamp|--options|runtime|--entitlements|*entitlements.plist|" + app);
+	apple_expect_command(commands, 5, "codesign|--verify|--deep|--strict|--verbose=2|" + app);
+	apple_expect_command(commands, 6, "ditto|-c|-k|--keepParent|" + app + "|*application.zip");
+	apple_expect_command(commands, 7, submit);
+	apple_expect_command(commands, 8, "xcrun|stapler|staple|" + app);
+	assert(commands.length() == 9, join(commands, "\n"));
+	apple_plist@ entitlements = apple_read_info("tools/entitlements.plist");
+	entitlements.check("com.apple.security.cs.allow-jit", "true");
+	entitlements.check("com.apple.security.device.audio-input", "true");
+	// Apple refuses. The explanation is longer than what a pipe holds.
+	assert(file_put_contents(apple_dir + "/tools/notary.json", "{\"id\":\"1234-5\",\"status\":\"Invalid\"}"));
+	apple_expect_error("mac", mac, "the reason");
+	@commands = apple_commands();
+	apple_expect_command(commands, 8, "xcrun|notarytool|log|1234-5|--keychain-profile|my profile");
+	assert(commands.length() == 9);
+	assert(file_put_contents(apple_dir + "/tools/codesign.fail", ""));
+	apple_expect_error("mac", mac, "this went wrong");
+	assert(file_delete(apple_dir + "/tools/codesign.fail"));
+	apple_commands();
+	// A signature without a certificate, with entitlements of the game.
+	apple_compile("mac", {"mac_bundle=1", tool_option, "mac_signature_identity=-", "mac_signature_entitlements=more.plist"});
+	apple_expect_command(apple_commands(), 4, "codesign|--force|--sign|-|--timestamp=none|--entitlements|*|" + app);
+	assert(file_get_contents(apple_dir + "/tools/entitlements.plist") == file_get_contents(apple_dir + "/more.plist"));
+	// iOS.
+	string profile = apple_create_profile("wild", "com.example.*");
+	string[] ios = {"ios_bundle=1", tool_option, "product_identifier=com.example.game", "ios_signature_identity=Apple Development", "ios_provisioning_profile=" + profile};
+	apple_compile("ios", ios);
+	@commands = apple_commands();
+	apple_expect_command(commands, 1, "codesign|--force|--sign|Apple Development|--timestamp=none|--generate-entitlement-der|--preserve-metadata=entitlements|" + app + "?helper?Deep.framework?Deep");
+	apple_expect_command(commands, 4, "codesign|--force|--sign|Apple Development|--timestamp=none|--generate-entitlement-der|--entitlements|*entitlements.plist|" + app);
+	assert(commands.length() == 6, join(commands, "\n"));
+	assert(file_get_contents(apple_dir + "/game.app/embedded.mobileprovision") == file_get_contents(apple_dir + "/" + profile));
+	@entitlements = apple_read_info("tools/entitlements.plist");
+	entitlements.check("application-identifier", "ABCDE12345.com.example.game");
+	entitlements.check("keychain-access-groups/0", "ABCDE12345.com.example.game");
+	entitlements.check("keychain-access-groups/1", "(none)");
+	entitlements.check("com.apple.developer.team-identifier", "ABCDE12345");
+	entitlements.check("get-task-allow", "true");
+	entitlements.check("com.apple.developer.icloud-services", "(none)");
+	entitlements.check("some.list/0", "c");
+	entitlements.check("some.list/1", "(none)");
+	ios[4] = "ios_provisioning_profile=" + apple_create_profile("exact", "com.example.game");
+	apple_compile("ios", ios);
+	ios[4] = "ios_provisioning_profile=" + apple_create_profile("other", "com.example.gam");
+	apple_expect_error("ios", ios, "com.example.gam,");
+	ios[4] = "ios_provisioning_profile=" + apple_create_profile("old", "com.example.game", "2020-01-01T00:00:00Z");
+	apple_expect_error("ios", ios, "expired");
+	ios[4] = "ios_provisioning_profile=game.nvgt";
+	apple_expect_error("ios", ios, "isn't a provisioning profile");
+	ios[4] = "ios_provisioning_profile=";
+	apple_expect_error("ios", ios, "build.ios_provisioning_profile");
+	apple_commands();
+	// The catalog that the App Store needs is made if the tools are there.
+	apple_compile("ios", {"ios_bundle=1", tool_option, "product_icon=icon.png", "ios_devices=iphone", "ios_minimum_version=18.0"});
+	apple_expect_command(apple_commands(), 0, "xcrun|actool|*Assets.xcassets|--compile|" + app + "|--platform|iphoneos|--minimum-deployment-target|18.0|--app-icon|AppIcon|--output-partial-info-plist|*partial.plist|--target-device|iphone");
+	assert(file_exists(apple_dir + "/game.app/Assets.car"));
+	apple_read_info().check("CFBundleIcons/CFBundlePrimaryIcon/CFBundleIconName", "AppIcon");
+	assert(file_put_contents(apple_dir + "/tools/no_catalog", ""));
+	apple_compile("ios", {"ios_bundle=1", tool_option, "product_icon=icon.png"});
+	apple_read_info().check("CFBundleIcons/CFBundlePrimaryIcon/CFBundleIconName", "(none)");
+	apple_commands();
+	// rcodesign takes files instead of names.
+	assert(file_put_contents(apple_dir + "/mine.p12", "x") and file_put_contents(apple_dir + "/password.txt", "secret-word") and file_put_contents(apple_dir + "/key.json", "{}"));
+	string[] other = {"mac_bundle=1", "rcodesign=tools/rcodesign" + extension, "mac_signature_identity=mine.p12", "rcodesign_password_file=password.txt", "mac_notary_profile=key.json"};
+	apple_compile("mac", other);
+	@commands = apple_commands();
+	apple_expect_command(commands, 0, "rcodesign|sign|--p12-file|*mine.p12|--p12-password-file|*password.txt|--for-notarization|--entitlements-xml-path|@main:*entitlements.plist|" + app);
+	apple_expect_command(commands, 1, "rcodesign|notary-submit|--api-key-path|*key.json|--max-wait-seconds|3600|--staple|" + app);
+	assert(commands.length() == 2 and join(commands, "").find("secret-word") < 0);
+	assert(apple_read_info("tools/entitlements.plist")["com.apple.security.cs.allow-jit"] == "true");
+	other.remove_at(3);
+	apple_expect_error("mac", other, "build.rcodesign_password_file");
+	// Mistakes in the configuration are found before anything is changed.
+	apple_expect_error("mac", {"mac_bundle=0", tool_option, "mac_signature_identity=x"}, "mac_bundle");
+	apple_expect_error("mac", {tool_option, "mac_notary_profile=x"}, "signed before");
+	#if_not mac
+	apple_expect_error("mac", {"mac_signature_identity=x"}, "rcodesign");
+	apple_expect_error("ios", {"ios_signature_identity=x"}, "rcodesign");
+	#endif
+	assert(apple_commands().empty());
+}
+
+void test_apple_bundles() {
+	if (SCRIPT_COMPILED or !is_console_available()) return; // Errors would be shown in a dialog.
+	if (directory_exists(apple_dir)) directory_delete(apple_dir);
+	assert(directory_create(apple_dir));
+	assert(file_put_contents(apple_dir + "/game.nvgt", "void main() {}"));
+	assert(create_surface(1024, 1024, PIXELFORMAT_RGBA32).save_png(apple_dir + "/icon.png"));
+	assert(create_surface(512, 512, PIXELFORMAT_RGBA32).save_png(apple_dir + "/small.png"));
+	apple_created_stubs.resize(0);
+	apple_create_stub("ios");
+	apple_create_stub("mac");
+	try {
+		apple_test_info();
+		apple_test_plugins();
+		apple_test_signing();
+	} catch {
+		string error = get_exception_info();
+		for (uint i = 0; i < apple_created_stubs.length(); i++) file_delete(apple_created_stubs[i]);
+		throw(error);
+	}
+	for (uint i = 0; i < apple_created_stubs.length(); i++) assert(file_delete(apple_created_stubs[i]));
+	assert(directory_delete(apple_dir));
+}

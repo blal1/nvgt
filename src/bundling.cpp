@@ -40,9 +40,11 @@
 #include <archive_entry.h>
 #include <plist/plist.h>
 #include <filesystem>
+#include <thread>
 #ifdef _WIN32
 #include <vs_version.h>
 #endif
+#include "apple_bundling.h"
 #include "bundling.h"
 #include "filesystem.h"
 #include "misc_functions.h" // parse_float
@@ -186,13 +188,20 @@ vector<plugin_library> nvgt_get_plugin_libraries(vector<string>& warnings) {
 // Helper function to run a shell command that returns true if that command returns 0, false otherwise. Specifically intended for programatic use, this makes no attempt to print output or errors from the given command to the real stdout stream and instead captures all output for use in our program.
 bool system_command(const std::string& command, const Process::Args& args, const std::string& initial_directory, string& std_out, string& std_err) {
 	Pipe p_out, p_err;
-	int rc;
-	if (initial_directory.empty()) rc = Process::wait(Process::launch(command, args, nullptr, &p_out, &p_err));
-	else rc = Process::wait(Process::launch(command, args, initial_directory, nullptr, &p_out, &p_err));
-	if (rc < 0) return false;
-	StreamCopier::copyToString(*SharedPtr<PipeInputStream>(new PipeInputStream(p_out)), std_out);
-	StreamCopier::copyToString(*SharedPtr<PipeInputStream>(new PipeInputStream(p_err)), std_err);
-	return rc == 0;
+	const ProcessHandle process = initial_directory.empty() ? Process::launch(command, args, nullptr, &p_out, &p_err) : Process::launch(command, args, initial_directory, nullptr, &p_out, &p_err);
+	// Read both pipes while the program runs, or it would wait forever once one of them is full.
+	std::thread err_reader([&]() {
+		try {
+			PipeInputStream err(p_err);
+			StreamCopier::copyToString(err, std_err);
+		} catch (const exception&) {}
+	});
+	try {
+		PipeInputStream out(p_out);
+		StreamCopier::copyToString(out, std_out);
+	} catch (const exception&) {}
+	err_reader.join();
+	return Process::wait(process) == 0;
 }
 bool system_command(const std::string& command, const Process::Args& args, string& std_out, string& std_err) {
 	return system_command(command, args, "", std_out, std_err);
@@ -644,9 +653,11 @@ class nvgt_compilation_output_mac : public nvgt_compilation_output_impl {
 	Path final_output_path;
 	int bundle_mode;
 	using nvgt_compilation_output_impl::nvgt_compilation_output_impl;
+	apple_bundler make_bundler() { return apple_bundler(config, Path(get_input_file()).makeAbsolute().makeParent().toString(), false, [this](const string& status) { set_status(status); }); }
 protected:
 	void alter_output_path(Path& output_path) override {
 		bundle_mode = config.getInt("build.mac_bundle", 2); // 0 no bundle, 1 .app, 2 .dmg/.zip, 3 both .app and .dmg/.zip.
+		make_bundler().check(bundle_mode);
 		if (bundle_mode == 2) {
 			workplace_tmp = new TemporaryFile();
 			workplace = Path(workplace_tmp->path()).append(set_product_extension(output_path, "app").getFileName());
@@ -684,27 +695,22 @@ protected:
 		string product_name = config.getString("build.product_name", Path(get_input_file()).getBaseName());
 		string product_identifier = config.getString("build.product_identifier", make_product_id());
 		// Write out info.plist.
-		plist_t plist = plist_new_dict();
-		plist_dict_set_item(plist, "CFBundleDisplayName", plist_new_string(product_name.c_str()));
-		plist_dict_set_item(plist, "CFBundleExecutable", plist_new_string(format("MacOS/%s", output_path.getFileName()).c_str()));
-		plist_dict_set_item(plist, "CFBundleIdentifier", plist_new_string(product_identifier.c_str()));
-		plist_dict_set_item(plist, "CFBundleInfoDictionaryVersion", plist_new_string("6.0"));
-		plist_dict_set_item(plist, "CFBundleName", plist_new_string(product_name.c_str()));
-		plist_dict_set_item(plist, "CFBundlePackageType", plist_new_string("APPL"));
+		const plist_ptr plist = make_plist_dict();
+		plist_dict_set_item(plist.get(), "CFBundleDisplayName", make_plist_string(product_name));
+		plist_dict_set_item(plist.get(), "CFBundleExecutable", make_plist_string(output_path.getFileName()));
+		plist_dict_set_item(plist.get(), "CFBundleIdentifier", make_plist_string(product_identifier));
+		plist_dict_set_item(plist.get(), "CFBundleInfoDictionaryVersion", make_plist_string("6.0"));
+		plist_dict_set_item(plist.get(), "CFBundleName", make_plist_string(product_name));
+		plist_dict_set_item(plist.get(), "CFBundlePackageType", make_plist_string("APPL"));
 		plist_t plist_env_block = plist_new_dict();
-		plist_dict_set_item(plist_env_block, "MACOS_BUNDLED_APP", plist_new_string("1"));
-		plist_dict_set_item(plist, "LSEnvironment", plist_env_block);
-		char* plist_xml;
-		uint32_t plist_len;
-		if (plist_to_xml(plist, &plist_xml, &plist_len) != PLIST_ERR_SUCCESS) throw Exception("Unable to create info.plist");
-		FileOutputStream plist_out(Path(workplace.path()).append("Contents/Info.plist").toString());
-		plist_out.write(plist_xml, plist_len);
-		plist_out.close();
-		plist_mem_free(plist_xml);
-		plist_free(plist);
+		plist_dict_set_item(plist_env_block, "MACOS_BUNDLED_APP", make_plist_string("1"));
+		plist_dict_set_item(plist.get(), "LSEnvironment", plist_env_block);
+		const apple_bundler bundler = make_bundler();
+		bundler.write_info(plist.get(), workplace.path(), {});
 		// Bundle assets and copy shared libraries.
 		bundle_assets(Path(workplace.path()).append("Contents/Resources"), bundle_mode == 2? Path(workplace.path()).makeParent() : Path(workplace.path()).append("Contents/Resources"));
 		copy_shared_libraries(Path(workplace.path()).append("Contents/Frameworks"));
+		bundler.sign(workplace.path(), output_path.toString());
 		if (bundle_mode > 1) {
 			// On the mac, we can execute the hdiutil command to create a .dmg file. Otherwise, we must create a .zip instead, as it can portably store unix file attributes.
 			set_status("packaging product...");
@@ -769,10 +775,24 @@ class nvgt_compilation_output_ios : public nvgt_compilation_output_impl {
 	File workplace;
 	Path final_output_path;
 	int bundle_mode;
+	macho_versions stub_versions;
 	using nvgt_compilation_output_impl::nvgt_compilation_output_impl;
+	apple_bundler make_bundler() { return apple_bundler(config, Path(get_input_file()).makeAbsolute().makeParent().toString(), true, [this](const string& status) { set_status(status); }); }
 protected:
+	void alter_stub_path(Path& stubpath) override {
+		// Libraries can't be loaded on iOS, so the program couldn't start. This is called before anything of an earlier build is replaced.
+		const StringTokenizer linked(config.getString("build.ios_plugins", ""), " ,;\t", StringTokenizer::TOK_TRIM | StringTokenizer::TOK_IGNORE_EMPTY);
+		vector<string> plugins;
+		list_loaded_nvgt_plugins(plugins);
+		string missing;
+		for (const string& plugin : plugins) {
+			if (!linked.has(plugin)) missing += (missing.empty() ? "" : ", ") + plugin;
+		}
+		if (!missing.empty()) throw Exception(format("the script uses plugins that don't exist for iOS: %s. Leave them out there by writing #if_not ios before the #pragma plugin line and #endif after it. If you have built a stub that contains them, list their names in the option build.ios_plugins", missing));
+	}
 	void alter_output_path(Path& output_path) override {
 		bundle_mode = config.getInt("build.ios_bundle", 2); // 0 no bundle, 1 .app, 2 .ipa, 3 both .app and .ipa.
+		make_bundler().check(bundle_mode);
 		if (bundle_mode == 2) {
 			workplace_tmp = new TemporaryFile();
 			workplace = Path(workplace_tmp->path()).append("Payload").append(set_product_extension(output_path, "app").getFileName());
@@ -789,6 +809,7 @@ protected:
 	}
 	void open_output_stream(const Path& output_path) override {
 		nvgt_compilation_output_impl::open_output_stream(output_path);
+		stub_versions = read_macho_versions(fs);
 		BinaryWriter bw(fs);
 		// Restore the iOS arm64 Mach-O magic bytes (first 2 bytes were replaced with NV by fix_stub).
 		fs.seekp(0);
@@ -807,43 +828,33 @@ protected:
 		string product_name = config.getString("build.product_name", Path(get_input_file()).getBaseName());
 		string product_identifier = config.getString("build.product_identifier", make_product_id());
 		string product_version = config.getString("build.product_version", "1.0");
+		string product_version_code = config.getString("build.product_version_code", "1.0");
 		// Write Info.plist in XML format.
-		plist_t plist = plist_new_dict();
-		plist_dict_set_item(plist, "CFBundleDevelopmentRegion", plist_new_string("en"));
-		plist_dict_set_item(plist, "CFBundleName", plist_new_string(product_name.c_str()));
+		const plist_ptr plist = make_plist_dict();
+		plist_dict_set_item(plist.get(), "CFBundleDevelopmentRegion", make_plist_string("en"));
+		plist_dict_set_item(plist.get(), "CFBundleName", make_plist_string(product_name));
 		plist_t platforms = plist_new_array();
-		plist_array_append_item(platforms, plist_new_string("iPhoneOS"));
-		plist_dict_set_item(plist, "CFBundleSupportedPlatforms", platforms);
-		plist_dict_set_item(plist, "CFBundleExecutable", plist_new_string(output_path.getFileName().c_str()));
-		plist_dict_set_item(plist, "CFBundleInfoDictionaryVersion", plist_new_string("6.0"));
-		plist_dict_set_item(plist, "CFBundleDisplayName", plist_new_string(product_name.c_str()));
-		plist_dict_set_item(plist, "CFBundlePackageType", plist_new_string("APPL"));
-		plist_dict_set_item(plist, "CFBundleShortVersionString", plist_new_string(config.getString("build.product_version", "1.0").c_str()));
-		plist_dict_set_item(plist, "CFBundleVersion", plist_new_string(config.getString("build.product_version_code", "1.0").c_str()));
-		plist_dict_set_item(plist, "CFBundleIdentifier", plist_new_string(product_identifier.c_str()));
-		plist_dict_set_item(plist, "LSRequiresIPhoneOS", plist_new_bool(1));
+		plist_array_append_item(platforms, make_plist_string("iPhoneOS"));
+		plist_dict_set_item(plist.get(), "CFBundleSupportedPlatforms", platforms);
+		plist_dict_set_item(plist.get(), "CFBundleExecutable", make_plist_string(output_path.getFileName()));
+		plist_dict_set_item(plist.get(), "CFBundleInfoDictionaryVersion", make_plist_string("6.0"));
+		plist_dict_set_item(plist.get(), "CFBundleDisplayName", make_plist_string(product_name));
+		plist_dict_set_item(plist.get(), "CFBundlePackageType", make_plist_string("APPL"));
+		plist_dict_set_item(plist.get(), "CFBundleShortVersionString", make_plist_string(product_version));
+		plist_dict_set_item(plist.get(), "CFBundleVersion", make_plist_string(product_version_code));
+		plist_dict_set_item(plist.get(), "CFBundleIdentifier", make_plist_string(product_identifier));
+		plist_dict_set_item(plist.get(), "LSRequiresIPhoneOS", plist_new_bool(1));
 		plist_t scene_manifest = plist_new_dict();
 		plist_dict_set_item(scene_manifest, "UIApplicationSupportsMultipleScenes", plist_new_bool(0));
 		plist_dict_set_item(scene_manifest, "UISceneConfigurations", plist_new_dict());
-		plist_dict_set_item(plist, "UIApplicationSceneManifest", scene_manifest);
-		plist_dict_set_item(plist, "UIRequiresFullScreen", plist_new_bool(1));
-		plist_t orientations = plist_new_array();
-		plist_array_append_item(orientations, plist_new_string("UIInterfaceOrientationPortrait"));
-		plist_array_append_item(orientations, plist_new_string("UIInterfaceOrientationPortraitUpsideDown"));
-		plist_array_append_item(orientations, plist_new_string("UIInterfaceOrientationLandscapeLeft"));
-		plist_array_append_item(orientations, plist_new_string("UIInterfaceOrientationLandscapeRight"));
-		plist_dict_set_item(plist, "UISupportedInterfaceOrientations", orientations);
-		plist_dict_set_item(plist, "UIApplicationSupportsIndirectInputEvents", plist_new_bool(1));
-		char* plist_xml;
-		uint32_t plist_len;
-		if (plist_to_xml(plist, &plist_xml, &plist_len) != PLIST_ERR_SUCCESS) throw Exception("Unable to create Info.plist");
-		FileOutputStream plist_out(Path(workplace.path()).append("Info.plist").toString());
-		plist_out.write(plist_xml, plist_len);
-		plist_out.close();
-		plist_mem_free(plist_xml);
-		plist_free(plist);
+		plist_dict_set_item(plist.get(), "UIApplicationSceneManifest", scene_manifest);
+		plist_dict_set_item(plist.get(), "UIRequiresFullScreen", plist_new_bool(1));
+		plist_dict_set_item(plist.get(), "UIApplicationSupportsIndirectInputEvents", plist_new_bool(1));
+		const apple_bundler bundler = make_bundler();
+		bundler.write_info(plist.get(), workplace.path(), stub_versions);
 		// On iOS, resources and documents both live at the root of the app bundle (no Contents/ hierarchy).
 		bundle_assets(workplace.path(), workplace.path());
+		bundler.sign(workplace.path(), output_path.toString());
 		if (bundle_mode > 1) {
 			set_status("packaging product...");
 			// For mode 2 the workplace is already under a temp/Payload/ tree; for mode 3 we stage into a temp dir.
@@ -857,21 +868,15 @@ protected:
 				File(workplace.path()).copyTo(Path(ipa_root).append("Payload").toString());
 			}
 			// Write iTunesMetadata.plist to the IPA root.
-			plist_t meta = plist_new_dict();
-			plist_dict_set_item(meta, "bundleDisplayName", plist_new_string(product_name.c_str()));
-			plist_dict_set_item(meta, "bundleShortVersionString", plist_new_string(config.getString("build.product_version", "1.0").c_str()));
-			plist_dict_set_item(meta, "bundleVersion", plist_new_string(config.getString("build.product_version_code", "1.0").c_str()));
-			plist_dict_set_item(meta, "fileExtension", plist_new_string(".app"));
-			plist_dict_set_item(meta, "itemName", plist_new_string(product_name.c_str()));
-			plist_dict_set_item(meta, "product-type", plist_new_string("ios-app"));
-			plist_dict_set_item(meta, "softwareVersionBundleId", plist_new_string(product_identifier.c_str()));
-			char* meta_xml; uint32_t meta_len;
-			if (plist_to_xml(meta, &meta_xml, &meta_len) != PLIST_ERR_SUCCESS) throw Exception("Unable to create iTunesMetadata.plist");
-			plist_free(meta);
-			FileOutputStream meta_out(Path(ipa_root).append("iTunesMetadata.plist").toString());
-			meta_out.write(meta_xml, meta_len);
-			meta_out.close();
-			plist_mem_free(meta_xml);
+			const plist_ptr meta = make_plist_dict();
+			plist_dict_set_item(meta.get(), "bundleDisplayName", make_plist_string(product_name));
+			plist_dict_set_item(meta.get(), "bundleShortVersionString", make_plist_string(product_version));
+			plist_dict_set_item(meta.get(), "bundleVersion", make_plist_string(product_version_code));
+			plist_dict_set_item(meta.get(), "fileExtension", make_plist_string(".app"));
+			plist_dict_set_item(meta.get(), "itemName", make_plist_string(product_name));
+			plist_dict_set_item(meta.get(), "product-type", make_plist_string("ios-app"));
+			plist_dict_set_item(meta.get(), "softwareVersionBundleId", make_plist_string(product_identifier));
+			write_plist(meta.get(), Path(ipa_root).append("iTunesMetadata.plist").toString());
 			string appbundle = Path(workplace.path()).makeFile().getFileName();
 			string ios_exec = format("Payload/%s/%s", appbundle, output_path.getFileName());
 			set<string> store_paths;

@@ -1,10 +1,10 @@
 # Releasing for macOS and iOS
 
-NVGT creates applications for Macs, iPhones and iPads on any computer, but it doesn't sign them. A signature tells the system who made a program and that nobody has changed it. Without one, a Mac warns the player and an iPhone refuses completely.
+NVGT creates applications for Macs, iPhones and iPads on any computer. To run on other people's devices without trouble, they need a signature. It tells the system who made a program and that nobody has changed it. Without one, a Mac warns the player and an iPhone refuses completely.
 
-This page leads from the script to a signed application. You can prepare everything on Windows or Linux. For the signature itself, you need a Mac.
+This page leads from the script to a signed application. You can prepare everything on Windows or Linux. For the signature itself, you need a Mac, or a separate program that is described in Signing without a Mac. If you tell NVGT which certificate to use, it signs the application each time you compile. Without this, it makes unsigned applications.
 
-**How far this has been tested:** Compiling and the content of the packages were checked. The commands for signing are Apple's own, and for macOS they are the same ones with which NVGT itself is released. The way to an iPhone was put together from Apple's documentation and wasn't tried with an NVGT game yet. If a step doesn't work as described, please report it.
+**How far this has been tested:** Compiling and the content of the packages were checked. The commands with which NVGT signs were only tested with replacements for Apple's tools, not on a Mac. They follow Apple's documentation, as does the way to an iPhone, which wasn't tried with an NVGT game yet. If a step doesn't work as described, please report it.
 
 ## What you need
 
@@ -27,7 +27,23 @@ product_version_code = 1
 
 The identifier connects the game with your certificate, so choose it once and keep it. Use a name that nobody else has, best based on an internet address of your own. Use only letters, digits and periods. Raise `product_version_code` with each package that you give away.
 
-Embed your sounds with `#pragma embed`. Leave out all plugins for iOS, because the application can't load them there. One Game for Every Platform explains both.
+Embed your sounds with `#pragma embed`. Leave out all plugins for iOS, because the application can't load them there. NVGT reports an error if the script uses one. One Game for Every Platform explains both.
+
+### The icon
+
+The icon is a picture that you set with the option `product_icon`, for example `product_icon = icon.png`. NVGT makes all the sizes that macOS and iOS want from this one file. It must be a square .png or .bmp file with at least 1024 by 1024 pixels. On iOS nothing in an icon can be transparent, so such places become white, and the system rounds the corners by itself. Android has its own icon, which this option doesn't change.
+
+If you can't see, ask somebody to describe the result, best on the home screen of a real phone, where it's small.
+
+### Texts about permissions
+
+macOS and iOS only let a program record if it says why. The system shows this text when the game opens a microphone for the first time. NVGT writes a general sentence with the name of the game. If your game records, write a better one that says what happens with the recording:
+
+```
+microphone_usage = Night Orchard records your voice for the high score list.
+```
+
+Reading `motion_sensor` doesn't need a text according to Apple's documentation, which asks for one for step counters and similar functions. If iOS or the App Store demands it nevertheless, set `ios_motion_usage`.
 
 Then compile:
 
@@ -72,7 +88,12 @@ The command asks for the password.
 
 ### Once: the entitlements
 
-Signed programs run with additional protection, called the hardened runtime. What a program may do in spite of it is written in a list of entitlements. Save this as entitlements.plist:
+Signed programs run with additional protection, called the hardened runtime. What a program may do in spite of it is written in a list of entitlements. NVGT uses the same ones as for itself:
+
+* `com.apple.security.cs.allow-jit` and `com.apple.security.cs.disable-executable-page-protection` for the script engine.
+* `com.apple.security.device.audio-input` for the microphone.
+
+If your game needs others, write a list of your own. It replaces the one of NVGT, so repeat what you want to keep. Save it, for example, as entitlements.plist in the directory of your project, and set `mac_signature_entitlements = entitlements.plist`:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -83,21 +104,47 @@ Signed programs run with additional protection, called the hardened runtime. Wha
 		<true/>
 	<key>com.apple.security.cs.disable-executable-page-protection</key>
 		<true/>
-	<key>com.apple.security.device.audio-input</key>
-		<true/>
 </dict>
 </plist>
 ```
 
-These are the entitlements that NVGT uses for itself. If your game doesn't record, you can leave out the one about audio input.
-
 ### For each release
 
-Copy the application from the disk image to an empty directory and open a terminal there. The disk image itself can't be changed.
+Tell NVGT the name of your certificate and the name under which you stored the password, in the .nvgtrc file on your Mac:
+
+```
+[build]
+mac_signature_identity = Developer ID Application: Your Name (ABCDE12345)
+mac_notary_profile = nvgt-notary
+```
+
+Then compile on the Mac as usual:
 
 ```bash
-# 1. Sign the application and the libraries in it.
-codesign --deep --force --options runtime --timestamp --entitlements entitlements.plist -s "Developer ID Application: Your Name (ABCDE12345)" orchard.app
+nvgt -c -p mac orchard.nvgt
+```
+
+NVGT now does the following before it makes the disk image:
+
+1. It signs the libraries and other programs in the application, then the application itself.
+2. It checks the signature.
+3. It sends the application to Apple and waits for the answer.
+4. It attaches the result to the application.
+
+If Apple refuses, compiling fails, and the error contains Apple's explanation. Without `mac_notary_profile`, NVGT only signs, which is enough to try the game on your own Mac.
+
+The disk image itself isn't signed. macOS examines the application in it.
+
+Finally, download the file from the place where your players will get it, best on another Mac, and open it. Only a downloaded file is examined like that of a player.
+
+### Signing without NVGT
+
+You can also do the same steps yourself, for example if you compiled on another system. Copy the application from the disk image to an empty directory, because the image itself can't be changed, and open a terminal there. This needs the file entitlements.plist from above:
+
+```bash
+# 1. Sign the libraries, if there are any, and then the application.
+codesign --force --options runtime --timestamp -s "Developer ID Application: Your Name (ABCDE12345)" orchard.app/Contents/Frameworks/*.dylib
+codesign --force --options runtime --timestamp --entitlements entitlements.plist -s "Developer ID Application: Your Name (ABCDE12345)" orchard.app
 # 2. Check the signature.
 codesign --verify --deep --strict --verbose=2 orchard.app
 # 3. Make a new disk image and sign it too.
@@ -117,17 +164,25 @@ If step 4 ends with the status Invalid, ask for the reasons. The answer to step 
 xcrun notarytool log <id> --keychain-profile "nvgt-notary"
 ```
 
-Finally, download the file from the place where your players will get it, best on another Mac, and open it. Only a downloaded file is examined like that of a player.
+Every change to the application makes its signature invalid. Change first, then sign.
 
-### A game that uses the microphone
+### Signing without a Mac
 
-macOS and iOS only let an application record if it says why. The application made by NVGT doesn't contain such a sentence. Add it before you sign:
+[rcodesign](https://gregoryszorc.com/docs/apple-codesign/stable/) is a free program by other developers that can sign and notarize on Windows and Linux. NVGT doesn't contain it, but uses it if you tell it where it is. It reads files instead of the keychain of a Mac:
 
-```bash
-/usr/libexec/PlistBuddy -c 'Add :NSMicrophoneUsageDescription string "Night Orchard records your voice for the high score list."' orchard.app/Contents/Info.plist
+```
+[build]
+rcodesign = C:\tools\rcodesign.exe
+rcodesign_password_file = C:\keys\password.txt
+mac_signature_identity = C:\keys\developer-id.p12
+mac_notary_profile = C:\keys\api-key.json
 ```
 
-Every change to the application makes its signature invalid. Change first, then sign.
+* `mac_signature_identity` and `ios_signature_identity` are here the paths of files with a certificate and its private key, either .p12 or .pem.
+* `rcodesign_password_file` is a text file that contains nothing but the password of the .p12 file.
+* `mac_notary_profile` is the file that the command `rcodesign encode-app-store-connect-api-key` makes from an API key of App Store Connect.
+
+Whoever has these files can sign in your name. Keep them outside of the directory of your project, and never publish them or put them into an archive with your source code.
 
 ## Getting a game onto an iPhone
 
@@ -142,49 +197,56 @@ An iPhone runs an application only if it contains a provisioning profile. This i
 5. With a free account, the phone may also ask you to trust the developer. This is in its settings, under General, in the section about VPN and device management.
 6. When the empty application appears on the phone, everything that you need exists. In Xcode, choose Show Build Folder in Finder from the Product menu. Look into Products, then Debug-iphoneos. In the context menu of the application there, choose Show Package Contents, and copy the file embedded.mobileprovision into a working directory of your own.
 
-### Once: the entitlements
-
-The signature must contain what the profile permits. Extract it in the working directory:
-
-```bash
-security cms -D -i embedded.mobileprovision -o profile.plist
-/usr/libexec/PlistBuddy -x -c 'Print :Entitlements' profile.plist > ios-entitlements.plist
-```
-
-Open ios-entitlements.plist and look at `application-identifier`. It must end with your complete identifier. If it ends with an asterisk, replace the asterisk with the identifier.
-
 ### For each version
 
-Copy orchard.ipa to the working directory. An .ipa file is a .zip file with a directory called Payload:
+Add this to the .nvgtrc file on your Mac. The path of the profile is relative to the script:
 
-```bash
-# 1. Unpack it.
-unzip -q orchard.ipa
-APP=Payload/orchard.app
-# 2. Add what NVGT leaves out.
-PB=/usr/libexec/PlistBuddy
-$PB -c 'Add :MinimumOSVersion string 16.0' $APP/Info.plist
-$PB -c 'Add :UILaunchScreen dict' $APP/Info.plist
-$PB -c 'Add :UIDeviceFamily array' -c 'Add :UIDeviceFamily:0 integer 1' -c 'Add :UIDeviceFamily:1 integer 2' $APP/Info.plist
-# 3. Add the profile and sign.
-cp embedded.mobileprovision $APP/embedded.mobileprovision
-codesign --force --entitlements ios-entitlements.plist -s "Apple Development: Your Name (ABCDE12345)" $APP
-# 4. Find the phone and install.
-xcrun devicectl list devices
-xcrun devicectl device install app --device "Name of the iPhone" $APP
+```
+[build]
+ios_signature_identity = Apple Development: Your Name (ABCDE12345)
+ios_provisioning_profile = embedded.mobileprovision
 ```
 
-The entries in step 2 mean:
+The name is again in the list of `security find-identity -v -p codesigning`. For an iPhone of your own it begins with Apple Development.
 
-* `MinimumOSVersion` is the oldest system on which NVGT's stub runs.
-* `UILaunchScreen` tells iOS that the application can use the whole screen. Without it, iOS may show the game in a smaller area, and the positions of touches then refer to that area.
-* `UIDeviceFamily` names the devices: 1 is the iPhone and 2 the iPad.
+Then compile on the Mac, find the phone and install the game:
 
-If the game records, also add `NSMicrophoneUsageDescription`, as for macOS but in $APP/Info.plist. On iOS this isn't optional: the system ends an application that opens the microphone without it.
+```bash
+nvgt -c -p ios -sbuild.ios_bundle=3 orchard.nvgt
+xcrun devicectl list devices
+xcrun devicectl device install app --device "Name of the iPhone" orchard.app
+```
 
-The name for `codesign` is again in the list of `security find-identity -v -p codesigning`. For an iPhone of your own it begins with Apple Development.
+NVGT puts the profile into the application, takes the entitlements that the profile permits, and signs with them. It tells you if the profile has expired or belongs to another identifier. If you want to choose the entitlements yourself, set the path of a list with `ios_signature_entitlements`.
 
 Then disconnect the cable and start the game from the home screen.
+
+### What NVGT tells the system
+
+The file Info.plist in the application describes the game to iOS. NVGT writes what is needed to install and start it. These options change it:
+
+* `ios_minimum_version`: the oldest system on which the game runs. It can't be older than what NVGT itself needs, which is iOS 16.
+* `ios_devices`: iphone, ipad or both.
+* `ios_orientations`: in which directions the player can hold the device. The names are portrait, portrait_upside_down, landscape_left and landscape_right, and by default all are allowed. Gestures and motion sensors depend on it, so a game that is played in one position should name only this one.
+* `product_icon`: the icon.
+* `microphone_usage` and `ios_motion_usage`: see Texts about permissions, below.
+
+For everything else, write a file with the additional entries, and set its path with `ios_info_plist`. Its entries replace those of NVGT with the same name. This one says that the game doesn't use encryption that must be reported, and explains why it looks for other players in the local network:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>ITSAppUsesNonExemptEncryption</key>
+		<false/>
+	<key>NSLocalNetworkUsageDescription</key>
+		<string>Night Orchard looks for other players in your network.</string>
+</dict>
+</plist>
+```
+
+Whether the first statement is true for your game is something that only you can answer.
 
 ### First things to try on the phone
 
@@ -200,15 +262,23 @@ Don't end the game with `exit` from a menu item on iOS. Apple advises against it
 
 With the paid membership, there are two ways:
 
-* **Registered devices:** You enter the identification numbers of up to 100 iPhones per year on Apple's website, create a profile for them, and sign with an Apple Distribution certificate. The rest is as above. This is good for a few testers.
-* **TestFlight and the App Store:** Apple checks the application and distributes it. The package made by NVGT isn't ready for this, because it contains no icon and lacks further entries that the store demands. They would have to be added with Xcode's tools first. NVGT can't do this for you yet.
+* **Registered devices:** You enter the identification numbers of up to 100 iPhones per year on Apple's website, create a profile for them, and give NVGT this profile and an Apple Distribution certificate. The rest is as above. This is good for a few testers.
+* **TestFlight and the App Store:** Apple checks the application and distributes it. Sign with an Apple Distribution certificate and a profile for the App Store, and upload the .ipa file with Apple's program Transporter. This way wasn't tried with an NVGT game yet.
+
+For the store, a game needs more than for your own phone:
+
+* An icon, set with `product_icon`. The store only accepts it from an asset catalog, a kind of file that nothing but Xcode can make. NVGT therefore makes the catalog when you compile on a Mac with Xcode, and warns you if this fails. On other systems the application only gets the icons for the devices.
+* Versions that consist of digits and periods, such as 1.2.1. `product_version_code` must be higher with each upload.
+* A stub that was made with a recent version of Apple's tools. Since April 2026 this is Xcode 26. If you use an older release of NVGT, the store may refuse the game, and only a newer release helps.
+* A privacy manifest, a file called PrivacyInfo.xcprivacy that says which data the game collects and why it uses certain functions of the system, such as those for the dates of files. Write it according to [Apple's description](https://developer.apple.com/documentation/bundleresources/privacy-manifest-files) and add it with `#pragma asset "PrivacyInfo.xcprivacy"`. NVGT can't write it, because it's a statement about your game.
+* Texts about permissions that tell the truth about your game.
 
 Plan for this early. If a store is essential for your project, try the way with a tiny game before you write the large one.
 
 ## When something fails
 
-* **"resource fork, Finder information, or similar detritus not allowed"** while signing: remove additional information from the files with `xattr -cr` and the name of the application, then sign again.
+* **"resource fork, Finder information, or similar detritus not allowed"** while signing: remove additional information from the files with `xattr -cr` and the name of the application, then sign again. NVGT does this by itself when it signs.
 * **The identity isn't found:** The name must be exactly the one from the list, including the code in parentheses. If the list is empty, the certificate was created on another Mac.
-* **The iPhone refuses with a message about the profile or the signature:** The identifier in Info.plist, the profile and the entitlements must be the same, the phone must be in the profile, and the profile mustn't have expired. You see all of these in profile.plist.
-* **The installation succeeds, but the game closes at once:** Check whether the script uses a plugin. Then try a script that contains nothing but an `alert`. If this works, the problem is in your game, otherwise in the package.
+* **The iPhone refuses with a message about the profile or the signature:** The phone must be in the profile, and the certificate must be the one that the profile was made for. To see what a profile contains, use `security cms -D -i embedded.mobileprovision`.
+* **The installation succeeds, but the game closes at once:** Try a script that contains nothing but an `alert`. If this works, the problem is in your game, otherwise in the package.
 * **"The application is damaged"** on a Mac: The application was changed after it was signed, or it was extracted on Windows.

@@ -111,6 +111,8 @@ General:
 
 * no_success_message: don't show the message that says that compilation succeeded.
 * output_basename = string, default the script's name: the path of the result without its extension. `$platform` in it is replaced with the name of the platform. By default `_arm64` is added when you compile for linux_arm64, so that the package for x64 isn't overwritten. If you set this option, nothing is added.
+* microphone_usage = string, default a sentence with the name of the game: the text with which macOS and iOS explain to the user why the game wants to record.
+* product_icon = string: the path to a square .png or .bmp file with at least 1024 by 1024 pixels, from which the icon for macOS and iOS is made.
 * product_identifier = string, default com.NVGTUser. followed by the script's name: identifies your game on macOS, iOS and Android, such as com.example.mygame.
 * product_identifier_domain = string, default com.NVGTUser: the beginning of the default product identifier. Used only if product_identifier isn't set.
 * product_name = string, default the script's name: the name of the game as shown to users on macOS, iOS and Android.
@@ -147,6 +149,27 @@ Android:
 * android_signature_cert = string, default a file called .nvgt_android.keystore in your home directory: the keystore used to sign the game. The default one is created when it's first needed.
 * android_signature_password = string, default pass:android: the password of the keystore, preceded by `pass:`.
 * android_signature_info = string, default cn=NVGT: the name put in the keystore when NVGT creates it.
+
+macOS and iOS. All of these are explained in Releasing for macOS and iOS. Paths are relative to the directory of the script:
+
+* apple_tools = string, default /usr/bin on a Mac: the directory that contains codesign, ditto, xattr and xcrun.
+* ios_devices = string, default iphone, ipad: the devices that the game is made for, separated by spaces, commas or semicolons.
+* ios_info_plist = string: the path to a property list whose entries are added to the Info.plist file of the application. They replace entries of NVGT with the same name.
+* ios_minimum_version = string, default the oldest version that the stub supports: the oldest version of iOS that the game can be installed on. Compiling fails if the stub needs a newer one.
+* ios_motion_usage = string: the text with which iOS explains why the game reads data about motion.
+* ios_orientations = string, default portrait, portrait_upside_down, landscape_left, landscape_right: how the device can be held, separated by spaces, commas or semicolons.
+* ios_plugins = string: the names of plugins that are linked into your own stub for iOS, separated by spaces, commas or semicolons. If a script uses any other plugin, it can't be compiled for iOS.
+* ios_provisioning_profile = string: the path to the .mobileprovision file for the game. Needed to sign it.
+* ios_signature_entitlements = string, default what the profile permits: the path to a property list with the entitlements of the game.
+* ios_signature_identity = string: the name of the certificate to sign the game with. If it isn't set, the game isn't signed.
+* mac_info_plist = string: like ios_info_plist, for macOS.
+* mac_notary_profile = string: the name under which the command `xcrun notarytool store-credentials` stored your password. If it's set, the signed game is notarized by Apple.
+* mac_signature_entitlements = string, default a list made by NVGT: the path to a property list with the entitlements of the game.
+* mac_signature_identity = string: the name of the certificate to sign the game with, or a hyphen to sign without a certificate, which is only useful on your own Mac. If it isn't set, the game isn't signed.
+* rcodesign = string: the path to the program rcodesign, which then signs instead of Apple's tools, also on Windows and Linux. The options for the identities and the notary profile are then paths to files.
+* rcodesign_password_file = string: the path to a text file with the password of the certificate, for rcodesign.
+
+If an identity is set, but the game can't be signed on this computer, compiling fails. To compile without a signature, add `-sbuild.mac_signature_identity=` or `-sbuild.ios_signature_identity=` to the command.
 
 #### scripting
 These options change the AngelScript engine. Leave them alone unless you have a reason, because included scripts are written for the default settings. The [AngelScript documentation](https://www.angelcode.com/angelscript/sdk/docs/manual/doc_adv_custom_options.html) describes the underlying properties.
