@@ -26,8 +26,8 @@
 #include "nvgt_plugin.h"
 #include "script_permissions.h"
 
-static const asPWORD SCRIPT_MODULE_PERMISSIONS_USERDATA = 0x4e565356;
-static const asDWORD unsafe_subsystems = NVGT_SUBSYSTEM_SCRIPTING | NVGT_SUBSYSTEM_DLLCALL | NVGT_SUBSYSTEM_RAW_MEMORY; // With any of these, a script could get around every limit.
+static const uintptr_t SCRIPT_MODULE_PERMISSIONS_USERDATA = 0x4e565356;
+static const uint32_t unsafe_subsystems = NVGT_SUBSYSTEM_SCRIPTING | NVGT_SUBSYSTEM_DLLCALL | NVGT_SUBSYSTEM_RAW_MEMORY; // With any of these, a script could get around every limit.
 static const char* const unsafe_functions[] = {"memory_allocate", "memory_allocate_units", "memory_reallocate", "memory_free"}; // The same, though their access mask says otherwise.
 
 struct script_permission {
@@ -50,17 +50,17 @@ struct script_symbol {
 
 static std::vector<bool> functions_before_plugin;
 static std::unordered_set<asITypeInfo*> types_before_plugin;
-static asUINT properties_before_plugin = 0;
+static uint32_t properties_before_plugin = 0;
 static std::unordered_map<int, std::string> plugin_functions;
 static std::unordered_map<asITypeInfo*, std::string> plugin_types;
-static std::unordered_map<asUINT, std::string> plugin_properties;
+static std::unordered_map<uint32_t, std::string> plugin_properties;
 static std::unordered_set<std::string> plugin_names;
 
 void script_permissions_plugin_begin() {
 	functions_before_plugin.clear();
 	for (int i = 0; i <= g_ScriptEngine->GetLastFunctionId(); i++) functions_before_plugin.push_back(g_ScriptEngine->GetFunctionById(i));
 	types_before_plugin.clear();
-	for (asUINT i = 0; i < g_ScriptEngine->GetObjectTypeCount(); i++) types_before_plugin.insert(g_ScriptEngine->GetObjectTypeByIndex(i));
+	for (uint32_t i = 0; i < g_ScriptEngine->GetObjectTypeCount(); i++) types_before_plugin.insert(g_ScriptEngine->GetObjectTypeByIndex(i));
 	properties_before_plugin = g_ScriptEngine->GetGlobalPropertyCount();
 }
 void script_permissions_plugin_end(const std::string& name) {
@@ -68,11 +68,11 @@ void script_permissions_plugin_end(const std::string& name) {
 	for (int i = 0; i <= g_ScriptEngine->GetLastFunctionId(); i++) {
 		if ((i >= functions_before_plugin.size() || !functions_before_plugin[i]) && g_ScriptEngine->GetFunctionById(i)) plugin_functions[i] = name;
 	}
-	for (asUINT i = 0; i < g_ScriptEngine->GetObjectTypeCount(); i++) {
+	for (uint32_t i = 0; i < g_ScriptEngine->GetObjectTypeCount(); i++) {
 		asITypeInfo* type = g_ScriptEngine->GetObjectTypeByIndex(i);
 		if (!types_before_plugin.contains(type)) plugin_types[type] = name;
 	}
-	for (asUINT i = properties_before_plugin; i < g_ScriptEngine->GetGlobalPropertyCount(); i++) plugin_properties[i] = name;
+	for (uint32_t i = properties_before_plugin; i < g_ScriptEngine->GetGlobalPropertyCount(); i++) plugin_properties[i] = name;
 }
 
 template <class K> static std::string find_plugin(const std::unordered_map<K, std::string>& plugins, K key) {
@@ -80,7 +80,7 @@ template <class K> static std::string find_plugin(const std::unordered_map<K, st
 	return it == plugins.end() ? "" : it->second;
 }
 // The names of groups must be unique in Angelscript, so a group that is registered in several parts has a colon and another name after its own.
-static std::string group_name(const char* group, asDWORD mask) {
+static std::string group_name(const char* group, uint32_t mask) {
 	std::string result = group ? std::string(group).substr(0, std::string(group).find(':')) : "";
 	// Some harmless groups also contain a few things that aren't, which their access mask reveals.
 	if (mask == NVGT_SUBSYSTEM_TERMINAL) return "terminal";
@@ -93,7 +93,7 @@ static bool is_script_type(asITypeInfo* type) { return type->GetFlags() & asOBJ_
 // Instances of templates such as array<int> don't have the attributes that were registered for array<T>.
 static asITypeInfo* get_registered_type(asITypeInfo* type) {
 	if (!(type->GetFlags() & asOBJ_TEMPLATE)) return type;
-	for (asUINT i = 0; i < g_ScriptEngine->GetObjectTypeCount(); i++) {
+	for (uint32_t i = 0; i < g_ScriptEngine->GetObjectTypeCount(); i++) {
 		asITypeInfo* registered = g_ScriptEngine->GetObjectTypeByIndex(i);
 		if ((registered->GetFlags() & asOBJ_TEMPLATE) && !strcmp(registered->GetName(), type->GetName()) && !strcmp(registered->GetNamespace(), type->GetNamespace())) return registered;
 	}
@@ -121,7 +121,7 @@ static script_symbol describe_function(asIScriptFunction* func) {
 	if (type) {
 		result = describe_type(type);
 		asITypeInfo* registered = get_registered_type(type);
-		for (asUINT i = 0; registered != type && i < registered->GetMethodCount(); i++) {
+		for (uint32_t i = 0; registered != type && i < registered->GetMethodCount(); i++) {
 			asIScriptFunction* method = registered->GetMethodByIndex(i);
 			if (name != method->GetName() || func->GetParamCount() != method->GetParamCount()) continue;
 			func = method;
@@ -149,7 +149,7 @@ static script_symbol describe_function(asIScriptFunction* func) {
 	}
 	return result;
 }
-static script_symbol describe_property(asUINT index, void** address = nullptr) {
+static script_symbol describe_property(uint32_t index, void** address = nullptr) {
 	script_symbol result;
 	const char* name;
 	const char* name_space;
@@ -162,12 +162,12 @@ static script_symbol describe_property(asUINT index, void** address = nullptr) {
 	return result;
 }
 template <class T> static void for_each_symbol(T callback) {
-	for (asUINT i = 0; i < g_ScriptEngine->GetGlobalFunctionCount(); i++) callback(describe_function(g_ScriptEngine->GetGlobalFunctionByIndex(i)));
-	for (asUINT i = 0; i < g_ScriptEngine->GetGlobalPropertyCount(); i++) callback(describe_property(i));
-	for (asUINT i = 0; i < g_ScriptEngine->GetObjectTypeCount(); i++) {
+	for (uint32_t i = 0; i < g_ScriptEngine->GetGlobalFunctionCount(); i++) callback(describe_function(g_ScriptEngine->GetGlobalFunctionByIndex(i)));
+	for (uint32_t i = 0; i < g_ScriptEngine->GetGlobalPropertyCount(); i++) callback(describe_property(i));
+	for (uint32_t i = 0; i < g_ScriptEngine->GetObjectTypeCount(); i++) {
 		asITypeInfo* type = g_ScriptEngine->GetObjectTypeByIndex(i);
 		callback(describe_type(type));
-		for (asUINT m = 0; m < type->GetMethodCount(); m++) callback(describe_function(type->GetMethodByIndex(m)));
+		for (uint32_t m = 0; m < type->GetMethodCount(); m++) callback(describe_function(type->GetMethodByIndex(m)));
 	}
 }
 static bool rule_matches(const script_permission& rule, const script_symbol& symbol) {
@@ -228,8 +228,8 @@ void script_permissions_set(asIScriptModule* mod, const std::vector<std::string>
 class script_code_inspector {
 	asIScriptModule* mod;
 	const script_permissions* permissions;
-	asDWORD mask;
-	std::unordered_map<void*, asUINT> properties;
+	uint32_t mask;
+	std::unordered_map<void*, uint32_t> properties;
 	std::unordered_map<asIScriptFunction*, std::string> functions; // The name of a function if it is refused, or nothing.
 	std::unordered_map<asITypeInfo*, std::string> types;
 	std::unordered_set<void*> seen;
@@ -254,7 +254,7 @@ class script_code_inspector {
 		if (known != types.end()) return known->second;
 		script_symbol symbol = describe_type(type);
 		std::string result = allows(symbol) ? "" : symbol.names[0];
-		for (asUINT i = 0; result.empty() && i < type->GetSubTypeCount(); i++) result = check_type(type->GetSubType(i));
+		for (uint32_t i = 0; result.empty() && i < type->GetSubTypeCount(); i++) result = check_type(type->GetSubType(i));
 		return types[type] = result;
 	}
 	std::string check_function(asIScriptFunction* func) {
@@ -265,8 +265,8 @@ class script_code_inspector {
 		if (known != functions.end()) return known->second;
 		script_symbol symbol = describe_function(func);
 		std::string result = allows(symbol) ? "" : symbol.names.back();
-		for (asUINT i = 0; type && result.empty() && i < type->GetSubTypeCount(); i++) result = check_type(type->GetSubType(i));
-		for (asUINT i = 0; result.empty() && i < func->GetSubTypeCount(); i++) result = check_type(func->GetSubType(i));
+		for (uint32_t i = 0; type && result.empty() && i < type->GetSubTypeCount(); i++) result = check_type(type->GetSubType(i));
+		for (uint32_t i = 0; result.empty() && i < func->GetSubTypeCount(); i++) result = check_type(func->GetSubType(i));
 		return functions[func] = result;
 	}
 	std::string check_variable(void* address) {
@@ -300,9 +300,9 @@ class script_code_inspector {
 	void add_type(asITypeInfo* type) {
 		for (; type && is_script_type(type) && seen.insert(type).second; type = type->GetBaseType()) {
 			if (!type->GetSize()) return; // The methods of an interface have no code, and an object that implements it was given to the script on purpose.
-			for (asUINT i = 0; i < type->GetMethodCount(); i++) add_function(type->GetMethodByIndex(i, false));
-			for (asUINT i = 0; i < type->GetFactoryCount(); i++) add_function(type->GetFactoryByIndex(i));
-			for (asUINT i = 0; i < type->GetBehaviourCount(); i++) {
+			for (uint32_t i = 0; i < type->GetMethodCount(); i++) add_function(type->GetMethodByIndex(i, false));
+			for (uint32_t i = 0; i < type->GetFactoryCount(); i++) add_function(type->GetFactoryByIndex(i));
+			for (uint32_t i = 0; i < type->GetBehaviourCount(); i++) {
 				asEBehaviours behaviour;
 				add_function(type->GetBehaviourByIndex(i, &behaviour));
 			}
@@ -314,12 +314,12 @@ class script_code_inspector {
 		add_type(func->GetObjectType()); // Which method runs in the end depends on the object.
 	}
 	void inspect(asIScriptFunction* func) {
-		asUINT length = 0;
+		uint32_t length = 0;
 		const asDWORD* code = func->GetByteCode(&length);
-		for (const asDWORD* i = code; i && i < code + length; i += asBCTypeSize[asBCInfo[*(const asBYTE*)i].type]) {
+		for (const asDWORD* i = code; i && i < code + length; i += asBCTypeSize[asBCInfo[*(const uint8_t*)i].type]) {
 			std::string refused;
 			asIScriptFunction* used = nullptr;
-			switch (*(const asBYTE*)i) {
+			switch (*(const uint8_t*)i) {
 				case asBC_CALL:
 				case asBC_CALLINTF:
 				case asBC_CALLSYS:
@@ -357,7 +357,7 @@ public:
 	script_code_inspector(asIScriptModule* mod) : mod(mod), permissions(get_permissions(mod)), error_count(0) {
 		mask = mod->SetAccessMask(0);
 		mod->SetAccessMask(mask);
-		for (asUINT i = 0; i < g_ScriptEngine->GetGlobalPropertyCount(); i++) {
+		for (uint32_t i = 0; i < g_ScriptEngine->GetGlobalPropertyCount(); i++) {
 			void* address = nullptr;
 			g_ScriptEngine->GetGlobalPropertyByIndex(i, nullptr, nullptr, nullptr, nullptr, nullptr, &address);
 			properties.emplace(address, i);
@@ -366,8 +366,8 @@ public:
 	bool run(const std::vector<asIScriptFunction*>& code, bool all_types) {
 		for (asIScriptFunction* func : code) add_function(func);
 		if (all_types) {
-			for (asUINT i = 0; i < mod->GetFunctionCount(); i++) add_function(mod->GetFunctionByIndex(i)); // Shared functions can belong to another module.
-			for (asUINT i = 0; i < mod->GetObjectTypeCount(); i++) add_type(mod->GetObjectTypeByIndex(i));
+			for (uint32_t i = 0; i < mod->GetFunctionCount(); i++) add_function(mod->GetFunctionByIndex(i)); // Shared functions can belong to another module.
+			for (uint32_t i = 0; i < mod->GetObjectTypeCount(); i++) add_type(mod->GetObjectTypeByIndex(i));
 		}
 		while (!pending.empty()) {
 			asIScriptFunction* func = pending.back();
@@ -390,7 +390,7 @@ bool script_permissions_check(asIScriptModule* mod, const std::vector<asIScriptF
 int script_permissions_bind_imports(asIScriptModule* mod) {
 	const script_permissions* permissions = get_permissions(mod);
 	bool complete = true;
-	for (asUINT i = 0; i < mod->GetImportedFunctionCount(); i++) {
+	for (uint32_t i = 0; i < mod->GetImportedFunctionCount(); i++) {
 		asIScriptModule* source = g_ScriptEngine->GetModule(mod->GetImportedFunctionSourceModule(i), asGM_ONLY_IF_EXISTS);
 		asIScriptFunction* func = source ? source->GetFunctionByDecl(mod->GetImportedFunctionDeclaration(i)) : nullptr;
 		bool allowed = func && !permissions, denied = false;

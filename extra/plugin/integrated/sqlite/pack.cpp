@@ -380,7 +380,7 @@ CScriptArray* pack::list_files() {
 	asIScriptContext* ctx = asGetActiveContext();
 	asIScriptEngine* engine = ctx->GetEngine();
 	CScriptArray* array = CScriptArray::Create(engine->GetTypeInfoByDecl("array<string>"));
-	array->Reserve(static_cast<asUINT>(entry_cache.size()));
+	array->Reserve(static_cast<uint32_t>(entry_cache.size()));
 	for (const auto& [name, entry] : entry_cache) {
 		string n = name;
 		array->InsertLast(&n);
@@ -480,7 +480,7 @@ CScriptArray* pack::find(const string& what, const FindMode mode) {
 	asIScriptContext* ctx = asGetActiveContext();
 	asIScriptEngine* engine = ctx->GetEngine();
 	CScriptArray* array = CScriptArray::Create(engine->GetTypeInfoByDecl("array<string>"));
-	array->Reserve(static_cast<asUINT>(names.size()));
+	array->Reserve(static_cast<uint32_t>(names.size()));
 	for (string& name : names) array->InsertLast(&name);
 	return array;
 }

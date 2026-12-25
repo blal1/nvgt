@@ -26,7 +26,7 @@ class graphics_renderer;
 class pack_interface;
 
 inline std::string from_cstr(const char* str) { return str ? str : ""; }
-inline SDL_Color to_sdl_color(unsigned int r, unsigned int g, unsigned int b) { return {(Uint8)r, (Uint8)g, (Uint8)b, 255}; }
+inline SDL_Color to_sdl_color(unsigned int r, unsigned int g, unsigned int b) { return {(uint8_t)r, (uint8_t)g, (uint8_t)b, 255}; }
 
 class graphic {
 	SDL_Surface* _surface;
@@ -45,8 +45,8 @@ public:
 	bool save_bmp(const std::string& file) const { return SDL_SaveBMP(_surface, file.c_str()); }
 	bool save_png(const std::string& file) const { return SDL_SavePNG(_surface, file.c_str()); }
 	bool set_rle(bool enabled) { return SDL_SetSurfaceRLE(_surface, enabled); }
-	bool set_color_mod(unsigned int r, unsigned int g, unsigned int b) { return SDL_SetSurfaceColorMod(_surface, (Uint8)r, (Uint8)g, (Uint8)b); }
-	bool set_alpha_mod(unsigned int alpha) { return SDL_SetSurfaceAlphaMod(_surface, (Uint8)alpha); }
+	bool set_color_mod(unsigned int r, unsigned int g, unsigned int b) { return SDL_SetSurfaceColorMod(_surface, (uint8_t)r, (uint8_t)g, (uint8_t)b); }
+	bool set_alpha_mod(unsigned int alpha) { return SDL_SetSurfaceAlphaMod(_surface, (uint8_t)alpha); }
 	bool set_blend_mode(unsigned int mode) { return SDL_SetSurfaceBlendMode(_surface, (SDL_BlendMode)mode); }
 	bool flip(unsigned int mode) { return SDL_FlipSurface(_surface, (SDL_FlipMode)mode); }
 	graphic* convert(unsigned int pixel_format) const { SDL_Surface* s = SDL_ConvertSurface(_surface, (SDL_PixelFormat)pixel_format); return s ? new graphic(s) : nullptr; }
@@ -184,7 +184,7 @@ public:
 	bool present_if_dirty() { return !_dirty || present(); }
 	bool draw_point(float x, float y) { bool ok = SDL_RenderPoint(_renderer, x, y); if (ok) mark_dirty(); return ok; }
 	bool draw_line(float x1, float y1, float x2, float y2) { bool ok = SDL_RenderLine(_renderer, x1, y1, x2, y2); if (ok) mark_dirty(); return ok; }
-	bool set_draw_color(unsigned int r, unsigned int g, unsigned int b, unsigned int a) { return SDL_SetRenderDrawColor(_renderer, (Uint8)r, (Uint8)g, (Uint8)b, (Uint8)a); }
+	bool set_draw_color(unsigned int r, unsigned int g, unsigned int b, unsigned int a) { return SDL_SetRenderDrawColor(_renderer, (uint8_t)r, (uint8_t)g, (uint8_t)b, (uint8_t)a); }
 	bool set_scale(float sx, float sy) { return SDL_SetRenderScale(_renderer, sx, sy); }
 	bool set_vsync(int vsync) { return SDL_SetRenderVSync(_renderer, vsync); }
 	bool flush() { return _renderer && SDL_FlushRenderer(_renderer); }

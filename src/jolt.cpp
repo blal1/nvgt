@@ -166,12 +166,12 @@ static void physics_material_define_acoustics(const string& name, float abs_low,
 namespace JoltLayers {
 	static constexpr ObjectLayer NON_MOVING = 0;
 	static constexpr ObjectLayer MOVING = 1;
-	static constexpr uint NUM_LAYERS = 2;
+	static constexpr uint32_t NUM_LAYERS = 2;
 }
 namespace JoltBPLayers {
 	static constexpr BroadPhaseLayer NON_MOVING(0);
 	static constexpr BroadPhaseLayer MOVING(1);
-	static constexpr uint NUM_LAYERS = 2;
+	static constexpr uint32_t NUM_LAYERS = 2;
 }
 
 class JoltBPLayerInterface final : public BroadPhaseLayerInterface {
@@ -181,7 +181,7 @@ public:
 		mObjToBP[JoltLayers::NON_MOVING] = JoltBPLayers::NON_MOVING;
 		mObjToBP[JoltLayers::MOVING] = JoltBPLayers::MOVING;
 	}
-	uint GetNumBroadPhaseLayers() const override { return JoltBPLayers::NUM_LAYERS; }
+	uint32_t GetNumBroadPhaseLayers() const override { return JoltBPLayers::NUM_LAYERS; }
 	BroadPhaseLayer GetBroadPhaseLayer(ObjectLayer inLayer) const override {
 		return inLayer < JoltLayers::NUM_LAYERS ? mObjToBP[inLayer] : JoltBPLayers::MOVING;
 	}
@@ -323,13 +323,13 @@ static bool jolt_is_finite(Vec3Arg v) { return isfinite(v.GetX()) && isfinite(v.
 static bool jolt_is_in_range(Vec3Arg v, float limit) { return jolt_is_finite(v) && v.Abs().ReduceMax() <= limit; }
 static constexpr float MAX_SHAPE_COORDINATE = 60000.0f; // Jolt stores the bounds of the parts of meshes and compounds as 16 bit floats, which end at 65504.
 // Reads the materials given for the parts of a shape and which of them each part has. Returns false after setting an exception if they can't be used.
-static bool jolt_read_materials(CScriptArray* materials, CScriptArray* indices, uint64 num_parts, uint max_materials, const char* part_name, PhysicsMaterialList& out_materials, vector<uint8>& out_indices) {
-	const asUINT num_materials = materials ? materials->GetSize() : 0;
+static bool jolt_read_materials(CScriptArray* materials, CScriptArray* indices, uint64_t num_parts, uint32_t max_materials, const char* part_name, PhysicsMaterialList& out_materials, vector<uint8_t>& out_indices) {
+	const uint32_t num_materials = materials ? materials->GetSize() : 0;
 	if (num_materials > max_materials) {
 		jolt_exception("a shape of this kind can have at most " + to_string(max_materials) + " materials");
 		return false;
 	}
-	for (asUINT i = 0; i < num_materials; i++) {
+	for (uint32_t i = 0; i < num_materials; i++) {
 		const PhysicsMaterial* m = *static_cast<nvgt_physics_material**>(materials->At(i));
 		out_materials.push_back(m ? m : PhysicsMaterial::sDefault.GetPtr());
 	}
@@ -343,28 +343,28 @@ static bool jolt_read_materials(CScriptArray* materials, CScriptArray* indices, 
 		return false;
 	}
 	out_indices.resize(num_parts);
-	for (asUINT i = 0; i < indices->GetSize(); i++) {
-		const asUINT index = *static_cast<asUINT*>(indices->At(i));
+	for (uint32_t i = 0; i < indices->GetSize(); i++) {
+		const uint32_t index = *static_cast<uint32_t*>(indices->At(i));
 		if (index >= num_materials) {
 			jolt_exception("item " + to_string(i) + " of material_indices is " + to_string(index) + ", but there are only " + to_string(num_materials) + " materials");
 			return false;
 		}
-		out_indices[i] = (uint8)index;
+		out_indices[i] = (uint8_t)index;
 	}
 	return true;
 }
 static jolt_shape_ref* jolt_mesh_shape_create(CScriptArray* vertices, CScriptArray* indices, CScriptArray* materials, CScriptArray* material_indices) {
-	const asUINT num_vertices = vertices ? vertices->GetSize() : 0, num_indices = indices ? indices->GetSize() : 0;
+	const uint32_t num_vertices = vertices ? vertices->GetSize() : 0, num_indices = indices ? indices->GetSize() : 0;
 	if (!num_vertices || !num_indices || num_indices % 3) {
 		jolt_exception(num_vertices && num_indices ? "a mesh needs 3 indices for each triangle, but the number of indices is " + to_string(num_indices) : string("a mesh needs vertices and indices"));
 		return nullptr;
 	}
 	PhysicsMaterialList material_list;
-	vector<uint8> triangle_materials;
+	vector<uint8_t> triangle_materials;
 	if (!jolt_read_materials(materials, material_indices, num_indices / 3, 32, "triangle", material_list, triangle_materials)) return nullptr;
 	VertexList vertex_list;
 	vertex_list.reserve(num_vertices);
-	for (asUINT i = 0; i < num_vertices; i++) {
+	for (uint32_t i = 0; i < num_vertices; i++) {
 		const Vec3& v = *static_cast<Vec3*>(vertices->At(i));
 		if (!jolt_is_in_range(v, MAX_SHAPE_COORDINATE)) {
 			jolt_exception("vertex " + to_string(i) + " is not a number or too far from the origin");
@@ -374,10 +374,10 @@ static jolt_shape_ref* jolt_mesh_shape_create(CScriptArray* vertices, CScriptArr
 	}
 	IndexedTriangleList triangle_list;
 	triangle_list.reserve(num_indices / 3);
-	for (asUINT i = 0; i < num_indices; i += 3) {
-		uint32 corners[3];
-		for (asUINT j = 0; j < 3; j++) {
-			corners[j] = *static_cast<asUINT*>(indices->At(i + j));
+	for (uint32_t i = 0; i < num_indices; i += 3) {
+		uint32_t corners[3];
+		for (uint32_t j = 0; j < 3; j++) {
+			corners[j] = *static_cast<uint32_t*>(indices->At(i + j));
 			if (corners[j] >= num_vertices) {
 				jolt_exception("index " + to_string(i + j) + " is " + to_string(corners[j]) + ", but there are only " + to_string(num_vertices) + " vertices");
 				return nullptr;
@@ -400,8 +400,8 @@ static jolt_shape_ref* jolt_mesh_shape_create(CScriptArray* vertices, CScriptArr
 // Jolt's height fields have their heights along the y axis and their rows along the z axis, so they are turned by 90 degrees around the x axis to stand in NVGT's z up world. That makes the rows run backwards, which is why they are stored in the reverse order. Jolt also only knows squares with an even number of samples, so the rest is filled with holes.
 static const float HEIGHT_FIELD_HOLE = HeightFieldShapeConstants::cNoCollisionValue;
 static constexpr float MAX_HEIGHT_FIELD_COORDINATE = 1000000.0f;
-static constexpr uint MAX_HEIGHT_FIELD_SAMPLES = 4096;
-static jolt_shape_ref* jolt_height_field_shape_create(CScriptArray* heights, uint columns, uint rows, float spacing, const Vec3& offset, CScriptArray* materials, CScriptArray* material_indices) {
+static constexpr uint32_t MAX_HEIGHT_FIELD_SAMPLES = 4096;
+static jolt_shape_ref* jolt_height_field_shape_create(CScriptArray* heights, uint32_t columns, uint32_t rows, float spacing, const Vec3& offset, CScriptArray* materials, CScriptArray* material_indices) {
 	if (columns < 2 || rows < 2 || columns > MAX_HEIGHT_FIELD_SAMPLES || rows > MAX_HEIGHT_FIELD_SAMPLES) {
 		jolt_exception("the columns and rows of a height field must be between 2 and " + to_string(MAX_HEIGHT_FIELD_SAMPLES));
 		return nullptr;
@@ -415,14 +415,14 @@ static jolt_shape_ref* jolt_height_field_shape_create(CScriptArray* heights, uin
 		return nullptr;
 	}
 	PhysicsMaterialList material_list;
-	vector<uint8> cell_materials;
-	if (!jolt_read_materials(materials, material_indices, (uint64)(columns - 1) * (rows - 1), 256, "cell", material_list, cell_materials)) return nullptr;
-	const uint size = (max(columns, max(rows, 4u)) + 1) & ~1u;
+	vector<uint8_t> cell_materials;
+	if (!jolt_read_materials(materials, material_indices, (uint64_t)(columns - 1) * (rows - 1), 256, "cell", material_list, cell_materials)) return nullptr;
+	const uint32_t size = (max(columns, max(rows, 4u)) + 1) & ~1u;
 	HeightFieldShapeSettings settings;
 	settings.mHeightSamples.resize(size * size, HEIGHT_FIELD_HOLE);
 	bool has_height = false;
-	for (uint y = 0; y < rows; y++) {
-		for (uint x = 0; x < columns; x++) {
+	for (uint32_t y = 0; y < rows; y++) {
+		for (uint32_t x = 0; x < columns; x++) {
 			const float h = *static_cast<float*>(heights->At(y * columns + x));
 			if (h == HEIGHT_FIELD_HOLE) continue;
 			if (!(fabs(h) <= MAX_HEIGHT_FIELD_COORDINATE)) {
@@ -445,8 +445,8 @@ static jolt_shape_ref* jolt_height_field_shape_create(CScriptArray* heights, uin
 	if (!settings.mMaterials.empty()) {
 		settings.mMaterialIndices.resize((size - 1) * (size - 1), 0);
 		if (!cell_materials.empty()) {
-			for (uint y = 0; y < rows - 1; y++) {
-				for (uint x = 0; x < columns - 1; x++) settings.mMaterialIndices[(size - 2 - y) * (size - 1) + x] = cell_materials[y * (columns - 1) + x];
+			for (uint32_t y = 0; y < rows - 1; y++) {
+				for (uint32_t x = 0; x < columns - 1; x++) settings.mMaterialIndices[(size - 2 - y) * (size - 1) + x] = cell_materials[y * (columns - 1) + x];
 			}
 		}
 	}
@@ -455,7 +455,7 @@ static jolt_shape_ref* jolt_height_field_shape_create(CScriptArray* heights, uin
 		jolt_exception(result.GetError().c_str());
 		return nullptr;
 	}
-	result.Get()->SetUserData((uint64)rows << 32 | columns); // The size without the holes added above.
+	result.Get()->SetUserData((uint64_t)rows << 32 | columns); // The size without the holes added above.
 	return new jolt_shape_ref(new RotatedTranslatedShape(Vec3::sZero(), Quat(sqrt(0.5f), 0.0f, 0.0f, sqrt(0.5f)), result.Get()));
 }
 // The height field in a shape made by the function above, or null for any other shape.
@@ -470,7 +470,7 @@ static jolt_shape_ref* jolt_compound_shape_create(CScriptArray* shapes, const ve
 		return nullptr;
 	}
 	StaticCompoundShapeSettings settings;
-	for (asUINT i = 0; i < shapes->GetSize(); i++) {
+	for (uint32_t i = 0; i < shapes->GetSize(); i++) {
 		const jolt_shape_ref* part = *static_cast<jolt_shape_ref**>(shapes->At(i));
 		if (!part) {
 			jolt_exception("shape " + to_string(i) + " of the compound is null");
@@ -499,16 +499,16 @@ static jolt_shape_ref* jolt_compound_shape_create(CScriptArray* shapes, const ve
 }
 static jolt_shape_ref* jolt_compound_shape_create_positions(CScriptArray* shapes, CScriptArray* positions) {
 	vector<physics_transform> transforms(positions ? positions->GetSize() : 0);
-	for (asUINT i = 0; i < transforms.size(); i++) transforms[i].SetPosition(*static_cast<Vec3*>(positions->At(i)));
+	for (uint32_t i = 0; i < transforms.size(); i++) transforms[i].SetPosition(*static_cast<Vec3*>(positions->At(i)));
 	return jolt_compound_shape_create(shapes, transforms);
 }
 static jolt_shape_ref* jolt_compound_shape_create_transforms(CScriptArray* shapes, CScriptArray* transforms) {
 	vector<physics_transform> copy(transforms ? transforms->GetSize() : 0);
-	for (asUINT i = 0; i < copy.size(); i++) copy[i] = *static_cast<physics_transform*>(transforms->At(i));
+	for (uint32_t i = 0; i < copy.size(); i++) copy[i] = *static_cast<physics_transform*>(transforms->At(i));
 	return jolt_compound_shape_create(shapes, copy);
 }
-static uint8 jolt_shape_get_type(const jolt_shape_ref& s) { return (uint8)(jolt_get_height_field(s.shape) ? EShapeType::HeightField : s.shape->GetType()); }
-static uint8 jolt_shape_get_sub_type(const jolt_shape_ref& s) { return (uint8)(jolt_get_height_field(s.shape) ? EShapeSubType::HeightField : s.shape->GetSubType()); }
+static uint8_t jolt_shape_get_type(const jolt_shape_ref& s) { return (uint8_t)(jolt_get_height_field(s.shape) ? EShapeType::HeightField : s.shape->GetType()); }
+static uint8_t jolt_shape_get_sub_type(const jolt_shape_ref& s) { return (uint8_t)(jolt_get_height_field(s.shape) ? EShapeSubType::HeightField : s.shape->GetSubType()); }
 // The material a body gets its friction and restitution from, which for shapes with several is the first.
 static const PhysicsMaterial* jolt_shape_first_material(const Shape* shape) {
 	switch (shape->GetType()) {
@@ -530,10 +530,10 @@ static AABox jolt_shape_bounds(const jolt_shape_ref& s) {
 	AABox bounds = s.shape->GetLocalBounds();
 	bounds.Translate(s.shape->GetCenterOfMass()); // Jolt's are around the center of mass.
 	if (const HeightFieldShape* field = jolt_get_height_field(s.shape)) { // Without the holes that were added to make it square.
-		const uint64 dimensions = field->GetUserData();
+		const uint64_t dimensions = field->GetUserData();
 		const Vec3 size = bounds.GetSize() / float(field->GetSampleCount() - 1);
-		bounds.mMax.SetX(bounds.mMin.GetX() + size.GetX() * float(uint(dimensions) - 1));
-		bounds.mMax.SetY(bounds.mMin.GetY() + size.GetY() * float(uint(dimensions >> 32) - 1));
+		bounds.mMax.SetX(bounds.mMin.GetX() + size.GetX() * float(uint32_t(dimensions) - 1));
+		bounds.mMax.SetY(bounds.mMin.GetY() + size.GetY() * float(uint32_t(dimensions >> 32) - 1));
 	}
 	return bounds;
 }
@@ -692,11 +692,11 @@ static Plane* jolt_plane_shape_get_plane(const jolt_shape_ref* s) { return new_p
 static float jolt_plane_shape_get_half_extent(const jolt_shape_ref* s) { return static_cast<const PlaneShape*>(s->shape.GetPtr())->GetHalfExtent(); }
 
 // -- MeshShape specific --
-static uint jolt_mesh_shape_get_num_triangles(const jolt_shape_ref* s) { return s->shape->GetStats().mNumTriangles; }
+static uint32_t jolt_mesh_shape_get_num_triangles(const jolt_shape_ref* s) { return s->shape->GetStats().mNumTriangles; }
 
 // -- HeightFieldShape specific --
-static uint jolt_height_field_shape_get_columns(const jolt_shape_ref* s) { return (uint)jolt_get_height_field(s->shape)->GetUserData(); }
-static uint jolt_height_field_shape_get_rows(const jolt_shape_ref* s) { return (uint)(jolt_get_height_field(s->shape)->GetUserData() >> 32); }
+static uint32_t jolt_height_field_shape_get_columns(const jolt_shape_ref* s) { return (uint32_t)jolt_get_height_field(s->shape)->GetUserData(); }
+static uint32_t jolt_height_field_shape_get_rows(const jolt_shape_ref* s) { return (uint32_t)(jolt_get_height_field(s->shape)->GetUserData() >> 32); }
 static bool jolt_height_field_project(const jolt_shape_ref* s, float x, float y, Vec3& out_position, SubShapeID& out_part) {
 	const AABox bounds = jolt_shape_bounds(*s);
 	const float margin = bounds.GetSize().GetX() / float(jolt_height_field_shape_get_columns(s) - 1) * 0.001f; // Jolt finds nothing right on some of the edges.
@@ -724,18 +724,18 @@ static nvgt_physics_material* jolt_height_field_shape_get_material(const jolt_sh
 }
 
 // -- CompoundShape specific --
-static uint jolt_compound_shape_get_num_shapes(const jolt_shape_ref* s) { return static_cast<const CompoundShape*>(s->shape.GetPtr())->GetNumSubShapes(); }
-static const CompoundShape::SubShape* jolt_compound_shape_get_part(const jolt_shape_ref* s, uint index) {
+static uint32_t jolt_compound_shape_get_num_shapes(const jolt_shape_ref* s) { return static_cast<const CompoundShape*>(s->shape.GetPtr())->GetNumSubShapes(); }
+static const CompoundShape::SubShape* jolt_compound_shape_get_part(const jolt_shape_ref* s, uint32_t index) {
 	const CompoundShape* compound = static_cast<const CompoundShape*>(s->shape.GetPtr());
 	if (index < compound->GetNumSubShapes()) return &compound->GetSubShape(index);
 	jolt_exception("Index out of bounds");
 	return nullptr;
 }
-static jolt_shape_ref* jolt_compound_shape_get_shape(const jolt_shape_ref* s, uint index) {
+static jolt_shape_ref* jolt_compound_shape_get_shape(const jolt_shape_ref* s, uint32_t index) {
 	const CompoundShape::SubShape* part = jolt_compound_shape_get_part(s, index);
 	return part ? new jolt_shape_ref(part->mShape) : nullptr;
 }
-static physics_transform jolt_compound_shape_get_transform(const jolt_shape_ref* s, uint index) {
+static physics_transform jolt_compound_shape_get_transform(const jolt_shape_ref* s, uint32_t index) {
 	const CompoundShape::SubShape* part = jolt_compound_shape_get_part(s, index);
 	if (!part) return physics_transform();
 	const Quat rotation = part->GetRotation();
@@ -748,13 +748,13 @@ static Vec3* vec3_factory_xyz(float x, float y, float z) { return new_vec3(x, y,
 static Vec3* vec3_factory_copy(const Vec3& o) { return new_vec3(o); }
 static void vec3_release(Vec3* v) { v->~Vec3(); JPH::AlignedFree(v); }
 static Vec3& vec3_opAssign(Vec3& self, const Vec3& other) { self = other; return self; }
-static bool vec3_check_index(uint i) {
+static bool vec3_check_index(uint32_t i) {
 	if (i < 3) return true;
 	if (asIScriptContext* ctx = asGetActiveContext()) ctx->SetException("Index out of bounds");
 	return false;
 }
-static float vec3_get_index(const Vec3& self, uint i) { return vec3_check_index(i) ? self[i] : 0; }
-static void vec3_set_index(Vec3& self, uint i, float v) { if (vec3_check_index(i)) self.SetComponent(i, v); }
+static float vec3_get_index(const Vec3& self, uint32_t i) { return vec3_check_index(i) ? self[i] : 0; }
+static void vec3_set_index(Vec3& self, uint32_t i, float v) { if (vec3_check_index(i)) self.SetComponent(i, v); }
 static float vec3_dot(const Vec3& self, const Vec3& other) { return self.Dot(other); }
 static Vec3& vec3_add_assign(Vec3& self, const Vec3& other) { return self += other; }
 static Vec3& vec3_sub_assign(Vec3& self, const Vec3& other) { return self -= other; }
@@ -843,7 +843,7 @@ static string plane_to_string(const Plane& p) { Vec3 n = p.GetNormal(); return "
 
 // -- BodyID as a value type --
 static void body_id_default_construct(void* mem) { new (mem) BodyID(); }
-static void body_id_uint_construct(void* mem, uint32 id) { new (mem) BodyID(id); }
+static void body_id_uint_construct(void* mem, uint32_t id) { new (mem) BodyID(id); }
 static void body_id_copy_construct(void* mem, const BodyID& o) { new (mem) BodyID(o); }
 static string body_id_to_string(const BodyID& b) {
 	if (b.IsInvalid()) return "jolt_body_id(invalid)";
@@ -864,14 +864,14 @@ struct jolt_contact_event {
 struct jolt_physics_world;
 struct jolt_character;
 struct jolt_constraint;
-static uint64 body_pair_key(uint32 a, uint32 b) { return (uint64)max(a, b) << 32 | min(a, b); }
+static uint64_t body_pair_key(uint32_t a, uint32_t b) { return (uint64_t)max(a, b) << 32 | min(a, b); }
 
 class jolt_contact_listener : public ContactListener {
 public:
 	jolt_physics_world* world = nullptr;
 	mutex events_mutex;
 	vector<jolt_contact_event> pending;
-	unordered_map<uint64, uint> connected_pairs; // How many constraints without collide_connected connect two bodies. Never changed during an update, so the threads of the update need no lock.
+	unordered_map<uint64_t, uint32_t> connected_pairs; // How many constraints without collide_connected connect two bodies. Never changed during an update, so the threads of the update need no lock.
 
 	ValidateResult OnContactValidate(const Body& b1, const Body& b2, RVec3Arg, const CollideShapeResult&) override {
 		if (connected_pairs.empty() || !connected_pairs.count(body_pair_key(b1.GetID().GetIndexAndSequenceNumber(), b2.GetID().GetIndexAndSequenceNumber()))) return ValidateResult::AcceptAllContactsForThisBodyPair;
@@ -907,14 +907,14 @@ struct jolt_physics_world : public nvgt_raycast_provider {
 	asIScriptFunction* cb_contact_persisted = nullptr;
 	asIScriptFunction* cb_contact_removed = nullptr;
 	mutex user_data_mutex;
-	unordered_map<uint32, CScriptAny*> user_data; // keyed by BodyID raw value
+	unordered_map<uint32_t, CScriptAny*> user_data; // keyed by BodyID raw value
 	vector<jolt_constraint*> constraints; // The world owns a reference to each, whereas constraints don't keep their world alive.
 	asIScriptFunction* cb_constraint_broken = nullptr;
 	float last_step_time = 0.0f; // Divides the impulses of constraints into forces.
 	vector<jolt_character*> characters; // Non-owning, characters hold a reference to their world and remove themselves from this list when destroyed. PostSimulation is called on each after every update.
 
-	jolt_physics_world(uint max_bodies, uint max_body_pairs, uint max_contact_constraints) {
-		const uint temp_alloc_size = 10 * 1024 * 1024;
+	jolt_physics_world(uint32_t max_bodies, uint32_t max_body_pairs, uint32_t max_contact_constraints) {
+		const uint32_t temp_alloc_size = 10 * 1024 * 1024;
 		temp_alloc = new TempAllocatorImplWithMallocFallback(temp_alloc_size);
 		int num_threads = max(1, (int)thread::hardware_concurrency() - 1);
 		job_system = new JobSystemThreadPool(cMaxPhysicsJobs, cMaxPhysicsBarriers, num_threads);
@@ -942,7 +942,7 @@ struct jolt_physics_world : public nvgt_raycast_provider {
 	void any_hits(int count, const nvgt_ray* rays, const float* min_distances, const float* max_distances, unsigned char* occluded) override;
 };
 
-static jolt_physics_world* jolt_world_factory(uint max_bodies, uint max_body_pairs, uint max_contact_constraints) {
+static jolt_physics_world* jolt_world_factory(uint32_t max_bodies, uint32_t max_body_pairs, uint32_t max_contact_constraints) {
 	if (max_bodies < 1 || max_bodies > PhysicsSystem::cMaxBodiesLimit) {
 		if (asIScriptContext* ctx = asGetActiveContext()) ctx->SetException(("max_bodies must be between 1 and " + to_string(PhysicsSystem::cMaxBodiesLimit)).c_str());
 		return nullptr;
@@ -996,7 +996,7 @@ static void jolt_world_set_contact_listener(jolt_physics_world* w, asIScriptFunc
 	w->cb_contact_removed = on_removed;
 }
 
-static BodyID jolt_world_create_and_add_body(jolt_physics_world* w, jolt_shape_ref* shape, const Vec3& pos, const Quat& rot, int motion_type, uint16 layer, int activation) {
+static BodyID jolt_world_create_and_add_body(jolt_physics_world* w, jolt_shape_ref* shape, const Vec3& pos, const Quat& rot, int motion_type, uint16_t layer, int activation) {
 	if (!shape || !shape->shape) return BodyID();
 	if (motion_type == (int)EMotionType::Dynamic && shape->shape->MustBeStatic()) return BodyID(); // Jolt only asserts on this in debug builds, otherwise creating a massless dynamic body.
 	BodyCreationSettings settings(shape->shape.GetPtr(), pos, rot, (EMotionType)motion_type, (ObjectLayer)layer);
@@ -1042,8 +1042,8 @@ static void jolt_world_remove_and_destroy_body(jolt_physics_world* w, const Body
 static void jolt_world_optimize_broadphase(jolt_physics_world* w) { w->system.OptimizeBroadPhase(); }
 static Vec3* jolt_world_get_gravity(jolt_physics_world* w) { return new_vec3(w->system.GetGravity()); }
 static void jolt_world_set_gravity(jolt_physics_world* w, const Vec3& g) { w->system.SetGravity(g); }
-static uint jolt_world_get_num_bodies(jolt_physics_world* w) { return w->system.GetNumBodies(); }
-static uint jolt_world_get_num_active_bodies(jolt_physics_world* w) { return w->system.GetNumActiveBodies(EBodyType::RigidBody); }
+static uint32_t jolt_world_get_num_bodies(jolt_physics_world* w) { return w->system.GetNumBodies(); }
+static uint32_t jolt_world_get_num_active_bodies(jolt_physics_world* w) { return w->system.GetNumActiveBodies(EBodyType::RigidBody); }
 static bool jolt_world_were_bodies_in_contact(jolt_physics_world* w, const BodyID& a, const BodyID& b) { return w->system.WereBodiesInContact(a, b); }
 
 // Position/rotation
@@ -1107,7 +1107,7 @@ static void jolt_world_set_user_data(jolt_physics_world* w, const BodyID& id, CS
 	CScriptAny* previous = nullptr;
 	{
 		lock_guard<mutex> lk(w->user_data_mutex);
-		uint32 key = id.GetIndexAndSequenceNumber();
+		uint32_t key = id.GetIndexAndSequenceNumber();
 		auto it = w->user_data.find(key);
 		if (it != w->user_data.end()) previous = it->second;
 		if (any) { any->AddRef(); w->user_data[key] = any; } else { w->user_data.erase(key); }
@@ -1169,8 +1169,8 @@ static bool jolt_world_cast_shape_simple(jolt_physics_world* w, jolt_shape_ref* 
 static CScriptArray* body_id_array(vector<BodyID>& ids) { // Sorted, so that the order doesn't depend on that of the broadphase, and without the duplicates that shapes with several parts cause.
 	sort(ids.begin(), ids.end());
 	ids.erase(unique(ids.begin(), ids.end()), ids.end());
-	CScriptArray* array = CScriptArray::Create(g_ScriptEngine->GetTypeInfoByDecl("array<physics_body_id>"), (asUINT)ids.size());
-	for (asUINT i = 0; i < ids.size(); i++) array->SetValue(i, &ids[i]);
+	CScriptArray* array = CScriptArray::Create(g_ScriptEngine->GetTypeInfoByDecl("array<physics_body_id>"), (uint32_t)ids.size());
+	for (uint32_t i = 0; i < ids.size(); i++) array->SetValue(i, &ids[i]);
 	return array;
 }
 static CScriptArray* jolt_world_get_overlapping_bodies(jolt_physics_world* w, jolt_shape_ref* shape, const Vec3& position, const Quat& rotation, const BodyID& ignore) {
@@ -1226,10 +1226,10 @@ static float jolt_world_get_restitution(jolt_physics_world* w, const BodyID& id)
 static void jolt_world_set_restitution(jolt_physics_world* w, const BodyID& id, float v) { w->system.GetBodyInterface().SetRestitution(id, v); }
 static float jolt_world_get_gravity_factor(jolt_physics_world* w, const BodyID& id) { return w->system.GetBodyInterface().GetGravityFactor(id); }
 // NVGT uses Jolt's per body user data for flags. The raycast provider ignores the bodies of acoustically transparent characters, which contain the listener or the sounds they make and would otherwise block every path sound could take to or from them. Anything else is made acoustically transparent through its physics_material.
-static constexpr uint64 BODY_ACOUSTICALLY_TRANSPARENT = 1;
+static constexpr uint64_t BODY_ACOUSTICALLY_TRANSPARENT = 1;
 static void jolt_body_set_acoustically_transparent(jolt_physics_world* w, const BodyID& id, bool transparent) {
 	BodyInterface& bi = w->system.GetBodyInterface();
-	uint64 data = bi.GetUserData(id);
+	uint64_t data = bi.GetUserData(id);
 	bi.SetUserData(id, transparent ? data | BODY_ACOUSTICALLY_TRANSPARENT : data & ~BODY_ACOUSTICALLY_TRANSPARENT);
 }
 static bool jolt_body_get_acoustically_transparent(jolt_physics_world* w, const BodyID& id) { return (w->system.GetBodyInterface().GetUserData(id) & BODY_ACOUSTICALLY_TRANSPARENT) != 0; }
@@ -1496,11 +1496,11 @@ static Vec3 jolt_world_up(jolt_physics_world* w) {
 	Vec3 g = w->system.GetGravity();
 	return g.IsNearZero() ? Vec3::sAxisY() : -g.Normalized();
 }
-static jolt_character* jolt_character_create(jolt_physics_world* w, jolt_shape_ref* shape, const Vec3& position, const Quat& rotation, float mass, float friction, uint16 layer) {
+static jolt_character* jolt_character_create(jolt_physics_world* w, jolt_shape_ref* shape, const Vec3& position, const Quat& rotation, float mass, float friction, uint16_t layer) {
 	if (!w || !shape || shape->shape->MustBeStatic() || w->system.GetNumBodies() >= w->system.GetMaxBodies()) return nullptr; // Jolt crashes when destroying a character for whose body there was no room.
 	return new jolt_character(w, shape->shape.GetPtr(), jolt_world_up(w), position, rotation, mass, friction, layer);
 }
-static jolt_character* jolt_character_create_capsule(jolt_physics_world* w, float height, float radius, const Vec3& position, float mass, float friction, uint16 layer) { // A capsule standing on the character's position along its up axis, which is derived from the world's gravity.
+static jolt_character* jolt_character_create_capsule(jolt_physics_world* w, float height, float radius, const Vec3& position, float mass, float friction, uint16_t layer) { // A capsule standing on the character's position along its up axis, which is derived from the world's gravity.
 	if (!w || radius <= 0.0f || height < radius * 2.0f || w->system.GetNumBodies() >= w->system.GetMaxBodies()) return nullptr;
 	Vec3 up = jolt_world_up(w);
 	float half_height = height * 0.5f - radius;
@@ -1559,8 +1559,8 @@ static void jolt_character_add_impulse(jolt_character* c, const Vec3& v) { jolt_
 static void jolt_character_activate(jolt_character* c) { jolt_world_activate_body(c->world, c->character->GetBodyID()); }
 static bool jolt_character_get_acoustically_transparent(const jolt_character* c) { return jolt_body_get_acoustically_transparent(c->world, c->character->GetBodyID()); }
 static void jolt_character_set_acoustically_transparent(jolt_character* c, bool transparent) { jolt_body_set_acoustically_transparent(c->world, c->character->GetBodyID(), transparent); }
-static uint16 jolt_character_get_layer(const jolt_character* c) { return c->character->GetLayer(); }
-static void jolt_character_set_layer(jolt_character* c, uint16 layer) { c->character->SetLayer(layer); }
+static uint16_t jolt_character_get_layer(const jolt_character* c) { return c->character->GetLayer(); }
+static void jolt_character_set_layer(jolt_character* c, uint16_t layer) { c->character->SetLayer(layer); }
 static bool jolt_character_set_shape(jolt_character* c, jolt_shape_ref* shape, float max_penetration_depth) {
 	if (!shape || shape->shape->MustBeStatic()) return false;
 	const Vec3 center_of_mass = c->character->GetShape()->GetCenterOfMass();
@@ -1599,7 +1599,7 @@ static void jolt_constraint_count_pair(jolt_constraint* c, bool add) { // Makes 
 	const BodyID a = jolt_constraint_get_body1(c), b = jolt_constraint_get_body2(c);
 	if (a.IsInvalid() || b.IsInvalid()) return; // One is the world.
 	auto& pairs = c->world->contact_listener.connected_pairs;
-	const uint64 key = body_pair_key(a.GetIndexAndSequenceNumber(), b.GetIndexAndSequenceNumber());
+	const uint64_t key = body_pair_key(a.GetIndexAndSequenceNumber(), b.GetIndexAndSequenceNumber());
 	if (add) pairs[key]++;
 	else {
 		auto it = pairs.find(key);
@@ -1708,7 +1708,7 @@ static void jolt_world_set_constraint_listener(jolt_physics_world* w, asIScriptF
 	if (w->cb_constraint_broken) w->cb_constraint_broken->Release();
 	w->cb_constraint_broken = on_broken;
 }
-static uint jolt_world_get_num_constraints(jolt_physics_world* w) { return (uint)w->constraints.size(); }
+static uint32_t jolt_world_get_num_constraints(jolt_physics_world* w) { return (uint32_t)w->constraints.size(); }
 static CScriptArray* jolt_world_get_constraints(jolt_physics_world* w, const BodyID& body) {
 	CScriptArray* array = CScriptArray::Create(g_ScriptEngine->GetTypeInfoByDecl("array<physics_constraint@>"));
 	for (jolt_constraint* c : w->constraints) {

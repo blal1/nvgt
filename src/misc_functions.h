@@ -19,7 +19,7 @@ class CScriptArray;
 class datastream;
 class process;
 
-asINT64 GetFileSize(const std::string& path);
+int64_t GetFileSize(const std::string& path);
 bool ChDir(const std::string& d);
 double range_convert(double old_value, double old_min, double old_max, double new_min, double new_max);
 float range_convert(float old_value, float old_min, float old_max, float new_min, float new_max);

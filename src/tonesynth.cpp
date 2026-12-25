@@ -180,7 +180,7 @@ CScriptArray* tone_synth::write_samples() {
 	if (size <= 0) return NULL;
 	CScriptArray* arr = CScriptArray::Create(g_ScriptEngine->GetTypeInfoByDecl("int16[]"), size);
 	if (!arr) return nullptr;
-	short* data = reinterpret_cast<short*>(arr->At(0));
+	int16_t* data = reinterpret_cast<int16_t*>(arr->At(0));
 	if (!el_tonar_output_samples(gen, data, size)) {
 		arr->Release();
 		return nullptr;

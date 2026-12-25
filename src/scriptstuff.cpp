@@ -192,11 +192,11 @@ std::string generate_profile(bool reset = true) {
 }
 
 std::string get_call_stack_ctx(asIScriptContext* ctx) {
-	asUINT size = ctx->GetCallstackSize();
+	uint32_t size = ctx->GetCallstackSize();
 	char tmp[4096];
 	snprintf(tmp, 4096, "Call stack size: %d\r\n\r\n", size);
 	std::string stack = tmp;
-	for (asUINT i = 0; i < size; i++) {
+	for (uint32_t i = 0; i < size; i++) {
 		if (size > 100 && i == 50) { // Endless recursion would otherwise result in megabytes of text.
 			snprintf(tmp, 4096, "(%u more calls)\r\n\r\n", size - 100);
 			stack += tmp;
@@ -309,13 +309,13 @@ void script_message_callback(const asSMessageInfo* msg, void* param) {
 	if (msg->type == asMSGTYPE_ERROR)
 		messages->InsertLast(&buffer_str);
 }
-const asPWORD SCRIPT_MODULE_STATEMENT_LIMIT_USERDATA = 0x4e565354; // Key for the default statement limit stored directly in a module's user data pointer, so that every script_module object for the same module sees the same value and it needs no cleanup.
+const uintptr_t SCRIPT_MODULE_STATEMENT_LIMIT_USERDATA = 0x4e565354; // Key for the default statement limit stored directly in a module's user data pointer, so that every script_module object for the same module sees the same value and it needs no cleanup.
 struct script_function_call_data {
 	int max_statement_count;
 	int current_statement_count;
 };
 void script_function_line_callback(asIScriptContext* ctx, script_function_call_data* data);
-const asPWORD SCRIPT_FUNCTION_CALL_USERDATA = 0x4e565343; // Key for the script_function_call_data of the innermost script_function::call running on a context.
+const uintptr_t SCRIPT_FUNCTION_CALL_USERDATA = 0x4e565343; // Key for the script_function_call_data of the innermost script_function::call running on a context.
 static bool dictionary_value_to_primitive(const CScriptDictionary::CIterator& k, int target_type_id, void* dst) {
 	if (target_type_id == asTYPEID_BOOL) {
 		bool b = false;
@@ -346,20 +346,20 @@ static bool dictionary_value_to_primitive(const CScriptDictionary::CIterator& k,
 	}
 	if (!got_int) return k.GetValue(dst, target_type_id);
 	switch (target_type_id) {
-		case asTYPEID_INT8: *(asINT8*)dst = static_cast<asINT8>(v); return true;
-		case asTYPEID_INT16: *(asINT16*)dst = static_cast<asINT16>(v); return true;
-		case asTYPEID_INT32: *(asINT32*)dst = static_cast<asINT32>(v); return true;
+		case asTYPEID_INT8: *(int8_t*)dst = static_cast<int8_t>(v); return true;
+		case asTYPEID_INT16: *(int16_t*)dst = static_cast<int16_t>(v); return true;
+		case asTYPEID_INT32: *(int32_t*)dst = static_cast<int32_t>(v); return true;
 		case asTYPEID_INT64: *(asINT64*)dst = v; return true;
-		case asTYPEID_UINT8: *(asBYTE*)dst = static_cast<asBYTE>(v); return true;
-		case asTYPEID_UINT16: *(asWORD*)dst = static_cast<asWORD>(v); return true;
-		case asTYPEID_UINT32: *(asDWORD*)dst = static_cast<asDWORD>(v); return true;
+		case asTYPEID_UINT8: *(uint8_t*)dst = static_cast<uint8_t>(v); return true;
+		case asTYPEID_UINT16: *(uint16_t*)dst = static_cast<uint16_t>(v); return true;
+		case asTYPEID_UINT32: *(uint32_t*)dst = static_cast<uint32_t>(v); return true;
 		case asTYPEID_UINT64: *(asQWORD*)dst = static_cast<asQWORD>(v); return true;
 		default: {
 			// Enum primitive types
 			int sz = g_ScriptEngine->GetSizeOfPrimitiveType(target_type_id);
-			if (sz == 1) { *(asINT8*)dst = static_cast<asINT8>(v); return true; }
-			if (sz == 2) { *(asINT16*)dst = static_cast<asINT16>(v); return true; }
-			if (sz == 4) { *(asINT32*)dst = static_cast<asINT32>(v); return true; }
+			if (sz == 1) { *(int8_t*)dst = static_cast<int8_t>(v); return true; }
+			if (sz == 2) { *(int16_t*)dst = static_cast<int16_t>(v); return true; }
+			if (sz == 4) { *(int32_t*)dst = static_cast<int32_t>(v); return true; }
 			if (sz == 8) { *(asINT64*)dst = v; return true; }
 			return false;
 		}
@@ -369,22 +369,22 @@ static void dictionary_set_value_widened(CScriptDictionary* dict, const std::str
 	// A dictionary only gives back the int64, double, and bool primitives, so narrower numbers are widened.
 	switch (type_id) {
 		case asTYPEID_BOOL: dict->Set(key, const_cast<void*>(val), asTYPEID_BOOL); break;
-		case asTYPEID_INT8: dict->Set(key, asINT64(*(const asINT8*)val)); break;
-		case asTYPEID_INT16: dict->Set(key, asINT64(*(const asINT16*)val)); break;
-		case asTYPEID_INT32: dict->Set(key, asINT64(*(const asINT32*)val)); break;
+		case asTYPEID_INT8: dict->Set(key, asINT64(*(const int8_t*)val)); break;
+		case asTYPEID_INT16: dict->Set(key, asINT64(*(const int16_t*)val)); break;
+		case asTYPEID_INT32: dict->Set(key, asINT64(*(const int32_t*)val)); break;
 		case asTYPEID_INT64: dict->Set(key, *(const asINT64*)val); break;
-		case asTYPEID_UINT8: dict->Set(key, asINT64(*(const asBYTE*)val)); break;
-		case asTYPEID_UINT16: dict->Set(key, asINT64(*(const asWORD*)val)); break;
-		case asTYPEID_UINT32: dict->Set(key, asINT64(*(const asDWORD*)val)); break;
+		case asTYPEID_UINT8: dict->Set(key, asINT64(*(const uint8_t*)val)); break;
+		case asTYPEID_UINT16: dict->Set(key, asINT64(*(const uint16_t*)val)); break;
+		case asTYPEID_UINT32: dict->Set(key, asINT64(*(const uint32_t*)val)); break;
 		case asTYPEID_UINT64: dict->Set(key, asINT64(*(const asQWORD*)val)); break;
 		case asTYPEID_FLOAT: dict->Set(key, double(*(const float*)val)); break;
 		case asTYPEID_DOUBLE: dict->Set(key, *(const double*)val); break;
 		default:
 			if (!(type_id & asTYPEID_MASK_OBJECT)) {
 				int sz = g_ScriptEngine->GetSizeOfPrimitiveType(type_id);
-				if (sz == 1) { dict->Set(key, asINT64(*(const asINT8*)val)); break; }
-				if (sz == 2) { dict->Set(key, asINT64(*(const asINT16*)val)); break; }
-				if (sz == 4) { dict->Set(key, asINT64(*(const asINT32*)val)); break; }
+				if (sz == 1) { dict->Set(key, asINT64(*(const int8_t*)val)); break; }
+				if (sz == 2) { dict->Set(key, asINT64(*(const int16_t*)val)); break; }
+				if (sz == 4) { dict->Set(key, asINT64(*(const int32_t*)val)); break; }
 				if (sz == 8) { dict->Set(key, *(const asINT64*)val); break; }
 			}
 			dict->Set(key, const_cast<void*>(val), type_id);
@@ -396,14 +396,14 @@ CScriptDictionary* script_call(asIScriptFunction* func, asIScriptObject* object,
 	std::string callstack1 = "";
 	std::string callstack2 = "";
 	struct out_param_info {
-		asUINT index;
+		uint32_t index;
 		int type_id;
 		bool is_object;
 	};
 	std::vector<asQWORD> ref_storage(func->GetParamCount(), 0);
 	std::vector<out_param_info> out_params;
 	g_ScriptEngine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
-	if (max_statement_count == 0 && func->GetModule()) max_statement_count = (int)(asPWORD)func->GetModule()->GetUserData(SCRIPT_MODULE_STATEMENT_LIMIT_USERDATA); // 0 means use the default of the function's module, whereas a negative value means no limit.
+	if (max_statement_count == 0 && func->GetModule()) max_statement_count = (int)(uintptr_t)func->GetModule()->GetUserData(SCRIPT_MODULE_STATEMENT_LIMIT_USERDATA); // 0 means use the default of the function's module, whereas a negative value means no limit.
 	script_function_call_data call_data {max_statement_count, 0};
 	asIScriptContext* ACtx = asGetActiveContext();
 	bool new_context = ACtx == NULL || ACtx->PushState() < 0;
@@ -453,7 +453,7 @@ CScriptDictionary* script_call(asIScriptFunction* func, asIScriptObject* object,
 			}
 			ctx->SetArgObject(arg_index - 1, obj);
 			if (arg_tmods & asTM_OUTREF)
-				out_params.push_back({static_cast<asUINT>(arg_index - 1), arg_type_id, true});
+				out_params.push_back({static_cast<uint32_t>(arg_index - 1), arg_type_id, true});
 		} else if (arg_tmods & asTM_INOUTREF) {
 			void* slot = &ref_storage[arg_index - 1];
 			ref_storage[arg_index - 1] = 0;
@@ -468,7 +468,7 @@ CScriptDictionary* script_call(asIScriptFunction* func, asIScriptObject* object,
 				goto failure;
 			}
 			if (arg_tmods & asTM_OUTREF)
-				out_params.push_back({static_cast<asUINT>(arg_index - 1), arg_type_id, false});
+				out_params.push_back({static_cast<uint32_t>(arg_index - 1), arg_type_id, false});
 		} else {
 			asQWORD prim_val = 0;
 			if (!dictionary_value_to_primitive(k, arg_type_id, &prim_val)) {
@@ -479,9 +479,9 @@ CScriptDictionary* script_call(asIScriptFunction* func, asIScriptObject* object,
 			int sz = g_ScriptEngine->GetSizeOfPrimitiveType(arg_type_id);
 			if (arg_type_id == asTYPEID_FLOAT) ctx->SetArgFloat(arg_index - 1, *(float*)&prim_val);
 			else if (arg_type_id == asTYPEID_DOUBLE) ctx->SetArgDouble(arg_index - 1, *(double*)&prim_val);
-			else if (sz == 1) ctx->SetArgByte(arg_index - 1, *(asBYTE*)&prim_val);
-			else if (sz == 2) ctx->SetArgWord(arg_index - 1, *(asWORD*)&prim_val);
-			else if (sz == 4) ctx->SetArgDWord(arg_index - 1, *(asDWORD*)&prim_val);
+			else if (sz == 1) ctx->SetArgByte(arg_index - 1, *(uint8_t*)&prim_val);
+			else if (sz == 2) ctx->SetArgWord(arg_index - 1, *(uint16_t*)&prim_val);
+			else if (sz == 4) ctx->SetArgDWord(arg_index - 1, *(uint32_t*)&prim_val);
 			else if (sz == 8) ctx->SetArgQWord(arg_index - 1, prim_val);
 			else {
 				failure_reason = "ERROR: Type mismatch for parameter ";
@@ -579,7 +579,7 @@ CScriptDictionary* script_function_call(asIScriptFunction* func, CScriptDictiona
 bool function_matches_signature(asIScriptFunction* func, asIScriptFunction* sig) {
 	asDWORD func_flags, sig_flags;
 	if (func->GetObjectType() || func->GetReturnTypeId(&func_flags) != sig->GetReturnTypeId(&sig_flags) || func_flags != sig_flags || func->GetParamCount() != sig->GetParamCount()) return false;
-	for (asUINT i = 0; i < func->GetParamCount(); i++) {
+	for (uint32_t i = 0; i < func->GetParamCount(); i++) {
 		int func_type, sig_type;
 		if (func->GetParam(i, &func_type, &func_flags) < 0 || sig->GetParam(i, &sig_type, &sig_flags) < 0 || func_type != sig_type || func_flags != sig_flags) return false;
 	}
@@ -645,14 +645,14 @@ public:
 	std::string get() {
 		return data;
 	}
-	int Write(const void* ptr, asUINT size) {
+	int Write(const void* ptr, uint32_t size) {
 		data.append((char*)ptr, size);
 		return size;
 	}
-	int Read(void* ptr, asUINT size) {
+	int Read(void* ptr, uint32_t size) {
 		if (cursor >= data.size()) return -1;
-		asUINT available = static_cast<asUINT>(data.size() - cursor);
-		asUINT to_copy = size < available ? size : available;
+		uint32_t available = static_cast<uint32_t>(data.size() - cursor);
+		uint32_t to_copy = size < available ? size : available;
 		memcpy(ptr, data.data() + cursor, to_copy);
 		cursor += to_copy;
 		return to_copy;
@@ -662,13 +662,13 @@ public:
 static bool script_module_is_running(asIScriptModule* mod) {
 	if (strcmp(mod->GetName(), "nvgt_game") == 0) return true;
 	asIScriptContext* ctx = asGetActiveContext();
-	for (asUINT i = 0; ctx && i < ctx->GetCallstackSize(); i++) {
+	for (uint32_t i = 0; ctx && i < ctx->GetCallstackSize(); i++) {
 		asIScriptFunction* func = ctx->GetFunction(i);
 		if (func && func->GetModule() == mod) return true;
 	}
 	return false;
 }
-const asPWORD SCRIPT_MODULE_SECTIONS_USERDATA = 0x4e565355; // Key for the sections added to a module since it was last built.
+const uintptr_t SCRIPT_MODULE_SECTIONS_USERDATA = 0x4e565355; // Key for the sections added to a module since it was last built.
 struct script_module_section {
 	std::string name, code;
 	int line_offset;
@@ -682,13 +682,13 @@ static int script_module_check(asIScriptModule* mod, int result) {
 	mod->LoadByteCode(&nothing); // Unlike Build, this also works without the compiler. It fails, but only after it has emptied the module.
 	return asERROR;
 }
-const asPWORD SCRIPT_MODULE_IMPORTS_USERDATA = 0x4e565357; // Key for the functions that were bound to the imports of a module, as Angelscript doesn't tell which ones they are.
+const uintptr_t SCRIPT_MODULE_IMPORTS_USERDATA = 0x4e565357; // Key for the functions that were bound to the imports of a module, as Angelscript doesn't tell which ones they are.
 struct script_module_import {
 	std::string module_name, decl;
 };
-typedef std::map<asUINT, script_module_import> script_module_imports;
+typedef std::map<uint32_t, script_module_import> script_module_imports;
 static void script_module_imports_cleanup(asIScriptModule* mod) { delete (script_module_imports*)mod->SetUserData(nullptr, SCRIPT_MODULE_IMPORTS_USERDATA); }
-int script_module_bind_import(asIScriptModule* mod, asUINT index, asIScriptFunction* func) {
+int script_module_bind_import(asIScriptModule* mod, uint32_t index, asIScriptFunction* func) {
 	int result = mod->BindImportedFunction(index, func);
 	if (result < 0) return result;
 	script_module_imports* imports = (script_module_imports*)mod->GetUserData(SCRIPT_MODULE_IMPORTS_USERDATA);
@@ -697,7 +697,7 @@ int script_module_bind_import(asIScriptModule* mod, asUINT index, asIScriptFunct
 	return result;
 }
 void script_module_rebind_imports(const std::string& name, asIScriptModule* mod) {
-	for (asUINT i = 0; i < g_ScriptEngine->GetModuleCount(); i++) {
+	for (uint32_t i = 0; i < g_ScriptEngine->GetModuleCount(); i++) {
 		asIScriptModule* user = g_ScriptEngine->GetModuleByIndex(i);
 		script_module_imports* imports = (script_module_imports*)user->GetUserData(SCRIPT_MODULE_IMPORTS_USERDATA);
 		if (!imports) continue;
@@ -772,7 +772,7 @@ public:
 			return result;
 		}
 		asIScriptModule* mod = g_ScriptEngine->GetModule((mod_name + " (reloading)").c_str(), asGM_ALWAYS_CREATE);
-		asDWORD mask = old->SetAccessMask(0);
+		uint32_t mask = old->SetAccessMask(0);
 		old->SetAccessMask(mask);
 		mod->SetAccessMask(mask);
 		script_permissions_copy(old, mod);
@@ -854,14 +854,14 @@ public:
 			return asNO_MODULE;
 		return script_permissions_bind_imports(get_mod());
 	}
-	int bind_imported_function(asUINT index, asIScriptFunction* func) {
+	int bind_imported_function(uint32_t index, asIScriptFunction* func) {
 		if (!get_mod())
 			return asNO_MODULE;
 		if (!func || index >= get_mod()->GetImportedFunctionCount())
 			return asNO_FUNCTION;
 		return script_module_bind_import(get_mod(), index, func);
 	}
-	asIScriptFunction* compile_function(const std::string& section_name, const std::string& code, CScriptArray* errors, bool add_to_module = false, asDWORD line_offset = 0) {
+	asIScriptFunction* compile_function(const std::string& section_name, const std::string& code, CScriptArray* errors, bool add_to_module = false, uint32_t line_offset = 0) {
 		if (!get_mod()) {
 			if (errors) errors->Release();
 			return NULL;
@@ -882,14 +882,14 @@ public:
 		if (errors) errors->Release();
 		return out_ptr;
 	}
-	int compile_global(const std::string& section_name, const std::string& code, CScriptArray* errors, asDWORD line_offset = 0) {
+	int compile_global(const std::string& section_name, const std::string& code, CScriptArray* errors, uint32_t line_offset = 0) {
 		if (!get_mod()) {
 			if (errors) errors->Release();
 			return asNO_MODULE;
 		}
 		g_ScriptEngine->SetMessageCallback(asFUNCTION(script_message_callback), errors, asCALL_CDECL);
 		asIScriptModule* mod = get_mod();
-		asUINT count = mod->GetGlobalVarCount();
+		uint32_t count = mod->GetGlobalVarCount();
 		std::vector<asIScriptFunction*> known, added;
 		if (script_permissions_limited(mod)) known = script_module_get_code(mod);
 		int result = mod->CompileGlobalVar(section_name.c_str(), code.c_str(), line_offset);
@@ -906,31 +906,31 @@ public:
 		if (errors) errors->Release();
 		return result;
 	}
-	asDWORD get_max_statement_count() {
+	uint32_t get_max_statement_count() {
 		if (!get_mod()) return 0;
-		return (asDWORD)(asPWORD)get_mod()->GetUserData(SCRIPT_MODULE_STATEMENT_LIMIT_USERDATA);
+		return (uint32_t)(uintptr_t)get_mod()->GetUserData(SCRIPT_MODULE_STATEMENT_LIMIT_USERDATA);
 	}
-	void set_max_statement_count(asDWORD count) {
-		if (get_mod()) get_mod()->SetUserData((void*)(asPWORD)count, SCRIPT_MODULE_STATEMENT_LIMIT_USERDATA);
+	void set_max_statement_count(uint32_t count) {
+		if (get_mod()) get_mod()->SetUserData((void*)(uintptr_t)count, SCRIPT_MODULE_STATEMENT_LIMIT_USERDATA);
 	}
 	void discard() {
 		if (!get_mod()) return;
 		if (script_module_is_running(get_mod())) throw Poco::IllegalStateException("can't discard a module that is running");
 		get_mod()->Discard();
 	}
-	asDWORD get_function_count() {
+	uint32_t get_function_count() {
 		if (!get_mod()) return 0;
 		return get_mod()->GetFunctionCount();
 	}
-	asDWORD get_global_count() {
+	uint32_t get_global_count() {
 		if (!get_mod()) return 0;
 		return get_mod()->GetGlobalVarCount();
 	}
-	asDWORD get_imported_function_count() {
+	uint32_t get_imported_function_count() {
 		if (!get_mod()) return 0;
 		return get_mod()->GetImportedFunctionCount();
 	}
-	asDWORD set_access_mask(asDWORD mask) {
+	uint32_t set_access_mask(uint32_t mask) {
 		if (!get_mod()) return 0;
 		return get_mod()->SetAccessMask(mask);
 	}
@@ -939,7 +939,7 @@ public:
 		if (script_module_is_running(get_mod())) throw Poco::IllegalStateException("can't change the permissions of a module that is running");
 		if (!rules) return script_permissions_clear(get_mod());
 		std::vector<std::string> list;
-		for (asUINT i = 0; i < rules->GetSize(); i++) list.push_back(*(std::string*)rules->At(i));
+		for (uint32_t i = 0; i < rules->GetSize(); i++) list.push_back(*(std::string*)rules->At(i));
 		script_permissions_set(get_mod(), list);
 	}
 	CScriptArray* get_permissions() {
@@ -960,7 +960,7 @@ public:
 		if (!get_mod()) return NULL;
 		return get_mod()->GetFunctionByDecl(name.c_str());
 	}
-	const std::string get_imported_function_decl(asDWORD index) {
+	const std::string get_imported_function_decl(uint32_t index) {
 		if (!get_mod() || index >= get_mod()->GetImportedFunctionCount())
 			return "";
 		const char* result = get_mod()->GetImportedFunctionDeclaration(index);
@@ -972,14 +972,14 @@ public:
 			return asNO_MODULE;
 		return get_mod()->GetImportedFunctionIndexByDecl(decl.c_str());
 	}
-	const std::string get_imported_function_module(asDWORD index) {
+	const std::string get_imported_function_module(uint32_t index) {
 		if (!get_mod() || index >= get_mod()->GetImportedFunctionCount())
 			return "";
 		const char* result = get_mod()->GetImportedFunctionSourceModule(index);
 		if (!result) return "";
 		return std::string(result);
 	}
-	CScriptAny* get_global(asDWORD index) {
+	CScriptAny* get_global(uint32_t index) {
 		if (!get_mod())
 			return NULL;
 		const char* name;
@@ -992,19 +992,19 @@ public:
 		asINT64 int_value;
 		double float_value;
 		switch (type_id) {
-			case asTYPEID_INT8: int_value = *(asINT8*)ref; break;
-			case asTYPEID_INT16: int_value = *(asINT16*)ref; break;
-			case asTYPEID_INT32: int_value = *(asINT32*)ref; break;
-			case asTYPEID_UINT8: int_value = *(asBYTE*)ref; break;
-			case asTYPEID_UINT16: int_value = *(asWORD*)ref; break;
-			case asTYPEID_UINT32: int_value = *(asDWORD*)ref; break;
+			case asTYPEID_INT8: int_value = *(int8_t*)ref; break;
+			case asTYPEID_INT16: int_value = *(int16_t*)ref; break;
+			case asTYPEID_INT32: int_value = *(int32_t*)ref; break;
+			case asTYPEID_UINT8: int_value = *(uint8_t*)ref; break;
+			case asTYPEID_UINT16: int_value = *(uint16_t*)ref; break;
+			case asTYPEID_UINT32: int_value = *(uint32_t*)ref; break;
 			case asTYPEID_UINT64: int_value = asINT64(*(asQWORD*)ref); break;
 			case asTYPEID_FLOAT: float_value = *(float*)ref; return new CScriptAny(&float_value, asTYPEID_DOUBLE, g_ScriptEngine);
 			default: return new CScriptAny(ref, type_id, g_ScriptEngine);
 		}
 		return new CScriptAny(&int_value, asTYPEID_INT64, g_ScriptEngine);
 	}
-	const std::string get_global_decl(asDWORD index) {
+	const std::string get_global_decl(uint32_t index) {
 		if (!get_mod())
 			return "";
 		const char* result = get_mod()->GetGlobalVarDeclaration(index);
@@ -1021,7 +1021,7 @@ public:
 			return asNO_MODULE;
 		return get_mod()->GetGlobalVarIndexByName(decl.c_str());
 	}
-	const std::string get_global_name(asDWORD index) {
+	const std::string get_global_name(uint32_t index) {
 		if (!get_mod())
 			return "";
 		const char* result;
@@ -1029,11 +1029,11 @@ public:
 		if (!result) return "";
 		return std::string(result);
 	}
-	asDWORD get_type_count() {
+	uint32_t get_type_count() {
 		if (!get_mod()) return 0;
 		return get_mod()->GetObjectTypeCount();
 	}
-	asITypeInfo* get_type_by_index(asDWORD index) {
+	asITypeInfo* get_type_by_index(uint32_t index) {
 		if (!get_mod()) return NULL;
 		return get_mod()->GetObjectTypeByIndex(index);
 	}

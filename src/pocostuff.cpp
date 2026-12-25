@@ -757,13 +757,13 @@ poco_json_object* poco_json_object_copy_factory(poco_json_object* other) {
 	if (!other) throw InvalidArgumentException("json_object is null");
 	return new poco_json_object(other);
 }
-poco_json_object* poco_json_object_list_factory(asBYTE* buffer) {
+poco_json_object* poco_json_object_list_factory(uint8_t* buffer) {
 	poco_json_object* r = new poco_json_object(new JSON::Object());
-	asUINT length = *(asUINT*)buffer;
+	uint32_t length = *(uint32_t*)buffer;
 	buffer += 4;
 	while (length--) {
-		if (asPWORD(buffer) & 0x3)
-			buffer += 4 - (asPWORD(buffer) & 0x3);
+		if (uintptr_t(buffer) & 0x3)
+			buffer += 4 - (uintptr_t(buffer) & 0x3);
 		std::string name = *(std::string*) buffer;
 		buffer += sizeof(std::string);
 		poco_shared<Dynamic::Var>* value = *(poco_shared<Dynamic::Var>**) buffer;
@@ -780,13 +780,13 @@ poco_json_array* poco_json_array_copy_factory(poco_json_array* other) {
 	if (!other) throw InvalidArgumentException("json_array is null");
 	return new poco_json_array(other);
 }
-poco_json_array* poco_json_array_list_factory(asBYTE* buffer) {
+poco_json_array* poco_json_array_list_factory(uint8_t* buffer) {
 	poco_json_array* r = new poco_json_array(new JSON::Array());
-	asUINT length = *(asUINT*)buffer;
+	uint32_t length = *(uint32_t*)buffer;
 	buffer += 4;
 	while (length--) {
-		if (asPWORD(buffer) & 0x3)
-			buffer += 4 - (asPWORD(buffer) & 0x3);
+		if (uintptr_t(buffer) & 0x3)
+			buffer += 4 - (uintptr_t(buffer) & 0x3);
 		poco_shared<Dynamic::Var>* value = *(poco_shared<Dynamic::Var>**) buffer;
 		buffer += sizeof(void*);
 		if (value) r->add(value);
@@ -838,8 +838,8 @@ void RegisterPocostuff(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("var", "bool opEquals(const var&in other) const", asFUNCTION(poco_var_equals), asCALL_CDECL_OBJFIRST);
 	RegisterPocoVarType<int>(engine, "int");
 	RegisterPocoVarType<unsigned int>(engine, "uint");
-	RegisterPocoVarType<short>(engine, "int16");
-	RegisterPocoVarType<unsigned short>(engine, "uint16");
+	RegisterPocoVarType<int16_t>(engine, "int16");
+	RegisterPocoVarType<uint16_t>(engine, "uint16");
 	RegisterPocoVarType<int64_t>(engine, "int64");
 	RegisterPocoVarType<uint64_t>(engine, "uint64");
 	RegisterPocoVarType<float>(engine, "float");

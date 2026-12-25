@@ -36,7 +36,7 @@ private:
 	asIScriptFunction* range64Func;
 	asIScriptFunction* nextBoolFunc;
 	asIScriptFunction* nextCharFunc;
-	int32 ref_count;
+	int32_t ref_count;
 
 public:
 	script_random_wrapper(asIScriptObject* obj) : scriptObj(obj), ref_count(1) {
@@ -62,7 +62,7 @@ public:
 			ctx->Release();
 	}
 
-	uint32 next() override {
+	uint32_t next() override {
 		if (!nextFunc || !ctx) return 0;
 		ctx->Prepare(nextFunc);
 		ctx->SetObject(scriptObj);
@@ -70,7 +70,7 @@ public:
 		return ctx->GetReturnDWord();
 	}
 
-	float32 nextf() override {
+	float nextf() override {
 		if (!nextfFunc || !ctx) return 0.0f;
 		ctx->Prepare(nextfFunc);
 		ctx->SetObject(scriptObj);
@@ -78,7 +78,7 @@ public:
 		return ctx->GetReturnFloat();
 	}
 
-	int64 next64() override {
+	int64_t next64() override {
 		if (!next64Func || !ctx) return 0;
 		ctx->Prepare(next64Func);
 		ctx->SetObject(scriptObj);
@@ -86,7 +86,7 @@ public:
 		return ctx->GetReturnQWord();
 	}
 
-	int32 range(int32 min, int32 max) override {
+	int32_t range(int32_t min, int32_t max) override {
 		if (!rangeFunc || !ctx) return min;
 		ctx->Prepare(rangeFunc);
 		ctx->SetObject(scriptObj);
@@ -96,7 +96,7 @@ public:
 		return ctx->GetReturnDWord();
 	}
 
-	int64 range64(int64 min, int64 max) override {
+	int64_t range64(int64_t min, int64_t max) override {
 		if (!range64Func || !ctx) return min;
 		ctx->Prepare(range64Func);
 		ctx->SetObject(scriptObj);
@@ -106,11 +106,11 @@ public:
 		return ctx->GetReturnQWord();
 	}
 
-	void seed(uint32 s) override {
+	void seed(uint32_t s) override {
 		// Script objects handle their own seeding
 	}
 
-	void seed64(uint64 s) override {
+	void seed64(uint64_t s) override {
 		// Script objects handle their own seeding
 	}
 
@@ -200,7 +200,7 @@ random_interface* get_default_random_script() {
 }
 
 // Base interface utility functions
-bool random_interface::next_bool(int32 percent) {
+bool random_interface::next_bool(int32_t percent) {
 	if (percent < 1) return false;
 	if (percent >= 100) return true;
 	return range(0, 99) < percent;
@@ -217,23 +217,23 @@ random_pcg::random_pcg() : ref_count(1) {
 	seed(random_seed());
 }
 
-random_pcg::random_pcg(uint32 s) : ref_count(1) {
+random_pcg::random_pcg(uint32_t s) : ref_count(1) {
 	seed(s);
 }
 
-uint32 random_pcg::next() {
+uint32_t random_pcg::next() {
 	return rnd_pcg_next(&gen);
 }
 
-float32 random_pcg::nextf() {
+float random_pcg::nextf() {
 	return rnd_pcg_nextf(&gen);
 }
 
-int32 random_pcg::range(int32 min, int32 max) {
+int32_t random_pcg::range(int32_t min, int32_t max) {
 	return rnd_pcg_range(&gen, min, max);
 }
 
-void random_pcg::seed(uint32 s) {
+void random_pcg::seed(uint32_t s) {
 	rnd_pcg_seed(&gen, s);
 }
 
@@ -250,12 +250,12 @@ bool random_pcg::set_state(const std::string& state) {
 		seed(random_seed());
 		return true;
 	}
-	std::vector<uint8> r;
+	std::vector<uint8_t> r;
 	std::istringstream istr(state);
 	Poco::Base64Decoder dec(istr);
 	char c;
 	while (dec.get(c))
-		r.push_back(static_cast<uint8>(c));
+		r.push_back(static_cast<uint8_t>(c));
 	if (r.size() != sizeof(gen.state))
 		return false;
 	memcpy(&gen.state[0], &r[0], sizeof(gen.state));
@@ -269,23 +269,23 @@ random_well::random_well() : ref_count(1) {
 	seed(random_seed());
 }
 
-random_well::random_well(uint32 s) : ref_count(1) {
+random_well::random_well(uint32_t s) : ref_count(1) {
 	seed(s);
 }
 
-uint32 random_well::next() {
+uint32_t random_well::next() {
 	return rnd_well_next(&gen);
 }
 
-float32 random_well::nextf() {
+float random_well::nextf() {
 	return rnd_well_nextf(&gen);
 }
 
-int32 random_well::range(int32 min, int32 max) {
+int32_t random_well::range(int32_t min, int32_t max) {
 	return rnd_well_range(&gen, min, max);
 }
 
-void random_well::seed(uint32 s) {
+void random_well::seed(uint32_t s) {
 	rnd_well_seed(&gen, s);
 }
 
@@ -302,12 +302,12 @@ bool random_well::set_state(const std::string& state) {
 		seed(random_seed());
 		return true;
 	}
-	std::vector<uint8> r;
+	std::vector<uint8_t> r;
 	std::istringstream istr(state);
 	Poco::Base64Decoder dec(istr);
 	char c;
 	while (dec.get(c))
-		r.push_back(static_cast<uint8>(c));
+		r.push_back(static_cast<uint8_t>(c));
 	if (r.size() != sizeof(gen))
 		return false;
 	memcpy(&gen, &r[0], sizeof(gen));
@@ -322,23 +322,23 @@ random_gamerand::random_gamerand() : ref_count(1) {
 	seed(random_seed());
 }
 
-random_gamerand::random_gamerand(uint32 s) : ref_count(1) {
+random_gamerand::random_gamerand(uint32_t s) : ref_count(1) {
 	seed(s);
 }
 
-uint32 random_gamerand::next() {
+uint32_t random_gamerand::next() {
 	return rnd_gamerand_next(&gen);
 }
 
-float32 random_gamerand::nextf() {
+float random_gamerand::nextf() {
 	return rnd_gamerand_nextf(&gen);
 }
 
-int32 random_gamerand::range(int32 min, int32 max) {
+int32_t random_gamerand::range(int32_t min, int32_t max) {
 	return rnd_gamerand_range(&gen, min, max);
 }
 
-void random_gamerand::seed(uint32 s) {
+void random_gamerand::seed(uint32_t s) {
 	rnd_gamerand_seed(&gen, s);
 }
 
@@ -355,12 +355,12 @@ bool random_gamerand::set_state(const std::string& state) {
 		seed(random_seed());
 		return true;
 	}
-	std::vector<uint8> r;
+	std::vector<uint8_t> r;
 	std::istringstream istr(state);
 	Poco::Base64Decoder dec(istr);
 	char c;
 	while (dec.get(c))
-		r.push_back(static_cast<uint8>(c));
+		r.push_back(static_cast<uint8_t>(c));
 	if (r.size() != sizeof(gen))
 		return false;
 	memcpy(&gen, &r[0], sizeof(gen));
@@ -377,35 +377,35 @@ random_xorshift::random_xorshift() : ref_count(1) {
 	seed64(s);
 }
 
-random_xorshift::random_xorshift(uint64 s) : ref_count(1) {
+random_xorshift::random_xorshift(uint64_t s) : ref_count(1) {
 	seed64(s);
 }
 
-uint32 random_xorshift::next() {
-	return static_cast<uint32>(rnd_xorshift_next(&gen));
+uint32_t random_xorshift::next() {
+	return static_cast<uint32_t>(rnd_xorshift_next(&gen));
 }
 
-int64 random_xorshift::next64() {
-	return static_cast<int64>(rnd_xorshift_next(&gen));
+int64_t random_xorshift::next64() {
+	return static_cast<int64_t>(rnd_xorshift_next(&gen));
 }
 
-float32 random_xorshift::nextf() {
+float random_xorshift::nextf() {
 	return rnd_xorshift_nextf(&gen);
 }
 
-int32 random_xorshift::range(int32 min, int32 max) {
+int32_t random_xorshift::range(int32_t min, int32_t max) {
 	return rnd_xorshift_range(&gen, min, max);
 }
 
-int64 random_xorshift::range64(int64 min, int64 max) {
+int64_t random_xorshift::range64(int64_t min, int64_t max) {
 	return rnd_xorshift_range64(&gen, min, max);
 }
 
-void random_xorshift::seed(uint32 s) {
-	seed64(static_cast<uint64>(s));
+void random_xorshift::seed(uint32_t s) {
+	seed64(static_cast<uint64_t>(s));
 }
 
-void random_xorshift::seed64(uint64 s) {
+void random_xorshift::seed64(uint64_t s) {
 	rnd_xorshift_seed(&gen, s);
 }
 
@@ -424,12 +424,12 @@ bool random_xorshift::set_state(const std::string& state) {
 		seed64(s);
 		return true;
 	}
-	std::vector<uint8> r;
+	std::vector<uint8_t> r;
 	std::istringstream istr(state);
 	Poco::Base64Decoder dec(istr);
 	char c;
 	while (dec.get(c))
-		r.push_back(static_cast<uint8>(c));
+		r.push_back(static_cast<uint8_t>(c));
 	if (r.size() != sizeof(gen))
 		return false;
 	memcpy(&gen, &r[0], sizeof(gen));
@@ -440,14 +440,14 @@ void random_xorshift::add_ref() { asAtomicInc(ref_count); }
 void random_xorshift::release() { if (asAtomicDec(ref_count) < 1) delete this; }
 
 random_pcg* random_pcg_factory() { return new random_pcg(); }
-random_pcg* random_pcg_factory_seed(uint32 seed) { return new random_pcg(seed); }
+random_pcg* random_pcg_factory_seed(uint32_t seed) { return new random_pcg(seed); }
 random_well* random_well_factory() { return new random_well(); }
-random_well* random_well_factory_seed(uint32 seed) { return new random_well(seed); }
+random_well* random_well_factory_seed(uint32_t seed) { return new random_well(seed); }
 random_gamerand* random_gamerand_factory() { return new random_gamerand(); }
-random_gamerand* random_gamerand_factory_seed(uint32 seed) { return new random_gamerand(seed); }
+random_gamerand* random_gamerand_factory_seed(uint32_t seed) { return new random_gamerand(seed); }
 random_xorshift* random_xorshift_factory() { return new random_xorshift(); }
-random_xorshift* random_xorshift_factory_seed_uint(uint32 seed) { return new random_xorshift(static_cast<uint64>(seed)); }
-random_xorshift* random_xorshift_factory_seed(uint64 seed) { return new random_xorshift(seed); }
+random_xorshift* random_xorshift_factory_seed_uint(uint32_t seed) { return new random_xorshift(static_cast<uint64_t>(seed)); }
+random_xorshift* random_xorshift_factory_seed(uint64_t seed) { return new random_xorshift(seed); }
 
 void* random_array_choice(CScriptArray* array, random_interface* rng) {
 	if (array->GetSize() == 0) {
@@ -475,8 +475,8 @@ void random_array_shuffle(CScriptArray* array, random_interface* rng) {
 	if (array->GetSize() < 2) return;
 	// Use temporary slot for swapping
 	array->Resize(array->GetSize() + 1);
-	for (uint32 i = array->GetSize() - 2; i > 0; i--) {
-		int32 j = rng->range(0, i);
+	for (uint32_t i = array->GetSize() - 2; i > 0; i--) {
+		int32_t j = rng->range(0, i);
 		if (j < 0 || j > int64_t(i)) {
 			array->Resize(array->GetSize() - 1);
 			if (asIScriptContext* active = asGetActiveContext()) active->SetException("random generator returned an index out of range");
@@ -508,7 +508,7 @@ void* random_script_array_choice(CScriptArray* array, asIScriptObject* scriptRng
 		ctx->SetArgDWord(0, 0);
 		ctx->SetArgDWord(1, array->GetSize() - 1);
 		ctx->Execute();
-		int32 index = ctx->GetReturnDWord();
+		int32_t index = ctx->GetReturnDWord();
 		ctx->Release();
 		return array->At(index);
 	}
@@ -541,13 +541,13 @@ void random_script_array_shuffle(CScriptArray* array, asIScriptObject* scriptRng
 	if (rangeFunc && ctx) {
 		// Use temporary slot for swapping
 		array->Resize(array->GetSize() + 1);
-		for (uint32 i = array->GetSize() - 2; i > 0; i--) {
+		for (uint32_t i = array->GetSize() - 2; i > 0; i--) {
 			ctx->Prepare(rangeFunc);
 			ctx->SetObject(scriptRng);
 			ctx->SetArgDWord(0, 0);
 			ctx->SetArgDWord(1, i);
 			ctx->Execute();
-			int32 j = ctx->GetReturnDWord();
+			int32_t j = ctx->GetReturnDWord();
 			if (j < 0 || j > int64_t(i)) {
 				array->Resize(array->GetSize() - 1);
 				ctx->Release();

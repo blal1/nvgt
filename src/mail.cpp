@@ -841,7 +841,7 @@ public:
 			return false;
 		}
 		try {
-			for (asUINT i = 0; i < messages->GetSize(); i++) {
+			for (uint32_t i = 0; i < messages->GetSize(); i++) {
 				mail_message* msg = *(mail_message**)messages->At(i);
 				if (msg) msg->send(*m_session);
 			}

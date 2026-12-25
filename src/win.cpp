@@ -276,7 +276,7 @@ void regained_window_focus_platform() {
 	}
 }
 
-unsigned long long system_running_milliseconds() {
+uint64_t system_running_milliseconds() {
 	return GetTickCount64();
 }
 

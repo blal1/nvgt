@@ -58,17 +58,17 @@ class network_event;
 // An event the host gave, with its peer's bookkeeping already done, waiting to become a network_event.
 struct network_pending_event {
 	ENetEventType type;
-	asQWORD peer_id;
+	uint64_t peer_id;
 	unsigned char channel;
 	ENetPacket* packet;
 };
 class network {
 	int RefCount;
 	ENetHost* host;
-	std::unordered_map<asQWORD, ENetPeer*> peers;
-	asQWORD next_peer;
+	std::unordered_map<uint64_t, ENetPeer*> peers;
+	uint64_t next_peer;
 	unsigned char channel_count;
-	ENetPeer* get_peer(asQWORD peer_id);
+	ENetPeer* get_peer(uint64_t peer_id);
 	// Keeping connections alive while the script can't call request(): a modal file dialog, a menu being navigated, a message box, a long load. Without servicing, enet sends no acknowledgements or pings, and peers time out after 10 to 35 seconds. Once request() hasn't been called for keep_alive_time milliseconds, a background thread services the host, keeping each event it gets in held_events, in order, for request() to return. All use of the host is under mutex.
 	network_mutex mutex;
 	std::thread keeper;
@@ -83,7 +83,7 @@ class network {
 	network_event* make_event(network_pending_event& pending);
 	void clear_held_events();
 	// Enet's total_sent/received counters are 32 bit integers that can overflow, work around that
-	asQWORD total_sent_data, total_sent_packets, total_received_data, total_received_packets;
+	uint64_t total_sent_data, total_sent_packets, total_received_data, total_received_packets;
 	void update_totals() {
 		if (!host) return;
 		total_sent_data += host->totalSentData; host->totalSentData = 0;
@@ -104,25 +104,25 @@ public:
 	void addRef();
 	void release();
 	void destroy(bool flush = true);
-	bool setup_client(unsigned char max_channels, unsigned short max_peers);
-	bool setup_server(unsigned short port, unsigned char max_channels, unsigned short max_peers);
-	bool setup_local_server(unsigned short port, unsigned char max_channels, unsigned short max_peers);
-	asQWORD connect(const std::string& hostname, unsigned short port);
+	bool setup_client(unsigned char max_channels, uint16_t max_peers);
+	bool setup_server(uint16_t port, unsigned char max_channels, uint16_t max_peers);
+	bool setup_local_server(uint16_t port, unsigned char max_channels, uint16_t max_peers);
+	uint64_t connect(const std::string& hostname, uint16_t port);
 	const network_event* request(uint32_t timeout = 0);
-	std::string get_peer_address(asQWORD peer_id);
-	unsigned int get_peer_average_round_trip_time(asQWORD peer_id);
-	bool send(asQWORD peer_id, const std::string& message, unsigned char channel, bool reliable = true);
-	bool send_reliable(asQWORD peer_id, const std::string& message, unsigned char channel) {
+	std::string get_peer_address(uint64_t peer_id);
+	unsigned int get_peer_average_round_trip_time(uint64_t peer_id);
+	bool send(uint64_t peer_id, const std::string& message, unsigned char channel, bool reliable = true);
+	bool send_reliable(uint64_t peer_id, const std::string& message, unsigned char channel) {
 		return send(peer_id, message, channel);
 	}
-	bool send_unreliable(asQWORD peer_id, const std::string& message, unsigned char channel) {
+	bool send_unreliable(uint64_t peer_id, const std::string& message, unsigned char channel) {
 		return send(peer_id, message, channel, false);
 	}
-	bool send_peer(asQWORD peer, const std::string& message, unsigned char channel, bool reliable = true);
-	bool send_reliable_peer(asQWORD peer, const std::string& message, unsigned char channel) {
+	bool send_peer(uint64_t peer, const std::string& message, unsigned char channel, bool reliable = true);
+	bool send_reliable_peer(uint64_t peer, const std::string& message, unsigned char channel) {
 		return send_peer(peer, message, channel);
 	}
-	bool send_unreliable_peer(asQWORD peer, const std::string& message, unsigned char channel) {
+	bool send_unreliable_peer(uint64_t peer, const std::string& message, unsigned char channel) {
 		return send_peer(peer, message, channel, false);
 	}
 	bool flush();
@@ -132,9 +132,9 @@ public:
 	void set_keep_alive_time(unsigned int ms) {
 		keep_alive_ms = ms;
 	}
-	bool disconnect_peer_softly(asQWORD peer_id);
-	bool disconnect_peer(asQWORD peer_id);
-	bool disconnect_peer_forcefully(asQWORD peer_id);
+	bool disconnect_peer_softly(uint64_t peer_id);
+	bool disconnect_peer(uint64_t peer_id);
+	bool disconnect_peer_forcefully(uint64_t peer_id);
 	CScriptArray* list_peers();
 	bool set_bandwidth_limits(unsigned int incoming, unsigned int outgoing);
 	void set_packet_compression(bool flag);
@@ -182,8 +182,8 @@ public:
 class network_event {
 public:
 	int type;
-	asQWORD peer;
-	asQWORD peer_id;
+	uint64_t peer;
+	uint64_t peer_id;
 	unsigned int channel;
 	std::string message;
 	int RefCount;

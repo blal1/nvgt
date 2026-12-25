@@ -2593,7 +2593,7 @@ static bool audio_node_chain_add_node_script(audio_node_chain* chain, audio_node
 static bool audio_node_chain_add_nodes(audio_node_chain* chain, CScriptArray* nodes) {
 	if (!nodes) return false;
 	bool success = true;
-	for (asUINT i = 0; i < nodes->GetSize(); i++) {
+	for (uint32_t i = 0; i < nodes->GetSize(); i++) {
 		audio_node* node = *static_cast<audio_node**>(nodes->At(i));
 		if (!node || !chain->add_node(node, chain->last(), 0)) success = false;
 	}

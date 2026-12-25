@@ -78,7 +78,7 @@ int sqlite3statement::get_bind_param_count() { return sqlite3_bind_parameter_cou
 int sqlite3statement::bind_blob(int index, const std::string& val, bool) { return sqlite3_bind_blob64(statement, index, val.data(), val.size(), SQLITE_TRANSIENT); }
 int sqlite3statement::bind_double(int index, double val) { return sqlite3_bind_double(statement, index, val); }
 int sqlite3statement::bind_int(int index, int val) { return sqlite3_bind_int(statement, index, val); }
-int sqlite3statement::bind_int64(int index, asINT64 val) { return sqlite3_bind_int64(statement, index, val); }
+int sqlite3statement::bind_int64(int index, int64_t val) { return sqlite3_bind_int64(statement, index, val); }
 int sqlite3statement::bind_null(int index) { return sqlite3_bind_null(statement, index); }
 int sqlite3statement::bind_param_index(const std::string& name) { return sqlite3_bind_parameter_index(statement, name.c_str()); }
 std::string sqlite3statement::bind_param_name(int index) { return stdstr(sqlite3_bind_parameter_name(statement, index)); }
@@ -89,7 +89,7 @@ int sqlite3statement::column_bytes(int index) { return sqlite3_column_bytes(stat
 std::string sqlite3statement::column_decltype(int index) { return stdstr(sqlite3_column_decltype(statement, index)); }
 double sqlite3statement::column_double(int index) { return sqlite3_column_double(statement, index); }
 int sqlite3statement::column_int(int index) { return sqlite3_column_int(statement, index); }
-asINT64 sqlite3statement::column_int64(int index) { return sqlite3_column_int64(statement, index); }
+int64_t sqlite3statement::column_int64(int index) { return sqlite3_column_int64(statement, index); }
 std::string sqlite3statement::column_name(int index) { return stdstr(sqlite3_column_name(statement, index)); }
 int sqlite3statement::column_type(int index) { return sqlite3_column_type(statement, index); }
 std::string sqlite3statement::column_text(int index) { return stdstr((const char*)sqlite3_column_text(statement, index), column_bytes(index)); }
@@ -106,7 +106,7 @@ void sqlite3context::set_blob(const std::string& val, bool transient) { sqlite3_
 void sqlite3context::set_double(double val) { sqlite3_result_double(c, val); }
 void sqlite3context::set_error(const std::string& errormsg, int errorcode) { sqlite3_result_error(c, errormsg.c_str(), errormsg.size()); sqlite3_result_error_code(c, errorcode); }
 void sqlite3context::set_int(int val) { sqlite3_result_int(c, val); }
-void sqlite3context::set_int64(asINT64 val) { sqlite3_result_int64(c, val); }
+void sqlite3context::set_int64(int64_t val) { sqlite3_result_int64(c, val); }
 void sqlite3context::set_null() { sqlite3_result_null(c); }
 void sqlite3context::set_text(const std::string& val, bool transient) { sqlite3_result_text(c, val.c_str(), val.size(), (transient ? SQLITE_TRANSIENT : SQLITE_STATIC)); }
 
@@ -122,7 +122,7 @@ std::string sqlite3value::get_blob() { return stdstr((const char*)sqlite3_value_
 int sqlite3value::get_bytes() { return sqlite3_value_bytes(v); }
 double sqlite3value::get_double() { return sqlite3_value_double(v); }
 int sqlite3value::get_int() { return sqlite3_value_int(v); }
-asINT64 sqlite3value::get_int64() { return sqlite3_value_int64(v); }
+int64_t sqlite3value::get_int64() { return sqlite3_value_int64(v); }
 int sqlite3value::get_type() { return sqlite3_value_type(v); }
 std::string sqlite3value::get_text() { return stdstr((const char*)sqlite3_value_text(v), get_bytes()); }
 
@@ -234,8 +234,8 @@ int sqlite3DB::execute(const std::string& statements, CScriptArray* results) {
 	const int rc = sqlite3_exec(db, statements.c_str(), (results ? sqlite3exec_callback : NULL), results, NULL);
 	return db ? set_sqlite_error(rc, "", db) : rc;
 }
-asINT64 sqlite3DB::get_rows_changed() { return db ? sqlite3_changes(db) : 0; }
-asINT64 sqlite3DB::get_total_rows_changed() { return db ? sqlite3_total_changes(db) : 0; }
+int64_t sqlite3DB::get_rows_changed() { return db ? sqlite3_changes(db) : 0; }
+int64_t sqlite3DB::get_total_rows_changed() { return db ? sqlite3_total_changes(db) : 0; }
 int sqlite3DB::limit(int id, int val) { return db ? sqlite3_limit(db, id, val) : -1; }
 int sqlite3DB::set_authorizer(asIScriptFunction* auth, const std::string& user_data) {
 	if (!db) {
@@ -247,8 +247,8 @@ int sqlite3DB::set_authorizer(asIScriptFunction* auth, const std::string& user_d
 	authorizer_user_data = user_data;
 	return sqlite3_set_authorizer(db, (auth ? sqlite_authorizer_callback : NULL), this);
 }
-asINT64 sqlite3DB::get_last_insert_rowid() { return db ? sqlite3_last_insert_rowid(db) : 0; }
-void sqlite3DB::set_last_insert_rowid(asINT64 val) { if (db) sqlite3_set_last_insert_rowid(db, val); }
+int64_t sqlite3DB::get_last_insert_rowid() { return db ? sqlite3_last_insert_rowid(db) : 0; }
+void sqlite3DB::set_last_insert_rowid(int64_t val) { if (db) sqlite3_set_last_insert_rowid(db, val); }
 int sqlite3DB::get_last_error() { return db ? sqlite3_errcode(db) : -1; }
 std::string sqlite3DB::get_last_error_text() { return db ? stdstr(sqlite3_errmsg(db)) : ""; }
 

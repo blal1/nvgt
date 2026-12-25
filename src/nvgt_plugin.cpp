@@ -184,7 +184,7 @@ void list_loaded_nvgt_plugins(std::vector<std::string>& output) {
 }
 
 bool read_serialized_nvgt_plugins(Poco::BinaryReader& br, std::vector<std::string>& names) {
-	unsigned short count;
+	uint16_t count;
 	br >> count;
 	for (int i = 0; i < count; i++) {
 		std::string name;
@@ -195,7 +195,7 @@ bool read_serialized_nvgt_plugins(Poco::BinaryReader& br, std::vector<std::strin
 }
 
 void serialize_nvgt_plugins(Poco::BinaryWriter& bw) {
-	unsigned short count = loaded_plugins.size();
+	uint16_t count = loaded_plugins.size();
 	bw << count;
 	for (const auto& i : loaded_plugins)
 		bw << i.first;

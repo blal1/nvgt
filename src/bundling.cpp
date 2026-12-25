@@ -370,7 +370,7 @@ static set<string> build_exec_paths(const string& main_exec, const string& asset
 class nvgt_compilation_output_impl : public virtual nvgt_compilation_output {
 	string platform, stub, input_file, output_file;
 	string stub_location, error_text, status_text;
-	UInt64 stub_size;
+	uint64_t stub_size;
 	Path outpath;
 	Mutex status_text_mtx;
 	void error(const exception& exc, const std::string& error) {
@@ -613,7 +613,7 @@ protected:
 			br >> subsystem_offset;
 			subsystem_offset += 92; // offset in new PE header containing subsystem word. 2 for GUI, 3 for console.
 			fs.seekp(subsystem_offset);
-			bw << UInt16(3);
+			bw << uint16_t(3);
 		}
 	}
 	void finalize_output_stream() override {} // Don't write payload offset on this platform.

@@ -23,14 +23,14 @@
 
 namespace {
 void print_enum_list(const asIScriptEngine* engine, std::ostream& stream) {
-	for (asUINT i = 0; i < engine->GetEnumCount(); i++) {
+	for (uint32_t i = 0; i < engine->GetEnumCount(); i++) {
 		const asITypeInfo* e = engine->GetEnumByIndex(i);
 		if (!e) continue;
 		const std::string_view ns = e->GetNamespace() ? e->GetNamespace() : "";
 		if (!ns.empty()) stream << "namespace " << ns << " {\n";
 		stream << "enum " << e->GetName() << " {\n";
-		const asUINT count = e->GetEnumValueCount();
-		for (asUINT j = 0; j < count; j++) {
+		const uint32_t count = e->GetEnumValueCount();
+		for (uint32_t j = 0; j < count; j++) {
 			asINT64 val = 0;
 			const char* name = e->GetEnumValueByIndex(j, &val);
 			if (!name) continue;
@@ -44,7 +44,7 @@ void print_enum_list(const asIScriptEngine* engine, std::ostream& stream) {
 }
 
 void print_typedef_list(const asIScriptEngine* engine, std::ostream& stream) {
-	for (asUINT i = 0; i < engine->GetTypedefCount(); i++) {
+	for (uint32_t i = 0; i < engine->GetTypedefCount(); i++) {
 		const asITypeInfo* type = engine->GetTypedefByIndex(i);
 		if (!type) continue;
 		const char* decl = engine->GetTypeDeclaration(type->GetUnderlyingTypeId(), true);
@@ -58,7 +58,7 @@ void print_typedef_list(const asIScriptEngine* engine, std::ostream& stream) {
 }
 
 void print_funcdef_list(const asIScriptEngine* engine, std::ostream& stream) {
-	for (asUINT i = 0; i < engine->GetFuncdefCount(); i++) {
+	for (uint32_t i = 0; i < engine->GetFuncdefCount(); i++) {
 		const asITypeInfo* fd = engine->GetFuncdefByIndex(i);
 		if (!fd) continue;
 		const asIScriptFunction* sig = fd->GetFuncdefSignature();
@@ -89,17 +89,17 @@ std::string extract_param_list(const asIScriptFunction* f, bool is_template) {
 }
 
 void print_class_type_list(const asIScriptEngine* engine, std::ostream& stream) {
-	for (asUINT i = 0; i < engine->GetObjectTypeCount(); i++) {
+	for (uint32_t i = 0; i < engine->GetObjectTypeCount(); i++) {
 		const asITypeInfo* t = engine->GetObjectTypeByIndex(i);
 		if (!t) continue;
 		const std::string_view ns = t->GetNamespace() ? t->GetNamespace() : "";
 		if (!ns.empty()) stream << "namespace " << ns << " {\n";
 
 		stream << "class " << t->GetName();
-		const asUINT sub_count = t->GetSubTypeCount();
+		const uint32_t sub_count = t->GetSubTypeCount();
 		if (sub_count > 0) {
 			stream << "<";
-			for (asUINT sub = 0; sub < sub_count; sub++) {
+			for (uint32_t sub = 0; sub < sub_count; sub++) {
 				if (sub > 0) stream << ", ";
 				const asITypeInfo* st = t->GetSubType(sub);
 				stream << (st ? st->GetName() : "T");
@@ -111,12 +111,12 @@ void print_class_type_list(const asIScriptEngine* engine, std::ostream& stream) 
 		}
 		stream << " {\n";
 
-		for (asUINT j = 0; j < t->GetFactoryCount(); j++) {
+		for (uint32_t j = 0; j < t->GetFactoryCount(); j++) {
 			const asIScriptFunction* f = t->GetFactoryByIndex(j);
 			if (!f) continue;
 			stream << "\t" << t->GetName() << extract_param_list(f, sub_count > 0) << ";\n";
 		}
-		for (asUINT j = 0; j < t->GetBehaviourCount(); j++) {
+		for (uint32_t j = 0; j < t->GetBehaviourCount(); j++) {
 			asEBehaviours beh;
 			const asIScriptFunction* f = t->GetBehaviourByIndex(j, &beh);
 			if (!f) continue;
@@ -126,17 +126,17 @@ void print_class_type_list(const asIScriptEngine* engine, std::ostream& stream) 
 				stream << "\t~" << t->GetName() << "();\n";
 			}
 		}
-		for (asUINT j = 0; j < t->GetMethodCount(); j++) {
+		for (uint32_t j = 0; j < t->GetMethodCount(); j++) {
 			const asIScriptFunction* m = t->GetMethodByIndex(j);
 			if (!m) continue;
 			stream << "\t" << m->GetDeclaration(false, false, true) << (m->IsProperty() ? " property" : "") << ";\n";
 		}
-		for (asUINT j = 0; j < t->GetPropertyCount(); j++) {
+		for (uint32_t j = 0; j < t->GetPropertyCount(); j++) {
 			const char* decl = t->GetPropertyDeclaration(j, true);
 			if (!decl) continue;
 			stream << "\t" << decl << ";\n";
 		}
-		for (asUINT j = 0; j < t->GetChildFuncdefCount(); j++) {
+		for (uint32_t j = 0; j < t->GetChildFuncdefCount(); j++) {
 			const asITypeInfo* cfd = t->GetChildFuncdef(j);
 			if (!cfd || !cfd->GetFuncdefSignature()) continue;
 			stream << "\tfuncdef " << cfd->GetFuncdefSignature()->GetDeclaration(false, false, true) << ";\n";
@@ -147,7 +147,7 @@ void print_class_type_list(const asIScriptEngine* engine, std::ostream& stream) 
 }
 
 void print_global_function_list(const asIScriptEngine* engine, std::ostream& stream) {
-	for (asUINT i = 0; i < engine->GetGlobalFunctionCount(); i++) {
+	for (uint32_t i = 0; i < engine->GetGlobalFunctionCount(); i++) {
 		const asIScriptFunction* f = engine->GetGlobalFunctionByIndex(i);
 		if (!f) continue;
 		const std::string_view ns = f->GetNamespace() ? f->GetNamespace() : "";
@@ -159,7 +159,7 @@ void print_global_function_list(const asIScriptEngine* engine, std::ostream& str
 }
 
 void print_global_property_list(const asIScriptEngine* engine, std::ostream& stream) {
-	for (asUINT i = 0; i < engine->GetGlobalPropertyCount(); i++) {
+	for (uint32_t i = 0; i < engine->GetGlobalPropertyCount(); i++) {
 		const char* name = nullptr;
 		const char* ns0 = nullptr;
 		int type = 0;

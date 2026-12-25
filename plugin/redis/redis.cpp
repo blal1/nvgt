@@ -104,7 +104,7 @@ public:
 			const Type<Redis::Error>* err = dynamic_cast<const Type<Redis::Error>*>(ptr);
 			return err ? err->value().getMessage() : "";
 		} else if (ptr->isInteger()) {
-			const Type<Int64>* i = dynamic_cast<const Type<Int64>*>(ptr);
+			const Type<int64_t>* i = dynamic_cast<const Type<int64_t>*>(ptr);
 			return i ? NumberFormatter::format(i->value()) : "0";
 		}
 		return "";
@@ -113,7 +113,7 @@ public:
 	int64_t get_integer() const {
 		if (!ptr) return 0;
 		if (ptr->isInteger()) {
-			const Type<Int64>* i = dynamic_cast<const Type<Int64>*>(ptr);
+			const Type<int64_t>* i = dynamic_cast<const Type<int64_t>*>(ptr);
 			return i ? i->value() : 0;
 		}
 		return 0;
@@ -353,7 +353,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("INCR", key), result);
 		return result;
 	}
@@ -363,7 +363,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("DECR", key), result);
 		return result;
 	}
@@ -373,7 +373,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("INCRBY", key, increment), result);
 		return result;
 	}
@@ -383,7 +383,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("DECRBY", key, decrement), result);
 		return result;
 	}
@@ -393,7 +393,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("APPEND", key, value), result);
 		return result;
 	}
@@ -403,7 +403,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("STRLEN", key), result);
 		return result;
 	}
@@ -424,7 +424,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("SETRANGE", key, offset, value), result);
 		return result;
 	}
@@ -434,7 +434,7 @@ public:
 			m_last_error = "Not connected";
 			return false;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("SETNX", key, value), result);
 		return result > 0;
 	}
@@ -550,7 +550,7 @@ public:
 			m_last_error = "Not connected";
 			return false;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("EXISTS", key), result);
 		return result > 0;
 	}
@@ -560,7 +560,7 @@ public:
 			m_last_error = "Not connected";
 			return false;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("DEL", key), result);
 		return result > 0;
 	}
@@ -570,7 +570,7 @@ public:
 			m_last_error = "Not connected";
 			return false;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("EXPIRE", key, seconds), result);
 		return result > 0;
 	}
@@ -580,7 +580,7 @@ public:
 			m_last_error = "Not connected";
 			return -2;
 		}
-		Int64 result = -2;
+		int64_t result = -2;
 		execute_command(make_command("TTL", key), result);
 		return result;
 	}
@@ -626,7 +626,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("LPUSH", key, value), result);
 		return result;
 	}
@@ -636,7 +636,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("RPUSH", key, value), result);
 		return result;
 	}
@@ -668,7 +668,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("LLEN", key), result);
 		return result;
 	}
@@ -720,7 +720,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("LREM", key, count, value), result);
 		return result;
 	}
@@ -739,7 +739,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("LINSERT", key, before_after, pivot, value), result);
 		return result;
 	}
@@ -749,7 +749,7 @@ public:
 			m_last_error = "Not connected";
 			return false;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		return execute_command(make_command("HSET", key, field, value), result);
 	}
 
@@ -769,7 +769,7 @@ public:
 			m_last_error = "Not connected";
 			return false;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("HEXISTS", key, field), result);
 		return result > 0;
 	}
@@ -779,7 +779,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("HDEL", key, field), result);
 		return result;
 	}
@@ -789,7 +789,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("HLEN", key), result);
 		return result;
 	}
@@ -866,7 +866,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("HINCRBY", key, field, increment), result);
 		return result;
 	}
@@ -887,7 +887,7 @@ public:
 			m_last_error = "Not connected";
 			return false;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("HSETNX", key, field, value), result);
 		return result > 0;
 	}
@@ -897,7 +897,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("SADD", key, member), result);
 		return result;
 	}
@@ -915,7 +915,7 @@ public:
 			std::string* member = static_cast<std::string*>(members->At(i));
 			cmd.add(*member);
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(cmd, result);
 		return result;
 	}
@@ -925,7 +925,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("SCARD", key), result);
 		return result;
 	}
@@ -935,7 +935,7 @@ public:
 			m_last_error = "Not connected";
 			return false;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("SISMEMBER", key, member), result);
 		return result > 0;
 	}
@@ -967,7 +967,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("SREM", key, member), result);
 		return result;
 	}
@@ -1111,7 +1111,7 @@ public:
 			m_last_error = "Not connected";
 			return false;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("SMOVE", source, destination, member), result);
 		return result > 0;
 	}
@@ -1121,7 +1121,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("PUBLISH", channel, message), result);
 		return result;
 	}
@@ -1131,7 +1131,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("ZADD", key, score, member), result);
 		return result;
 	}
@@ -1141,7 +1141,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("ZCARD", key), result);
 		return result;
 	}
@@ -1151,7 +1151,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("ZCOUNT", key, min, max), result);
 		return result;
 	}
@@ -1222,7 +1222,7 @@ public:
 			m_last_error = "Not connected";
 			return -1;
 		}
-		Int64 result = -1;
+		int64_t result = -1;
 		if (execute_command(make_command("ZRANK", key, member), result))
 			return result;
 		return -1;
@@ -1233,7 +1233,7 @@ public:
 			m_last_error = "Not connected";
 			return -1;
 		}
-		Int64 result = -1;
+		int64_t result = -1;
 		if (execute_command(make_command("ZREVRANK", key, member), result))
 			return result;
 		return -1;
@@ -1244,7 +1244,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("ZREM", key, member), result);
 		return result;
 	}
@@ -1292,7 +1292,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("ZREMRANGEBYRANK", key, start, stop), result);
 		return result;
 	}
@@ -1302,7 +1302,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("ZREMRANGEBYSCORE", key, min, max), result);
 		return result;
 	}
@@ -1312,7 +1312,7 @@ public:
 			m_last_error = "Not connected";
 			return false;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("SETBIT", key, offset, value ? 1 : 0), result);
 		return result > 0;
 	}
@@ -1322,7 +1322,7 @@ public:
 			m_last_error = "Not connected";
 			return false;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("GETBIT", key, offset), result);
 		return result > 0;
 	}
@@ -1332,7 +1332,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		if (start == -1 || end == -1)
 			execute_command(make_command("BITCOUNT", key), result);
 		else
@@ -1355,7 +1355,7 @@ public:
 			std::string* key = static_cast<std::string*>(keys->At(i));
 			cmd.add(*key);
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(cmd, result);
 		return result;
 	}
@@ -1365,7 +1365,7 @@ public:
 			m_last_error = "Not connected";
 			return -1;
 		}
-		Int64 result = -1;
+		int64_t result = -1;
 		if (start == -1 || end == -1)
 			execute_command(make_command("BITPOS", key, bit ? 1 : 0), result);
 		else
@@ -1394,7 +1394,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("DBSIZE"), result);
 		return result;
 	}
@@ -1435,7 +1435,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("LASTSAVE"), result);
 		return result;
 	}
@@ -1604,7 +1604,7 @@ public:
 		}
 		Array reply;
 		if (execute_command(make_command("SCRIPT", "EXISTS", sha1), reply) && reply.size() > 0) {
-			Int64 exists = reply.get<Int64>(0);
+			int64_t exists = reply.get<int64_t>(0);
 			return exists > 0;
 		}
 		return false;
@@ -1624,7 +1624,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("GEOADD", key, longitude, latitude, member), result);
 		return result;
 	}
@@ -1779,7 +1779,7 @@ public:
 				Array position = item.get<Array>(3);
 				member = item.get<BulkString>(0).value();
 				distance = std::stod(item.get<BulkString>(1).value());
-				hash = item.get<Int64>(2);
+				hash = item.get<int64_t>(2);
 				longitude = std::stod(position.get<BulkString>(0).value());
 				latitude = std::stod(position.get<BulkString>(1).value());
 			} catch (const std::exception&) {
@@ -1823,7 +1823,7 @@ public:
 			m_last_error = "Not connected";
 			return false;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("PFADD", key, element), result);
 		return result > 0;
 	}
@@ -1841,7 +1841,7 @@ public:
 			std::string* element = static_cast<std::string*>(elements->At(i));
 			cmd.add(*element);
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(cmd, result);
 		return result > 0;
 	}
@@ -1851,7 +1851,7 @@ public:
 			m_last_error = "Not connected";
 			return 0;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("PFCOUNT", key), result);
 		return result;
 	}
@@ -1869,7 +1869,7 @@ public:
 			std::string* key = static_cast<std::string*>(keys->At(i));
 			cmd.add(*key);
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(cmd, result);
 		return result;
 	}
@@ -2027,12 +2027,12 @@ public:
 					dict->Set("encoding", &val, g_StringTypeid);
 				}
 			} else {
-				Int64 reply;
+				int64_t reply;
 				if (execute_command(make_command("OBJECT", subcommand, key), reply))
 					dict->Set(subcommand, &reply, asTYPEID_INT64);
 			}
 		} else if (subcommand == "freq") {
-			Int64 reply;
+			int64_t reply;
 			if (execute_command(make_command("OBJECT", "FREQ", key), reply))
 				dict->Set("freq", &reply, asTYPEID_INT64);
 		}
@@ -2047,7 +2047,7 @@ public:
 		Array cmd = make_command("MEMORY", "USAGE", key);
 		if (samples > 0)
 			cmd.add("SAMPLES").add(NumberFormatter::format(samples));
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(cmd, result);
 		return result;
 	}
@@ -2180,7 +2180,7 @@ public:
 			m_last_error = "Not connected";
 			return -1;
 		}
-		Int64 result = -1;
+		int64_t result = -1;
 		execute_command(make_command("CLIENT", "ID"), result);
 		return result;
 	}
@@ -2261,7 +2261,7 @@ public:
 			m_last_error = "Not connected";
 			return false;
 		}
-		Int64 result = 0;
+		int64_t result = 0;
 		execute_command(make_command("ACL", "DELUSER", username), result);
 		return result > 0;
 	}

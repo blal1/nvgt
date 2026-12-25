@@ -26,8 +26,8 @@ static uint64_t network_now_ms() {
 
 bool g_enet_initialized = false;
 network_event g_enet_none_event; // The none event is static and never changes, why reallocate it every time network::request() doesn't come up with an event?
-ENetPeer* network::get_peer(asQWORD peer_id) {
-	std::unordered_map<asQWORD, ENetPeer*>::iterator i = peers.find(peer_id);
+ENetPeer* network::get_peer(uint64_t peer_id) {
+	std::unordered_map<uint64_t, ENetPeer*>::iterator i = peers.find(peer_id);
 	if (i == peers.end())
 		return NULL;
 	return i->second;
@@ -111,14 +111,14 @@ static bool already_active() {
 	return false;
 }
 // Enet doesn't keep the reason, so ask the system again.
-static bool host_failed(const char* address = nullptr, unsigned short port = 0) {
+static bool host_failed(const char* address = nullptr, uint16_t port = 0) {
 	try {
 		if (address) Poco::Net::DatagramSocket(Poco::Net::SocketAddress(address, port), false);
 		set_last_error(LAST_ERROR_NETWORK, address ? "port " + std::to_string(port) + ": the server can't start" : "the client can't start");
 	} catch (std::exception& e) { set_last_error(e, "port " + std::to_string(port)); }
 	return false;
 }
-static bool peer_missing(asQWORD peer_id) {
+static bool peer_missing(uint64_t peer_id) {
 	set_last_error(LAST_ERROR_NOT_FOUND, "there is no peer " + std::to_string(peer_id));
 	return false;
 }
@@ -130,7 +130,7 @@ static bool packet_refused(bool accepted) {
 	if (!accepted) set_last_error(LAST_ERROR_NETWORK, "the peer isn't connected, or the message is too large");
 	return accepted;
 }
-bool network::setup_client(unsigned char max_channels, unsigned short max_peers) {
+bool network::setup_client(unsigned char max_channels, uint16_t max_peers) {
 	host_lock lock(mutex);
 	if (host) return already_active();
 	host = enet_host_create(IPv6enabled? ENET_ADDRESS_TYPE_ANY : ENET_ADDRESS_TYPE_IPV4, NULL, max_peers, max_channels, 0, 0);
@@ -141,7 +141,7 @@ bool network::setup_client(unsigned char max_channels, unsigned short max_peers)
 	return true;
 }
 
-bool network::setup_server(unsigned short port, unsigned char max_channels, unsigned short max_peers) {
+bool network::setup_server(uint16_t port, unsigned char max_channels, uint16_t max_peers) {
 	host_lock lock(mutex);
 	if (host) return already_active();
 	ENetAddress address;
@@ -154,7 +154,7 @@ bool network::setup_server(unsigned short port, unsigned char max_channels, unsi
 	return true;
 }
 
-bool network::setup_local_server(unsigned short port, unsigned char max_channels, unsigned short max_peers) {
+bool network::setup_local_server(uint16_t port, unsigned char max_channels, uint16_t max_peers) {
 	host_lock lock(mutex);
 	if (host) return already_active();
 	ENetAddress address;
@@ -167,7 +167,7 @@ bool network::setup_local_server(unsigned short port, unsigned char max_channels
 	return true;
 }
 
-asQWORD network::connect(const std::string& hostname, unsigned short port) {
+uint64_t network::connect(const std::string& hostname, uint16_t port) {
 	host_lock lock(mutex);
 	if (!host || !is_client) return 0;
 	ENetAddress addr;
@@ -202,15 +202,15 @@ network_pending_event network::take_event(ENetEvent& event) {
 			p.peer_id = next_peer;
 			next_peer++;
 		} else
-			p.peer_id = (asQWORD)event.peer->data;
+			p.peer_id = (uint64_t)event.peer->data;
 	} else if (event.type == ENET_EVENT_TYPE_DISCONNECT || event.type == ENET_EVENT_TYPE_DISCONNECT_TIMEOUT) {
-		asQWORD peer_id = (asQWORD)event.peer->data;
+		uint64_t peer_id = (uint64_t)event.peer->data;
 		event.peer->data = NULL;
 		if (peer_id > 0)
 			peers.erase(peer_id);
 		p.peer_id = peer_id;
 	} else if (event.type == ENET_EVENT_TYPE_RECEIVE) {
-		p.peer_id = (asQWORD)event.peer->data;
+		p.peer_id = (uint64_t)event.peer->data;
 		p.packet = event.packet;
 	}
 	return p;
@@ -257,7 +257,7 @@ const network_event* network::request(uint32_t timeout) {
 	return &g_enet_none_event;
 }
 
-std::string network::get_peer_address(asQWORD peer_id) {
+std::string network::get_peer_address(uint64_t peer_id) {
 	host_lock lock(mutex);
 	ENetPeer* peer = get_peer(peer_id);
 	if (!peer) return "";
@@ -268,7 +268,7 @@ std::string network::get_peer_address(asQWORD peer_id) {
 	tmp.resize(strlen(&tmp[0]));
 	return tmp;
 }
-unsigned int network::get_peer_average_round_trip_time(asQWORD peer_id) {
+unsigned int network::get_peer_average_round_trip_time(uint64_t peer_id) {
 	host_lock lock(mutex);
 	if (!host) return -1;
 	ENetPeer* peer = get_peer(peer_id);
@@ -276,7 +276,7 @@ unsigned int network::get_peer_average_round_trip_time(asQWORD peer_id) {
 	return peer->roundTripTime;
 }
 
-bool network::send(asQWORD peer_id, const std::string& message, unsigned char channel, bool reliable) {
+bool network::send(uint64_t peer_id, const std::string& message, unsigned char channel, bool reliable) {
 	host_lock lock(mutex);
 	if (!host) return false;
 	if (channel >= host->channelLimit) return channel_missing(channel);
@@ -291,12 +291,12 @@ bool network::send(asQWORD peer_id, const std::string& message, unsigned char ch
 	if (send_immediately) flush();
 	return packet_refused(r);
 }
-bool network::send_peer(asQWORD peer, const std::string& message, unsigned char channel, bool reliable) {
+bool network::send_peer(uint64_t peer, const std::string& message, unsigned char channel, bool reliable) {
 	host_lock lock(mutex);
 	if (!host) return false;
 	if (channel >= host->channelLimit) return channel_missing(channel);
 	ENetPeer* peer_obj = reinterpret_cast<ENetPeer*>(peer);
-	if (peer < asQWORD(host->peers) || peer >= asQWORD(host->peers + host->peerCount) || (peer - asQWORD(host->peers)) % sizeof(ENetPeer) != 0) return peer_missing(peer);
+	if (peer < uint64_t(host->peers) || peer >= uint64_t(host->peers + host->peerCount) || (peer - uint64_t(host->peers)) % sizeof(ENetPeer) != 0) return peer_missing(peer);
 	ENetPacket* packet = enet_packet_create(message.c_str(), message.size(), (reliable ? ENET_PACKET_FLAG_RELIABLE : 0));
 	if (!packet) return false;
 	bool r = enet_peer_send(peer_obj, channel, packet) == 0;
@@ -312,7 +312,7 @@ bool network::flush() {
 	return true;
 }
 
-bool network::disconnect_peer_softly(asQWORD peer_id) {
+bool network::disconnect_peer_softly(uint64_t peer_id) {
 	host_lock lock(mutex);
 	if (!host) return false;
 	ENetPeer* peer = get_peer(peer_id);
@@ -321,7 +321,7 @@ bool network::disconnect_peer_softly(asQWORD peer_id) {
 	peers.erase(peer_id);
 	return true;
 }
-bool network::disconnect_peer(asQWORD peer_id) {
+bool network::disconnect_peer(uint64_t peer_id) {
 	host_lock lock(mutex);
 	if (!host) return false;
 	ENetPeer* peer = get_peer(peer_id);
@@ -330,7 +330,7 @@ bool network::disconnect_peer(asQWORD peer_id) {
 	peers.erase(peer_id);
 	return true;
 }
-bool network::disconnect_peer_forcefully(asQWORD peer_id) {
+bool network::disconnect_peer_forcefully(uint64_t peer_id) {
 	host_lock lock(mutex);
 	if (!host) return false;
 	ENetPeer* peer = get_peer(peer_id);
@@ -346,8 +346,8 @@ CScriptArray* network::list_peers() {
 	CScriptArray* array = CScriptArray::Create(arrayType);
 	if (!host) return array;
 	array->Reserve(peers.size());
-	for (std::unordered_map<asQWORD, ENetPeer*>::iterator it = peers.begin(); it != peers.end(); it++) {
-		asQWORD peer = it->first;
+	for (std::unordered_map<uint64_t, ENetPeer*>::iterator it = peers.begin(); it != peers.end(); it++) {
+		uint64_t peer = it->first;
 		array->InsertLast(&peer);
 	}
 	return array;

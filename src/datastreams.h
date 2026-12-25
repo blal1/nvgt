@@ -45,7 +45,7 @@ public:
 	std::streampos seekoff(std::streamoff off, std::ios::seekdir dir, std::ios::openmode mode = std::ios::in | std::ios::out) override;
 	std::streampos seekpos(std::streampos pos, std::ios::openmode mode = std::ios::in | std::ios::out) override;
 	void flushToDisk();
-	Poco::UInt64 size() const;
+	uint64_t size() const;
 	SDL_IOStream* nativeHandle() const;
 protected:
 	std::streamsize readFromDevice(char* buffer, std::streamsize length) override;
@@ -61,7 +61,7 @@ public:
 	void close();
 	sdl_file_stream_buf* rdbuf();
 	NativeHandle nativeHandle() const;
-	Poco::UInt64 size() const;
+	uint64_t size() const;
 	void flushToDisk();
 protected:
 	sdl_file_stream_buf _buf;
@@ -186,18 +186,18 @@ public:
 	bool connect_output(datastream* other); // Declares that writing to this stream also writes to the other. Returns false if that would never end.
 	std::ios* stream();
 	void clear_before_seek();
-	bool seek(unsigned long long offset);
-	bool seek_end(unsigned long long offset);
-	bool seek_relative(long long offset);
-	long long get_pos();
-	bool rseek(unsigned long long offset);
-	bool rseek_end(unsigned long long offset);
-	bool rseek_relative(long long offset);
-	long long get_rpos();
-	bool wseek(unsigned long long offset);
-	bool wseek_end(unsigned long long offset);
-	bool wseek_relative(long long offset);
-	long long get_wpos();
+	bool seek(uint64_t offset);
+	bool seek_end(uint64_t offset);
+	bool seek_relative(int64_t offset);
+	int64_t get_pos();
+	bool rseek(uint64_t offset);
+	bool rseek_end(uint64_t offset);
+	bool rseek_relative(int64_t offset);
+	int64_t get_rpos();
+	bool wseek(uint64_t offset);
+	bool wseek_end(uint64_t offset);
+	bool wseek_relative(int64_t offset);
+	int64_t get_wpos();
 	std::string read(unsigned int size);
 	std::string read_line();
 	bool can_write();
@@ -205,9 +205,9 @@ public:
 	unsigned int write(const std::string& data);
 	template<typename T> datastream& read(T& value);
 	template <typename T> T read();
-	Poco::UInt64 read_7bit_encoded();
-	void read_7bit_encoded(Poco::UInt64& integer);
-	void write_7bit_encoded(Poco::UInt64 integer);
+	uint64_t read_7bit_encoded();
+	void read_7bit_encoded(uint64_t& integer);
+	void write_7bit_encoded(uint64_t integer);
 	template<typename T> datastream& write(T value);
 	std::string read_until(const std::string& text, bool full);
 	inline bool good() {
@@ -231,7 +231,7 @@ public:
 	inline bool active() {
 		return r || w;
 	}
-	inline unsigned long long available() {
+	inline uint64_t available() {
 		return r ? r->available() : 0;
 	}
 	inline std::istream* get_istr() {

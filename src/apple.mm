@@ -522,12 +522,12 @@ std::string apple_get_vendor_id() {
 }
 #endif
 
-unsigned long long system_running_milliseconds() {
+uint64_t system_running_milliseconds() {
 	struct timeval boottime, now;
 	int mib[2] = {CTL_KERN, KERN_BOOTTIME};
 	size_t size = sizeof(boottime);
 	if (sysctl(mib, 2, &boottime, &size, NULL, 0) != 0) return 0;
 	gettimeofday(&now, NULL);
-	long long ms = ((long long)(now.tv_sec - boottime.tv_sec)) * 1000LL + (now.tv_usec - boottime.tv_usec) / 1000;
-	return ms > 0 ? (unsigned long long)ms : 0;
+	int64_t ms = ((int64_t)(now.tv_sec - boottime.tv_sec)) * 1000LL + (now.tv_usec - boottime.tv_usec) / 1000;
+	return ms > 0 ? (uint64_t)ms : 0;
 }

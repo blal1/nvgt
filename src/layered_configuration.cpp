@@ -461,7 +461,7 @@ public:
 		std::vector<std::string> others;
 		bool options = true;
 		std::lock_guard<std::mutex> l(mutex);
-		for (asUINT i = 0; i < arguments.GetSize(); i++) {
+		for (uint32_t i = 0; i < arguments.GetSize(); i++) {
 			const std::string& argument = *(const std::string*)arguments.At(i);
 			if (options && argument == "--") {
 				options = false;
@@ -557,23 +557,23 @@ public:
 		layers[layer].clear();
 	}
 	void set_string(const std::string& key, const std::string& value, int layer) { set_value(key, value, false, layer); }
-	void set_int(const std::string& key, asINT64 value, int layer) { set_value(key, NumberFormatter::format(Int64(value)), true, layer); }
+	void set_int(const std::string& key, int64_t value, int layer) { set_value(key, NumberFormatter::format(int64_t(value)), true, layer); }
 	void set_double(const std::string& key, double value, int layer) { set_value(key, NumberFormatter::format(value), std::isfinite(value), layer); }
 	void set_bool(const std::string& key, bool value, int layer) { set_value(key, value ? "true" : "false", true, layer); }
 	std::string get_string(const std::string& key, const std::string& default_value) const {
 		std::string text;
 		return find(key, text) ? text : default_value;
 	}
-	asINT64 get_int(const std::string& key, asINT64 default_value) const {
+	int64_t get_int(const std::string& key, int64_t default_value) const {
 		std::string text;
 		if (!find(key, text)) return default_value;
 		trimInPlace(text);
-		Int64 value;
-		UInt64 hex;
-		if (text.compare(0, 2, "0x") == 0 || text.compare(0, 2, "0X") == 0) return NumberParser::tryParseHex64(text, hex) ? asINT64(hex) : default_value;
+		int64_t value;
+		uint64_t hex;
+		if (text.compare(0, 2, "0x") == 0 || text.compare(0, 2, "0X") == 0) return NumberParser::tryParseHex64(text, hex) ? int64_t(hex) : default_value;
 		if (text.find(',') == std::string::npos && NumberParser::tryParse64(text, value)) return value;
 		double number;
-		return parse_double(text, number) && std::abs(number) < 9e18 ? asINT64(number) : default_value;
+		return parse_double(text, number) && std::abs(number) < 9e18 ? int64_t(number) : default_value;
 	}
 	double get_double(const std::string& key, double default_value) const {
 		std::string text;
@@ -620,7 +620,7 @@ void RegisterLayeredConfiguration(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod(type, "double get_double(const string&in key, double default_value = 0) const", asMETHOD(layered_configuration, get_double), asCALL_THISCALL);
 	engine->RegisterObjectMethod(type, "bool get_bool(const string&in key, bool default_value = false) const", asMETHOD(layered_configuration, get_bool), asCALL_THISCALL);
 	// Scripts without access to files can use everything else.
-	const asDWORD mask = engine->SetDefaultAccessMask(NVGT_SUBSYSTEM_FS);
+	const uint32_t mask = engine->SetDefaultAccessMask(NVGT_SUBSYSTEM_FS);
 	engine->RegisterObjectMethod(type, "bool load(const string&in filename, const string&in format = \"\", configuration_layer layer = CONFIGURATION_SETTINGS)", asMETHOD(layered_configuration, load), asCALL_THISCALL);
 	engine->RegisterObjectMethod(type, "bool save(const string&in filename, const string&in format = \"\") const", asMETHOD(layered_configuration, save), asCALL_THISCALL);
 	engine->SetDefaultAccessMask(mask);

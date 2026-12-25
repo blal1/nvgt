@@ -154,13 +154,13 @@ namespace {
 }
 
 void write_plugin_libraries(BinaryWriter& bw, const std::vector<plugin_library>& libraries) {
-	bw.write7BitEncoded(UInt32(libraries.size()));
+	bw.write7BitEncoded(uint32_t(libraries.size()));
 	for (const plugin_library& l : libraries) bw << l.file_name << l.digest << l.required;
 }
 bool read_plugin_libraries(BinaryReader& br, std::vector<plugin_library>& libraries) {
-	UInt32 count = 0;
+	uint32_t count = 0;
 	br.read7BitEncoded(count);
-	for (UInt32 i = 0; i < count && br.good(); i++) {
+	for (uint32_t i = 0; i < count && br.good(); i++) {
 		plugin_library l;
 		br >> l.file_name >> l.digest >> l.required;
 		libraries.push_back(l);

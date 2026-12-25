@@ -35,9 +35,9 @@ unsigned int random_seed() {
 	rng_get_bytes((unsigned char*)&seed, sizeof(unsigned int));
 	return seed;
 }
-asQWORD random_seed64() {
-	asQWORD seed;
-	rng_get_bytes((unsigned char*)&seed, sizeof(asQWORD));
+uint64_t random_seed64() {
+	uint64_t seed;
+	rng_get_bytes((unsigned char*)&seed, sizeof(uint64_t));
 	return seed;
 }
 
@@ -50,7 +50,7 @@ std::string random_get_state() {
 int random(int min, int max) {
 	return get_default_random()->range(min, max);
 }
-int64 random64(int64 min, int64 max) {
+int64_t random64(int64_t min, int64_t max) {
 	return g_random_xorshift->range64(min, max);
 }
 
@@ -89,7 +89,7 @@ void random_shuffle(CScriptArray* array) {
 	if (array->GetSize() < 2) return;
 	// Angelscript doesn't make it easy to copy and manipulate objects from the c++ side, For example it's own array implementation's SetValue method is like 63 lines of code and it does not have a swap method. We instead opt to resize the array to size+1 and use the temporary slot for swapping before removing it after the shuffle.
 	array->Resize(array->GetSize() + 1);
-	for (asUINT i = array->GetSize() - 2; i > 0; i--) {
+	for (uint32_t i = array->GetSize() - 2; i > 0; i--) {
 		int j = random(0, i);
 		if (j < 0 || j > int64_t(i)) {
 			array->Resize(array->GetSize() - 1);

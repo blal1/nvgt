@@ -182,8 +182,8 @@ public:
 
 	// Additional modern methods
 	bool set_led(unsigned char red, unsigned char green, unsigned char blue);
-	bool vibrate(unsigned short low_frequency, unsigned short high_frequency, int duration);
-	bool vibrate_triggers(unsigned short left, unsigned short right, int duration);
+	bool vibrate(uint16_t low_frequency, uint16_t high_frequency, int duration);
+	bool vibrate_triggers(uint16_t left, uint16_t right, int duration);
 	bool has_motion_sensor(int type) const;
 	bool set_motion_sensor_enabled(int type, bool enabled);
 	bool is_motion_sensor_enabled(int type) const;

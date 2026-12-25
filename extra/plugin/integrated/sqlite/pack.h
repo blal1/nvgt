@@ -62,20 +62,20 @@ public:
 	bool add_stream(const std::string &internal_name, void* ds, const bool allow_replace);
 	bool delete_file(const std::string& pack_filename);
 	bool file_exists(const std::string& pack_filename);
-	std::string get_file_name(std::int64_t idx);
+	std::string get_file_name(int64_t idx);
 	void list_files(std::vector<std::string>& files);
 	CScriptArray* list_files();
-	std::uint64_t get_file_size(const std::string& pack_filename);
+	uint64_t get_file_size(const std::string& pack_filename);
 	unsigned int read_file(const std::string& pack_filename, unsigned int offset, unsigned char* buffer, unsigned int size);
 	std::string read_file_string(const std::string& pack_filename, unsigned int offset, unsigned int size);
-	std::uint64_t size();
+	uint64_t size();
 	int64_t get_file_count();
 	bool get_is_active() const override {
 		return db;
 	}
 	blob_stream open_file_stream(const std::string& file_name, const bool rw);
 	void* open_file(const std::string& file_name, const bool rw);
-	void allocate_file(const std::string& file_name, const std::int64_t size, const bool allow_replace = false);
+	void allocate_file(const std::string& file_name, const int64_t size, const bool allow_replace = false);
 	bool rename_file(const std::string& old, const std::string& new_);
 	void clear();
 	sqlite3statement* prepare(const std::string& statement, const bool persistant = false);
@@ -93,7 +93,7 @@ public:
 private:
 	int64_t get_rowid(const std::string& filename) const;
 	void load_entry_cache() const;
-	void insert_stream(const std::string& pack_filename, std::istream& src, std::uint64_t size, bool allow_replace);
+	void insert_stream(const std::string& pack_filename, std::istream& src, uint64_t size, bool allow_replace);
 	mutable std::unordered_map<std::string, pack_entry> entry_cache;
 };
 

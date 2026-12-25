@@ -42,7 +42,7 @@ static unsigned char g_KeysRepeating[SDL_SCANCODE_COUNT];
 static unsigned char g_KeysForced[SDL_SCANCODE_COUNT];
 enum key_override : unsigned char { KEY_OVERRIDE_NONE, KEY_OVERRIDE_DOWN, KEY_OVERRIDE_UP };
 static key_override g_KeyOverrides[SDL_SCANCODE_COUNT]; // Set by force_key_down and force_key_up. As long as a key has one, nothing but the override determines its state.
-static const Uint32 KEY_OVERRIDE_EVENT = 0x4b4f5652; // Marks, in the reserved field that SDL leaves at 0, the only key events that are accepted for such a key.
+static const uint32_t KEY_OVERRIDE_EVENT = 0x4b4f5652; // Marks, in the reserved field that SDL leaves at 0, the only key events that are accepted for such a key.
 static const bool* g_KeysDown = NULL;
 static int g_KeysDownArrayLen = 0;
 static unsigned char g_KeysReleased[SDL_SCANCODE_COUNT];
@@ -922,12 +922,12 @@ bool joystick::set_led(unsigned char red, unsigned char green, unsigned char blu
 	return SDL_SetGamepadLED(stick, red, green, blue);
 }
 
-bool joystick::vibrate(unsigned short low_frequency, unsigned short high_frequency, int duration) {
+bool joystick::vibrate(uint16_t low_frequency, uint16_t high_frequency, int duration) {
 	if (!stick) return false;
 	return SDL_RumbleGamepad(stick, low_frequency, high_frequency, duration);
 }
 
-bool joystick::vibrate_triggers(unsigned short left, unsigned short right, int duration) {
+bool joystick::vibrate_triggers(uint16_t left, uint16_t right, int duration) {
 	if (!stick) return false;
 	return SDL_RumbleGamepadTriggers(stick, left, right, duration);
 }
@@ -1067,7 +1067,7 @@ CScriptArray* query_touch_device(uint64_t device_id) {
 void touch_finger_construct(void* mem) {
 	new (mem) SDL_Finger();
 }
-void touch_finger_construct_params(void* mem, Uint64 id, float x, float y, float pressure) {
+void touch_finger_construct_params(void* mem, uint64_t id, float x, float y, float pressure) {
 	new (mem) SDL_Finger{id, x, y, pressure};
 }
 

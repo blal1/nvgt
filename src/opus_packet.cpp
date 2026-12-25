@@ -121,8 +121,8 @@ vector<string> opus_packet_encoder::encode(const float* frames, size_t frame_cou
 CScriptArray* opus_packet_encoder::encode_script(CScriptArray* frames) {
 	vector<string> packets;
 	if (frames) packets = encode((const float*)frames->GetBuffer(), frames->GetSize() / channels);
-	CScriptArray* result = CScriptArray::Create(get_array_type("array<string>"), asUINT(packets.size()));
-	for (size_t i = 0; i < packets.size(); i++) ((string*)result->At(asUINT(i)))->swap(packets[i]);
+	CScriptArray* result = CScriptArray::Create(get_array_type("array<string>"), uint32_t(packets.size()));
+	for (size_t i = 0; i < packets.size(); i++) ((string*)result->At(uint32_t(i)))->swap(packets[i]);
 	return result;
 }
 string opus_packet_encoder::flush() {
@@ -229,7 +229,7 @@ bool opus_packet_decoder::conceal(float duration, vector<float>& out) {
 	return decode_impl(nullptr, frame_size, false, out);
 }
 static CScriptArray* make_float_array(const vector<float>& samples) {
-	CScriptArray* result = CScriptArray::Create(get_array_type("array<float>"), asUINT(samples.size()));
+	CScriptArray* result = CScriptArray::Create(get_array_type("array<float>"), uint32_t(samples.size()));
 	if (!samples.empty() && result->GetSize() == samples.size()) memcpy(result->GetBuffer(), samples.data(), samples.size() * sizeof(float));
 	return result;
 }

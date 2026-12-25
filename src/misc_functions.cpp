@@ -58,11 +58,11 @@ bool ChDir(const std::string& d) {
 	set_last_system_error(get_system_error(), d, "the directory can't be used", LAST_ERROR_NOT_FOUND);
 	return false;
 }
-asBYTE character_to_ascii(const std::string& character) {
+uint8_t character_to_ascii(const std::string& character) {
 	if (character == "") return 0;
 	return character[0];
 }
-std::string ascii_to_character(asBYTE ascii) {
+std::string ascii_to_character(uint8_t ascii) {
 	return std::string(1, ascii);
 }
 // next ffunction mostly from the cpptotp project:
@@ -82,7 +82,7 @@ std::string base32_normalize(const std::string& unnorm) {
 		ret.push_back('=');
 	return ret;
 }
-asQWORD timestamp() {
+uint64_t timestamp() {
 	return time(0);
 }
 std::string get_command_line() {
@@ -157,7 +157,7 @@ public:
 	void duplicate() { asAtomicInc(_refcount); }
 	void release() { if (asAtomicDec(_refcount) < 1) delete this; }
 	bool is_valid() const { return _proc != nullptr; }
-	Sint64 get_pid() const {
+	int64_t get_pid() const {
 		if (!_proc) return -1;
 		return SDL_GetNumberProperty(SDL_GetProcessProperties(_proc), SDL_PROP_PROCESS_PID_NUMBER, -1);
 	}
@@ -255,7 +255,7 @@ static process* run_script(CScriptArray* args, int flags = 0, const std::string&
 	if (!args) return nullptr;
 	std::vector<std::string> vargs;
 	vargs.reserve(args->GetSize());
-	for (asUINT i = 0; i < args->GetSize(); i++) vargs.push_back(*static_cast<std::string*>(args->At(i)));
+	for (uint32_t i = 0; i < args->GetSize(); i++) vargs.push_back(*static_cast<std::string*>(args->At(i)));
 	return run(vargs, flags, workdir);
 }
 
@@ -311,7 +311,7 @@ double tinyexpr(const std::string& expr) {
 	return te_interp(expr.c_str(), NULL);
 }
 
-std::string number_to_words(asINT64 number, bool include_and) {
+std::string number_to_words(int64_t number, bool include_and) {
 	uint64_t magnitude = number < 0 ? 0 - uint64_t(number) : uint64_t(number);
 	std::string output(128, '\0');
 	size_t size = bl_number_to_words(magnitude, &output[0], 96, include_and);
@@ -322,7 +322,7 @@ std::string number_to_words(asINT64 number, bool include_and) {
 	output.resize(size - 1); // It appears bl_number_to_words includes a trailing null byte in it's size calculation.
 	return number < 0 ? "negative " + output : output;
 }
-asQWORD get_process_id() {
+uint64_t get_process_id() {
 	#ifdef _WIN32
 	return GetCurrentProcessId();
 	#else

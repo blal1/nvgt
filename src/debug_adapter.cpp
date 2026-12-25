@@ -346,7 +346,7 @@ struct held_object {
 };
 struct frame_info {
 	asIScriptContext* ctx;
-	asUINT level;
+	uint32_t level;
 };
 struct variable_container {
 	enum { LOCALS, GLOBALS, VALUE } kind;
@@ -404,7 +404,7 @@ class debug_adapter : public CDebugger {
 	std::atomic<int> step = NO_STEP;
 	std::atomic<int> step_thread = 0;
 	std::atomic<asIScriptContext*> step_context = nullptr;
-	std::atomic<asUINT> step_depth = 0;
+	std::atomic<uint32_t> step_depth = 0;
 	bool lines_from_1 = true, columns_from_1 = true, invalidated_support = false;
 
 	std::recursive_mutex breakpoints_mutex; // Protects what follows.
@@ -1256,7 +1256,7 @@ public:
 			CScriptArray* array = (CScriptArray*)v.ptr;
 			string text = array->GetSize() == 1 ? "1 element" : std::to_string(array->GetSize()) + " elements";
 			if (depth < 1) return text;
-			for (asUINT i = 0; i < array->GetSize(); i++) {
+			for (uint32_t i = 0; i < array->GetSize(); i++) {
 				text += i ? ", " : ": ";
 				if (i == 10 || text.size() > 200) return text + "...";
 				text += describe_value({array->At(i), array->GetElementTypeId()}, 40, depth - 1);
@@ -1264,24 +1264,24 @@ public:
 			return text;
 		}
 		if (is_type(type, "dictionary")) {
-			const asUINT size = ((CScriptDictionary*)v.ptr)->GetSize();
+			const uint32_t size = ((CScriptDictionary*)v.ptr)->GetSize();
 			return size == 1 ? "1 key" : std::to_string(size) + " keys";
 		}
 		if (!(v.type_id & asTYPEID_SCRIPTOBJECT) && m_toStringCallbacks.count(type)) return m_toStringCallbacks[type](v.ptr, 0, this);
 		return type_name(v.type_id);
 	}
-	script_value registered_property(asITypeInfo* type, asUINT index, void* object, const char** name) {
+	script_value registered_property(asITypeInfo* type, uint32_t index, void* object, const char** name) {
 		int type_id = 0, offset = 0, composite_offset = 0;
 		bool reference = false, indirect = false;
 		type->GetProperty(index, name, &type_id, nullptr, nullptr, &offset, &reference, nullptr, &composite_offset, &indirect);
-		asBYTE* ptr = (asBYTE*)object + composite_offset;
-		if (indirect) ptr = *(asBYTE**)ptr;
+		uint8_t* ptr = (uint8_t*)object + composite_offset;
+		if (indirect) ptr = *(uint8_t**)ptr;
 		if (!ptr) return {nullptr, type_id};
 		ptr += offset;
-		if (reference) ptr = *(asBYTE**)ptr;
+		if (reference) ptr = *(uint8_t**)ptr;
 		return {ptr, type_id};
 	}
-	asUINT child_count(const script_value& object) {
+	uint32_t child_count(const script_value& object) {
 		if (!object.ptr || !(object.type_id & asTYPEID_MASK_OBJECT)) return 0;
 		asITypeInfo* type = GetEngine()->GetTypeInfoById(object.type_id);
 		if (!type || type->GetFlags() & asOBJ_FUNCDEF || is_string(object)) return 0;
@@ -1290,14 +1290,14 @@ public:
 		if (object.type_id & asTYPEID_SCRIPTOBJECT) return ((asIScriptObject*)object.ptr)->GetPropertyCount();
 		return type->GetPropertyCount();
 	}
-	std::vector<named_value> children(const script_value& object, const string& expression, asUINT start = 0, asUINT count = 0) {
+	std::vector<named_value> children(const script_value& object, const string& expression, uint32_t start = 0, uint32_t count = 0) {
 		std::vector<named_value> result;
-		const asUINT size = child_count(object), end = count && count < size - std::min(start, size) ? start + count : size;
+		const uint32_t size = child_count(object), end = count && count < size - std::min(start, size) ? start + count : size;
 		asITypeInfo* type = GetEngine()->GetTypeInfoById(object.type_id);
 		CScriptArray* array = is_type(type, "array") ? (CScriptArray*)object.ptr : nullptr;
 		if (is_type(type, "dictionary")) {
 			CScriptDictionary* dictionary = (CScriptDictionary*)object.ptr;
-			asUINT i = 0;
+			uint32_t i = 0;
 			for (auto it = dictionary->begin(); it != dictionary->end(); ++it, i++) {
 				const string key = it.GetKey();
 				const bool simple = !expression.empty() && key.find_first_of("\"\\\r\n") == string::npos;
@@ -1305,7 +1305,7 @@ public:
 			}
 			return result;
 		}
-		for (asUINT i = start; i < end; i++) {
+		for (uint32_t i = start; i < end; i++) {
 			if (array) {
 				const string index = "[" + std::to_string(i) + "]";
 				result.push_back({index, expression.empty() ? "" : expression + index, {array->At(i), array->GetElementTypeId()}});
@@ -1352,7 +1352,7 @@ public:
 	std::vector<token> tokenize(const string& code) {
 		std::vector<token> result;
 		for (size_t pos = 0; pos < code.size();) {
-			asUINT length = 0;
+			uint32_t length = 0;
 			asETokenClass kind = GetEngine()->ParseToken(code.c_str() + pos, code.size() - pos, &length);
 			if (!length) length = 1;
 			if (kind != asTC_WHITESPACE && kind != asTC_COMMENT) result.push_back({kind, code.substr(pos, length), pos});
@@ -1363,7 +1363,7 @@ public:
 	// Returns whether the variable exists, even if it has no value yet.
 	bool find_local(const frame_info& frame, const string& name, script_value& value) {
 		asIScriptFunction* func = frame.ctx->GetFunction(frame.level);
-		for (asUINT i = func ? func->GetVarCount() : 0; i-- > 0;) { // From the end, as an inner block can reuse a name.
+		for (uint32_t i = func ? func->GetVarCount() : 0; i-- > 0;) { // From the end, as an inner block can reuse a name.
 			const char* variable = nullptr;
 			asETypeModifiers modifiers = asTM_NONE;
 			if (frame.ctx->GetVar(i, frame.level, &variable, &value.type_id, &modifiers) < 0 || !variable || name != variable || !frame.ctx->IsVarInScope(i, frame.level)) continue;
@@ -1391,7 +1391,7 @@ public:
 		string current = absolute || !func->GetNamespace() ? "" : func->GetNamespace();
 		for (;;) { // From the namespace of the function outwards.
 			const string wanted = current.empty() ? scope : scope.empty() ? current : current + "::" + scope;
-			for (asUINT i = 0; i < mod->GetGlobalVarCount(); i++) {
+			for (uint32_t i = 0; i < mod->GetGlobalVarCount(); i++) {
 				const char* variable = nullptr, * space = nullptr;
 				mod->GetGlobalVar(i, &variable, &space, &value.type_id, &value.is_const);
 				if (name != variable || wanted != space) continue;
@@ -1444,7 +1444,7 @@ public:
 				const string& index = tokens[i + 1].text;
 				if (tokens[i + 1].kind != asTC_VALUE) return false;
 				if (is_type(type, "array")) {
-					asUINT n = 0;
+					uint32_t n = 0;
 					auto parsed = std::from_chars(index.data(), index.data() + index.size(), n);
 					if (parsed.ec != std::errc() || parsed.ptr != index.data() + index.size() || n >= child_count(object)) return false;
 					value = children(object, "", n, 1)[0].value;
@@ -1545,7 +1545,7 @@ public:
 		return result;
 	}
 	static bool method_exists(asITypeInfo* type, const string& name) {
-		for (asUINT i = 0; i < type->GetMethodCount(); i++) if (name == type->GetMethodByIndex(i)->GetName()) return true;
+		for (uint32_t i = 0; i < type->GetMethodCount(); i++) if (name == type->GetMethodByIndex(i)->GetName()) return true;
 		return false;
 	}
 	script_value execute(const frame_info& frame, const compiled_code& code, int timeout, const script_value& target = script_value()) {
@@ -1557,7 +1557,7 @@ public:
 		t_state.deadline = steady::now() + std::chrono::milliseconds(timeout);
 		t_state.result = script_value();
 		int r = ctx->Prepare(code.func);
-		for (asUINT i = 0; r >= 0 && i < code.parameters.size(); i++) {
+		for (uint32_t i = 0; r >= 0 && i < code.parameters.size(); i++) {
 			const script_value v = parameter_value(frame, code.parameters[i], target);
 			r = v.ptr ? ctx->SetArgAddress(i, v.ptr) : asERROR;
 		}
@@ -1644,7 +1644,7 @@ public:
 		std::lock_guard<std::mutex> l(mutex);
 		return {threads[t_state.id].paused, 0};
 	}
-	std::vector<named_value> container_values(const variable_container& c, asUINT start, asUINT count) {
+	std::vector<named_value> container_values(const variable_container& c, uint32_t start, uint32_t count) {
 		std::vector<named_value> result;
 		if (c.kind == variable_container::VALUE) {
 			if (c.held || c.generation == generation) return children(c.value, c.expression, start, count);
@@ -1658,7 +1658,7 @@ public:
 			const script_value self = this_object(c.frame);
 			if (self.ptr) result.push_back({"this", "this", actual_type(self)});
 			std::set<string> names;
-			for (asUINT i = func->GetVarCount(); i-- > 0;) {
+			for (uint32_t i = func->GetVarCount(); i-- > 0;) {
 				const char* name = nullptr;
 				script_value v;
 				c.frame.ctx->GetVar(i, c.frame.level, &name);
@@ -1667,7 +1667,7 @@ public:
 				else names.erase(name);
 			}
 		} else if (asIScriptModule* mod = func->GetModule()) {
-			for (asUINT i = 0; i < mod->GetGlobalVarCount(); i++) {
+			for (uint32_t i = 0; i < mod->GetGlobalVarCount(); i++) {
 				const char* name = nullptr, * space = nullptr;
 				script_value v;
 				mod->GetGlobalVar(i, &name, &space, &v.type_id);
@@ -1699,7 +1699,7 @@ public:
 			list->add(object({{"id", int(frames.size())}, {"name", string("Busy in a built-in function, not paused")}, {"line", 0}, {"column", 0}, {"presentationHint", string("label")}}));
 			total = 1;
 		}
-		for (asUINT level = 0; ctx && level < ctx->GetCallstackSize(); level++) {
+		for (uint32_t level = 0; ctx && level < ctx->GetCallstackSize(); level++) {
 			asIScriptFunction* func = ctx->GetFunction(level);
 			if (!func || level && ctx->GetLineNumber(level) < 1) continue; // Separates a nested call from the code it interrupted, or is generated by Angelscript to create an object.
 			const int index = total++;
@@ -1825,7 +1825,7 @@ bool debug_adapter_start(int port, string& script, std::vector<string>& args) {
 bool debug_adapter_active() { return g_adapter; }
 CDebugger* debug_adapter_create_debugger(asIScriptEngine* engine) {
 	g_adapter->SetEngine(engine);
-	const asDWORD mask = engine->SetDefaultAccessMask(0xffffffff);
+	const uint32_t mask = engine->SetDefaultAccessMask(0xffffffff);
 	engine->RegisterGlobalFunction("void nvgt_debug_result(const ?&in)", asFUNCTION(debug_adapter::receive_result), asCALL_GENERIC);
 	engine->SetDefaultAccessMask(mask);
 	return g_adapter;

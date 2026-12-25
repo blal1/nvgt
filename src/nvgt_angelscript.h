@@ -41,7 +41,7 @@ int ExecuteScript(asIScriptEngine* engine, const std::string& scriptFile);
 	int CompileExecutable(asIScriptEngine* engine, const std::string& scriptFile);
 	void              InitializeDebugger(asIScriptEngine* engine);
 #else
-	int LoadCompiledScript(asIScriptEngine* engine, unsigned char* code, asUINT size);
+	int LoadCompiledScript(asIScriptEngine* engine, unsigned char* code, uint32_t size);
 	int LoadCompiledExecutable(asIScriptEngine* engine);
 #endif
 int script_reload(CScriptArray* errors); // Compiles the script that is running again, which replaces the old version as soon as none of its code is being executed. Takes over a reference to errors.

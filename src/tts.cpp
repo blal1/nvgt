@@ -96,7 +96,7 @@ public:
 	}
 	void free_pcm(tts_audio_data* data) override {
 		if (data && data->data) {
-			speech_free((short *)data->data, NULL);
+			speech_free((int16_t *)data->data, NULL);
 			data->data = nullptr;
 		}
 		tts_engine_impl::free_pcm(data);

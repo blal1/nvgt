@@ -383,10 +383,10 @@ bool linux_info_box(const string& title, const string& text, const string& value
 	return exit_code >= 0;
 }
 
-unsigned long long system_running_milliseconds() {
+uint64_t system_running_milliseconds() {
 	struct timespec ts;
 	if (clock_gettime(CLOCK_BOOTTIME, &ts) != 0) return 0;
-	return (unsigned long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+	return (uint64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
 // Asks logind how long the user's session has been idle. The session is only marked idle after the desktop's own delay, or on a text console after 5 minutes without input, so this is 0 until then and also wherever logind isn't available. sd-bus is loaded at runtime so that NVGT and compiled games don't depend on systemd.

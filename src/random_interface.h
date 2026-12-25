@@ -19,12 +19,6 @@
 #include <string>
 
 // Type definitions
-typedef uint32_t uint32;
-typedef int32_t int32;
-typedef uint64_t uint64;
-typedef int64_t int64;
-typedef uint8_t uint8;
-typedef float float32;
 
 class CScriptArray;
 class asIScriptObject;
@@ -36,26 +30,26 @@ class asIScriptContext;
 class random_interface {
 public:
 	virtual ~random_interface() = default;
-	virtual uint32 next() = 0;
-	virtual int64 next64() {
-		return static_cast<int64>(next());
+	virtual uint32_t next() = 0;
+	virtual int64_t next64() {
+		return static_cast<int64_t>(next());
 	}
-	virtual float32 nextf() = 0;
-	virtual int32 range(int32 min, int32 max) = 0;
+	virtual float nextf() = 0;
+	virtual int32_t range(int32_t min, int32_t max) = 0;
 
-	virtual int64 range64(int64 min, int64 max) {
-		return static_cast<int64>(range(static_cast<int32>(min), static_cast<int32>(max)));
+	virtual int64_t range64(int64_t min, int64_t max) {
+		return static_cast<int64_t>(range(static_cast<int32_t>(min), static_cast<int32_t>(max)));
 	}
 	
-	virtual void seed(uint32 s) = 0;
-	virtual void seed64(uint64 s) { seed(static_cast<uint32>(s)); }
+	virtual void seed(uint32_t s) = 0;
+	virtual void seed64(uint64_t s) { seed(static_cast<uint32_t>(s)); }
 	virtual std::string get_state() const = 0;
 	virtual bool set_state(const std::string& state) = 0;
 	virtual void add_ref() = 0;
 	virtual void release() = 0;
 
 	// Utility functions (with default implementations)
-	virtual bool next_bool(int32 percent = 50);
+	virtual bool next_bool(int32_t percent = 50);
 	virtual std::string next_character(const std::string& min, const std::string& max);
 };
 
@@ -65,15 +59,15 @@ class script_random_wrapper;
 class random_pcg : public random_interface {
 private:
 	rnd_pcg_t gen;
-	int32 ref_count;
+	int32_t ref_count;
 
 public:
 	random_pcg();
-	random_pcg(uint32 s);
-	uint32 next() override;
-	float32 nextf() override;
-	int32 range(int32 min, int32 max) override;
-	void seed(uint32 s) override;
+	random_pcg(uint32_t s);
+	uint32_t next() override;
+	float nextf() override;
+	int32_t range(int32_t min, int32_t max) override;
+	void seed(uint32_t s) override;
 	std::string get_state() const override;
 	bool set_state(const std::string& state) override;
 	void add_ref() override;
@@ -83,15 +77,15 @@ public:
 class random_well : public random_interface {
 private:
 	rnd_well_t gen;
-	int32 ref_count;
+	int32_t ref_count;
 
 public:
 	random_well();
-	random_well(uint32 s);
-	uint32 next() override;
-	float32 nextf() override;
-	int32 range(int32 min, int32 max) override;
-	void seed(uint32 s) override;
+	random_well(uint32_t s);
+	uint32_t next() override;
+	float nextf() override;
+	int32_t range(int32_t min, int32_t max) override;
+	void seed(uint32_t s) override;
 	std::string get_state() const override;
 	bool set_state(const std::string& state) override;
 	void add_ref() override;
@@ -101,15 +95,15 @@ public:
 class random_gamerand : public random_interface {
 private:
 	rnd_gamerand_t gen;
-	int32 ref_count;
+	int32_t ref_count;
 
 public:
 	random_gamerand();
-	random_gamerand(uint32 s);
-	uint32 next() override;
-	float32 nextf() override;
-	int32 range(int32 min, int32 max) override;
-	void seed(uint32 s) override;
+	random_gamerand(uint32_t s);
+	uint32_t next() override;
+	float nextf() override;
+	int32_t range(int32_t min, int32_t max) override;
+	void seed(uint32_t s) override;
 	std::string get_state() const override;
 	bool set_state(const std::string& state) override;
 	void add_ref() override;
@@ -119,18 +113,18 @@ public:
 class random_xorshift : public random_interface {
 private:
 	rnd_xorshift_t gen;
-	int32 ref_count;
+	int32_t ref_count;
 
 public:
 	random_xorshift();
-	random_xorshift(uint64 s);
-	uint32 next() override;
-	int64 next64() override;
-	float32 nextf() override;
-	int32 range(int32 min, int32 max) override;
-	int64 range64(int64 min, int64 max) override;
-	void seed(uint32 s) override;
-	void seed64(uint64 s) override;
+	random_xorshift(uint64_t s);
+	uint32_t next() override;
+	int64_t next64() override;
+	float nextf() override;
+	int32_t range(int32_t min, int32_t max) override;
+	int64_t range64(int64_t min, int64_t max) override;
+	void seed(uint32_t s) override;
+	void seed64(uint64_t s) override;
 	std::string get_state() const override;
 	bool set_state(const std::string& state) override;
 	void add_ref() override;
@@ -147,14 +141,14 @@ void cleanup_default_random();
 void init_default_random(random_interface* rng);
 
 random_pcg* random_pcg_factory();
-random_pcg* random_pcg_factory_seed(uint32 seed);
+random_pcg* random_pcg_factory_seed(uint32_t seed);
 random_well* random_well_factory();
-random_well* random_well_factory_seed(uint32 seed);
+random_well* random_well_factory_seed(uint32_t seed);
 random_gamerand* random_gamerand_factory();
-random_gamerand* random_gamerand_factory_seed(uint32 seed);
+random_gamerand* random_gamerand_factory_seed(uint32_t seed);
 random_xorshift* random_xorshift_factory();
-random_xorshift* random_xorshift_factory_seed_uint(uint32 seed);
-random_xorshift* random_xorshift_factory_seed(uint64 seed);
+random_xorshift* random_xorshift_factory_seed_uint(uint32_t seed);
+random_xorshift* random_xorshift_factory_seed(uint64_t seed);
 
 void* random_array_choice(CScriptArray* array, random_interface* rng);
 void random_array_shuffle(CScriptArray* array, random_interface* rng);

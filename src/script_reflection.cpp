@@ -38,9 +38,9 @@ template <class T> static bool store_number(void* dst, int dst_type, T value) {
 		case asTYPEID_UINT64: *(asQWORD*)dst = value < 0 ? asQWORD(asINT64(value)) : asQWORD(value); return true;
 	}
 	switch (g_ScriptEngine->GetSizeOfPrimitiveType(dst_type)) { // Enums can have any of these sizes too.
-		case 1: *(asINT8*)dst = asINT8(asINT64(value)); return true;
-		case 2: *(asINT16*)dst = asINT16(asINT64(value)); return true;
-		case 4: *(asINT32*)dst = asINT32(asINT64(value)); return true;
+		case 1: *(int8_t*)dst = int8_t(asINT64(value)); return true;
+		case 2: *(int16_t*)dst = int16_t(asINT64(value)); return true;
+		case 4: *(int32_t*)dst = int32_t(asINT64(value)); return true;
 		case 8: *(asINT64*)dst = asINT64(value); return true;
 	}
 	return false;
@@ -48,17 +48,17 @@ template <class T> static bool store_number(void* dst, int dst_type, T value) {
 static bool convert_number(void* dst, int dst_type, const void* src, int src_type) {
 	switch (src_type) {
 		case asTYPEID_BOOL: return store_number(dst, dst_type, asINT64(*(const bool*)src));
-		case asTYPEID_UINT8: return store_number(dst, dst_type, asINT64(*(const asBYTE*)src));
-		case asTYPEID_UINT16: return store_number(dst, dst_type, asINT64(*(const asWORD*)src));
-		case asTYPEID_UINT32: return store_number(dst, dst_type, asINT64(*(const asDWORD*)src));
+		case asTYPEID_UINT8: return store_number(dst, dst_type, asINT64(*(const uint8_t*)src));
+		case asTYPEID_UINT16: return store_number(dst, dst_type, asINT64(*(const uint16_t*)src));
+		case asTYPEID_UINT32: return store_number(dst, dst_type, asINT64(*(const uint32_t*)src));
 		case asTYPEID_UINT64: return store_number(dst, dst_type, *(const asQWORD*)src);
 		case asTYPEID_FLOAT: return store_number(dst, dst_type, *(const float*)src);
 		case asTYPEID_DOUBLE: return store_number(dst, dst_type, *(const double*)src);
 	}
 	switch (g_ScriptEngine->GetSizeOfPrimitiveType(src_type)) {
-		case 1: return store_number(dst, dst_type, asINT64(*(const asINT8*)src));
-		case 2: return store_number(dst, dst_type, asINT64(*(const asINT16*)src));
-		case 4: return store_number(dst, dst_type, asINT64(*(const asINT32*)src));
+		case 1: return store_number(dst, dst_type, asINT64(*(const int8_t*)src));
+		case 2: return store_number(dst, dst_type, asINT64(*(const int16_t*)src));
+		case 4: return store_number(dst, dst_type, asINT64(*(const int32_t*)src));
 		case 8: return store_number(dst, dst_type, *(const asINT64*)src);
 	}
 	return false;
@@ -97,7 +97,7 @@ class script_object {
 	void* find_property(const std::string& name, int* type_id) {
 		if (!object) return nullptr;
 		asITypeInfo* type = object->GetObjectType();
-		for (asUINT i = type->GetPropertyCount(); i > 0; i--) {
+		for (uint32_t i = type->GetPropertyCount(); i > 0; i--) {
 			const char* property_name = nullptr;
 			if (type->GetProperty(i - 1, &property_name, type_id) >= 0 && name == property_name) return object->GetAddressOfProperty(i - 1);
 		}
@@ -226,52 +226,52 @@ static bool script_type_get_is_final(asITypeInfo* type) { return is_script_class
 static bool script_type_derives_from(asITypeInfo* type, asITypeInfo* other) { return other && type->DerivesFrom(other); }
 static bool script_type_implements(asITypeInfo* type, asITypeInfo* other) { return other && type->Implements(other); }
 static bool script_type_equals(asITypeInfo* type, asITypeInfo* other) { return type == other; }
-static asIScriptFunction* script_type_get_method_by_index(asITypeInfo* type, asUINT index) { return type->GetMethodByIndex(index); }
+static asIScriptFunction* script_type_get_method_by_index(asITypeInfo* type, uint32_t index) { return type->GetMethodByIndex(index); }
 static asIScriptFunction* script_type_get_method_by_name(asITypeInfo* type, const std::string& name) { return type->GetMethodByName(name.c_str()); }
 static asIScriptFunction* script_type_get_method_by_decl(asITypeInfo* type, const std::string& decl) { return type->GetMethodByDecl(decl.c_str()); }
-static std::string script_type_get_property_name(asITypeInfo* type, asUINT index) {
+static std::string script_type_get_property_name(asITypeInfo* type, uint32_t index) {
 	const char* name = nullptr;
 	return type->GetProperty(index, &name) >= 0 && name ? name : "";
 }
-static std::string script_type_get_property_decl(asITypeInfo* type, asUINT index) {
+static std::string script_type_get_property_decl(asITypeInfo* type, uint32_t index) {
 	const char* decl = type->GetPropertyDeclaration(index, true);
 	std::string result = decl ? decl : "";
 	size_t reference = result.rfind("& "); // Tells that the object is stored elsewhere, which isn't part of what the script declared.
 	if (reference != std::string::npos) result.erase(reference, 1);
 	return result;
 }
-static asITypeInfo* script_type_get_property_type(asITypeInfo* type, asUINT index) {
+static asITypeInfo* script_type_get_property_type(asITypeInfo* type, uint32_t index) {
 	int type_id;
 	return type->GetProperty(index, nullptr, &type_id) >= 0 ? g_ScriptEngine->GetTypeInfoById(type_id) : nullptr;
 }
-static bool script_type_is_property_private(asITypeInfo* type, asUINT index) {
+static bool script_type_is_property_private(asITypeInfo* type, uint32_t index) {
 	bool result = false;
 	type->GetProperty(index, nullptr, nullptr, &result);
 	return result;
 }
-static bool script_type_is_property_protected(asITypeInfo* type, asUINT index) {
+static bool script_type_is_property_protected(asITypeInfo* type, uint32_t index) {
 	bool result = false;
 	type->GetProperty(index, nullptr, nullptr, nullptr, &result);
 	return result;
 }
-static std::string script_type_get_enum_value_name(asITypeInfo* type, asUINT index) {
+static std::string script_type_get_enum_value_name(asITypeInfo* type, uint32_t index) {
 	const char* name = type->GetEnumValueByIndex(index, nullptr);
 	return name ? name : "";
 }
-static asINT64 script_type_get_enum_value(asITypeInfo* type, asUINT index) {
+static asINT64 script_type_get_enum_value(asITypeInfo* type, uint32_t index) {
 	asINT64 value = 0;
 	type->GetEnumValueByIndex(index, &value);
 	switch (type->GetUnderlyingTypeId()) { // Negative values are given without their upper bits.
-		case asTYPEID_INT8: return asINT8(value);
-		case asTYPEID_INT16: return asINT16(value);
-		case asTYPEID_INT32: return asINT32(value);
+		case asTYPEID_INT8: return int8_t(value);
+		case asTYPEID_INT16: return int16_t(value);
+		case asTYPEID_INT32: return int32_t(value);
 	}
 	return value;
 }
 // Whether the values in a dictionary can be passed to a constructor. A number is accepted for any type of number, which script_call converts.
 static bool factory_accepts(asIScriptFunction* factory, CScriptDictionary* args) {
 	if (factory->GetParamCount() != (args ? args->GetSize() : 0)) return false;
-	for (asUINT i = 0; i < factory->GetParamCount(); i++) {
+	for (uint32_t i = 0; i < factory->GetParamCount(); i++) {
 		int type_id;
 		factory->GetParam(i, &type_id);
 		CScriptDictionary::CIterator value = args->find(std::to_string(i + 1));
@@ -286,7 +286,7 @@ static bool factory_accepts(asIScriptFunction* factory, CScriptDictionary* args)
 static script_object* script_type_create(asITypeInfo* type, CScriptDictionary* args, CScriptArray* errors) {
 	asIScriptFunction* factory = nullptr;
 	if (is_script_class(type) && !(type->GetFlags() & asOBJ_ABSTRACT)) {
-		for (asUINT i = 0; i < type->GetFactoryCount() && !factory; i++) {
+		for (uint32_t i = 0; i < type->GetFactoryCount() && !factory; i++) {
 			if (factory_accepts(type->GetFactoryByIndex(i), args)) factory = type->GetFactoryByIndex(i);
 		}
 	}
@@ -329,7 +329,7 @@ class module_migration {
 	static bool is_counted(asITypeInfo* type) { return (type->GetFlags() & asOBJ_REF) && !(type->GetFlags() & (asOBJ_SCOPED | asOBJ_NOHANDLE)); }
 	bool is_from_module(asITypeInfo* type) {
 		if (!type) return false;
-		for (asUINT i = 0; i < type->GetSubTypeCount(); i++) {
+		for (uint32_t i = 0; i < type->GetSubTypeCount(); i++) {
 			if (is_from_module(type->GetSubType(i))) return true;
 		}
 		return !type->GetSubTypeCount() && type->GetModule() == from;
@@ -355,7 +355,7 @@ class module_migration {
 		jobs.push_back({target, source, target_type, source_type});
 		if (!is_script_class(source_type)) return;
 		// Handles can refer to the objects inside of this one, so these must be known at once.
-		for (asUINT i = 0; i < target_type->GetPropertyCount(); i++) {
+		for (uint32_t i = 0; i < target_type->GetPropertyCount(); i++) {
 			int target_id, source_id;
 			int s = find_property(target_type, i, source_type, &target_id, &source_id);
 			if (s < 0 || is_primitive(target_id) || (target_id & asTYPEID_OBJHANDLE)) continue;
@@ -365,10 +365,10 @@ class module_migration {
 		}
 	}
 	// Returns the index of the property in the old version of a class, or -1 if it is new or has another type.
-	int find_property(asITypeInfo* target_type, asUINT index, asITypeInfo* source_type, int* target_id, int* source_id) {
+	int find_property(asITypeInfo* target_type, uint32_t index, asITypeInfo* source_type, int* target_id, int* source_id) {
 		const char* name = nullptr;
 		target_type->GetProperty(index, &name, target_id);
-		for (asUINT i = source_type->GetPropertyCount(); i > 0; i--) {
+		for (uint32_t i = source_type->GetPropertyCount(); i > 0; i--) {
 			const char* source_name = nullptr;
 			source_type->GetProperty(i - 1, &source_name, source_id);
 			if (!strcmp(name, source_name)) return find_type(*source_id) == *target_id ? i - 1 : -1;
@@ -513,7 +513,7 @@ class module_migration {
 	}
 	static bool can_assign(asITypeInfo* type) {
 		if (type->GetFlags() & asOBJ_POD) return true;
-		for (asUINT i = 0; i < type->GetMethodCount(); i++) {
+		for (uint32_t i = 0; i < type->GetMethodCount(); i++) {
 			asIScriptFunction* method = type->GetMethodByIndex(i);
 			int type_id;
 			if (!strcmp(method->GetName(), "opAssign") && method->GetParamCount() == 1 && method->GetParam(0, &type_id) >= 0 && type_id == type->GetTypeId()) return true;
@@ -522,7 +522,7 @@ class module_migration {
 	}
 	void run(const job& j) {
 		if (is_script_class(j.source_type)) {
-			for (asUINT i = 0; i < j.target_type->GetPropertyCount(); i++) {
+			for (uint32_t i = 0; i < j.target_type->GetPropertyCount(); i++) {
 				int target_id, source_id;
 				int s = find_property(j.target_type, i, j.source_type, &target_id, &source_id);
 				if (s < 0 || !is_primitive(target_id) && !(target_id & asTYPEID_OBJHANDLE)) continue; // Objects have a job of their own.
@@ -533,14 +533,14 @@ class module_migration {
 			CScriptArray* source = (CScriptArray*)j.source;
 			if (target == source && is_primitive(source->GetElementTypeId())) return;
 			if (target != source) target->Resize(source->GetSize());
-			for (asUINT i = 0; i < source->GetSize() && i < target->GetSize(); i++) migrate_element(target->At(i), target->GetElementTypeId(), source->At(i), source->GetElementTypeId());
+			for (uint32_t i = 0; i < source->GetSize() && i < target->GetSize(); i++) migrate_element(target->At(i), target->GetElementTypeId(), source->At(i), source->GetElementTypeId());
 		} else if (is_named(j.source_type, "grid")) {
 			CScriptGrid* target = (CScriptGrid*)j.target;
 			CScriptGrid* source = (CScriptGrid*)j.source;
 			if (target == source && is_primitive(source->GetElementTypeId())) return;
 			if (target != source) target->Resize(source->GetWidth(), source->GetHeight());
-			for (asUINT y = 0; y < source->GetHeight(); y++) {
-				for (asUINT x = 0; x < source->GetWidth(); x++) migrate_element(target->At(x, y), target->GetElementTypeId(), source->At(x, y), source->GetElementTypeId());
+			for (uint32_t y = 0; y < source->GetHeight(); y++) {
+				for (uint32_t x = 0; x < source->GetWidth(); x++) migrate_element(target->At(x, y), target->GetElementTypeId(), source->At(x, y), source->GetElementTypeId());
 			}
 		} else if (is_named(j.source_type, "dictionary")) migrate_dictionary((CScriptDictionary*)j.target, (CScriptDictionary*)j.source);
 		else if (is_named(j.source_type, "any")) migrate_any((CScriptAny*)j.target, (CScriptAny*)j.source);
@@ -569,17 +569,17 @@ public:
 	module_migration(asIScriptModule* from, asIScriptModule* to) : from(from), to(to) {}
 	~module_migration() { for (auto& i : held) g_ScriptEngine->ReleaseScriptObject(i.first, i.second); }
 	void run() {
-		std::unordered_map<std::string, asUINT> globals;
+		std::unordered_map<std::string, uint32_t> globals;
 		const char* name;
 		const char* name_space;
 		int source_id, target_id;
 		bool is_const;
-		for (asUINT i = 0; i < from->GetGlobalVarCount(); i++) {
+		for (uint32_t i = 0; i < from->GetGlobalVarCount(); i++) {
 			if (from->GetGlobalVar(i, &name, &name_space, nullptr, &is_const) >= 0 && !is_const) globals[std::string(name_space) + "::" + name] = i;
 		}
 		// Objects come first, so that handles to them are known to refer to them.
 		for (bool handles : {false, true}) {
-			for (asUINT i = 0; i < to->GetGlobalVarCount(); i++) {
+			for (uint32_t i = 0; i < to->GetGlobalVarCount(); i++) {
 				if (to->GetGlobalVar(i, &name, &name_space, &target_id, &is_const) < 0 || is_const || ((target_id & asTYPEID_OBJHANDLE) != 0) != handles) continue;
 				auto source = globals.find(std::string(name_space) + "::" + name);
 				if (source == globals.end()) continue;

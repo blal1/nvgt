@@ -615,21 +615,21 @@ void wait(int ms) {
 	anticheat_check();
 	thread_id_t current_thread = thread_current_thread_id();
 	if (!(g_window && g_WindowThreadId == current_thread) && !(g_tray_count > 0 && g_tray_thread_id == current_thread)) {
-		const Uint64 end = SDL_GetTicksNS() + SDL_MS_TO_NS(ms);
+		const uint64_t end = SDL_GetTicksNS() + SDL_MS_TO_NS(ms);
 		if (ms > 50 && !thread_is_main() && !script_thread_wait(ms - 20)) return; // The program is ending.
-		const Uint64 now = SDL_GetTicksNS();
+		const uint64_t now = SDL_GetTicksNS();
 		if (ms > 0 && now < end) SDL_DelayPrecise(end - now);
 		return;
 	}
-	const Uint64 deadline = ms > 0 ? SDL_GetTicksNS() + SDL_MS_TO_NS(ms) : 0;
-	const Uint64 max_slice_ns = SDL_MS_TO_NS(25);
+	const uint64_t deadline = ms > 0 ? SDL_GetTicksNS() + SDL_MS_TO_NS(ms) : 0;
+	const uint64_t max_slice_ns = SDL_MS_TO_NS(25);
 	do {
 		if (g_GCMode == 2)
 			garbage_collect_action();
 		if (ms > 0) {
-			const Uint64 now = SDL_GetTicksNS();
+			const uint64_t now = SDL_GetTicksNS();
 			if (now < deadline) {
-				const Uint64 remaining = deadline - now;
+				const uint64_t remaining = deadline - now;
 				SDL_DelayPrecise(remaining > max_slice_ns ? max_slice_ns : remaining);
 			}
 		}

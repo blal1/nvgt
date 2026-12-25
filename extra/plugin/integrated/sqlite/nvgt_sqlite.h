@@ -36,7 +36,7 @@ public:
 	int bind_blob(int index, const std::string& blob, bool transient = true);
 	int bind_double(int index, double val);
 	int bind_int(int index, int val);
-	int bind_int64(int index, asINT64 val);
+	int bind_int64(int index, int64_t val);
 	int bind_null(int index);
 	int bind_param_index(const std::string& name);
 	std::string bind_param_name(int index);
@@ -47,7 +47,7 @@ public:
 	std::string column_decltype(int index);
 	double column_double(int index);
 	int column_int(int index);
-	asINT64 column_int64(int index);
+	int64_t column_int64(int index);
 	std::string column_name(int index);
 	int column_type(int index);
 	std::string column_text(int index);
@@ -63,7 +63,7 @@ public:
 	void set_double(double val);
 	void set_error(const std::string& errormsg, int errorcode = SQLITE_ERROR);
 	void set_int(int val);
-	void set_int64(asINT64 val);
+	void set_int64(int64_t val);
 	void set_null();
 	void set_text(const std::string& text, bool transient = true);
 };
@@ -78,7 +78,7 @@ public:
 	int get_bytes();
 	double get_double();
 	int get_int();
-	asINT64 get_int64();
+	int64_t get_int64();
 	int get_type();
 	std::string get_text();
 };
@@ -96,12 +96,12 @@ public:
 	int open(const std::string& filename, int mode = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE);
 	sqlite3statement* prepare(const std::string& statement, int* statement_tail = NULL);
 	int execute(const std::string& statements, CScriptArray* results = NULL);
-	asINT64 get_rows_changed();
-	asINT64 get_total_rows_changed();
+	int64_t get_rows_changed();
+	int64_t get_total_rows_changed();
 	int limit(int id, int val);
 	int set_authorizer(asIScriptFunction* auth, const std::string& user_data = "");
-	asINT64 get_last_insert_rowid();
-	void set_last_insert_rowid(asINT64 val);
+	int64_t get_last_insert_rowid();
+	void set_last_insert_rowid(int64_t val);
 	int get_last_error();
 	std::string get_last_error_text();
 	bool active() { return db != NULL; }

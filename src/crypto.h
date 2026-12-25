@@ -21,8 +21,8 @@
 	#define VC_EXTRALEAN
 	#include <windows.h>
 #else
-	typedef asBYTE BYTE;
-	typedef asDWORD DWORD;
+	typedef uint8_t BYTE;
+	typedef uint32_t DWORD;
 #endif
 
 // Exports for Caturria's Monocypher chacha20 asset encrypting iostream implementation
@@ -88,6 +88,6 @@ public:
 	virtual std::ostream &own_sink(bool owns = true);
 };
 
-std::string password_derive_key(const std::string& password, const std::string& salt, asUINT length, asUINT memory, asUINT passes);
-std::string random_bytes(asUINT len);
+std::string password_derive_key(const std::string& password, const std::string& salt, uint32_t length, uint32_t memory, uint32_t passes);
+std::string random_bytes(uint32_t len);
 void RegisterScriptCrypto(asIScriptEngine* engine);

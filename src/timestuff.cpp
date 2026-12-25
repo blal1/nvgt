@@ -423,7 +423,7 @@ template <class t> bool add_timespan(t &dt, Timespan &timespan, bool negative) {
 */
 #define make_add_units(x, a, b, c, d, e) \
 	template <class t> \
-	bool add_##x(t &dt, asINT32 amount) { \
+	bool add_##x(t &dt, int32_t amount) { \
 		if (amount == 0) { \
 			return false; \
 		} \
@@ -443,17 +443,17 @@ template <class t> t with_year(const t &dt, int year) {
 	result.assign(year, dt.month(), min(dt.day(), DateTime::daysOfMonth(year, dt.month())), dt.hour(), dt.minute(), dt.second(), dt.millisecond(), dt.microsecond());
 	return result;
 }
-template <class t> bool add_years(t &dt, asINT32 amount) {
+template <class t> bool add_years(t &dt, int32_t amount) {
 	if (amount == 0)
 		return false;
 	dt = with_year(dt, dt.year() + amount);
 	return true;
 }
-template <class t> bool add_months(t &dt, asINT32 amount) {
+template <class t> bool add_months(t &dt, int32_t amount) {
 	if (amount == 0)
 		return false;
-	asINT32 monthToAssign = dt.month() + amount;
-	asINT32 yearsToAdd = 0;
+	int32_t monthToAssign = dt.month() + amount;
+	int32_t yearsToAdd = 0;
 	if (monthToAssign > 12) {
 		yearsToAdd = (monthToAssign - 1) / 12;
 		monthToAssign -= (yearsToAdd * 12);
@@ -465,7 +465,7 @@ template <class t> bool add_months(t &dt, asINT32 amount) {
 			yearsToAdd -= 1;
 		}
 	}
-	asINT32 yearToAssign = dt.year() + yearsToAdd;
+	int32_t yearToAssign = dt.year() + yearsToAdd;
 	dt.assign(dt.year() + yearsToAdd, monthToAssign, min(dt.day(), DateTime::daysOfMonth(yearToAssign, monthToAssign)), dt.hour(), dt.minute(), dt.second(), dt.millisecond(), dt.microsecond());
 	return true;
 }
@@ -480,21 +480,21 @@ template <class t> Timespan make_diff_timespan(t &first, t &second) {
 	// utcTime() returns 100-nanosecond intervals, but Timespan expects microseconds
 	// So we need to divide by 10 to convert from 100-nanosecond to microseconds
 	// Using abs truncates to 32 bits, and we do not want that
-	Int64 diff = first.utcTime() - second.utcTime();
+	int64_t diff = first.utcTime() - second.utcTime();
 	if (diff < 0) diff = -diff;
 	return Timespan(diff / 10);
 }
-template <class t> asINT64 diff_days(t &first, t &second) {
+template <class t> int64_t diff_days(t &first, t &second) {
 	return make_diff_timespan(first, second).days();
 }
-template <class t> asINT64 diff_hours(t &first, t &second) {
+template <class t> int64_t diff_hours(t &first, t &second) {
 	return make_diff_timespan(first, second).totalHours();
 }
-template <class t> asINT64 diff_minutes(t &first, t &second) {
+template <class t> int64_t diff_minutes(t &first, t &second) {
 	return make_diff_timespan(first, second).totalMinutes();
 }
-template <class t> asINT64 diff_seconds(t &first, t &second) {
-	return (asINT64)make_diff_timespan(first, second).totalSeconds();
+template <class t> int64_t diff_seconds(t &first, t &second) {
+	return (int64_t)make_diff_timespan(first, second).totalSeconds();
 }
 /**
  * Counts whole years up to the last anniversary of the earlier date, then adds the remaining time as a fraction of the year following that anniversary.
@@ -532,7 +532,7 @@ template <class t> bool is_further_into_month(t &high, t &low) {
 /**
  * Computes the difference between two dates in months.
 */
-template <class t> asINT64 diff_months(t &first, t &second) {
+template <class t> int64_t diff_months(t &first, t &second) {
 	t *high, * low;
 	if (first.utcTime() > second.utcTime()) {
 		high = &first;
@@ -541,7 +541,7 @@ template <class t> asINT64 diff_months(t &first, t &second) {
 		high = &second;
 		low = &first;
 	}
-	asINT64 months = asINT64(high->year() - low->year()) * 12 + high->month() - low->month();
+	int64_t months = int64_t(high->year() - low->year()) * 12 + high->month() - low->month();
 	if (is_further_into_month(*high, *low))
 		months--;
 	return months;
@@ -710,18 +710,18 @@ void RegisterScriptTimestuffCore(asIScriptEngine *engine) {
 	engine->RegisterObjectBehaviour("timestamp", asBEHAVE_CONSTRUCT, "void f(const timestamp&in other)", asFUNCTION(timestuff_copy_construct<Timestamp>), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectBehaviour("timestamp", asBEHAVE_DESTRUCT, "void f()", asFUNCTION(timestuff_destruct<Timestamp>), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("timestamp", "timestamp& opAssign(const timestamp&in other)", asMETHODPR(Timestamp, operator=, (const Timestamp&), Timestamp&), asCALL_THISCALL);
-	engine->RegisterObjectMethod("timestamp", "timestamp& opAssign(int64 microseconds)", asMETHODPR(Timestamp, operator=, (Int64), Timestamp&), asCALL_THISCALL);
+	engine->RegisterObjectMethod("timestamp", "timestamp& opAssign(int64 microseconds)", asMETHODPR(Timestamp, operator=, (int64_t), Timestamp&), asCALL_THISCALL);
 	engine->RegisterObjectMethod("timestamp", "void update()", asMETHOD(Timestamp, update), asCALL_THISCALL);
 	engine->RegisterObjectMethod("timestamp", "bool opEquals(const timestamp&in other) const", asMETHOD(Timestamp, operator==), asCALL_THISCALL);
 	engine->RegisterObjectMethod("timestamp", "int opCmp(const timestamp&in other) const", asFUNCTION((timestuff_opCmp<Timestamp, const Timestamp&>)), asCALL_CDECL_OBJFIRST);
-	engine->RegisterObjectMethod("timestamp", "timestamp opAdd(int64 microseconds) const", asMETHODPR(Timestamp, operator+, (Int64) const, Timestamp), asCALL_THISCALL);
+	engine->RegisterObjectMethod("timestamp", "timestamp opAdd(int64 microseconds) const", asMETHODPR(Timestamp, operator+, (int64_t) const, Timestamp), asCALL_THISCALL);
 	engine->RegisterObjectMethod("timestamp", "timestamp opAdd(const timespan&in value) const", asMETHODPR(Timestamp, operator+, (const Timespan&) const, Timestamp), asCALL_THISCALL);
-	engine->RegisterObjectMethod("timestamp", "timestamp opSub(int64 microseconds) const", asMETHODPR(Timestamp, operator-, (Int64) const, Timestamp), asCALL_THISCALL);
+	engine->RegisterObjectMethod("timestamp", "timestamp opSub(int64 microseconds) const", asMETHODPR(Timestamp, operator-, (int64_t) const, Timestamp), asCALL_THISCALL);
 	engine->RegisterObjectMethod("timestamp", "timestamp opSub(const timespan&in value) const", asMETHODPR(Timestamp, operator-, (const Timespan&) const, Timestamp), asCALL_THISCALL);
-	engine->RegisterObjectMethod("timestamp", "int64 opSub(const timestamp&in other) const", asMETHODPR(Timestamp, operator-, (const Timestamp&) const, Int64), asCALL_THISCALL);
-	engine->RegisterObjectMethod("timestamp", "timestamp& opAddAssign(int64 microseconds)", asMETHODPR(Timestamp, operator+=, (Int64), Timestamp&), asCALL_THISCALL);
+	engine->RegisterObjectMethod("timestamp", "int64 opSub(const timestamp&in other) const", asMETHODPR(Timestamp, operator-, (const Timestamp&) const, int64_t), asCALL_THISCALL);
+	engine->RegisterObjectMethod("timestamp", "timestamp& opAddAssign(int64 microseconds)", asMETHODPR(Timestamp, operator+=, (int64_t), Timestamp&), asCALL_THISCALL);
 	engine->RegisterObjectMethod("timestamp", "timestamp& opAddAssign(const timespan&in value)", asMETHODPR(Timestamp, operator+=, (const Timespan&), Timestamp&), asCALL_THISCALL);
-	engine->RegisterObjectMethod("timestamp", "timestamp& opSubAssign(int64 microseconds)", asMETHODPR(Timestamp, operator-=, (Int64), Timestamp&), asCALL_THISCALL);
+	engine->RegisterObjectMethod("timestamp", "timestamp& opSubAssign(int64 microseconds)", asMETHODPR(Timestamp, operator-=, (int64_t), Timestamp&), asCALL_THISCALL);
 	engine->RegisterObjectMethod("timestamp", "timestamp& opSubAssign(const timespan&in value)", asMETHODPR(Timestamp, operator-=, (const Timespan&), Timestamp&), asCALL_THISCALL);
 	engine->RegisterObjectMethod("timestamp", "int64 get_UTC_time() const property", asMETHOD(Timestamp, utcTime), asCALL_THISCALL);
 	engine->RegisterObjectMethod("timestamp", "int64 get_elapsed() const property", asMETHOD(Timestamp, elapsed), asCALL_THISCALL);
@@ -729,24 +729,24 @@ void RegisterScriptTimestuffCore(asIScriptEngine *engine) {
 	engine->RegisterObjectMethod("timestamp", "int64 opImplConv() const", asMETHOD(Timestamp, raw), asCALL_THISCALL);
 	engine->RegisterGlobalFunction("timestamp timestamp_from_UTC_time(int64 UTC)", asFUNCTION(Timestamp::fromUtcTime), asCALL_CDECL);
 	engine->RegisterObjectBehaviour("timespan", asBEHAVE_CONSTRUCT, "void f()", asFUNCTION(timestuff_construct<Timespan>), asCALL_CDECL_OBJFIRST);
-	engine->RegisterObjectBehaviour("timespan", asBEHAVE_CONSTRUCT, "void f(int64 microseconds)", asFUNCTION((timestuff_construct<Timespan, Int64>)), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectBehaviour("timespan", asBEHAVE_CONSTRUCT, "void f(int64 microseconds)", asFUNCTION((timestuff_construct<Timespan, int64_t>)), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectBehaviour("timespan", asBEHAVE_CONSTRUCT, "void f(int seconds, int microseconds)", asFUNCTION((timestuff_construct<Timespan, int, int>)), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectBehaviour("timespan", asBEHAVE_CONSTRUCT, "void f(int days, int hours, int minutes, int seconds, int microseconds)", asFUNCTION((timestuff_construct<Timespan, int, int, int, int, int>)), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectBehaviour("timespan", asBEHAVE_CONSTRUCT, "void f(const timespan&in other)", asFUNCTION(timestuff_copy_construct<Timespan>), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectBehaviour("timespan", asBEHAVE_DESTRUCT, "void f()", asFUNCTION(timestuff_destruct<Timespan>), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod("timespan", "timespan& opAssign(const timespan&in other)", asMETHODPR(Timespan, operator=, (const Timespan&), Timespan&), asCALL_THISCALL);
-	engine->RegisterObjectMethod("timespan", "timespan& opAssign(int64 microseconds)", asMETHODPR(Timespan, operator=, (Int64), Timespan&), asCALL_THISCALL);
+	engine->RegisterObjectMethod("timespan", "timespan& opAssign(int64 microseconds)", asMETHODPR(Timespan, operator=, (int64_t), Timespan&), asCALL_THISCALL);
 	engine->RegisterObjectMethod("timespan", "bool opEquals(const timespan&in other) const", asMETHODPR(Timespan, operator==, (const Timespan&) const, bool), asCALL_THISCALL);
-	engine->RegisterObjectMethod("timespan", "bool opEquals(int64 microseconds) const", asMETHODPR(Timespan, operator==, (Int64) const, bool), asCALL_THISCALL);
+	engine->RegisterObjectMethod("timespan", "bool opEquals(int64 microseconds) const", asMETHODPR(Timespan, operator==, (int64_t) const, bool), asCALL_THISCALL);
 	engine->RegisterObjectMethod("timespan", "int opCmp(const timespan&in other) const", asFUNCTION((timestuff_opCmp<Timespan, const Timespan&>)), asCALL_CDECL_OBJFIRST);
-	engine->RegisterObjectMethod("timespan", "int opCmp(int64 microseconds) const", asFUNCTION((timestuff_opCmp<Timespan, Int64>)), asCALL_CDECL_OBJFIRST);
-	engine->RegisterObjectMethod("timespan", "timespan opAdd(int64 microseconds) const", asMETHODPR(Timespan, operator+, (Int64) const, Timespan), asCALL_THISCALL);
+	engine->RegisterObjectMethod("timespan", "int opCmp(int64 microseconds) const", asFUNCTION((timestuff_opCmp<Timespan, int64_t>)), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("timespan", "timespan opAdd(int64 microseconds) const", asMETHODPR(Timespan, operator+, (int64_t) const, Timespan), asCALL_THISCALL);
 	engine->RegisterObjectMethod("timespan", "timespan opAdd(const timespan&in other) const", asMETHODPR(Timespan, operator+, (const Timespan&) const, Timespan), asCALL_THISCALL);
-	engine->RegisterObjectMethod("timespan", "timespan opSub(int64 microseconds) const", asMETHODPR(Timespan, operator-, (Int64) const, Timespan), asCALL_THISCALL);
+	engine->RegisterObjectMethod("timespan", "timespan opSub(int64 microseconds) const", asMETHODPR(Timespan, operator-, (int64_t) const, Timespan), asCALL_THISCALL);
 	engine->RegisterObjectMethod("timespan", "timespan opSub(const timespan&in other) const", asMETHODPR(Timespan, operator-, (const Timespan&) const, Timespan), asCALL_THISCALL);
-	engine->RegisterObjectMethod("timespan", "timespan& opAddAssign(int64 microseconds)", asMETHODPR(Timespan, operator+=, (Int64), Timespan&), asCALL_THISCALL);
+	engine->RegisterObjectMethod("timespan", "timespan& opAddAssign(int64 microseconds)", asMETHODPR(Timespan, operator+=, (int64_t), Timespan&), asCALL_THISCALL);
 	engine->RegisterObjectMethod("timespan", "timespan& opAddAssign(const timespan&in other)", asMETHODPR(Timespan, operator+=, (const Timespan&), Timespan&), asCALL_THISCALL);
-	engine->RegisterObjectMethod("timespan", "timespan& opSubAssign(int64 microseconds)", asMETHODPR(Timespan, operator-=, (Int64), Timespan&), asCALL_THISCALL);
+	engine->RegisterObjectMethod("timespan", "timespan& opSubAssign(int64 microseconds)", asMETHODPR(Timespan, operator-=, (int64_t), Timespan&), asCALL_THISCALL);
 	engine->RegisterObjectMethod("timespan", "timespan& opSubAssign(const timespan&in other)", asMETHODPR(Timespan, operator-=, (const Timespan&), Timespan&), asCALL_THISCALL);
 	engine->RegisterObjectMethod("timespan", "int get_days() const property", asMETHOD(Timespan, days), asCALL_THISCALL);
 	engine->RegisterObjectMethod("timespan", "int get_hours() const property", asMETHOD(Timespan, hours), asCALL_THISCALL);

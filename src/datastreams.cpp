@@ -97,7 +97,7 @@ bool sdl_file_stream_buf::close() {
 	return success;
 }
 SDL_IOStream* sdl_file_stream_buf::nativeHandle() const { return _handle; }
-UInt64 sdl_file_stream_buf::size() const { return _handle? SDL_GetIOSize(_handle) : 0; }
+uint64_t sdl_file_stream_buf::size() const { return _handle? SDL_GetIOSize(_handle) : 0; }
 void sdl_file_stream_buf::flushToDisk() {
 	if (!_handle) return;
 	if (getMode() & std::ios::out) sync();
@@ -124,7 +124,7 @@ std::streampos sdl_file_stream_buf::seekoff(std::streamoff off, std::ios::seekdi
 	if (getMode() & std::ios::out) sync();
 	if (dir == std::ios::cur && mode & std::ios::in) off -= static_cast<std::streamoff>(egptr() - gptr());
 	resetBuffers();
-	Sint64 new_pos = SDL_SeekIO(_handle, off, seekdir_to_whence(dir));
+	int64_t new_pos = SDL_SeekIO(_handle, off, seekdir_to_whence(dir));
 	if (new_pos < 0) return -1;
 	return new_pos;
 }
@@ -132,7 +132,7 @@ std::streampos sdl_file_stream_buf::seekpos(std::streampos pos, std::ios::openmo
 	if (!_handle) return -1;
 	if (getMode() & std::ios::out) sync();
 	resetBuffers();
-	Sint64 new_pos = SDL_SeekIO(_handle, pos, SDL_IO_SEEK_SET);
+	int64_t new_pos = SDL_SeekIO(_handle, pos, SDL_IO_SEEK_SET);
 	if (new_pos < 0) return -1;
 	return new_pos;
 }
@@ -151,7 +151,7 @@ void sdl_file_ios::detach() { _buf.detach(); }
 void sdl_file_ios::close() { if (!_buf.close()) setstate(std::ios::badbit); }
 sdl_file_stream_buf* sdl_file_ios::rdbuf() { return &_buf; }
 sdl_file_ios::NativeHandle sdl_file_ios::nativeHandle() const { return _buf.nativeHandle(); }
-UInt64 sdl_file_ios::size() const { return _buf.size(); }
+uint64_t sdl_file_ios::size() const { return _buf.size(); }
 void sdl_file_ios::flushToDisk() { _buf.flushToDisk(); }
 
 sdl_file_input_stream::sdl_file_input_stream() : std::istream(&_buf) {}
@@ -535,7 +535,7 @@ void datastream::clear_before_seek() { // Reaching the end of a stream or failin
 	if (_istr && !_istr->bad()) _istr->clear();
 	if (_ostr && !_ostr->bad()) _ostr->clear();
 }
-bool datastream::seek(unsigned long long offset) {
+bool datastream::seek(uint64_t offset) {
 	if (!r && !w)
 		return false;
 	clear_before_seek();
@@ -546,7 +546,7 @@ bool datastream::seek(unsigned long long offset) {
 		_ostr->seekp(offset, std::ios::beg);
 	return r && r->good() || w && w->good();
 }
-bool datastream::seek_end(unsigned long long offset) {
+bool datastream::seek_end(uint64_t offset) {
 	if (!r && !w)
 		return false;
 	clear_before_seek();
@@ -557,7 +557,7 @@ bool datastream::seek_end(unsigned long long offset) {
 		_ostr->seekp(offset, std::ios::end);
 	return r && r->good() || w && w->good();
 }
-bool datastream::seek_relative(long long offset) {
+bool datastream::seek_relative(int64_t offset) {
 	if (!r && !w)
 		return false;
 	clear_before_seek();
@@ -568,46 +568,46 @@ bool datastream::seek_relative(long long offset) {
 		_ostr->seekp(offset, std::ios::cur);
 	return r && r->good() || w && w->good();
 }
-bool datastream::rseek(unsigned long long offset) {
+bool datastream::rseek(uint64_t offset) {
 	clear_before_seek();
 	if (_istr) {
 		_istr->seekg(offset, std::ios::beg);
 	}
 	return _istr ? _istr->good() : false;
 }
-bool datastream::rseek_end(unsigned long long offset) {
+bool datastream::rseek_end(uint64_t offset) {
 	clear_before_seek();
 	if (_istr) {
 		_istr->seekg(offset, std::ios::end);
 	}
 	return _istr ? _istr->good() : false;
 }
-bool datastream::rseek_relative(long long offset) {
+bool datastream::rseek_relative(int64_t offset) {
 	clear_before_seek();
 	if (_istr) {
 		_istr->seekg(offset, std::ios::cur);
 	}
 	return _istr ? _istr->good() : false;
 }
-bool datastream::wseek(unsigned long long offset) {
+bool datastream::wseek(uint64_t offset) {
 	clear_before_seek();
 	if (_ostr)
 		_ostr->seekp(offset, std::ios::beg);
 	return _ostr ? _ostr->good() : false;
 }
-bool datastream::wseek_end(unsigned long long offset) {
+bool datastream::wseek_end(uint64_t offset) {
 	clear_before_seek();
 	if (_ostr)
 		_ostr->seekp(offset, std::ios::end);
 	return _ostr ? _ostr->good() : false;
 }
-bool datastream::wseek_relative(long long offset) {
+bool datastream::wseek_relative(int64_t offset) {
 	clear_before_seek();
 	if (_ostr)
 		_ostr->seekp(offset, std::ios::cur);
 	return _ostr ? _ostr->good() : false;
 }
-long long datastream::get_pos() {
+int64_t datastream::get_pos() {
 	if (_istr)
 		return _istr->tellg();
 	else if (_ostr)
@@ -615,11 +615,11 @@ long long datastream::get_pos() {
 	else
 		return 0;
 }
-long long datastream::get_rpos() {
-	return _istr ? (long long)_istr->tellg() : -1;
+int64_t datastream::get_rpos() {
+	return _istr ? (int64_t)_istr->tellg() : -1;
 }
-long long datastream::get_wpos() {
-	return _ostr ? (long long)_ostr->tellp() : -1;
+int64_t datastream::get_wpos() {
+	return _ostr ? (int64_t)_ostr->tellp() : -1;
 }
 std::string datastream::read(unsigned int size) {
 	if (!r) return "";
@@ -659,17 +659,17 @@ std::string datastream::read_line() {
 	record_stream_error(*_istr, LAST_ERROR_READ, [&] { std::getline(*_istr, result); });
 	return result;
 }
-UInt64 datastream::read_7bit_encoded() {
+uint64_t datastream::read_7bit_encoded() {
 	if (!_istr) return 0;
-	UInt64 integer;
+	uint64_t integer;
 	record_stream_error(*_istr, LAST_ERROR_READ, [&] { r->read7BitEncoded(integer); });
 	return integer;
 }
-void datastream::read_7bit_encoded(UInt64& integer) {
+void datastream::read_7bit_encoded(uint64_t& integer) {
 	if (_istr)
 		record_stream_error(*_istr, LAST_ERROR_READ, [&] { r->read7BitEncoded(integer); });
 }
-void datastream::write_7bit_encoded(UInt64 integer) {
+void datastream::write_7bit_encoded(uint64_t integer) {
 	if (_ostr)
 		record_stream_error(*_ostr, LAST_ERROR_WRITE, [&] { w->write7BitEncoded(integer); });
 }
@@ -836,18 +836,18 @@ void RegisterDatastreamType(asIScriptEngine* engine, const std::string& classnam
 	engine->RegisterObjectMethod(classname.c_str(), "string read(uint count = 0)", asMETHODPR(datastream, read, (unsigned int), std::string), asCALL_THISCALL);
 	engine->RegisterObjectMethod(classname.c_str(), "string read_line()", asMETHOD(datastream, read_line), asCALL_THISCALL);
 	engine->RegisterObjectMethod(classname.c_str(), "string read_until(const string&in text, bool require_full)", asMETHOD(datastream, read_until), asCALL_THISCALL);
-	engine->RegisterObjectMethod(classname.c_str(), "uint64 read_7bit_encoded()", asMETHODPR(datastream, read_7bit_encoded, (), UInt64), asCALL_THISCALL);
-	engine->RegisterObjectMethod(classname.c_str(), "void read_7bit_encoded(uint64&out integer)", asMETHODPR(datastream, read_7bit_encoded, (UInt64&), void), asCALL_THISCALL);
-	engine->RegisterObjectMethod(classname.c_str(), "void write_7bit_encoded(uint64 integer)", asMETHODPR(datastream, write_7bit_encoded, (UInt64), void), asCALL_THISCALL);
+	engine->RegisterObjectMethod(classname.c_str(), "uint64 read_7bit_encoded()", asMETHODPR(datastream, read_7bit_encoded, (), uint64_t), asCALL_THISCALL);
+	engine->RegisterObjectMethod(classname.c_str(), "void read_7bit_encoded(uint64&out integer)", asMETHODPR(datastream, read_7bit_encoded, (uint64_t&), void), asCALL_THISCALL);
+	engine->RegisterObjectMethod(classname.c_str(), "void write_7bit_encoded(uint64 integer)", asMETHODPR(datastream, write_7bit_encoded, (uint64_t), void), asCALL_THISCALL);
 	engine->RegisterObjectMethod(classname.c_str(), "uint write(const string&in data)", asMETHODPR(datastream, write, (const std::string&), unsigned int), asCALL_THISCALL);
 	RegisterDatastreamReadwrite<char>(engine, classname, "int8");
 	RegisterDatastreamReadwrite<unsigned char>(engine, classname, "uint8");
-	RegisterDatastreamReadwrite<short>(engine, classname, "int16");
-	RegisterDatastreamReadwrite<unsigned short>(engine, classname, "uint16");
+	RegisterDatastreamReadwrite<int16_t>(engine, classname, "int16");
+	RegisterDatastreamReadwrite<uint16_t>(engine, classname, "uint16");
 	RegisterDatastreamReadwrite<int>(engine, classname, "int");
 	RegisterDatastreamReadwrite<unsigned int>(engine, classname, "uint");
-	RegisterDatastreamReadwrite<long long>(engine, classname, "int64");
-	RegisterDatastreamReadwrite<unsigned long long>(engine, classname, "uint64");
+	RegisterDatastreamReadwrite<int64_t>(engine, classname, "int64");
+	RegisterDatastreamReadwrite<uint64_t>(engine, classname, "uint64");
 	RegisterDatastreamReadwrite<float>(engine, classname, "float");
 	RegisterDatastreamReadwrite<double>(engine, classname, "double");
 	RegisterDatastreamReadwrite<std::string>(engine, classname, "string");
@@ -1061,7 +1061,7 @@ datastream* file_stream_factory(const std::string& path, const std::string& mode
 	file_stream_open(ds, path, mode, p_streamargs);
 	return ds.duplicate();
 }
-unsigned long long file_stream_size(datastream* ds) {
+uint64_t file_stream_size(datastream* ds) {
 	FileStream* stream = dynamic_cast<FileStream*>(ds->stream());
 	return stream ? stream->size() : 0;
 }

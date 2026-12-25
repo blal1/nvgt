@@ -203,7 +203,7 @@ static void argon2_check_cost(uint32_t memory, uint32_t passes) {
 	if (memory < 8 || memory > argon2_max_memory) throw std::invalid_argument("The memory must be between 8 and 1048576 KiB.");
 	if (passes < 1 || passes > argon2_max_passes) throw std::invalid_argument("The number of passes must be between 1 and 1000.");
 }
-std::string password_derive_key(const std::string& password, const std::string& salt, asUINT length, asUINT memory, asUINT passes) {
+std::string password_derive_key(const std::string& password, const std::string& salt, uint32_t length, uint32_t memory, uint32_t passes) {
 	argon2_check_cost(memory, passes);
 	if (salt.size() < 8) throw std::invalid_argument("The salt must have at least 8 bytes.");
 	if (length < 4 || length > 1024) throw std::invalid_argument("The length must be between 4 and 1024.");
@@ -240,7 +240,7 @@ static bool base64_decode_unpadded(const std::string& text, std::string& result)
 	}
 	return count < 6 && (bits & ((1u << count) - 1)) == 0;
 }
-std::string password_hash(const std::string& password, asUINT memory, asUINT passes) {
+std::string password_hash(const std::string& password, uint32_t memory, uint32_t passes) {
 	argon2_check_cost(memory, passes);
 	std::string salt(16, '\0');
 	if (rng_get_bytes((uint8_t*)&salt[0], 16) != 16) throw std::runtime_error("Could not obtain random bytes for the salt.");
@@ -263,7 +263,7 @@ bool password_verify(const std::string& password, const std::string& hash) {
 	return crypto_verify32(actual, (const uint8_t*)expected.data()) == 0;
 }
 
-std::string random_bytes(asUINT len) {
+std::string random_bytes(uint32_t len) {
 	if (len < 1) return "";
 	std::string ret(len, '\0');
 	if (rng_get_bytes((unsigned char *)&ret[0], len) != len) {

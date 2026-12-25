@@ -173,7 +173,7 @@ public:
 		#endif
 	}
 	#ifndef NVGT_STUB
-	int Write(const void* ptr, asUINT size) {
+	int Write(const void* ptr, uint32_t size) {
 		if (!content) {
 			content = (unsigned char*)malloc(buffer_size);
 			zstr.data_type = 0;
@@ -199,11 +199,11 @@ public:
 		return size;
 	}
 	#else
-	int Write(const void* ptr, asUINT size) {
+	int Write(const void* ptr, uint32_t size) {
 		return -1;
 	}
 	#endif
-	int Read(void* ptr, asUINT size) {
+	int Read(void* ptr, uint32_t size) {
 		zstr.next_out = (Bytef*)ptr;
 		zstr.avail_out = size;
 		inflate(&zstr, Z_SYNC_FLUSH);
@@ -456,7 +456,7 @@ static void end_after_thread_exception() {
 	if (!g_thread_exception.empty()) report_unhandled_exception(g_thread_exception);
 	Exit(g_thread_exit_code);
 }
-asUINT GetTimeCallback() {
+uint32_t GetTimeCallback() {
 	return ticks();
 }
 
@@ -808,7 +808,7 @@ int SaveCompiledScript(asIScriptEngine *engine, unsigned char** output) {
 	bw << int(g_system_namespaces.size());
 	for (const auto& ns : g_system_namespaces) bw << ns.first << ns.second;
 	for (int i = 0; i < asEP_LAST_PROPERTY; i++)
-		bw.write7BitEncoded(UInt64(engine->GetEngineProperty(asEEngineProp(i))));
+		bw.write7BitEncoded(uint64_t(engine->GetEngineProperty(asEEngineProp(i))));
 	bw << Timestamp().raw();
 	bw << Application::instance().config().has("app.no_auto_chdir");
 	if (mod->SaveByteCode(&codestream, !g_debug) < 0)
@@ -831,7 +831,7 @@ public:
 			if (CompileScript(g_ScriptEngine, script_file.c_str()) < 0) { fail = true; return; }
 			output->prepare();
 			unsigned char* code = NULL;
-			UInt32 code_size = SaveCompiledScript(engine, &code);
+			uint32_t code_size = SaveCompiledScript(engine, &code);
 			if (code_size < 1) {
 				engine->WriteMessage(script_file.c_str(), 0, 0, asMSGTYPE_ERROR, format("failed to retrieve bytecode while trying to compile %s", output->get_output_file()).c_str());
 				fail = true;
@@ -887,7 +887,7 @@ int report_version_mismatch(const string& nvgt_version = "", const string& angel
 	report_load_error(text);
 	return -1;
 }
-int LoadCompiledScript(asIScriptEngine *engine, unsigned char* code, asUINT size) {
+int LoadCompiledScript(asIScriptEngine *engine, unsigned char* code, uint32_t size) {
 	asIScriptModule *mod = engine->GetModule("nvgt_game", asGM_ALWAYS_CREATE);
 	if (mod == 0)
 		return -1;
@@ -927,11 +927,11 @@ int LoadCompiledScript(asIScriptEngine *engine, unsigned char* code, asUINT size
 	}
 	release_verified_plugin_libraries();
 	for (int i = 0; i < asEP_LAST_PROPERTY; i++) {
-		UInt64 val;
+		uint64_t val;
 		br.read7BitEncoded(val);
-		engine->SetEngineProperty(asEEngineProp(i), asPWORD(val));
+		engine->SetEngineProperty(asEEngineProp(i), uintptr_t(val));
 	}
-	Int64 build_time;
+	int64_t build_time;
 	br >> build_time;
 	g_script_build_time = build_time;
 	bool no_auto_chdir;
@@ -948,14 +948,14 @@ int LoadCompiledScript(asIScriptEngine *engine, unsigned char* code, asUINT size
 int LoadCompiledExecutable(asIScriptEngine *engine) {
 	FileInputStream fs(get_data_location());
 	BinaryReader br(fs);
-	UInt32 data_location, code_size;
+	uint32_t data_location, code_size;
 	#ifdef _WIN32
 	fs.seekg(60);
 	// READ the PE header location
 	DWORD header_location;
 	br >> header_location;
 	fs.seekg(header_location);
-	UInt32 sig;
+	uint32_t sig;
 	br >> sig;
 	if (sig != IMAGE_NT_SIGNATURE)
 		return -1;
@@ -1146,7 +1146,7 @@ SDL_AppResult invoke_callback_result(nvgt_sdl_callback_state* state, asIScriptFu
 		} else if (ret_id == asTYPEID_BOOL) {
 			app_res = ctx->GetReturnByte() ? SDL_APP_CONTINUE : SDL_APP_SUCCESS;
 		} else {
-			asDWORD val = ctx->GetReturnDWord();
+			uint32_t val = ctx->GetReturnDWord();
 			if (val == SDL_APP_SUCCESS) app_res = SDL_APP_SUCCESS;
 			else if (val == SDL_APP_FAILURE) {
 				app_res = SDL_APP_FAILURE;
@@ -1202,7 +1202,7 @@ void SDLCALL nvgt_sdl_app_quit(void* appstate, SDL_AppResult result) {
 	if (!ctx) return;
 	g_exit_pending = false;
 	if (ctx->Prepare(state->ep.quit_func) >= 0) {
-		if (state->ep.quit_func->GetParamCount() == 1) ctx->SetArgDWord(0, static_cast<asDWORD>(result));
+		if (state->ep.quit_func->GetParamCount() == 1) ctx->SetArgDWord(0, static_cast<uint32_t>(result));
 		int r = execute_callback(ctx);
 		if (r != asEXECUTION_FINISHED) report_script_runtime_failure(ctx, r, state->retcode);
 	}
@@ -1215,14 +1215,14 @@ int run_app_callbacks() {
 	void* appstate = nullptr;
 	SDL_AppResult res = nvgt_sdl_app_init(&appstate, 0, nullptr);
 	while (res == SDL_APP_CONTINUE) {
-		Uint64 frame_start = SDL_GetTicksNS();
+		uint64_t frame_start = SDL_GetTicksNS();
 		SDL_Event event;
 		while (res == SDL_APP_CONTINUE && SDL_PollEvent(&event)) res = nvgt_sdl_app_event(appstate, &event);
 		if (res == SDL_APP_CONTINUE) res = nvgt_sdl_app_iterate(appstate);
 		// The system's display used to pace this. Don't drain the battery when the script never waits.
 		const char* rate_hint = SDL_GetHint(SDL_HINT_MAIN_CALLBACK_RATE);
 		double rate = rate_hint ? SDL_atof(rate_hint) : 0;
-		Uint64 frame = Uint64(SDL_NS_PER_SECOND / (rate > 0 ? rate : 60)), elapsed = SDL_GetTicksNS() - frame_start;
+		uint64_t frame = uint64_t(SDL_NS_PER_SECOND / (rate > 0 ? rate : 60)), elapsed = SDL_GetTicksNS() - frame_start;
 		if (res == SDL_APP_CONTINUE && elapsed < frame) SDL_DelayNS(frame - elapsed);
 	}
 	nvgt_sdl_app_quit(appstate, res);
@@ -1356,8 +1356,8 @@ int ExecuteScript(asIScriptEngine *engine, const string &scriptFile) {
 int PragmaCallback(const string &pragmaText, CScriptBuilder &builder, void* reloading) {
 	asIScriptEngine *engine = builder.GetEngine();
 	LayeredConfiguration &config = Application::instance().config();
-	asUINT pos = 0;
-	asUINT length = 0;
+	uint32_t pos = 0;
+	uint32_t length = 0;
 	string cleanText;
 	asETokenClass prevClass = asTC_WHITESPACE;
 	bool prev_quoted = false;
@@ -1515,7 +1515,7 @@ std::string ArrayToString(void* obj, int expandMembers, CDebugger *dbg) {
 	s << "(len=" << arr->GetSize() << ")";
 	if (expandMembers > 0) {
 		s << " [";
-		for (asUINT n = 0; n < arr->GetSize(); n++) {
+		for (uint32_t n = 0; n < arr->GetSize(); n++) {
 			s << dbg->ToString(arr->At(n), arr->GetElementTypeId(), expandMembers - 1, arr->GetArrayObjectType()->GetEngine());
 			if (n < arr->GetSize() - 1)
 				s << ", ";
@@ -1530,7 +1530,7 @@ std::string DictionaryToString(void* obj, int expandMembers, CDebugger *dbg) {
 	s << "(len=" << dic->GetSize() << ")";
 	if (expandMembers > 0) {
 		s << " [";
-		asUINT n = 0;
+		uint32_t n = 0;
 		for (CScriptDictionary::CIterator it = dic->begin(); it != dic->end(); it++, n++) {
 			s << "[" << it.GetKey() << "] = ";
 			const void* val = it.GetAddressOfValue();

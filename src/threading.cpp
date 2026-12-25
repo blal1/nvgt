@@ -151,13 +151,13 @@ template<typename F> static bool visit_primitive_type(asIScriptEngine* engine, i
 	}
 	switch (type_id) {
 		case asTYPEID_BOOL: func((bool*)nullptr); return true;
-		case asTYPEID_INT8: func((asINT8*)nullptr); return true;
-		case asTYPEID_INT16: func((asINT16*)nullptr); return true;
-		case asTYPEID_INT32: func((asINT32*)nullptr); return true;
+		case asTYPEID_INT8: func((int8_t*)nullptr); return true;
+		case asTYPEID_INT16: func((int16_t*)nullptr); return true;
+		case asTYPEID_INT32: func((int32_t*)nullptr); return true;
 		case asTYPEID_INT64: func((asINT64*)nullptr); return true;
-		case asTYPEID_UINT8: func((asBYTE*)nullptr); return true;
-		case asTYPEID_UINT16: func((asWORD*)nullptr); return true;
-		case asTYPEID_UINT32: func((asDWORD*)nullptr); return true;
+		case asTYPEID_UINT8: func((uint8_t*)nullptr); return true;
+		case asTYPEID_UINT16: func((uint16_t*)nullptr); return true;
+		case asTYPEID_UINT32: func((uint32_t*)nullptr); return true;
 		case asTYPEID_UINT64: func((asQWORD*)nullptr); return true;
 		case asTYPEID_FLOAT: func((float*)nullptr); return true;
 		case asTYPEID_DOUBLE: func((double*)nullptr); return true;
@@ -385,14 +385,14 @@ public:
 		else if (result == asEXECUTION_EXCEPTION) exception = ctx->GetExceptionString();
 		else if (result == asEXECUTION_FINISHED && subtypeid != asTYPEID_VOID) {
 			// Looking at and being heavily enspired from the scriptgrid addon as I write this.
-			if (subtypeid & asTYPEID_MASK_OBJECT) value = malloc(sizeof(asPWORD));
+			if (subtypeid & asTYPEID_MASK_OBJECT) value = malloc(sizeof(uintptr_t));
 			else value = malloc(ctx->GetEngine()->GetSizeOfPrimitiveType(subtypeid));
 			if ((subtypeid & asTYPEID_MASK_OBJECT) && !(subtypeid & asTYPEID_OBJHANDLE)) *(void**)value = ctx->GetEngine()->CreateScriptObjectCopy(ctx->GetReturnObject(), subtype->GetSubType());
 			else if (subtypeid & asTYPEID_OBJHANDLE) {
 				*(void**)value = ctx->GetReturnObject();
 				if (*(void**)value) ctx->GetEngine()->AddRefScriptObject(*(void**)value, subtype->GetSubType());
 			} else if (subtypeid == asTYPEID_BOOL || subtypeid == asTYPEID_INT8 || subtypeid == asTYPEID_UINT8) *(char*)value = ctx->GetReturnByte();
-			else if (subtypeid == asTYPEID_INT16 || subtypeid == asTYPEID_UINT16) *(short*)value = ctx->GetReturnWord();
+			else if (subtypeid == asTYPEID_INT16 || subtypeid == asTYPEID_UINT16) *(int16_t*)value = ctx->GetReturnWord();
 			else if (subtypeid == asTYPEID_INT32 || subtypeid == asTYPEID_UINT32 || subtypeid > asTYPEID_DOUBLE) *(int*)value = ctx->GetReturnDWord();
 			else if (subtypeid == asTYPEID_FLOAT) *(float*)value = ctx->GetReturnFloat();
 			else if (subtypeid == asTYPEID_INT64 || subtypeid == asTYPEID_UINT64) *(asQWORD*)value = ctx->GetReturnQWord();
@@ -622,13 +622,13 @@ static bool thread_queue_template_callback(asITypeInfo* type, bool& dont_garbage
 	}
 	bool constructible = flags & asOBJ_VALUE && flags & asOBJ_POD;
 	if (flags & asOBJ_VALUE) {
-		for (asUINT i = 0; i < subtype->GetBehaviourCount() && !constructible; i++) {
+		for (uint32_t i = 0; i < subtype->GetBehaviourCount() && !constructible; i++) {
 			asEBehaviours behaviour;
 			asIScriptFunction* func = subtype->GetBehaviourByIndex(i, &behaviour);
 			constructible = behaviour == asBEHAVE_CONSTRUCT && func->GetParamCount() == 0;
 		}
 	} else {
-		for (asUINT i = 0; i < subtype->GetFactoryCount() && !constructible; i++) constructible = subtype->GetFactoryByIndex(i)->GetParamCount() == 0;
+		for (uint32_t i = 0; i < subtype->GetFactoryCount() && !constructible; i++) constructible = subtype->GetFactoryByIndex(i)->GetParamCount() == 0;
 	}
 	if (!constructible) {
 		engine->WriteMessage("thread_queue", 0, 0, asMSGTYPE_ERROR, format("The subtype '%s' can't be created without arguments, use a handle instead", std::string(engine->GetTypeDeclaration(id))).c_str());
@@ -812,14 +812,14 @@ void RegisterAtomics(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("atomic_flag", "void notify_all()", asMETHOD(std::atomic_flag, notify_all), asCALL_THISCALL);
 	register_atomic_type<std::atomic_int, int>(engine, "atomic_int", "int");
 	register_atomic_type<std::atomic_uint, unsigned int>(engine, "atomic_uint", "uint");
-	register_atomic_type<std::atomic_int8_t, std::int8_t>(engine, "atomic_int8", "int8");
-	register_atomic_type<std::atomic_uint8_t, std::uint8_t>(engine, "atomic_uint8", "uint8");
-	register_atomic_type<std::atomic_int16_t, std::int16_t>(engine, "atomic_int16", "int16");
-	register_atomic_type<std::atomic_uint16_t, std::uint16_t>(engine, "atomic_uint16", "uint16");
-	register_atomic_type<std::atomic_int32_t, std::int32_t>(engine, "atomic_int32", "int32");
-	register_atomic_type<std::atomic_uint32_t, std::uint32_t>(engine, "atomic_uint32", "uint32");
-	register_atomic_type<std::atomic_int64_t, std::int64_t>(engine, "atomic_int64", "int64");
-	register_atomic_type<std::atomic_uint64_t, std::uint64_t>(engine, "atomic_uint64", "uint64");
+	register_atomic_type<std::atomic_int8_t, int8_t>(engine, "atomic_int8", "int8");
+	register_atomic_type<std::atomic_uint8_t, uint8_t>(engine, "atomic_uint8", "uint8");
+	register_atomic_type<std::atomic_int16_t, int16_t>(engine, "atomic_int16", "int16");
+	register_atomic_type<std::atomic_uint16_t, uint16_t>(engine, "atomic_uint16", "uint16");
+	register_atomic_type<std::atomic_int32_t, int32_t>(engine, "atomic_int32", "int32");
+	register_atomic_type<std::atomic_uint32_t, uint32_t>(engine, "atomic_uint32", "uint32");
+	register_atomic_type<std::atomic_int64_t, int64_t>(engine, "atomic_int64", "int64");
+	register_atomic_type<std::atomic_uint64_t, uint64_t>(engine, "atomic_uint64", "uint64");
 	register_atomic_type<std::atomic_bool, bool>(engine, "atomic_bool", "bool");
 #ifdef __cpp_lib_atomic_lock_free_type_aliases
 	register_atomic_type<std::atomic_signed_lock_free, std::atomic_signed_lock_free::value_type>(engine, "atomic_signed_lock_free", as_script_int_name<std::atomic_signed_lock_free::value_type>());

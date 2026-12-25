@@ -34,14 +34,14 @@ unsigned int graphic::get_blend_mode() const {
 }
 
 bool graphic::get_color_mod(unsigned int& r, unsigned int& g, unsigned int& b) const {
-	Uint8 rv = 0, gv = 0, bv = 0;
+	uint8_t rv = 0, gv = 0, bv = 0;
 	bool ok = SDL_GetSurfaceColorMod(_surface, &rv, &gv, &bv);
 	r = rv; g = gv; b = bv;
 	return ok;
 }
 
 unsigned int graphic::get_alpha_mod() const {
-	Uint8 alpha = 255;
+	uint8_t alpha = 255;
 	SDL_GetSurfaceAlphaMod(_surface, &alpha);
 	return (unsigned int)alpha;
 }
@@ -112,22 +112,22 @@ SDL_Texture* graphics_texture::get_texture() const {
 }
 
 bool graphics_texture::set_color_mod(unsigned int r, unsigned int g, unsigned int b) {
-	return SDL_SetTextureColorMod(get_texture(), (Uint8)r, (Uint8)g, (Uint8)b);
+	return SDL_SetTextureColorMod(get_texture(), (uint8_t)r, (uint8_t)g, (uint8_t)b);
 }
 
 bool graphics_texture::get_color_mod(unsigned int& r, unsigned int& g, unsigned int& b) const {
-	Uint8 rv = 0, gv = 0, bv = 0;
+	uint8_t rv = 0, gv = 0, bv = 0;
 	bool ok = SDL_GetTextureColorMod(get_texture(), &rv, &gv, &bv);
 	r = rv; g = gv; b = bv;
 	return ok;
 }
 
 bool graphics_texture::set_alpha_mod(unsigned int alpha) {
-	return SDL_SetTextureAlphaMod(get_texture(), (Uint8)alpha);
+	return SDL_SetTextureAlphaMod(get_texture(), (uint8_t)alpha);
 }
 
 unsigned int graphics_texture::get_alpha_mod() const {
-	Uint8 alpha = 255;
+	uint8_t alpha = 255;
 	SDL_GetTextureAlphaMod(get_texture(), &alpha);
 	return (unsigned int)alpha;
 }
@@ -319,7 +319,7 @@ void graphics_renderer::destroy() {
 }
 
 bool graphics_renderer::get_draw_color(unsigned int& r, unsigned int& g, unsigned int& b, unsigned int& a) const {
-	Uint8 rv = 0, gv = 0, bv = 0, av = 0;
+	uint8_t rv = 0, gv = 0, bv = 0, av = 0;
 	bool ok = SDL_GetRenderDrawColor(_renderer, &rv, &gv, &bv, &av);
 	r = rv; g = gv; b = bv; a = av;
 	return ok;

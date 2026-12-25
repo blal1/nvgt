@@ -267,7 +267,7 @@ bool FileExists(const string& path) {
 	return false;
 }
 
-asINT64 FileGetSize(const string& path) {
+int64_t FileGetSize(const string& path) {
 	#if defined(_WIN32)
 	// Windows uses UTF16 so it is necessary to convert the string
 	std::wstring bufUTF16;
@@ -290,7 +290,7 @@ asINT64 FileGetSize(const string& path) {
 		set_last_system_error(get_system_error(), path);
 		return -1;
 	}
-	return asINT64(st.st_size);
+	return int64_t(st.st_size);
 	#endif
 }
 
@@ -366,7 +366,7 @@ std::string file_get_contents(const std::string& filename) {
 	}
 	std::array<char, 4096> buffer;
 	std::string result;
-	Sint64 size;
+	int64_t size;
 	while ((size = SDL_ReadIO(stream, buffer.data(), buffer.size())) > 0) result.append(buffer.begin(), buffer.begin() + size);
 	if (SDL_GetIOStatus(stream) == SDL_IO_STATUS_ERROR) set_last_sdl_error(filename, LAST_ERROR_READ);
 	SDL_CloseIO(stream);

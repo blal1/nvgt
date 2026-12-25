@@ -197,7 +197,7 @@ bool pack::write_mode_internals::finalize() {
 	Poco::BinaryWriter writer(check, Poco::BinaryWriter::LITTLE_ENDIAN_BYTE_ORDER);
 	for (toc_list::iterator i = ordered_toc.begin(); i != ordered_toc.end(); i++) {
 		toc_entry& entry = **i;
-		writer.write7BitEncoded(Poco::UInt32(entry.filename.length()));
+		writer.write7BitEncoded(uint32_t(entry.filename.length()));
 		writer.writeRaw(entry.filename);
 		writer.write7BitEncoded(entry.size);
 	}
