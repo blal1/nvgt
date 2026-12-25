@@ -40,6 +40,7 @@
 	#include <windows.h>
 #endif
 #include "internet.h"
+#include "last_error.h"
 #include "nvgt.h"
 #include "nvgt_angelscript.h"
 #include "pocostuff.h" // angelscript_refcounted
@@ -68,6 +69,11 @@ class http_server_request : public RefCountedObject {
 	SocketAddress _client;
 	bool _answered = false, _dropped = false, _upgraded = false;
 	int _max_payload;
+	bool report_over() const { // For what can only be done while the connection waits.
+		if (_answered) set_last_error(LAST_ERROR_INVALID_STATE, "the request was already answered");
+		else set_last_error(LAST_ERROR_CONNECTION_LOST, "the request can't be answered any more, as response_timeout has passed, the client has gone or the server was stopped");
+		return false;
+	}
 public:
 	http_server_request(HTTPServerRequest& request, HTTPServerResponse& response, const string& body, int max_payload) : _request(&request), _response(&response), _headers(request), _body(body), _client(request.clientAddress()), _max_payload(max_payload) {
 		URI uri(request.getURI()); // Throws if it isn't valid.
@@ -112,7 +118,7 @@ public:
 		if (status < 200 || status > 599) throw invalid_argument("The status must be between 200 and 599.");
 		check_header_text(content_type);
 		lock_guard<mutex> lock(_mutex);
-		if (_answered || !_request) return false;
+		if (_answered || !_request) return report_over();
 		_answer.setStatusAndReason(HTTPResponse::HTTPStatus(status));
 		if (!content_type.empty()) _answer.setContentType(content_type);
 		_answer_body = body;
@@ -122,7 +128,10 @@ public:
 	}
 	WebSocket* accept_web_socket() {
 		lock_guard<mutex> lock(_mutex);
-		if (_answered || !_request) return nullptr;
+		if (_answered || !_request) {
+			report_over();
+			return nullptr;
+		}
 		try {
 			for (const auto& h : _answer) _response->set(h.first, h.second);
 			WebSocket socket(*_request, *_response); // Takes the connection away from the HTTP server.
@@ -130,7 +139,8 @@ public:
 			_answered = _upgraded = true;
 			_changed.notify_all();
 			return angelscript_refcounted_factory<WebSocket, const WebSocket&>(socket);
-		} catch (Exception&) {
+		} catch (Exception& e) {
+			set_last_error(e);
 			return nullptr; // Not a valid handshake. The script can still send another response.
 		}
 	}
@@ -350,8 +360,9 @@ public:
 				_running = true;
 			}
 			_server->start();
-		} catch (Exception&) { // Such as a port that is in use.
+		} catch (Exception& e) { // Such as a port that is in use.
 			stop();
+			set_last_error(e, address.toString());
 			return false;
 		}
 		return true;

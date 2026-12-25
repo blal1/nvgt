@@ -19,6 +19,7 @@
 #include <vector>
 #include <Poco/Base64Decoder.h>
 #include <Poco/Exception.h>
+#include <Poco/File.h>
 #include <Poco/FileStream.h>
 #include <Poco/String.h>
 #include <Poco/Timestamp.h>
@@ -43,6 +44,7 @@
 	#include <openssl/ssl.h>
 	#include <openssl/x509.h>
 #endif
+#include "last_error.h"
 #include "nvgt.h"
 #include "nvgt_angelscript.h"
 #include "pocostuff.h" // angelscript_refcounted
@@ -83,7 +85,7 @@ static void load_pem(const string& source, const string& what, vector<unique_ptr
 			}
 			wipe(buffer, sizeof(buffer));
 		} catch (Exception&) {
-			throw invalid_argument("The file of the " + what + " doesn't exist or can't be read.");
+			throw error_code_exception(File(source).exists() ? LAST_ERROR_ACCESS_DENIED : LAST_ERROR_NOT_FOUND, "The file of the " + what + " doesn't exist or can't be read.");
 		}
 	}
 	size_t pos = 0;
@@ -93,7 +95,7 @@ static void load_pem(const string& source, const string& what, vector<unique_ptr
 		auto block = make_unique<pem_block>();
 		block->type = text.substr(pos + 11, type_end - pos - 11);
 		size_t end = text.find("-----END " + block->type + "-----", type_end);
-		if (end == string::npos) throw invalid_argument("The PEM data of the " + what + " is incomplete.");
+		if (end == string::npos) throw error_code_exception(LAST_ERROR_INVALID_DATA, "The PEM data of the " + what + " is incomplete.");
 		secret_string body(text.substr(type_end + 5, end - type_end - 5));
 		block->encrypted_headers = body.find("Proc-Type:") != string::npos;
 		if (!block->encrypted_headers) {
@@ -106,12 +108,12 @@ static void load_pem(const string& source, const string& what, vector<unique_ptr
 			} catch (Exception&) {
 				block->data.clear();
 			}
-			if (block->data.empty()) throw invalid_argument("The PEM data of the " + what + " is damaged.");
+			if (block->data.empty()) throw error_code_exception(LAST_ERROR_INVALID_DATA, "The PEM data of the " + what + " is damaged.");
 		}
 		blocks.push_back(std::move(block));
 		pos = end;
 	}
-	if (blocks.empty()) throw invalid_argument("The " + what + " isn't in PEM format.");
+	if (blocks.empty()) throw error_code_exception(LAST_ERROR_INVALID_DATA, "The " + what + " isn't in PEM format.");
 }
 static const pem_block* find_private_key(const vector<unique_ptr<pem_block>>& blocks) {
 	for (const auto& b : blocks) {
@@ -119,8 +121,8 @@ static const pem_block* find_private_key(const vector<unique_ptr<pem_block>>& bl
 	}
 	return nullptr;
 }
-[[noreturn]] static void key_unsupported() { throw invalid_argument("The private key is damaged or of a kind that isn't supported. It must be an RSA key or an ECDSA key such as P-256."); }
-[[noreturn]] static void key_wrong_password() { throw invalid_argument("The password of the private key is wrong, or the key is encrypted in a way that isn't supported."); }
+[[noreturn]] static void key_unsupported() { throw error_code_exception(LAST_ERROR_INVALID_DATA, "The private key is damaged or of a kind that isn't supported. It must be an RSA key or an ECDSA key such as P-256."); }
+[[noreturn]] static void key_wrong_password() { throw error_code_exception(LAST_ERROR_DECRYPTION, "The password of the private key is wrong, or the key is encrypted in a way that isn't supported."); }
 [[noreturn]] static void key_mismatch() { throw invalid_argument("The private key doesn't belong to the certificate. The certificate of the server must be the first one in its file."); }
 
 #ifdef _WIN32
@@ -138,7 +140,7 @@ public:
 		UnicodeConverter::convert("NVGT TLS " + UUIDGenerator::defaultGenerator().createRandom().toString(), _name);
 		wstring secret;
 		UnicodeConverter::convert(password, secret);
-		if (NCryptOpenStorageProvider(&_provider, MS_KEY_STORAGE_PROVIDER, 0)) throw runtime_error("Windows can't open its storage for private keys.");
+		if (NCryptOpenStorageProvider(&_provider, MS_KEY_STORAGE_PROVIDER, 0)) throw error_code_exception(LAST_ERROR_TLS, "Windows can't open its storage for private keys.");
 		NCryptBuffer buffers[2] = {
 			{ULONG((_name.size() + 1) * sizeof(wchar_t)), NCRYPTBUFFER_PKCS_KEY_NAME, _name.data()},
 			{ULONG((secret.size() + 1) * sizeof(wchar_t)), NCRYPTBUFFER_PKCS_SECRET, secret.data()}
@@ -173,9 +175,9 @@ struct tls_certificate::credentials {
 	}
 	void load(const vector<const string*>& certificates, const pem_block& key, const string& password) {
 		store = CertOpenStore(CERT_STORE_PROV_MEMORY, 0, 0, 0, nullptr);
-		if (!store) throw runtime_error("Can't create a certificate store in memory.");
+		if (!store) throw error_code_exception(LAST_ERROR_TLS, "Can't create a certificate store in memory.");
 		for (const string* c : certificates) {
-			if (!CertAddEncodedCertificateToStore(store, X509_ASN_ENCODING, (const BYTE*)c->data(), (DWORD)c->size(), CERT_STORE_ADD_USE_EXISTING, certificate ? nullptr : &certificate)) throw invalid_argument("The certificate is damaged.");
+			if (!CertAddEncodedCertificateToStore(store, X509_ASN_ENCODING, (const BYTE*)c->data(), (DWORD)c->size(), CERT_STORE_ADD_USE_EXISTING, certificate ? nullptr : &certificate)) throw error_code_exception(LAST_ERROR_INVALID_DATA, "The certificate is damaged.");
 		}
 		secret_string pkcs8;
 		if (key.type == "RSA PRIVATE KEY") {
@@ -203,11 +205,11 @@ struct tls_certificate::credentials {
 		location.pwszContainerName = stored.name();
 		location.pwszProvName = const_cast<wchar_t*>(MS_KEY_STORAGE_PROVIDER);
 		location.dwFlags = CRYPT_SILENT;
-		if (!CertSetCertificateContextProperty(certificate, CERT_KEY_PROV_INFO_PROP_ID, 0, &location)) throw runtime_error("Windows can't use the private key.");
+		if (!CertSetCertificateContextProperty(certificate, CERT_KEY_PROV_INFO_PROP_ID, 0, &location)) throw error_code_exception(LAST_ERROR_TLS, "Windows can't use the private key.");
 		SECURITY_STATUS status = acquire();
 		if (status != SEC_E_OK) {
 			SecInvalidateHandle(&handle);
-			throw runtime_error("Windows can't use the certificate: " + status_text(status));
+			throw error_code_exception(LAST_ERROR_TLS, "Windows can't use the certificate: " + status_text(status));
 		}
 	}
 private:
@@ -381,7 +383,7 @@ struct tls_certificate::credentials {
 	void load(const vector<const string*>& certificates, const pem_block& key, const string& password) {
 		ERR_clear_error();
 		context = SSL_CTX_new(TLS_server_method());
-		if (!context || !SSL_CTX_set_min_proto_version(context, TLS1_2_VERSION) || !SSL_CTX_set_cipher_list(context, "ECDHE+AESGCM:ECDHE+CHACHA20")) throw runtime_error("OpenSSL can't be set up.");
+		if (!context || !SSL_CTX_set_min_proto_version(context, TLS1_2_VERSION) || !SSL_CTX_set_cipher_list(context, "ECDHE+AESGCM:ECDHE+CHACHA20")) throw error_code_exception(LAST_ERROR_TLS, "OpenSSL can't be set up.");
 		SSL_CTX_set_options(context, SSL_OP_NO_COMPRESSION | SSL_OP_NO_RENEGOTIATION | SSL_OP_NO_TICKET);
 		SSL_CTX_set_session_cache_mode(context, SSL_SESS_CACHE_OFF);
 		SSL_CTX_set_num_tickets(context, 0); // Some clients mistake a session ticket for the start of a response.
@@ -389,8 +391,8 @@ struct tls_certificate::credentials {
 		for (const string* c : certificates) {
 			const unsigned char* p = (const unsigned char*)c->data();
 			unique_ptr<X509, decltype(&X509_free)> certificate(d2i_X509(nullptr, &p, (long)c->size()), X509_free);
-			if (!certificate) throw invalid_argument("The certificate is damaged.");
-			if (!(first ? SSL_CTX_use_certificate(context, certificate.get()) : SSL_CTX_add1_chain_cert(context, certificate.get()))) throw invalid_argument("OpenSSL doesn't accept the certificate: " + error_text());
+			if (!certificate) throw error_code_exception(LAST_ERROR_INVALID_DATA, "The certificate is damaged.");
+			if (!(first ? SSL_CTX_use_certificate(context, certificate.get()) : SSL_CTX_add1_chain_cert(context, certificate.get()))) throw error_code_exception(LAST_ERROR_TLS, "OpenSSL doesn't accept the certificate: " + error_text());
 			first = false;
 		}
 		unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)> private_key(nullptr, EVP_PKEY_free);
@@ -412,7 +414,7 @@ struct tls_certificate::credentials {
 			ERR_clear_error();
 			key_mismatch();
 		}
-		if (!SSL_CTX_use_PrivateKey(context, private_key.get())) throw invalid_argument("OpenSSL doesn't accept the private key: " + error_text());
+		if (!SSL_CTX_use_PrivateKey(context, private_key.get())) throw error_code_exception(LAST_ERROR_TLS, "OpenSSL doesn't accept the private key: " + error_text());
 	}
 	static string error_text() {
 		const char* reason = ERR_reason_error_string(ERR_peek_last_error());
@@ -496,12 +498,12 @@ tls_certificate::tls_certificate(const string& certificate, const string& privat
 	for (const auto& b : blocks) {
 		if (b->type == "CERTIFICATE") certificates.push_back(&b->data);
 	}
-	if (certificates.empty()) throw invalid_argument("There is no certificate in the PEM data of the certificate.");
+	if (certificates.empty()) throw error_code_exception(LAST_ERROR_INVALID_DATA, "There is no certificate in the PEM data of the certificate.");
 	const pem_block* key = find_private_key(private_key.empty() ? blocks : key_blocks);
 	if (!key) throw invalid_argument(private_key.empty() ? "There is no private key next to the certificate, and no other one was given." : "There is no private key in the PEM data of the private key.");
 	if (key->encrypted_headers) throw invalid_argument("The private key is encrypted in an old format. Convert it with: openssl pkcs8 -topk8");
 	if (key->type != "PRIVATE KEY" && key->type != "ENCRYPTED PRIVATE KEY" && key->type != "RSA PRIVATE KEY" && key->type != "EC PRIVATE KEY") key_unsupported();
-	if (key->type == "ENCRYPTED PRIVATE KEY" && password.empty()) throw invalid_argument("The private key is encrypted, so its password is needed.");
+	if (key->type == "ENCRYPTED PRIVATE KEY" && password.empty()) throw error_code_exception(LAST_ERROR_DECRYPTION, "The private key is encrypted, so its password is needed.");
 	_credentials->load(certificates, *key, password);
 	_expires = _credentials->get_expires();
 }
@@ -774,7 +776,7 @@ static HCERTSTORE g_trusted = nullptr; // Poco's Context::addTrustedCert isn't u
 static void trust_certificate(const string& certificate) {
 	lock_guard<mutex> lock(g_trusted_mutex);
 	if (!g_trusted) g_trusted = CertOpenStore(CERT_STORE_PROV_MEMORY, 0, 0, 0, nullptr);
-	if (!CertAddEncodedCertificateToStore(g_trusted, X509_ASN_ENCODING, (const BYTE*)certificate.data(), (DWORD)certificate.size(), CERT_STORE_ADD_USE_EXISTING, nullptr)) throw invalid_argument("The certificate is damaged.");
+	if (!CertAddEncodedCertificateToStore(g_trusted, X509_ASN_ENCODING, (const BYTE*)certificate.data(), (DWORD)certificate.size(), CERT_STORE_ADD_USE_EXISTING, nullptr)) throw error_code_exception(LAST_ERROR_INVALID_DATA, "The certificate is damaged.");
 }
 bool tls_is_trusted_by_script(const void* sender, const VerificationErrorArgs& args) {
 	lock_guard<mutex> lock(g_trusted_mutex);
@@ -822,10 +824,10 @@ bool tls_is_trusted_by_script(const void* sender, const VerificationErrorArgs& a
 static void trust_certificate(const string& certificate) {
 	const unsigned char* p = (const unsigned char*)certificate.data();
 	unique_ptr<X509, decltype(&X509_free)> parsed(d2i_X509(nullptr, &p, (long)certificate.size()), X509_free);
-	if (!parsed) throw invalid_argument("The certificate is damaged.");
+	if (!parsed) throw error_code_exception(LAST_ERROR_INVALID_DATA, "The certificate is damaged.");
 	X509_STORE* store = SSL_CTX_get_cert_store(SSLManager::instance().defaultClientContext()->sslContext());
 	X509_STORE_set_flags(store, X509_V_FLAG_PARTIAL_CHAIN); // Also trust certificates that aren't those of an authority.
-	if (!X509_STORE_add_cert(store, parsed.get())) throw runtime_error("OpenSSL doesn't accept the certificate.");
+	if (!X509_STORE_add_cert(store, parsed.get())) throw error_code_exception(LAST_ERROR_TLS, "OpenSSL doesn't accept the certificate.");
 }
 bool tls_is_trusted_by_script(const void*, const VerificationErrorArgs&) { return false; } // OpenSSL has already considered them.
 #endif
@@ -838,7 +840,7 @@ static void ssl_trust_certificate(const string& certificate) {
 		trust_certificate(b->data);
 		found = true;
 	}
-	if (!found) throw invalid_argument("There is no certificate in the PEM data of the certificate.");
+	if (!found) throw error_code_exception(LAST_ERROR_INVALID_DATA, "There is no certificate in the PEM data of the certificate.");
 }
 
 static tls_certificate* tls_certificate_factory(const string& certificate, const string& private_key, const string& password) { return new tls_certificate(certificate, private_key, password); }
