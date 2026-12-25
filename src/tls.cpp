@@ -500,8 +500,8 @@ tls_certificate::tls_certificate(const string& certificate, const string& privat
 	}
 	if (certificates.empty()) throw error_code_exception(LAST_ERROR_INVALID_DATA, "There is no certificate in the PEM data of the certificate.");
 	const pem_block* key = find_private_key(private_key.empty() ? blocks : key_blocks);
-	if (!key) throw invalid_argument(private_key.empty() ? "There is no private key next to the certificate, and no other one was given." : "There is no private key in the PEM data of the private key.");
-	if (key->encrypted_headers) throw invalid_argument("The private key is encrypted in an old format. Convert it with: openssl pkcs8 -topk8");
+	if (!key) throw error_code_exception(private_key.empty() ? LAST_ERROR_INVALID_ARGUMENT : LAST_ERROR_INVALID_DATA, private_key.empty() ? "There is no private key next to the certificate, and no other one was given." : "There is no private key in the PEM data of the private key.");
+	if (key->encrypted_headers) throw error_code_exception(LAST_ERROR_NOT_SUPPORTED, "The private key is encrypted in an old format. Convert it with: openssl pkcs8 -topk8");
 	if (key->type != "PRIVATE KEY" && key->type != "ENCRYPTED PRIVATE KEY" && key->type != "RSA PRIVATE KEY" && key->type != "EC PRIVATE KEY") key_unsupported();
 	if (key->type == "ENCRYPTED PRIVATE KEY" && password.empty()) throw error_code_exception(LAST_ERROR_DECRYPTION, "The private key is encrypted, so its password is needed.");
 	_credentials->load(certificates, *key, password);
