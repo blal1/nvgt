@@ -46,8 +46,8 @@ struct script_permissions {
 struct script_symbol {
 	std::vector<std::string> names; // Any of these can be used in a rule.
 	std::string group, plugin;
-	asDWORD mask = 0xffffffff;
-	asDWORD compiler_mask = 0xffffffff; // What the compiler looks at, which is only the function itself for a method.
+	asDWORD mask = 0xffffffff; // GetGlobalPropertyByIndex writes to it.
+	uint32_t compiler_mask = 0xffffffff; // What the compiler looks at, which is only the function itself for a method.
 	bool unsafe = false;
 };
 

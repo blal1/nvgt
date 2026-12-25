@@ -2500,7 +2500,7 @@ static jolt_vehicle* jolt_world_create_vehicle(jolt_physics_world* w, const Body
 	tester->SetBodyFilter(v);
 	v->constraint->SetVehicleCollisionTester(tester);
 	v->constraint->SetPreStepCallback([v](VehicleConstraint&, const PhysicsStepListenerContext&) { v->apply_input(); });
-	v->constraint->SetCombineFriction([v](uint wheel, float& longitudinal, float& lateral, const Body& ground, const SubShapeID& part) {
+	v->constraint->SetCombineFriction([v](uint32_t wheel, float& longitudinal, float& lateral, const Body& ground, const SubShapeID& part) {
 		const PhysicsMaterial *material = ground.GetShape()->GetMaterial(part), *first = jolt_shape_first_material(ground.GetShape());
 		float ground_friction = ground.GetFriction();
 		if (material && first && material != first && material != PhysicsMaterial::sDefault.GetPtr()) { // The body only has the friction of its first material, whereas this wheel may stand on another part of a mesh or compound.

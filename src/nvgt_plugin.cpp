@@ -149,7 +149,7 @@ bool load_nvgt_plugin(const std::string& name, std::string* errmsg, void* user) 
 	nvgt_plugin_shared* shared = (nvgt_plugin_shared*)malloc(sizeof(nvgt_plugin_shared));
 	prepare_plugin_shared(shared, g_script_engine, user);
 	script_permissions_plugin_begin();
-	const asDWORD previous_mask = g_script_engine->SetDefaultAccessMask(NVGT_SUBSYSTEM_UNCLASSIFIED | UNCLASSIFIED_PLUGIN_MASK); // Nobody knows what a plugin does that doesn't choose a subsystem, so a sandboxed module must not get it.
+	const uint32_t previous_mask = g_script_engine->SetDefaultAccessMask(NVGT_SUBSYSTEM_UNCLASSIFIED | UNCLASSIFIED_PLUGIN_MASK); // Nobody knows what a plugin does that doesn't choose a subsystem, so a sandboxed module must not get it.
 	bool success = entry && entry(shared);
 	g_script_engine->SetDefaultAccessMask(previous_mask); // The plugin may have changed it for itself only.
 	script_permissions_plugin_end(name);

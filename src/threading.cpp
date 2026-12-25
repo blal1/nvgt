@@ -125,14 +125,14 @@ template <class F> static bool main_thread_wait(asINT64 ms, F&& try_wait) {
 	g_main_thread_wait_ended = false;
 	while (true) {
 		const asINT64 remaining = ms < 0 ? -1 : std::max<asINT64>(0, ms - std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count());
-		if (try_wait(long(remaining < 0 || remaining > 50 ? 50 : remaining))) return true;
+		if (try_wait(int(remaining < 0 || remaining > 50 ? 50 : remaining))) return true;
 		g_main_thread_wait_ended = main_thread_must_end();
 		if (g_main_thread_wait_ended || (remaining >= 0 && remaining <= 50)) return false;
 	}
 }
 // Waits for an event, or forever if ms is negative, but returns when the program ends. The calling script is aborted in this case, so it doesn't matter whether true or false is returned.
 static bool script_event_wait(Event& event, long ms) {
-	if (thread_is_main()) return main_thread_wait(ms, [&](long step) { return event.tryWait(step); });
+	if (thread_is_main()) return main_thread_wait(ms, [&](int step) { return event.tryWait(step); });
 	{
 		std::lock_guard<std::mutex> l(g_script_threads_mutex);
 		if (g_script_threads_closing) return true;
@@ -237,7 +237,7 @@ public:
 	// Whether an argument is the object whose method makes the call.
 	static bool is_this(asIScriptContext* caller, void* object, asITypeInfo* type) {
 		if (!(type->GetFlags() & asOBJ_SCRIPT_OBJECT)) return false;
-		asUINT level = 0;
+		uint32_t level = 0;
 		while (level + 1 < caller->GetCallstackSize() && caller->GetFunction(level) && *caller->GetFunction(level)->GetName() == '$') level++; // The factory of this template is a function of its own.
 		return object == caller->GetThisPointer(level);
 	}
@@ -910,7 +910,7 @@ template <class T> bool mutex_try_lock_ms(T* mutex, unsigned int ms) {
 }
 bool thread_sleep(unsigned int ms) {
 	if (!Thread::current()) {
-		if (thread_is_main()) main_thread_wait(ms, [](long step) {
+		if (thread_is_main()) main_thread_wait(ms, [](int step) {
 			Thread::sleep(step);
 			return false;
 		});
@@ -920,15 +920,15 @@ bool thread_sleep(unsigned int ms) {
 	return Thread::trySleep(ms);
 }
 void thread_join(Thread* thread) {
-	if (thread_is_main()) main_thread_wait(-1, [&](long step) { return thread->tryJoin(step); });
+	if (thread_is_main()) main_thread_wait(-1, [&](int step) { return thread->tryJoin(step); });
 	else thread->join();
 }
 bool thread_try_join(Thread* thread, unsigned int ms) {
-	if (thread_is_main()) return main_thread_wait(ms, [&](long step) { return thread->tryJoin(step); });
+	if (thread_is_main()) return main_thread_wait(ms, [&](int step) { return thread->tryJoin(step); });
 	return thread->tryJoin(ms);
 }
 void thread_pool_join_all(ThreadPool* pool) {
-	auto wait_for_pool = [&](long step) {
+	auto wait_for_pool = [&](int step) {
 		if (pool->used() < 1) return true;
 		Thread::sleep(1);
 		return false;
