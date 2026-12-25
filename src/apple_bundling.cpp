@@ -11,7 +11,7 @@
 */
 
 #include "xplatform.h"
-#if !defined(NVGT_STUB) && !defined(NVGT_MOBILE)
+#if !defined(NVGT_STUB) && !defined(NVGT_MOBILE) && !defined(NVGT_LIBRARY)
 #include <algorithm>
 #include <ctime>
 #include <filesystem>

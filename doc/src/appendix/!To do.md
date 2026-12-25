@@ -17,7 +17,13 @@ The dialogs of macOS, IOS, Linux and Android need a test on real systems with Vo
 Most functions report why they failed through `get_last_error()` and `get_last_error_text()`. Still missing are `http_server` and `server_socket`, Speech Dispatcher, file dialogs, the other functions of `script_module`, the packs of legacy_sound, and the curl, git and redis plugins. `base64_decode()` should report invalid input.
 
 ### nvgt.dll
-A very long-term goal is to export as much of the engine as possible into a cdll so that it's features can be integrated into anyone's programs in other languages.
+The engine can be built as a shared library with a C interface, see library/nvgt_library.h. What remains:
+* Build and test it on Linux and macOS, and run the tests in library/test automatically.
+* Ship it with the releases.
+* Parameters of any type and results that are references in functions of the host.
+* The app_init, app_iterate, app_event and app_quit callbacks.
+* Several engines in one process, which requires removing the global state.
+* Ready-made bindings for other languages than Python.
 
 ### wrap more of Poco
 Poco is a massive library with many useful classes that touch on many areas, from networking to our datetime facility to several other utilities. Notification queues, configuration, multicast and logging have been done as `thread_queue`, `layered_configuration`, `datagram_socket` and rotating_log.nvgt. The dialog socket and raw socket remain, with a low priority.

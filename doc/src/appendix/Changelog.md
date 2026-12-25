@@ -73,6 +73,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 * legacy_sound: sound::pitch_lower_limit is 5 with a sound loaded, which is the lowest pitch that was ever accepted.
 
 ### Added
+* NVGT can be built as a shared library (nvgt.dll, libnvgt.so or libnvgt.dylib) with the CMake option NVGT_LIBRARY, so that programs in C, Python and other languages can run scripts, offer functions to them, and use objects, sounds, packs and speech. See Using NVGT from Other Languages.
 * The bundler can sign applications for macOS and iOS, and have those for macOS notarized, if build.mac_signature_identity or build.ios_signature_identity is set.
 * Applications for iOS contain a minimum version, a launch screen, the supported devices and a text about the microphone. The build.product_icon option sets the icon for macOS and iOS, and other options set the devices, the orientations and additional entries of Info.plist.
 * Vehicles for physics_world, with wheels, suspension, an engine and a gearbox. Their engine speed, skidding and the material under each wheel can be used for sounds.
