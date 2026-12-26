@@ -1,0 +1,12 @@
+[package]
+name = "nvgt"
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.80"
+description = "Uses the game engine NVGT through its C interface"
+license = "Zlib"
+publish = false
+
+[[test]]
+name = "binding"
+harness = false # There can only be one engine at a time, and it belongs to the main thread.
