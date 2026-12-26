@@ -1,0 +1,111 @@
+diff --git a/source/backends/speech_dispatcher.cpp b/source/backends/speech_dispatcher.cpp
+--- a/source/backends/speech_dispatcher.cpp
++++ b/source/backends/speech_dispatcher.cpp
+@@ -14,6 +14,7 @@
+ #include <cerrno>
+ #include <cmath>
+ #include <cstdlib>
++#include <fcntl.h>
+ #include <fmt/format.h>
+ #include <libspeechd.h>
+ #include <memory>
+@@ -25,7 +26,9 @@
+ #include <shared_mutex>
+ #include <simdutf.h>
+ #include <sys/socket.h>
++#include <sys/stat.h>
+ #include <sys/un.h>
++#include <thread>
+ #include <unistd.h>
+ #include <vector>
+ 
+@@ -135,12 +138,66 @@
+              0 &&
+          socket_error == 0;
+ }
++
++// The libspeechd of Ubuntu 24.04, a preview of version 0.12, doesn't notice
++// when the server closes the connection: its thread reads nothing in an endless
++// loop, and whoever waits for a reply waits forever. So if the socket is still
++// in use a moment after the end of the connection, this puts something in its
++// place that can't be read, which the library does notice.
++class ConnectionWatcher {
++private:
++  int wake[2]{-1, -1};
++  std::thread watcher;
++
++  static void watch(int connection, int stop) {
++    struct stat original = {};
++    struct stat current = {};
++    if (fstat(connection, &original) != 0)
++      return;
++#ifdef POLLRDHUP
++    pollfd events[2] = {{.fd = connection, .events = POLLRDHUP, .revents = 0},
++                        {.fd = stop, .events = POLLIN, .revents = 0}};
++    while (poll(events, 2, -1) < 0)
++      if (errno != EINTR)
++        return;
++    // The delay lets the library read what has arrived before.
++    if (events[1].revents != 0 || poll(&events[1], 1, 200) != 0)
++      return;
++    // It is closed, and the number may already belong to something else.
++    if (fstat(connection, &current) != 0 || current.st_dev != original.st_dev ||
++        current.st_ino != original.st_ino)
++      return;
++    const int unreadable = open("/dev/null", O_WRONLY | O_CLOEXEC);
++    if (unreadable < 0)
++      return;
++    dup2(unreadable, connection);
++    close(unreadable);
++#endif
++  }
++
++public:
++  explicit ConnectionWatcher(int connection) {
++    if (pipe2(wake, O_CLOEXEC) == 0)
++      watcher = std::thread(watch, connection, wake[0]);
++  }
++  ConnectionWatcher(const ConnectionWatcher &) = delete;
++  ConnectionWatcher &operator=(const ConnectionWatcher &) = delete;
++  ~ConnectionWatcher() {
++    if (wake[1] >= 0)
++      close(wake[1]); // Ends the wait of the thread.
++    if (watcher.joinable())
++      watcher.join();
++    if (wake[0] >= 0)
++      close(wake[0]);
++  }
++};
+ } // namespace
+ 
+ class SpeechDispatcherBackend final : public TextToSpeechBackend {
+ private:
+   const Speechd *sd{nullptr};
+   SPDConnection *conn{nullptr};
++  std::unique_ptr<ConnectionWatcher> watcher;
+   std::atomic_flag initialized;
+   std::vector<VoiceInfo> voices;
+   mutable std::shared_mutex state_lock;
+@@ -156,6 +213,12 @@
+   SpeechDispatcherBackend &operator=(SpeechDispatcherBackend &&) = delete;
+   ~SpeechDispatcherBackend() override {
+     if (conn != nullptr) {
++      watcher.reset();
++      // The thread of libspeechd closes the socket when the connection is
++      // lost, but up to version 0.11, spd_close closes it again. Its number may
++      // belong to something else by then.
++      if (__atomic_load_n(&conn->stream, __ATOMIC_ACQUIRE) == nullptr)
++        conn->socket = -1;
+       sd->spd_close(conn);
+       conn = nullptr;
+     }
+@@ -247,7 +310,9 @@
+       std::free(err);
+       return std::unexpected(BackendError::BackendNotAvailable);
+     }
++    watcher = std::make_unique<ConnectionWatcher>(conn->socket);
+     if (const auto res = refresh_voices(); !res) {
++      watcher.reset();
+       sd->spd_close(conn);
+       conn = nullptr;
+       return res;

@@ -16,12 +16,17 @@
 #include "tts.h"
 #include "UI.h" // wait
 #include <algorithm>
+#include <cerrno>
 #include <cmath>
 #include <cstdlib>
+#include <fcntl.h>
 #include <memory>
 #include <mutex>
+#include <poll.h>
 #include <signal.h>
+#include <sys/stat.h>
 #include <time.h>
+#include <unistd.h>
 #include <Poco/File.h>
 #include <Poco/SharedLibrary.h>
 #include <Poco/String.h>
@@ -76,6 +81,30 @@ static bool load_speechd_library(string& error) {
 	}
 }
 
+// The libspeechd of Ubuntu 24.04, a preview of version 0.12, doesn't notice when the server closes the connection: its thread reads nothing in an endless loop, and whoever waits for a reply waits forever. So if the socket is still in use a moment after the end of the connection, put something in its place that can't be read, which the library does notice.
+connection_watcher::connection_watcher(int socket) : wake{-1, -1} {
+	#ifdef POLLRDHUP
+	if (pipe2(wake, O_CLOEXEC) != 0) return;
+	watcher = thread([socket, stop = wake[0]] {
+		struct stat original, current;
+		if (fstat(socket, &original) != 0) return;
+		pollfd events[2] = {{socket, POLLRDHUP, 0}, {stop, POLLIN, 0}};
+		while (poll(events, 2, -1) < 0) if (errno != EINTR) return;
+		if (events[1].revents || poll(&events[1], 1, 200) != 0) return; // The delay lets the library read what has arrived before.
+		if (fstat(socket, &current) != 0 || current.st_dev != original.st_dev || current.st_ino != original.st_ino) return; // Closed, and the number may already belong to something else.
+		int unreadable = open("/dev/null", O_WRONLY | O_CLOEXEC);
+		if (unreadable < 0) return;
+		dup2(unreadable, socket);
+		close(unreadable);
+	});
+	#endif
+}
+connection_watcher::~connection_watcher() {
+	if (wake[1] >= 0) close(wake[1]); // Ends the wait of the thread.
+	if (watcher.joinable()) watcher.join();
+	if (wake[0] >= 0) close(wake[0]);
+}
+
 // The callbacks of libspeechd receive no user data, so on_event looks for the engine that an event is for in this list. Never send a command while holding this mutex or the speech_mutex of an engine: the thread that locks them in on_event is also the one that receives the replies.
 static mutex g_speechd_engines_mutex;
 static vector<speechd_engine*> g_speechd_engines;
@@ -120,6 +149,7 @@ bool speechd_engine::connect() {
 	if (!c) return fail(LAST_ERROR_CONNECTION_FAILED, reason.empty() ? "it can't be reached" : reason);
 	failure = last_error();
 	connection = c;
+	watcher = make_unique<connection_watcher>(c->socket);
 	vector<string> id;
 	if (!command("HISTORY GET CLIENT_ID", &id) || id.empty()) {
 		if (!is_connection_lost()) return true;
@@ -132,6 +162,7 @@ bool speechd_engine::connect() {
 }
 
 void speechd_engine::disconnect() {
+	watcher.reset();
 	if (connection && is_connection_lost()) ((SPDConnection*)connection)->socket = -1; // It is already closed, but up to version 0.11, spd_close closes it again, which would close any file that has been opened since and got the same number.
 	if (connection) spd_close((SPDConnection*)connection); // Ends the thread that calls on_event.
 	connection = nullptr;

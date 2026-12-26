@@ -14,8 +14,10 @@
 #include <cstdint>
 #include <atomic>
 #include <deque>
+#include <memory>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 #include "message_box.h"
@@ -28,11 +30,23 @@ bool linux_message_box(const std::string& title, const std::string& text, const 
 std::string linux_input_box(const std::string& title, const std::string& text, const std::string& default_value); // Returns "\xff" if the dialog was canceled or could not be shown.
 bool linux_info_box(const std::string& title, const std::string& text, const std::string& value);
 
+// Makes libspeechd notice the end of a connection, see linux.cpp. Destroy it before the connection is closed.
+class connection_watcher {
+	int wake[2];
+	std::thread watcher;
+public:
+	connection_watcher(int socket);
+	~connection_watcher();
+	connection_watcher(const connection_watcher&) = delete;
+	connection_watcher& operator=(const connection_watcher&) = delete;
+};
+
 class speechd_engine : public tts_engine_impl {
 	struct voice {
 		std::string name, language, module, id; // The default voice has no module, and that of a module has no id.
 	};
 	void* connection;
+	std::unique_ptr<connection_watcher> watcher;
 	std::atomic<int> client_id; // 0 if Speech Dispatcher can't tell when it has finished speaking.
 	int rate, pitch, volume; // From -100 to 100.
 	std::string default_language, default_module, default_voice_type;

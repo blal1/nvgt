@@ -166,6 +166,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
     * On Linux, message boxes with more than two buttons return the right number for the third button and those after it when zenity shows them, and alert sets an error if there is no display.
     * On Linux, losing the connection to Speech Dispatcher can no longer close a file of the game or end it.
     * On Linux, the first text for the screen reader after Speech Dispatcher or Orca was restarted is no longer lost.
+    * On Ubuntu 24.04, a game no longer freezes if Speech Dispatcher ends or is restarted while the game runs.
 * The shared library: an engine that is created after another one was destroyed no longer keeps settings of the first, such as ssl_verify_certificates = false or the materials of physics, and no longer crashes if a script had used the profiler. Loading or releasing scripts while other threads call functions whose default arguments have to be compiled no longer fails or crashes.
 * get_last_error also covers http_server, tls_certificate, tts_voice, screen readers, file dialogs, script_module, the functions that decode text, images, layered_configuration, the packs of legacy_sound, and the nvgt_curl, git2nvgt and redis plugins. After a file dialog, LAST_ERROR_CANCELED means that the user has canceled it.
 * An uncaught exception or exit() in a thread now ends the program even while the main thread waits for something, including a lock or an atomic. Threads that wait for an atomic no longer keep the program from ending.

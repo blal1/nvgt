@@ -43,6 +43,8 @@ export SPEECHD_CMD=/bin/false # So that the library can't start a server that wo
 cat > "$work/config/speechd.conf" << END
 LogLevel 4
 DefaultLanguage "en"
+AudioOutputMethod "alsa"
+AudioALSADevice "null"
 AddModule "nvgttest" "sd_generic" "nvgttest.conf"
 DefaultModule nvgttest
 END

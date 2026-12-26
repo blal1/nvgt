@@ -11,7 +11,7 @@ The extension in extra/vscode is ready to be packaged. It still has to be tried 
 The dialogs of macOS, IOS, Linux and Android need a test on real systems with VoiceOver, Orca and TalkBack. Use iphone.nvgt, orca_dialogs.nvgt and phone.nvgt in test/interact for this.
 
 ### get_last_error()
-test/linux/run.sh tests Speech Dispatcher and zenity on Linux, but has to pass there once. It also covers the patch for Prism in vcpkg/ports/ethindp-prism and speaking after Speech Dispatcher was restarted, which could not be tried yet. kdialog was only tested with a replacement.
+test/linux/run.sh tests Speech Dispatcher and zenity on Linux, but has to pass there once. Most of it does since the first run on GitHub. What remains is to see the patch for Prism in vcpkg/ports/ethindp-prism and speaking after Speech Dispatcher was restarted work, above all on Ubuntu 24.04, whose libspeechd needs a workaround. kdialog was only tested with a replacement.
 
 ### nvgt.dll
 The engine can be built as a shared library with a C interface, see library/nvgt_library.h. What remains:
