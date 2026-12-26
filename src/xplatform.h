@@ -51,6 +51,7 @@ std::string platform_get_font(); // Path to a font the platform is known to ship
 #ifdef __APPLE__
 std::string apple_find_font(const std::string& name); // Path to the file of an installed font given its family or full name, or blank if there is none.
 #endif
+std::string get_application_path(const std::string& command); // The path of the program without a symbolic link to it, as its files are next to the real one. Takes the first argument of main(), and is not used on Windows and mobile systems.
 void register_native_tts(); // Actual function exists in either android.cpp, apple.mm, linux.cpp or win.cpp, of which only one will be built.
 #ifndef NVGT_STUB
 std::string get_nvgt_executable_path(); // Without symbolic links, as the includes, stubs and libraries are next to the real file.

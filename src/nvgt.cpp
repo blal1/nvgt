@@ -468,10 +468,12 @@ int main(int argc, char** argv) {
 	AutoPtr<Application> app = new nvgt_application();
 	string executable;
 	try {
-		#if !defined(NVGT_STUB) && !defined(_WIN32) && !defined(NVGT_MOBILE)
-		// Poco takes the directory of the application from the first argument without resolving symbolic links, so if NVGT was started through one such as /usr/bin/nvgt, it wouldn't find its stubs and its configuration.
-		executable = get_nvgt_executable_path();
-		if (argc > 0) argv[0] = executable.data();
+		#if !defined(_WIN32) && !defined(NVGT_MOBILE)
+		// Poco takes the directory of the application from the first argument without resolving symbolic links, so if NVGT or a compiled game was started through one such as /usr/bin/nvgt, it wouldn't find the files next to the real executable.
+		if (argc > 0) {
+			executable = get_application_path(argv[0]);
+			argv[0] = executable.data();
+		}
 		#endif
 		app->init(argc, argv);
 	} catch (Exception &e) {

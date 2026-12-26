@@ -143,6 +143,30 @@ std::string get_data_location() {
 }
 #endif
 
+#if !defined(_WIN32) && !defined(NVGT_MOBILE)
+std::string get_application_path(const std::string& command) {
+	#ifndef NVGT_STUB
+	return get_nvgt_executable_path();
+	#else
+	// Poco would do the same, but without following a link. Links to a directory above are left alone, so that a game which isn't started through a link sees the same path as ever.
+	std::string path = command;
+	Path found;
+	if (command.find('/') == std::string::npos) path = Path::find(Environment::get("PATH", ""), command, found) ? found.makeAbsolute().toString() : "";
+	std::error_code ec;
+	if (path.empty() || !std::filesystem::exists(path, ec)) path = Path::self();
+	if (std::filesystem::is_symlink(path, ec)) {
+		const std::filesystem::path resolved = std::filesystem::canonical(path, ec);
+		if (!ec) path = resolved.string();
+	}
+	#ifdef __APPLE__
+	// The system only sets this variable if it opens the bundle itself, not if the executable within it is started from a terminal or through a link, and the game wouldn't find its code then.
+	if (!Environment::has("MACOS_BUNDLED_APP") && File(Path(path).makeAbsolute().makeParent().makeParent().append("Resources/exec")).exists()) Environment::set("MACOS_BUNDLED_APP", "1");
+	#endif
+	return path;
+	#endif
+}
+#endif
+
 #if defined(__APPLE__) || defined(__ANDROID__)
 // The following code allows nvgt's compiler to open files sent to it from finder or other android apps. SDL handles the needed event for us, so we just need to snatch it from the event queue before our normal cross platform sdl event handling takes over after the nvgt script has begun executing.
 void InputInit(); // Forward declared from input.cpp
