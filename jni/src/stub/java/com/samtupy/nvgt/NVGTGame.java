@@ -7,4 +7,9 @@ public class NVGTGame extends SDLActivity {
 	protected String[] getLibraries() {
 		return new String[] {"SDL3", "game"};
 	}
+	@Override
+	protected void onDestroy() {
+		DialogUtils.closeAll(); // First, as SDL waits for the game to end.
+		super.onDestroy();
+	}
 }

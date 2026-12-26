@@ -687,6 +687,7 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
     @Override
     protected void onDestroy() {
         Log.v(TAG, "onDestroy()");
+        messageboxClose(); // NVGT: otherwise the system removes the dialog without telling us, and the game would wait forever.
 
         if (mHIDDeviceManager != null) {
             HIDDeviceManager.release(mHIDDeviceManager);
@@ -1579,6 +1580,20 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
 
     /** Result of current messagebox. Also used for blocking the calling thread. */
     protected final int[] messageboxSelection = new int[1];
+    // NVGT: the open dialog, only used by the UI thread, and whether it was closed, protected by messageboxSelection.
+    private AlertDialog messageboxDialog = null;
+    private boolean messageboxClosed = false;
+
+    private void messageboxClose() {
+        synchronized (messageboxSelection) {
+            messageboxClosed = true;
+            messageboxSelection.notifyAll();
+        }
+        if (messageboxDialog != null) {
+            messageboxDialog.dismiss();
+            messageboxDialog = null;
+        }
+    }
 
     /**
      * This method is called by SDL using JNI.
@@ -1600,6 +1615,9 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
             final int[] colors) {
 
         messageboxSelection[0] = -1;
+        synchronized (messageboxSelection) {
+            messageboxClosed = false;
+        }
 
         // sanity checks
 
@@ -1623,7 +1641,17 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                messageboxCreateAndShow(args);
+                // NVGT: a dialog can't be shown any more if the activity is going away.
+                if (isFinishing() || isDestroyed()) {
+                    messageboxClose();
+                    return;
+                }
+                try {
+                    messageboxCreateAndShow(args);
+                } catch (RuntimeException ex) {
+                    Log.e(TAG, "Can't show the message box", ex);
+                    messageboxClose();
+                }
             }
         });
 
@@ -1631,7 +1659,7 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
 
         synchronized (messageboxSelection) {
             try {
-                messageboxSelection.wait();
+                while (!messageboxClosed) messageboxSelection.wait();
             } catch (InterruptedException ex) {
                 ex.printStackTrace();
                 return -1;
@@ -1677,10 +1705,8 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
         dialog.setCancelable(false);
         dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
             @Override
-            public void onDismiss(DialogInterface unused) {
-                synchronized (messageboxSelection) {
-                    messageboxSelection.notify();
-                }
+            public void onDismiss(DialogInterface dismissed) {
+                if (messageboxDialog == dismissed) messageboxClose();
             }
         });
 
@@ -1689,6 +1715,7 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
         TextView message = new TextView(this);
         message.setGravity(Gravity.CENTER);
         message.setText(args.getString("message"));
+        if (message.length() == 0) message.setVisibility(View.GONE);
         if (textColor != Color.TRANSPARENT) {
             message.setTextColor(textColor);
         }
@@ -1718,6 +1745,7 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
                 // see SDL_messagebox.h
                 if ((buttonFlags[i] & 0x00000001) != 0) {
                     mapping.put(KeyEvent.KEYCODE_ENTER, button);
+                    if (Build.VERSION.SDK_INT >= 26) button.setFocusedByDefault(true); // NVGT: where a keyboard or switch starts.
                 }
                 if ((buttonFlags[i] & 0x00000002) != 0) {
                     mapping.put(KeyEvent.KEYCODE_ESCAPE, button); /* API 11 */
@@ -1775,6 +1803,9 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
             @Override
             public boolean onKey(DialogInterface d, int keyCode, KeyEvent event) {
                 Button button = mapping.get(keyCode);
+                // NVGT: the enter key presses the button that was chosen with a keyboard, and not always the default one.
+                View focused = dialog.getCurrentFocus();
+                if (keyCode == KeyEvent.KEYCODE_ENTER && focused instanceof Button && focused != button) return false;
                 if (button != null) {
                     if (event.getAction() == KeyEvent.ACTION_UP) {
                         button.performClick();
@@ -1785,6 +1816,7 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
             }
         });
 
+        messageboxDialog = dialog;
         dialog.show();
     }
 

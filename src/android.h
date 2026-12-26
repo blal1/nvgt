@@ -42,6 +42,8 @@ class LocalRef {
 	T ref;
 public:
 	LocalRef(JNIEnv* e, T r) : env(e), ref(r) {}
+	LocalRef(const LocalRef&) = delete;
+	LocalRef& operator=(const LocalRef&) = delete;
 	~LocalRef() {
 		if (ref) env->DeleteLocalRef(ref);
 	}
@@ -54,7 +56,6 @@ class android_tts_engine : public tts_engine_impl {
 	jmethodID constructor, midIsActive, midIsSpeaking, midSpeak, midSilence, midGetVoice, midSetRate, midSetPitch, midSetPan, midSetVolume, midGetVoices, midSetVoice, midGetMaxSpeechInputLength, midGetPitch, midGetPan, midGetRate, midGetVolume;
 	jmethodID midSpeakPcm, midGetPcmSampleRate, midGetPcmAudioFormat, midGetPcmChannelCount;
 	jmethodID midGetVoiceCount, midGetVoiceName, midGetVoiceLanguage, midSetVoiceByIndex, midGetCurrentVoiceIndex;
-	JNIEnv *env;
 	jobject TTSObj;
 	std::string engine_package;
 public:

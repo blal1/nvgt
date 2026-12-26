@@ -62,7 +62,7 @@ public class TTS {
 	public static boolean screenReaderSpeak(String text, boolean interrupt) {
 		Context context = SDL.getContext();
 		AccessibilityManager accessibilityManager = (AccessibilityManager) context.getSystemService(Context.ACCESSIBILITY_SERVICE);
-		if (accessibilityManager == null) return false;
+		if (accessibilityManager == null || !accessibilityManager.isEnabled()) return false; // Nobody would hear it, and the system considers this to be an error.
 		if (interrupt) accessibilityManager.interrupt();
 		AccessibilityEvent e = new AccessibilityEvent();
 		e.setEventType(AccessibilityEvent.TYPE_ANNOUNCEMENT);
@@ -77,7 +77,7 @@ public class TTS {
 	public static boolean screenReaderSilence() {
 		Context context = SDL.getContext();
 		AccessibilityManager accessibilityManager = (AccessibilityManager) context.getSystemService(Context.ACCESSIBILITY_SERVICE);
-		if (accessibilityManager == null) return false;
+		if (accessibilityManager == null || !accessibilityManager.isEnabled()) return false;
 		accessibilityManager.interrupt();
 		return true;
 	}

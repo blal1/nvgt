@@ -16,14 +16,15 @@
 #include "UI.h"
 #include <jni.h>
 #include <time.h>
+#include <algorithm>
+#include <list>
+#include <mutex>
 #include <Poco/Exception.h>
 #include <Poco/File.h>
 #include <Poco/Format.h>
 #include <SDL3/SDL.h>
 #include <stdexcept>
 #include <memory>
-
-// Define global error variable so linker can find it
 
 static jclass g_tts_class = nullptr;
 static jclass g_dialog_utils_class = nullptr;
@@ -34,19 +35,79 @@ static jmethodID g_mid_screen_reader_silence = nullptr;
 static jmethodID g_mid_tts_get_engine_packages = nullptr;
 static jmethodID g_mid_get_exception_info = nullptr;
 
+// Java must not be called while an exception is pending, that would end the program. Use this where a failure needs no details.
+static bool clear_jni_exception(JNIEnv* env) {
+	if (!env->ExceptionCheck()) return false;
+	env->ExceptionDescribe(); // Writes it to the log of the system.
+	env->ExceptionClear();
+	return true;
+}
+
+// The UTF-8 functions of JNI use a variant of UTF-8, and rely on the text being valid.
+static jstring to_jstring(JNIEnv* env, const std::string& text) {
+	std::vector<jchar> result;
+	result.reserve(text.size());
+	const char* pos = text.c_str();
+	size_t remaining = text.size();
+	while (remaining > 0) {
+		const Uint32 c = SDL_StepUTF8(&pos, &remaining);
+		if (c == 0) break;
+		if (c < 0x10000) result.push_back(jchar(c));
+		else {
+			result.push_back(jchar(0xd800 + ((c - 0x10000) >> 10)));
+			result.push_back(jchar(0xdc00 + ((c - 0x10000) & 0x3ff)));
+		}
+	}
+	static const jchar empty = 0;
+	return env->NewString(result.empty() ? &empty : result.data(), jsize(result.size()));
+}
+static std::string from_jstring(JNIEnv* env, jstring text) {
+	if (!text) return "";
+	const jsize length = env->GetStringLength(text);
+	const jchar* chars = env->GetStringChars(text, nullptr);
+	if (!chars) {
+		clear_jni_exception(env);
+		return "";
+	}
+	std::string result;
+	result.reserve(length);
+	for (jsize i = 0; i < length; i++) {
+		Uint32 c = chars[i];
+		if (c >= 0xd800 && c < 0xdc00 && i + 1 < length && chars[i + 1] >= 0xdc00 && chars[i + 1] < 0xe000) c = 0x10000 + ((c - 0xd800) << 10) + (chars[++i] - 0xdc00);
+		char buffer[4];
+		result.append(buffer, SDL_UCS4ToUTF8(c, buffer) - buffer);
+	}
+	env->ReleaseStringChars(text, chars);
+	return result;
+}
+
+static jclass find_class(JNIEnv* env, const char* name) {
+	LocalRef<jclass> result(env, env->FindClass(name));
+	if (result) return (jclass)env->NewGlobalRef(result);
+	env->ExceptionClear();
+	// In a thread that Java didn't start, such as those of scripts, only the classes of the system are found. The class loader of the activity knows ours.
+	LocalRef<jobject> activity(env, (jobject)SDL_GetAndroidActivity());
+	if (!activity) return nullptr;
+	LocalRef<jclass> activity_class(env, env->GetObjectClass(activity)), class_class(env, env->FindClass("java/lang/Class")), loader_class(env, env->FindClass("java/lang/ClassLoader"));
+	LocalRef<jobject> loader(env, env->CallObjectMethod(activity_class, env->GetMethodID(class_class, "getClassLoader", "()Ljava/lang/ClassLoader;")));
+	if (clear_jni_exception(env) || !loader) return nullptr;
+	std::string dotted(name);
+	std::replace(dotted.begin(), dotted.end(), '/', '.');
+	LocalRef<jstring> jname(env, to_jstring(env, dotted));
+	LocalRef<jclass> loaded(env, (jclass)env->CallObjectMethod(loader, env->GetMethodID(loader_class, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;"), jname.get()));
+	return clear_jni_exception(env) || !loaded ? nullptr : (jclass)env->NewGlobalRef(loaded);
+}
+
 void android_setup_jni() {
-	if (g_tts_class && g_dialog_utils_class) return;
+	static std::mutex mutex;
+	std::lock_guard<std::mutex> lock(mutex);
+	if (g_mid_get_exception_info) return;
 	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
 	if (!env) throw Poco::Exception("cannot retrieve JNI environment");
-	
-	g_tts_class = env->FindClass("com/samtupy/nvgt/TTS");
+	if (!g_tts_class) g_tts_class = find_class(env, "com/samtupy/nvgt/TTS");
 	if (!g_tts_class) throw Poco::Exception("cannot find TTS class");
-	g_tts_class = (jclass)env->NewGlobalRef(g_tts_class);
-	
-	g_dialog_utils_class = env->FindClass("com/samtupy/nvgt/DialogUtils");
+	if (!g_dialog_utils_class) g_dialog_utils_class = find_class(env, "com/samtupy/nvgt/DialogUtils");
 	if (!g_dialog_utils_class) throw Poco::Exception("cannot find DialogUtils class");
-	g_dialog_utils_class = (jclass)env->NewGlobalRef(g_dialog_utils_class);
-
 	g_mid_is_screen_reader_active = env->GetStaticMethodID(g_tts_class, "isScreenReaderActive", "()Z");
 	g_mid_screen_reader_detect = env->GetStaticMethodID(g_tts_class, "screenReaderDetect", "()Ljava/lang/String;");
 	g_mid_screen_reader_speak = env->GetStaticMethodID(g_tts_class, "screenReaderSpeak", "(Ljava/lang/String;Z)Z");
@@ -63,14 +124,9 @@ std::string get_java_exception_details(JNIEnv* env, jthrowable ex) {
 			return "CRITICAL: Unable to setup JNI to print exception.";
 		}
 	}
-	jstring jdetails = (jstring)env->CallStaticObjectMethod(g_dialog_utils_class, g_mid_get_exception_info, ex);
-	if (!jdetails) return "Unknown Java Exception (null details)";
-	
-	const char* utf = env->GetStringUTFChars(jdetails, nullptr);
-	if (!utf) return "Unknown Java Exception (utf error)";
-	std::string details(utf);
-	env->ReleaseStringUTFChars(jdetails, utf);
-	return details;
+	LocalRef<jstring> details(env, (jstring)env->CallStaticObjectMethod(g_dialog_utils_class, g_mid_get_exception_info, ex));
+	if (clear_jni_exception(env) || !details) return "Unknown Java Exception (null details)";
+	return from_jstring(env, details);
 }
 
 void check_jni_exception(JNIEnv* env, const std::string& context) {
@@ -82,49 +138,33 @@ void check_jni_exception(JNIEnv* env, const std::string& context) {
 	}
 }
 
-// Utility function to convert jstring to std::string
-// Removes duplicated code across many functions
-inline std::string from_jstring(JNIEnv* env, jstring jstr) {
-	if (!jstr) return "";
-	const char* utf = env->GetStringUTFChars(jstr, nullptr);
-	if (!utf) {
-		// If we can't get chars, clear exception if any and return empty
-		if (env->ExceptionCheck()) env->ExceptionClear();
-		return "";
-	}
-	std::string result(utf);
-	env->ReleaseStringUTFChars(jstr, utf);
-	return result;
-}
-
 bool android_is_screen_reader_active() {
 	android_setup_jni();
 	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
-	return env->CallStaticBooleanMethod(g_tts_class, g_mid_is_screen_reader_active);
+	const bool result = env->CallStaticBooleanMethod(g_tts_class, g_mid_is_screen_reader_active);
+	return !clear_jni_exception(env) && result;
 }
 
 std::string android_screen_reader_detect() {
 	android_setup_jni();
 	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
-	jstring jreader = (jstring)env->CallStaticObjectMethod(g_tts_class, g_mid_screen_reader_detect);
-	std::string result = from_jstring(env, jreader);
-	if (jreader) env->DeleteLocalRef(jreader);
-	return result;
+	LocalRef<jstring> reader(env, (jstring)env->CallStaticObjectMethod(g_tts_class, g_mid_screen_reader_detect));
+	return clear_jni_exception(env) ? "" : from_jstring(env, reader);
 }
 
 bool android_screen_reader_speak(const std::string& text, bool interrupt) {
 	android_setup_jni();
 	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
-	jstring jtext = env->NewStringUTF(text.c_str());
-	bool result = env->CallStaticBooleanMethod(g_tts_class, g_mid_screen_reader_speak, jtext, interrupt);
-	env->DeleteLocalRef(jtext);
-	return result;
+	LocalRef<jstring> jtext(env, to_jstring(env, text));
+	const bool result = env->CallStaticBooleanMethod(g_tts_class, g_mid_screen_reader_speak, jtext.get(), interrupt ? JNI_TRUE : JNI_FALSE);
+	return !clear_jni_exception(env) && result;
 }
 
 bool android_screen_reader_silence() {
 	android_setup_jni();
 	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
-	return env->CallStaticBooleanMethod(g_tts_class, g_mid_screen_reader_silence);
+	const bool result = env->CallStaticBooleanMethod(g_tts_class, g_mid_screen_reader_silence);
+	return !clear_jni_exception(env) && result;
 }
 
 std::string android_button_name(const std::string& name) {
@@ -134,7 +174,7 @@ std::string android_button_name(const std::string& name) {
 		jmethodID mid = env->GetStaticMethodID(g_dialog_utils_class, "getButtonName", "(Landroid/app/Activity;Ljava/lang/String;)Ljava/lang/String;");
 		check_jni_exception(env, "GetStaticMethodID getButtonName");
 		LocalRef<jobject> activity(env, (jobject)SDL_GetAndroidActivity());
-		LocalRef<jstring> jname(env, env->NewStringUTF(name.c_str()));
+		LocalRef<jstring> jname(env, to_jstring(env, name));
 		LocalRef<jstring> jresult(env, static_cast<jstring>(env->CallStaticObjectMethod(g_dialog_utils_class, mid, activity.get(), jname.get())));
 		check_jni_exception(env, "CallStaticObjectMethod getButtonName");
 		return from_jstring(env, jresult.get());
@@ -143,55 +183,41 @@ std::string android_button_name(const std::string& name) {
 	}
 }
 
+// Shows a dialog of DialogUtils, all of which take an activity and strings, and waits for its result. Returns false if there is none.
+static bool show_dialog(const char* method, const std::vector<std::string>& strings, std::string& result) {
+	try {
+		android_setup_jni();
+		JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
+		std::string signature = "(Landroid/app/Activity;";
+		for (size_t i = 0; i < strings.size(); i++) signature += "Ljava/lang/String;";
+		jmethodID mid = env->GetStaticMethodID(g_dialog_utils_class, method, (signature + ")Ljava/lang/String;").c_str());
+		check_jni_exception(env, std::string("GetStaticMethodID ") + method);
+		LocalRef<jobject> activity(env, (jobject)SDL_GetAndroidActivity());
+		std::list<LocalRef<jstring>> texts;
+		std::vector<jvalue> args(strings.size() + 1);
+		args[0].l = activity;
+		for (size_t i = 0; i < strings.size(); i++) args[i + 1].l = texts.emplace_back(env, to_jstring(env, strings[i]));
+		LocalRef<jstring> jresult(env, (jstring)env->CallStaticObjectMethodA(g_dialog_utils_class, mid, args.data()));
+		check_jni_exception(env, std::string("CallStaticObjectMethod ") + method);
+		result = from_jstring(env, jresult);
+		if (!jresult) set_last_error(LAST_ERROR_CANCELED, "the user canceled the dialog");
+		return jresult;
+	} catch (Poco::Exception& e) {
+		set_last_error(LAST_ERROR_UNKNOWN, "the dialog: " + e.displayText());
+	} catch (std::exception& e) {
+		set_last_error(LAST_ERROR_UNKNOWN, std::string("the dialog: ") + e.what());
+	}
+	return false;
+}
+
 std::string android_input_box(const std::string& title, const std::string& text, const std::string& default_value, const std::string& ok_button, const std::string& cancel_button) {
-	android_setup_jni();
-	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
-	
-	jmethodID mid = env->GetStaticMethodID(g_dialog_utils_class, "inputBoxSync", "(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
-	if (!mid) {
-		check_jni_exception(env, "GetStaticMethodID inputBoxSync");
-		throw JNIException("Unable to find inputBoxSync method");
-	}
-
-	LocalRef<jobject> activity(env, (jobject)SDL_GetAndroidActivity());
-	LocalRef<jstring> caption(env, env->NewStringUTF(title.c_str()));
-	LocalRef<jstring> prompt(env, env->NewStringUTF(text.c_str()));
-	LocalRef<jstring> default_text(env, env->NewStringUTF(default_value.c_str()));
-	LocalRef<jstring> ok(env, env->NewStringUTF(ok_button.c_str()));
-	LocalRef<jstring> cancel(env, env->NewStringUTF(cancel_button.c_str()));
-
-	LocalRef<jstring> jresult(env, static_cast<jstring>(env->CallStaticObjectMethod(g_dialog_utils_class, mid, activity.get(), caption.get(), prompt.get(), default_text.get(), ok.get(), cancel.get())));
-	check_jni_exception(env, "CallStaticObjectMethod inputBoxSync");
-	
-	std::string result = from_jstring(env, jresult.get());
-	
-	// FIX: Check for UTF-8 encoded 'ÿ' (\xC3\xBF) which is returned on cancel
-	if (result == "\xC3\xBF") {
-		set_last_error(LAST_ERROR_CANCELED, "the user canceled the dialog");
-		return "";
-	}
-	return result;
+	std::string result;
+	return show_dialog("inputBox", {title, text, default_value, ok_button, cancel_button}, result) ? result : "";
 }
 
 bool android_info_box(const std::string& title, const std::string& text, const std::string& value, const std::string& close_button) {
-	android_setup_jni();
-	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
-
-	jmethodID mid = env->GetStaticMethodID(g_dialog_utils_class, "infoBoxSync", "(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
-	if (!mid) {
-		check_jni_exception(env, "GetStaticMethodID infoBoxSync");
-		throw JNIException("Unable to find infoBoxSync method");
-	}
-
-	LocalRef<jobject> activity(env, (jobject)SDL_GetAndroidActivity());
-	LocalRef<jstring> caption(env, env->NewStringUTF(title.c_str()));
-	LocalRef<jstring> prompt(env, env->NewStringUTF(text.c_str()));
-	LocalRef<jstring> info(env, env->NewStringUTF(value.c_str()));
-	LocalRef<jstring> close(env, env->NewStringUTF(close_button.c_str()));
-
-	env->CallStaticVoidMethod(g_dialog_utils_class, mid, activity.get(), caption.get(), prompt.get(), info.get(), close.get());
-	check_jni_exception(env, "CallStaticVoidMethod infoBoxSync");
-	return true;
+	std::string result;
+	return show_dialog("infoBox", {title, text, value, close_button}, result);
 }
 
 bool android_is_window_active() {
@@ -225,7 +251,7 @@ std::string android_get_device_id() {
 	check_jni_exception(env, "GetStaticMethodID Settings.Secure.getString");
 	LocalRef<jobject> resolver(env, env->CallObjectMethod(activity.get(), get_resolver));
 	check_jni_exception(env, "CallObjectMethod getContentResolver");
-	LocalRef<jstring> name(env, env->NewStringUTF("android_id"));
+	LocalRef<jstring> name(env, to_jstring(env, "android_id"));
 	LocalRef<jstring> id(env, (jstring)env->CallStaticObjectMethod(settings_class.get(), get_string, resolver.get(), name.get()));
 	check_jni_exception(env, "CallStaticObjectMethod Settings.Secure.getString");
 	return from_jstring(env, id.get());
@@ -282,16 +308,14 @@ void register_native_tts() {
 }
 
 android_tts_engine::android_tts_engine(const std::string& enginePkg) : tts_engine_impl(enginePkg.empty()? "Android" : enginePkg), engine_package(enginePkg) {
-	env = (JNIEnv *)SDL_GetAndroidJNIEnv();
-	if (!env) throw std::runtime_error("Cannot retrieve JNI environment");
-	TTSClass = env->FindClass("com/samtupy/nvgt/TTS");
-	if (!TTSClass) throw std::runtime_error("Cannot find NVGT TTS class!");
+	android_setup_jni();
+	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
+	TTSClass = g_tts_class;
 	constructor = env->GetMethodID(TTSClass, "<init>", "(Ljava/lang/String;)V");
-	if (!constructor) throw std::runtime_error("Cannot find NVGT TTS constructor!");
-	jstring jengine = engine_package.empty()? nullptr : env->NewStringUTF(engine_package.c_str());
-	TTSObj = env->NewObject(TTSClass, constructor, jengine);
-	if (jengine) env->DeleteLocalRef(jengine);
-	if (!TTSObj) throw std::runtime_error("Can't instantiate TTS object!");
+	if (clear_jni_exception(env) || !constructor) throw std::runtime_error("Cannot find NVGT TTS constructor!");
+	LocalRef<jstring> jengine(env, engine_package.empty() ? nullptr : to_jstring(env, engine_package));
+	LocalRef<jobject> object(env, env->NewObject(TTSClass, constructor, jengine.get()));
+	if (clear_jni_exception(env) || !object) throw std::runtime_error("Can't instantiate TTS object!");
 	midIsActive = env->GetMethodID(TTSClass, "isActive", "()Z");
 	midIsSpeaking = env->GetMethodID(TTSClass, "isSpeaking", "()Z");
 	midSpeak = env->GetMethodID(TTSClass, "speak", "(Ljava/lang/String;Z)Z");
@@ -317,63 +341,74 @@ android_tts_engine::android_tts_engine(const std::string& enginePkg) : tts_engin
 	midGetVoiceLanguage = env->GetMethodID(TTSClass, "getVoiceLanguage", "(I)Ljava/lang/String;");
 	midSetVoiceByIndex = env->GetMethodID(TTSClass, "setVoiceByIndex", "(I)Z");
 	midGetCurrentVoiceIndex = env->GetMethodID(TTSClass, "getCurrentVoiceIndex", "()I");
-	if (!midIsActive || !midIsSpeaking || !midSpeak || !midSilence || !midGetVoice || !midSetRate || !midSetPitch || !midSetPan || !midSetVolume || !midGetVoices || !midSetVoice || !midGetMaxSpeechInputLength || !midGetPitch || !midGetPan || !midGetRate || !midGetVolume || !midSpeakPcm || !midGetPcmSampleRate || !midGetPcmAudioFormat || !midGetPcmChannelCount || !midGetVoiceCount || !midGetVoiceName || !midGetVoiceLanguage || !midSetVoiceByIndex || !midGetCurrentVoiceIndex) throw std::runtime_error("One or more methods on the TTS class could not be retrieved from JNI!");
-	if (!env->CallBooleanMethod(TTSObj, midIsActive)) throw std::runtime_error("TTS engine could not be initialized!");
+	if (clear_jni_exception(env) || !midIsActive || !midIsSpeaking || !midSpeak || !midSilence || !midGetVoice || !midSetRate || !midSetPitch || !midSetPan || !midSetVolume || !midGetVoices || !midSetVoice || !midGetMaxSpeechInputLength || !midGetPitch || !midGetPan || !midGetRate || !midGetVolume || !midSpeakPcm || !midGetPcmSampleRate || !midGetPcmAudioFormat || !midGetPcmChannelCount || !midGetVoiceCount || !midGetVoiceName || !midGetVoiceLanguage || !midSetVoiceByIndex || !midGetCurrentVoiceIndex) throw std::runtime_error("One or more methods on the TTS class could not be retrieved from JNI!");
+	if (!env->CallBooleanMethod(object, midIsActive)) throw std::runtime_error("TTS engine could not be initialized!");
+	TTSObj = env->NewGlobalRef(object); // The voice may be used and destroyed by other threads than this one.
 }
 
 android_tts_engine::~android_tts_engine() {
-	if (env && TTSObj) {
-		env->DeleteLocalRef(TTSObj);
-		TTSObj = nullptr;
-	}
+	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
+	if (env && TTSObj) env->DeleteGlobalRef(TTSObj);
 }
 
-bool android_tts_engine::is_available() { return env && TTSObj && env->CallBooleanMethod(TTSObj, midIsActive); }
+bool android_tts_engine::is_available() {
+	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
+	return env && TTSObj && env->CallBooleanMethod(TTSObj, midIsActive);
+}
 tts_pcm_generation_state android_tts_engine::get_pcm_generation_state() { return PCM_SUPPORTED; }
 
 bool android_tts_engine::speak(const std::string &text, bool interrupt, bool blocking) {
+	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
 	if (!env || !TTSObj || text.empty()) return false;
-	jstring jtext = env->NewStringUTF(text.c_str());
-	bool result = env->CallBooleanMethod(TTSObj, midSpeak, jtext, interrupt ? JNI_TRUE : JNI_FALSE);
-	env->DeleteLocalRef(jtext);
+	LocalRef<jstring> jtext(env, to_jstring(env, text));
+	bool result = env->CallBooleanMethod(TTSObj, midSpeak, jtext.get(), interrupt ? JNI_TRUE : JNI_FALSE);
+	if (clear_jni_exception(env)) return false;
 	if (blocking) while (is_speaking()) wait(10);
 	return result;
 }
 
 bool android_tts_engine::is_speaking() {
+	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
 	if (!env || !TTSObj) return false;
 	return env->CallBooleanMethod(TTSObj, midIsSpeaking) == JNI_TRUE;
 }
 
 bool android_tts_engine::stop() {
+	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
 	if (!env || !TTSObj) return false;
 	return env->CallBooleanMethod(TTSObj, midSilence);
 }
 
 float android_tts_engine::get_rate() {
+	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
 	if (!env || !TTSObj) return 1;
 	return env->CallFloatMethod(TTSObj, midGetRate);
 }
 
 float android_tts_engine::get_pitch() {
+	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
 	if (!env || !TTSObj) return 1;
 	return env->CallFloatMethod(TTSObj, midGetPitch);
 }
 
 float android_tts_engine::get_volume() {
+	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
 	if (!env || !TTSObj) return 0;
 	return env->CallFloatMethod(TTSObj, midGetVolume);
 }
 
 void android_tts_engine::set_rate(float rate) {
+	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
 	if (env && TTSObj) env->CallBooleanMethod(TTSObj, midSetRate, rate);
 }
 
 void android_tts_engine::set_pitch(float pitch) {
+	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
 	if (env && TTSObj) env->CallBooleanMethod(TTSObj, midSetPitch, pitch);
 }
 
 void android_tts_engine::set_volume(float volume) {
+	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
 	if (env && TTSObj) env->CallVoidMethod(TTSObj, midSetVolume, volume);
 }
 
@@ -382,45 +417,45 @@ bool android_tts_engine::get_pitch_range(float& minimum, float& midpoint, float&
 bool android_tts_engine::get_volume_range(float& minimum, float& midpoint, float& maximum) { minimum = 0; midpoint = 0.5; maximum = 1; return true; }
 
 int android_tts_engine::get_voice_count() {
+	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
 	if (!env || !TTSObj) return 0;
 	return env->CallIntMethod(TTSObj, midGetVoiceCount);
 }
 
 std::string android_tts_engine::get_voice_name(int index) {
+	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
 	if (!env || !TTSObj) return "";
-	jstring jvoiceName = (jstring)env->CallObjectMethod(TTSObj, midGetVoiceName, index);
-	std::string result = from_jstring(env, jvoiceName);
-	if (jvoiceName) env->DeleteLocalRef(jvoiceName);
-	return result;
+	LocalRef<jstring> result(env, (jstring)env->CallObjectMethod(TTSObj, midGetVoiceName, index));
+	return clear_jni_exception(env) ? "" : from_jstring(env, result);
 }
 
 std::string android_tts_engine::get_voice_language(int index) {
+	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
 	if (!env || !TTSObj) return "";
-	jstring jlang = (jstring)env->CallObjectMethod(TTSObj, midGetVoiceLanguage, index);
-	std::string result = from_jstring(env, jlang);
-	if (jlang) env->DeleteLocalRef(jlang);
-	return result;
+	LocalRef<jstring> result(env, (jstring)env->CallObjectMethod(TTSObj, midGetVoiceLanguage, index));
+	return clear_jni_exception(env) ? "" : from_jstring(env, result);
 }
 
 bool android_tts_engine::set_voice(int voice) {
+	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
 	if (!env || !TTSObj) return false;
 	bool result = env->CallBooleanMethod(TTSObj, midSetVoiceByIndex, voice);
-	return result;
+	return !clear_jni_exception(env) && result;
 }
 
 int android_tts_engine::get_current_voice() {
+	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
 	if (!env || !TTSObj) return -1;
 	return env->CallIntMethod(TTSObj, midGetCurrentVoiceIndex);
 }
 
 tts_audio_data* android_tts_engine::speak_to_pcm(const std::string &text) {
+	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
 	if (!env || !TTSObj || text.empty()) return nullptr;
 
-	jstring jtext = env->NewStringUTF(text.c_str());
-	jbyteArray jpcmData = (jbyteArray)env->CallObjectMethod(TTSObj, midSpeakPcm, jtext);
-	env->DeleteLocalRef(jtext);
-
-	if (!jpcmData) return nullptr;
+	LocalRef<jstring> jtext(env, to_jstring(env, text));
+	jbyteArray jpcmData = (jbyteArray)env->CallObjectMethod(TTSObj, midSpeakPcm, jtext.get());
+	if (clear_jni_exception(env) || !jpcmData) return nullptr;
 
 	// Get audio format information
 	int pcmSampleRate = env->CallIntMethod(TTSObj, midGetPcmSampleRate);
@@ -432,6 +467,7 @@ tts_audio_data* android_tts_engine::speak_to_pcm(const std::string &text) {
 	jbyte* pcmBytes = env->GetByteArrayElements(jpcmData, NULL);
 
 	if (!pcmBytes || dataSize <= 0) {
+		if (pcmBytes) env->ReleaseByteArrayElements(jpcmData, pcmBytes, JNI_ABORT);
 		env->DeleteLocalRef(jpcmData);
 		return nullptr;
 	}
@@ -455,6 +491,7 @@ tts_audio_data* android_tts_engine::speak_to_pcm(const std::string &text) {
 
 void android_tts_engine::free_pcm(tts_audio_data* data) {
 	if (!data || !data->context) return;
+	JNIEnv* env = (JNIEnv*)SDL_GetAndroidJNIEnv();
 	env->ReleaseByteArrayElements((jbyteArray)data->context, (jbyte*)data->data, 0);
 	data->data = nullptr;
 	env->DeleteGlobalRef((jbyteArray)data->context);

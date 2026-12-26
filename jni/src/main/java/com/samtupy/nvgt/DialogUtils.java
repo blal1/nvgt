@@ -4,9 +4,17 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.graphics.Typeface;
-import android.text.method.ScrollingMovementMethod;
-import android.view.ViewGroup;
-import android.widget.*;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.io.StringWriter;
@@ -31,88 +39,102 @@ public final class DialogUtils {
 		return "";
 	}
 
-	public static CompletableFuture<String> inputBox(Activity activity, String caption, String prompt, String defaultText, String okButton, String cancelButton) {
+	private interface DialogCreator {
+		AlertDialog create(CompletableFuture<String> result);
+	}
+	private static final Map<AlertDialog, CompletableFuture<String>> openDialogs = new HashMap<>(); // Only used by the UI thread.
+
+	// Shows a dialog and blocks the calling thread, which is that of the game, until it is closed. The result is null if the dialog went away without giving one.
+	private static String showAndWait(Activity activity, DialogCreator creator) throws Exception {
 		Objects.requireNonNull(activity, "activity");
-		Objects.requireNonNull(caption, "caption");
-		Objects.requireNonNull(prompt, "prompt");
-		final String initial = defaultText != null ? defaultText : "";
 		final CompletableFuture<String> result = new CompletableFuture<>();
 		activity.runOnUiThread(() -> {
-			EditText edit = new EditText(activity);
-			edit.setSingleLine(true);
-			edit.setText(initial);
-			edit.setSelection(initial.length());
-			new AlertDialog.Builder(activity)
-				.setTitle(caption)
-				.setMessage(prompt)
-				.setView(edit)
-				.setCancelable(true)
-				.setPositiveButton(okButton, (dlg, which) ->
-					result.complete(edit.getText().toString())
-				)
-				.setNegativeButton(cancelButton, (dlg, which) ->
-					result.complete("\u00FF")
-				)
-				.setOnCancelListener(dlg ->
-					result.complete("\u00FF")
-				)
-				.show();
+			try {
+				if (activity.isFinishing() || activity.isDestroyed()) throw new IllegalStateException("the activity is closing");
+				final AlertDialog dialog = creator.create(result);
+				dialog.setCanceledOnTouchOutside(false); // A stray finger must not lose what was typed. The back button still works.
+				dialog.setOnDismissListener(d -> {
+					openDialogs.remove(dialog);
+					result.complete(null);
+				});
+				dialog.show();
+				openDialogs.put(dialog, result);
+			} catch (Exception e) {
+				result.completeExceptionally(e);
+			}
 		});
-		return result;
+		return result.get();
 	}
 
+	// To be called when the activity is destroyed. The system then removes its dialogs without telling them, and the game would wait forever.
+	public static void closeAll() {
+		for (Map.Entry<AlertDialog, CompletableFuture<String>> entry : new ArrayList<>(openDialogs.entrySet())) {
+			entry.getValue().complete(null);
+			entry.getKey().dismiss();
+		}
+		openDialogs.clear();
+	}
 
-/**
-	 * Displays a modal information dialog with title, prompt, and multi-line text.
-	 * Resolves when the user taps the close button.
-	 */
+	// Returns null if the user cancels.
+	public static String inputBox(Activity activity, String caption, String prompt, String defaultText, String okButton, String cancelButton) throws Exception {
+		return showAndWait(activity, result -> {
+			final EditText edit = new EditText(activity);
+			edit.setId(View.generateViewId());
+			edit.setSingleLine(true);
+			edit.setImeOptions(EditorInfo.IME_ACTION_DONE);
+			edit.setText(defaultText);
+			edit.setSelection(edit.length());
+			final AlertDialog dialog = new AlertDialog.Builder(activity)
+				.setTitle(caption)
+				.setMessage(prompt.isEmpty() ? null : prompt)
+				.setView(edit)
+				.setPositiveButton(okButton, (dlg, which) -> result.complete(edit.getText().toString()))
+				.setNegativeButton(cancelButton, null)
+				.create();
+			// The key that finishes typing presses OK, as on a computer.
+			edit.setOnEditorActionListener((view, action, event) -> {
+				if (action != EditorInfo.IME_ACTION_DONE && (event == null || event.getAction() != KeyEvent.ACTION_DOWN)) return false;
+				dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+				return true;
+			});
+			dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+			dialog.create(); // The view of the message only exists from here on.
+			// Without this, a screen reader only says that there is a text field.
+			TextView message = dialog.findViewById(android.R.id.message);
+			if (message != null && !prompt.isEmpty()) message.setLabelFor(edit.getId());
+			else edit.setHint(caption);
+			edit.requestFocus();
+			return dialog;
+		});
+	}
 
-	public static CompletableFuture<Void> infoBox(Activity activity, String caption, String prompt, String text, String closeButton) {
-		Objects.requireNonNull(activity, "activity");
-		Objects.requireNonNull(caption, "caption");
-		Objects.requireNonNull(prompt, "prompt");
-		Objects.requireNonNull(text, "text");
-		final CompletableFuture<Void> done = new CompletableFuture<>();
-		activity.runOnUiThread(() -> {
+	// Shows a text that can be scrolled, selected and copied. Returns an empty string.
+	public static String infoBox(Activity activity, String caption, String prompt, String text, String closeButton) throws Exception {
+		showAndWait(activity, result -> {
+			// Everything scrolls together, so that a long prompt can't push the text away.
 			LinearLayout container = new LinearLayout(activity);
 			container.setOrientation(LinearLayout.VERTICAL);
 			int padding = (int)(16 * activity.getResources().getDisplayMetrics().density);
 			container.setPadding(padding, padding, padding, padding);
-			TextView lbl = new TextView(activity);
-			lbl.setText(prompt);
-			lbl.setTypeface(Typeface.DEFAULT_BOLD);
-			container.addView(lbl, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+			if (!prompt.isEmpty()) {
+				TextView label = new TextView(activity);
+				label.setText(prompt);
+				label.setTypeface(Typeface.DEFAULT_BOLD);
+				container.addView(label);
+			}
+			TextView content = new TextView(activity);
+			content.setText(text);
+			content.setTextIsSelectable(true);
+			container.addView(content);
 			ScrollView scroller = new ScrollView(activity);
-			TextView tv = new TextView(activity);
-			tv.setText(text);
-			tv.setMovementMethod(new ScrollingMovementMethod());
-			scroller.addView(tv, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-			container.addView(scroller, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.0f));
-			new AlertDialog.Builder(activity)
+			scroller.addView(container);
+			return new AlertDialog.Builder(activity)
 				.setTitle(caption)
-				.setView(container)
-				.setCancelable(true)
-				.setPositiveButton(closeButton, (dlg, which) -> {
-					done.complete(null);
-				})
-				.setOnCancelListener(dlg -> done.complete(null))
-				.show();
+				.setView(scroller)
+				.setPositiveButton(closeButton, null)
+				.create();
 		});
-		return done;
-	}
-
-	public static String inputBoxSync(Activity activity, String caption, String prompt, String defaultText, String okButton, String cancelButton) {
-		try {
-			return inputBox(activity, caption, prompt, defaultText, okButton, cancelButton).get();
-		} catch (Exception e) {
-			return "\u00FF";
-		}
-	}
-
-	public static void infoBoxSync(Activity activity, String caption, String prompt, String text, String closeButton) {
-		try {
-			infoBox(activity, caption, prompt, text, closeButton).get();
-		} catch (Exception ignored) { }
+		return "";
 	}
 
 	public static boolean isWindowActive(Activity activity) {
