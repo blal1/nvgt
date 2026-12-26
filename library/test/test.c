@@ -751,7 +751,7 @@ static void test_audio(const char* root) {
 	/* The others are left for nvgt_engine_destroy. */
 }
 
-static nvgt_result thread_results[8];
+static nvgt_result thread_results[9];
 static int thread_exit_code;
 #ifdef _WIN32
 static DWORD WINAPI other_thread(void* unused) {
@@ -772,19 +772,30 @@ static void* other_thread(void* unused) {
 	thread_results[4] = nvgt_engine_destroy(engine);
 	thread_results[5] = nvgt_script_run(script, NULL, 0, NULL);
 	thread_results[6] = nvgt_script_call(script, "add", args, 1, &r); /* Default arguments have to be compiled. */
+	for (i = 0; i < 500; i++) if (nvgt_script_call(script, "add", args, 1, &r) != NVGT_OK) thread_results[8] = NVGT_ERROR_UNKNOWN; /* While other threads compile as well. */
 	return 0;
+}
+static void compile_beside_threads(void) {
+	nvgt_script* s;
+	int i, failed = 0;
+	for (i = 0; i < 200; i++) {
+		if (nvgt_script_load_string(engine, "beside.nvgt", "void a() {} int b() { a(); return 1; } int c() { a(); return b(); }", SIZE_MAX, &s) != NVGT_OK || nvgt_script_release(s) != NVGT_OK) failed++;
+	}
+	CHECK(!failed);
 }
 static void test_threads(void) {
 #ifdef _WIN32
 	HANDLE threads[4];
 	int i;
 	for (i = 0; i < 4; i++) threads[i] = CreateThread(NULL, 0, other_thread, NULL, 0, NULL);
+	compile_beside_threads();
 	WaitForMultipleObjects(4, threads, TRUE, INFINITE);
 	for (i = 0; i < 4; i++) CloseHandle(threads[i]);
 #else
 	pthread_t threads[4];
 	int i;
 	for (i = 0; i < 4; i++) pthread_create(&threads[i], NULL, other_thread, NULL);
+	compile_beside_threads();
 	for (i = 0; i < 4; i++) pthread_join(threads[i], NULL);
 #endif
 	CHECK(thread_results[0] == NVGT_OK);
@@ -792,7 +803,7 @@ static void test_threads(void) {
 	CHECK(thread_results[2] == NVGT_ERROR_EXITED && thread_exit_code == 55);
 	CHECK(thread_results[3] == NVGT_OK);
 	CHECK(thread_results[4] == NVGT_ERROR_INVALID_STATE && thread_results[5] == NVGT_ERROR_INVALID_STATE);
-	CHECK(thread_results[6] == NVGT_OK);
+	CHECK(thread_results[6] == NVGT_OK && thread_results[8] == NVGT_OK);
 }
 
 int main(int argc, char** argv) {

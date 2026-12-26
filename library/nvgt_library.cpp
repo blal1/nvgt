@@ -322,8 +322,17 @@ public:
 	asIScriptContext* operator->() const { return ctx; }
 	asIScriptContext* get() const { return ctx; }
 };
-struct function_release { void operator()(asIScriptFunction* f) const { f->Release(); } };
+struct function_release {
+	void operator()(asIScriptFunction* f) const {
+		std::lock_guard<std::recursive_mutex> l(g_build_mutex); // AngelScript gives the ID of a function that no longer exists to the next one, without any lock of its own.
+		f->Release();
+	}
+};
 using function_ptr = std::unique_ptr<asIScriptFunction, function_release>;
+static void discard_module(asIScriptModule* mod) { // Releases functions as well.
+	std::lock_guard<std::recursive_mutex> l(g_build_mutex);
+	mod->Discard();
+}
 
 static bool is_object_type(int type_id) { return (type_id & (asTYPEID_MASK_OBJECT | asTYPEID_OBJHANDLE)) != 0; }
 static bool is_string_type(int type_id) { return type_id == g_string_typeid; }
@@ -1052,7 +1061,7 @@ static void check_host_function(const std::string& ns, std::string declaration, 
 	asIScriptModule* probe = g_script_engine->GetModule(probe_name, asGM_ALWAYS_CREATE);
 	struct discard {
 		asIScriptModule* mod;
-		~discard() { mod->Discard(); }
+		~discard() { discard_module(mod); }
 	} discard_probe{probe};
 	probe->SetAccessMask(NVGT_SUBSYSTEM_EVERYTHING);
 	probe->SetDefaultNamespace(ns.c_str());
@@ -1301,7 +1310,7 @@ static void load_script(nvgt_engine* engine, const std::string& name, const std:
 	} catch (...) {
 		g_initialising_globals = was_initialising;
 		clear_messages();
-		mod->Discard();
+		discard_module(mod);
 		throw;
 	}
 	g_initialising_globals = was_initialising;
@@ -1551,7 +1560,7 @@ nvgt_result NVGT_CALL nvgt_script_release(nvgt_script* script) {
 			std::unique_lock<std::shared_mutex> l(g_handles_mutex);
 			g_handles.erase(handle_id(script));
 			l.unlock();
-			entry->mod->Discard();
+			discard_module(entry->mod);
 		}
 		g_script_engine->GarbageCollect(asGC_FULL_CYCLE);
 	});
