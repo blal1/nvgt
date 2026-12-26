@@ -898,7 +898,9 @@ template <class T> class script_mutex {
 			#endif
 			const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
 			while (true) {
-				if (mutex.tryLock()) return true;
+				for (int i = std::is_same_v<T, NamedMutex> ? 1 : 1000; i > 0; i--) { // By the time that the event wakes this thread, one that locks all the time often has the mutex again, so a single try would rarely succeed.
+					if (mutex.tryLock()) return true;
+				}
 				const asINT64 remaining = std::chrono::ceil<std::chrono::milliseconds>(end - std::chrono::steady_clock::now()).count();
 				if (remaining <= 0) return false;
 				g_main_thread_lock_event.tryWait(std::min<long>(remaining, longest_wait));
