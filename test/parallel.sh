@@ -7,7 +7,7 @@ cd "$(dirname "$0")" || exit 2
 nvgt="${NVGT:-../release/nvgt}"
 logs=../build/testlog
 parts=8
-timing=" wait_accuracy.nvgt timer.nvgt hrtf.nvgt " # These measure time, so nothing else must run beside them.
+timing=" wait_accuracy.nvgt timer.nvgt hrtf.nvgt samples.nvgt " # These measure time, so nothing else must run beside them.
 slow=" sound_environment.nvgt internet_registration.nvgt "
 mkdir -p tmp "$logs"
 rm -f "$logs"/*.log
@@ -33,7 +33,7 @@ if [[ $# -gt 0 ]]; then run selected 600 "$@"; else
 	done
 	for file in $slow; do run "${file%.nvgt}" 420 "$file" & done
 	wait
-	run timing 170 $timing
+	run timing 240 $timing
 fi
 grep -ahE "tests (have )?passed" "$logs"/*.log
 if grep -ahE -A2 "FAILED|^part .* failed|rror:|ERROR" "$logs"/*.log; then exit 1; fi
