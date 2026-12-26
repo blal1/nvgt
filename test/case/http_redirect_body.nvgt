@@ -92,6 +92,7 @@ void test_http_redirect_limit() {
 	assert(h.status_code == 302);
 }
 void test_http_host_header() {
+	if (!localhost_is_ipv4()) return;
 	local_test_server server;
 	http h;
 	assert(h.get("http://localhost:" + server.port + "/"));

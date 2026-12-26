@@ -53,6 +53,7 @@ void test_http_keepalive_other_server() {
 	assert(h.get("http://127.0.0.1:" + second.port + "/"));
 	assert(second.accept());
 	http_test_keepalive_answer(second, h, "GET / ", "second");
+	if (!localhost_is_ipv4()) return;
 	assert(h.get("http://localhost:" + second.port + "/")); // The same address, but not the same host.
 	assert(second.accept());
 	http_test_keepalive_answer(second, h, "GET / ", "third");

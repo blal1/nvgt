@@ -1,4 +1,6 @@
 // AI generated helper for tests that need a TCP server, written before server_socket existed and independent of it: listens on a free port of 127.0.0.1 using the system's socket functions and serves one connection at a time. This file has no tests of its own.
+// The server only listens on 127.0.0.1, but localhost can also mean ::1, for example on Windows with WSL.
+bool localhost_is_ipv4() { return string(socket_address("localhost", 80)).starts_with("127."); }
 class local_test_server {
 	uint16 port;
 	private library lib;
