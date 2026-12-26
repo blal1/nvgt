@@ -19,6 +19,7 @@ This folder contains all editable documentation sources and the generator for th
   - `advanced/` — C++ developer guides (building NVGT on Windows/Linux/macOS/Android, plugin creation, debugging, `docgen.py` rules).
   - `appendix/` — Key codes & constants, operator precedence & CLI reference, changelog, contributors, license, to-do list.
 - **`OSL/`** — Third-party Open Source License files and attribution generator (`make_osl_document.py`).
+- **`check/`** — Scripts that find broken links, examples that don't compile and undocumented symbols, see its [readme](check/readme.md).
 - **`docgen.py`**, **`pyproject.toml`**, **`requirements.txt`**, **`uv.lock`** — Documentation build script and Python dependencies (`mistune`).
 
 ### Generated Output (gitignored)
@@ -31,7 +32,7 @@ Running `docgen.py` cleanly regenerates these local outputs inside `doc/` (all i
 ## Writing Documentation
 The rules for file names, `.index.json` files and the markdown embedded in `.nvgt` topics are explained in [docgen+.md](src/advanced/docgen+.md). When you add or rename a page in a folder that has a `.index.json`, update that file too.
 
-Compare what you write with the engine's source, and check that each example compiles. Most readers use a screen reader, so avoid wide tables, pictures made of characters and anything whose meaning depends on its position on the screen.
+Compare what you write with the engine's source, and check that each example compiles with [check/check.sh](check/readme.md). Most readers use a screen reader, so avoid wide tables, pictures made of characters and anything whose meaning depends on its position on the screen.
 
 ## Building the Documentation
 

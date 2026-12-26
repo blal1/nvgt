@@ -1,0 +1,39 @@
+# Symbols that the documentation leaves out on purpose, as regular expressions on file/owner::name. Names beginning with an underscore are always left out.
+bgt_dynamic_menu/dynamic_menu_item(::.*)?      # "private content" in the source
+bgt_dynamic_menu/dynamic_menu::(tts_handle|sound_handle|callback_handle|callback_data|menu_position|item_list|stick|stick_ok|stick_cancel|running|speech_output|add_item_extended)
+dget/dgetsl_default                             # empty array for a default argument
+ini/ini::get_section_verified                   # "internal convenience function"
+ini/ini_section(::.*)?                          # not reachable through the ini class
+ini/INI_.*                                      # "meant for internal use"
+ini/get_lines
+joyboard/JOYBOARD_(SHIFT_NUMBERS|PUNCT_KEYS|PUNCT_SHIFTED)   # tables of the shift key
+logger/logger::parse_time                       # "private functions"
+map/g_loading_map                               # the map being loaded, map code uses the map property
+telnet/telnet_state(::.*)?                      # state of the parser
+number_speaker/number_speaker::(has_number|word_list|current_index|number_speech|internal_sound)   # "private content"
+voiceover/voiceover_item(::.*)?                 # element of the private queue
+voiceover/voiceover::(sounds|queue|current_sound|synthesizing|used_voice|speech_timer|speech_hold|sound_exists|source_pack|play|synthesize|time_left|add_phrase|add_sound|add_words|add_spelling|split_characters|number_to_word_list)   # "private content"
+toml/toml_(strip_comment|find_equals|brackets_balanced|unescape_basic_string|escape_basic_string|is_digit|is_integer_literal|is_float_literal|split_array_items|parse_value|format_key|format_value)
+toml/toml::(get_section_index|parse)            # called by loads
+settings/(ini|json|nvgt)_settings_(helper|factory)(::.*)?   # the built in formats, used through setup
+settings/ensure_data_path
+music/music_track::(intro_filename|main_filename|repeat_point|start_fade_ms|repeat_fade_ms|intro_duration|track_volume|start_position|track_pitch|intro_repeating|intro_end|start_playing|last_played|stopping|was_next_track_playing|prerepeat|parent|setup|load_sound|play_obj|switch_fade)
+music/music_manager::(next_play|stopping|load_callback|load_sound)
+soundtrack/soundtrack::(cmd_\w+|process_commands|signal_error|check_number|channel_input|default_length|default_octave|instrument|quantization|attack|transpose)   # state of the channel being read
+(legacy_)?sound_pool/sound_pool_item::(reset|last_memory_push|update_listener_position|get_total_distance|update)
+(legacy_)?sound_pool/sound_pool::(find_highest_slot|clean_unused|verify_slot|reserve_slot|highest_slot|clean_frequency|last_listener_\w+)
+stat_set/default_stat_callback_impl
+stat_set/stat::sort_counter
+msgpack/mp_(count|count_type|info_type)(::.*)?|msgpack/mp_(infomap|prepare_infomap)   # tables of the format
+msgpack/mp_decoder::(check_more_data_resolved|subdecoder_iterate_read)
+form/(control|list_item|go_to_index|search_for)(::.*)?   # implementation of audio_form
+touch/touch_gesture_manager::(finger_map|last_monitor_call_time|dispatch_release|internal_on_\w+)
+music/music_track::(ending_track|last_loop|intro_end_option|predelay_left|start_intro|get_repeats_intro|get_waiting)   # state between two calls of loop
+music/music_manager::switch_tracks              # called by loop
+(legacy_)?sound_pool/sound_pool_item::apply_amp # called by the pool, scripts use set_sounds_amp
+speech/speech_split                             # helper of speak for very long text
+touch/touch_gesture_manager::dispatch_raw       # like dispatch_release
+touch/touch_screen_finger::(raw_ended|current_pressure|touch_screen_finger)   # state of the manager, the pressure property is documented
+touch_gestures/_touch_track(::.*)?              # a finger as seen by the recognizer
+msgpack/mp_value::mp_value\(mp_type.*          # used by the decoder
+msgpack/mp_decoder::mp_decoder\(datastream.*    # decoders of nested values

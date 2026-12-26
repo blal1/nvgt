@@ -8,6 +8,7 @@ This test directory contains the following folders:
 * native: C++ tests of code that scripts can't reach, the first lines of each say how to build it
 * quick: standalone test cases with little convension, intended as a precursor to more official test cases for a new feature. The exception is fuzz_api.py, which calls large parts of the scripting API with extreme values to find crashes and memory leaks. Run it without arguments to list what it can test.
 * tmp: scratch directory ignored by version control which test cases can read and write to so that filesystem operations can be tested
+* parallel.sh: runs all test cases, or those that you name, in several processes at once, which is much faster. It needs Bash
 * tests.nvgt: runner application that executes everything in the case directory, `nvgt tests.nvgt` for all cases or `nvgt tests.nvgt -- -h` for help.
 
 The test runner application can either be executed  from the command line or NVGT's UI program, however it must be run from source along side a valid case directory.

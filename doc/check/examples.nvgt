@@ -1,0 +1,45 @@
+// usage: nvgt examples.nvgt -- OUTDIR   compiles every extracted example without running it
+#pragma plugin nvgt_sqlite
+#pragma plugin nvgt_curl
+#pragma plugin git2nvgt
+#pragma plugin nvgt_phonon
+#pragma plugin redis
+#pragma plugin systemd_notify
+#pragma console
+void main() {
+	string dir = ARGS[ARGS.length() - 1];
+	string[]@ lst = file_get_contents(dir + "/list.txt").split("\n");
+	string rep = ""; int ok = 0, bad = 0, frag_bad = 0;
+	for (uint i = 0; i < lst.length(); i++) {
+		string[]@ c = lst[i].split("\t");
+		if (c.length() < 6) continue;
+		script_module@ m = script_get_module("ex" + i, 1);
+		m.set_access_mask(0xffffffff);
+		string[]@ secs = c[5].split(";");
+		for (uint s = 0; s < secs.length(); s++) {
+			string[]@ p = secs[s].split("|");
+			m.add_section(p[1], file_get_contents(dir + "/" + p[0]), p[1] == "example" ? parse_int(c[1]) - 1 : 0);
+		}
+		string[] errs;
+		int r = m.build(errs);
+		m.discard();
+		if (r < 0 && c[2] == "frag") {
+			script_module@ w = script_get_module("wr" + i, 1);
+			w.set_access_mask(0xffffffff);
+			for (uint s = 0; s + 1 < secs.length(); s++) {
+				string[]@ p = secs[s].split("|");
+				w.add_section(p[1], file_get_contents(dir + "/" + p[0]));
+			}
+			w.add_section("example", "void main() {\n" + file_get_contents(dir + "/" + secs[secs.length() - 1].split("|")[0]) + "\n}", parse_int(c[1]) - 2);
+			string[] e2;
+			r = w.build(e2);
+			w.discard();
+			if (r < 0 && e2.length() < errs.length()) errs = e2;
+		}
+		if (r >= 0) { ok++; continue; }
+		if (c[2] == "full") bad++; else frag_bad++;
+		rep += "=== " + c[2] + " " + c[0] + ":" + c[1] + (c[4] != "-" ? " MISSING INCLUDE " + c[4] : "") + "\n" + join(errs, "\n") + "\n";
+	}
+	file_put_contents(dir + "/report.txt", rep);
+	println("ok " + ok + ", full programs failing " + bad + ", fragments failing " + frag_bad);
+}
