@@ -163,6 +163,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
     * On Android, find_files, find_directories and glob also list assets in the root and in directories that the game has written to.
     * On Android, dialogs label their text field for screen readers, close with the application instead of hanging, accept every character, and report with get_last_error that they were canceled or failed.
     * On Linux, input_box and info_box report an error if there is no display, and kdialog shows HTML as plain text.
+    * On Linux, message boxes with more than two buttons return the right number for the third button and those after it when zenity shows them, and alert sets an error if there is no display.
     * On Linux, losing the connection to Speech Dispatcher can no longer close a file of the game or end it.
     * On Linux, the first text for the screen reader after Speech Dispatcher or Orca was restarted is no longer lost.
 * The shared library: an engine that is created after another one was destroyed no longer keeps settings of the first, such as ssl_verify_certificates = false or the materials of physics, and no longer crashes if a script had used the profiler. Loading or releasing scripts while other threads call functions whose default arguments have to be compiled no longer fails or crashes.

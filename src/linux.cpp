@@ -445,11 +445,14 @@ bool linux_message_box(const string& title, const string& text, const vector<mes
 	if (buttons.empty()) return false;
 	for (const char* icon_option : {"--icon-name", "--icon"}) {
 		string output;
-		if (zenity_message_box_result(run_dialog(zenity_message_box_command(title, text, buttons, flags, icon_option), "", output, g_zenity_environment), output, buttons, result)) return true;
+		const int exit_code = run_dialog(zenity_message_box_command(title, text, buttons, flags, icon_option), "", output, g_zenity_environment); // Not within the next call, which could copy the output first.
+		if (zenity_message_box_result(exit_code, output, buttons, result)) return true;
 	}
 	vector<string> args = kdialog_message_box_command(title, text, buttons, flags);
 	string output;
-	return !args.empty() && kdialog_message_box_result(run_dialog(args, "", output), output, buttons, result);
+	if (args.empty()) return false;
+	const int exit_code = run_dialog(args, "", output);
+	return kdialog_message_box_result(exit_code, output, buttons, result);
 }
 
 uint64_t system_running_milliseconds() {

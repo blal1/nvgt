@@ -156,6 +156,9 @@ static int show_message_box(const std::string& title, const std::string& text, c
 	}
 	SDL_MessageBoxData box = {mb_flags, g_window ? g_window->get_sdl_window() : nullptr, title.c_str(), text.c_str(), int(sdlbuttons.size()), sdlbuttons.data(), NULL};
 	if (!check_sdl("the message box", [&] { return SDL_ShowMessageBox(&box, &ret); })) return -1;
+	#if !defined(_WIN32) && !defined(__APPLE__) && !defined(__ANDROID__)
+	if (ret == -1 && !getenv("DISPLAY") && !getenv("WAYLAND_DISPLAY")) set_last_error(LAST_ERROR_NOT_SUPPORTED, "the message box can't be shown without a display"); // SDL doesn't notice that zenity has failed.
+	#endif
 	return ret;
 }
 int message_box(const std::string& title, const std::string& text, const std::vector<std::string>& buttons, unsigned int mb_flags) {
