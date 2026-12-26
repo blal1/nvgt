@@ -508,6 +508,16 @@ jobs:
     - uses: actions/setup-python@v6
       with:
         python-version: '3.13'
+    # For the tests of library/bindings, which leave out the languages that aren't installed.
+    - uses: actions/setup-dotnet@v5
+      continue-on-error: true
+      with:
+        dotnet-version: '10.0.x'
+    - uses: actions/setup-java@v4
+      continue-on-error: true
+      with:
+        distribution: 'temurin'
+        java-version: '25'
     - uses: jwlawson/actions-setup-cmake@v2
       if: runner.os == 'Windows'
       with:
