@@ -61,6 +61,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
     * physics_shape::local_bounds is always relative to the origin of the shape.
 * Command line and compiling:
     * NVGT finds its includes, stubs and libraries when started through a symbolic link on Linux and macOS.
+    * Compiled games that are started through a symbolic link on Linux and macOS find the files next to the real executable. Its directory is now also their working directory, so files that a game saves with relative paths are there instead of next to the link.
     * Error messages no longer contain paths of the computer that built NVGT.
     * Sounds, packs and other data that hardly gets smaller are stored uncompressed in Android packages, so that seeking in them is fast.
     * Compiling a script that uses a plugin for iOS is an error, as the game couldn't start.
@@ -76,6 +77,11 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 * legacy_sound: sound::pitch_lower_limit is 5 with a sound loaded, which is the lowest pitch that was ever accepted.
 
 ### Added
+* Soft bodies for physics_world: nets, curtains, trampolines, ropes and balloons that characters and bodies can touch. See physics_world::create_soft_body and the Physics Tutorial.
+* audio_encoder::write_failed, which tells that encoded audio couldn't be written, for example because the disk is full. get_last_error tells why.
+* Bindings of the shared library for C#, Rust, Java and Go, with examples and tests, in library/bindings.
+* Programs that use the shared library can offer functions to scripts that take parameters of any type and return references, and can run scripts with app_init, app_iterate, app_event and app_quit, also from their own loop.
+* The release workflow builds and tests the shared library for Windows, Linux and macOS as a separate download, installs the packages for Debian, winget, Scoop and Homebrew to test them, and can publish an apt repository when started by hand.
 * dialog_socket, which receives whole lines and status replies of text protocols such as SMTP, IRC and those of MUDs.
 * Releases include a Debian package, and scripts make an apt repository and the files for winget, Scoop and Homebrew. See Packaging NVGT for Package Managers.
 * Files bundled with #pragma asset can be used on Android with the same paths as elsewhere, including streaming, seeking, packs, find_files and chdir. This hasn't been tried on a device yet. The app.asset_directory option treats a directory like the assets of an Android package, to test this on a computer.
@@ -133,7 +139,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 * datagram_socket can join multicast groups, for example to find games on the local network.
 * rotating_log.nvgt, for log files of a limited size that several threads can write to.
 * Editors can debug scripts through the Debug Adapter Protocol with the option --dap, over stdin and stdout or a local port.
-* extra/vscode contains an extension for Visual Studio Code that runs and debugs scripts, completes names and shows the parameters of functions.
+* extra/vscode contains an extension for Visual Studio Code that runs, debugs, checks and compiles scripts, completes names, and describes functions and their parameters. It tells the number of errors and the first one in a single notification, and never starts NVGT in a folder that isn't trusted.
 * On Linux, tts_voice can list and select the voices of Speech Dispatcher and change their rate, pitch and volume. `speaking` and `speak_wait()` work there as well, and tts_voice connects again if Speech Dispatcher was restarted.
 * audio_ui.nvgt, the recommended successor of form.nvgt. Its controls are objects with properties and callbacks, and it has tabs, groups, undo, dialogs on top of each other, custom controls, and replaceable speech and input. form.nvgt stays for existing scripts.
 * get_key_character, which returns what a key types in the keyboard layout of the user. With command set to true, every Latin letter is on exactly one key.
@@ -146,8 +152,22 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 * The reference documents every function, class and property of the engine and its includes with the signature it really has, and the licenses of all libraries that NVGT ships are listed.
 
 ### Fixed
+* The following corrections for macOS, iOS, Android and Linux haven't been tried on real systems yet:
+    * info_box on macOS and iOS shows read-only text with a Close button, instead of a field that can be edited.
+    * Errors in the memory management of tts_voice and lost messages of VoiceOver on macOS and iOS.
+    * The native handle of a game_window on macOS was always 0.
+    * An application for macOS can be started from a terminal.
+    * Sound and recording continue after a phone call or another interruption on iOS.
+    * Games made with the SDK of iOS 27 can be resized like other applications.
+    * On Android, find_files, find_directories and glob also list assets in the root and in directories that the game has written to.
+    * On Android, dialogs label their text field for screen readers, close with the application instead of hanging, accept every character, and report with get_last_error that they were canceled or failed.
+    * On Linux, input_box and info_box report an error if there is no display, and kdialog shows HTML as plain text.
+    * On Linux, losing the connection to Speech Dispatcher can no longer close a file of the game or end it.
+* The shared library: an engine that is created after another one was destroyed no longer keeps settings of the first, such as ssl_verify_certificates = false, and no longer crashes if a script had used the profiler. Loading or releasing scripts while other threads call functions whose default arguments have to be compiled no longer fails or crashes.
 * get_last_error also covers http_server, tls_certificate, tts_voice, screen readers, file dialogs, script_module, the functions that decode text, images, layered_configuration, the packs of legacy_sound, and the nvgt_curl, git2nvgt and redis plugins. After a file dialog, LAST_ERROR_CANCELED means that the user has canceled it.
-* An uncaught exception or exit() in a thread now ends the program even while the main thread waits for something.
+* An uncaught exception or exit() in a thread now ends the program even while the main thread waits for something, including a lock.
+* An audio_encoder that writes to a memory_writer larger than the file no longer loses everything after the first write.
+* PCM data with an odd number of bytes, such as 8 bit mono, is loaded with its full length instead of 0.
 * The compiler's errors are no longer lost after a script_module was compiled or loaded, or after the e command of the debugger.
 * async: an object that passes this to a handle or a reference is no longer copied, and copying that would never end is an exception instead of a crash.
 * script_module: set_bytecode refuses what a mask chosen with set_access_mask doesn't allow. What a plugin registers without choosing a subsystem needs NVGT_SUBSYSTEM_UNCLASSIFIED in such a mask, while modules without a chosen mask can use it as before.
