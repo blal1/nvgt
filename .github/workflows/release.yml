@@ -458,6 +458,30 @@ jobs:
           fi
         fi
 
+  test_linux_desktop:
+    # Speech Dispatcher, the dialogs of zenity 3 and 4, and games that are started through symbolic links. Nothing waits for this job.
+    needs: linux_build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@v5
+      with:
+        persist-credentials: false
+    - uses: actions/download-artifact@v8
+      with:
+        name: linux_release
+        path: release
+    - name: test
+      run: |
+        sudo apt update
+        sudo apt install -y dbus libspeechd2 speech-dispatcher xauth xdotool xvfb zenity
+        chmod +x release/nvgt
+        timeout 1200 bash test/linux/run.sh release/nvgt
+
   library:
     # NVGT as a shared library for programs in other languages, see doc/src/advanced/Using NVGT from Other Languages.md. It is compiled separately and published as files of its own, and only publish_library waits for this job, so a problem here can't hold back anything else.
     needs: ["linux_build", "mac_build", "windows_build", "windows_arm64_build"]
