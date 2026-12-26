@@ -30,7 +30,7 @@ class asIScriptEngine;
 typedef HWND native_window_t;
 #define NATIVE_WINDOW_SDL_PROP SDL_PROP_WINDOW_WIN32_HWND_POINTER
 #elif defined(__APPLE__)
-#ifndef TARGET_OS_IPHONE
+#if !TARGET_OS_IPHONE
 typedef void* native_window_t; // NSWindow*, cast in .mm code
 #define NATIVE_WINDOW_SDL_PROP SDL_PROP_WINDOW_COCOA_WINDOW_POINTER
 #else
