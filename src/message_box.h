@@ -34,3 +34,4 @@ bool zenity_message_box_result(int exit_code, std::string output, const std::vec
 std::vector<std::string> kdialog_message_box_command(const std::string& title, const std::string& text, const std::vector<message_box_button>& buttons, unsigned int flags);
 bool kdialog_message_box_result(int exit_code, const std::string& output, const std::vector<message_box_button>& buttons, int& result);
 std::string escape_dialog_label(const std::string& text, bool escape_underscores);
+std::string escape_qt_text(const std::string& text); // For kdialog, before the above.

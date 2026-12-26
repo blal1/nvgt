@@ -110,6 +110,8 @@ int main() {
 	EQ(zenity_result(12, "", dc), 2);
 	EQ(kdialog_message_box_command("", "x", ok, 0), (V{"kdialog", "--title= ", "--msgbox=x", "--ok-label=&OK"}));
 	EQ(kdialog_message_box_command("t", "a\\n<b>&", yn, SDL_MESSAGEBOX_ERROR), (V{"kdialog", "--title=t", "--warningyesno=<qt>a\\\\n&lt;b&gt;&amp;</qt>", "--yes-label=&Yes", "--no-label=&No"}));
+	EQ(escape_qt_text("a & b > c"), "a & b > c");
+	EQ(escape_qt_text("a &lt; b"), "<qt>a &amp;lt; b</qt>"); // Qt also takes this for HTML.
 	EQ(kdialog_message_box_command("t", "x", ync, 0), (V{"kdialog", "--title=t", "--yesnocancel=x", "--yes-label=&Yes", "--no-label=&No", "--cancel-label=&Cancel"}));
 	EQ(kdialog_message_box_command("t", "x", four, 0), (V{"kdialog", "--title=t", "--menu=x", "--default=Normal", "--", "1", "Easy", "2", "Normal", "3", "a_b", "4", "~x"}));
 	EQ(kdialog_message_box_command("t", "x", {{"a", 1, 0, 0}, {"-stylesheet=/x", 2, 0, 0}, {"c", 3, 0, 0}}, 0), V{});

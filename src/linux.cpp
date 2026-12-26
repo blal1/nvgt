@@ -20,6 +20,7 @@
 #include <cstdlib>
 #include <memory>
 #include <mutex>
+#include <signal.h>
 #include <time.h>
 #include <Poco/File.h>
 #include <Poco/SharedLibrary.h>
@@ -46,8 +47,15 @@ using namespace std;
 static Poco::SharedLibrary g_speechd_lib;
 static bool g_speechd_lib_loaded = false;
 
+// Libspeechd writes to its socket without protection from the signal that ends the program if the server has just closed the connection. SDL ignores this signal too, but only once it has started a process.
+void ignore_broken_pipes() {
+	struct sigaction action;
+	if (sigaction(SIGPIPE, nullptr, &action) == 0 && action.sa_handler == SIG_DFL) signal(SIGPIPE, SIG_IGN);
+}
+
 static bool load_speechd_library(string& error) {
 	if (g_speechd_lib_loaded) return true;
+	ignore_broken_pipes();
 	try {
 		try {
 			g_speechd_lib.load("libspeechd.so.2");
@@ -113,13 +121,18 @@ bool speechd_engine::connect() {
 	failure = last_error();
 	connection = c;
 	vector<string> id;
-	if (!command("HISTORY GET CLIENT_ID", &id) || id.empty()) return true;
+	if (!command("HISTORY GET CLIENT_ID", &id) || id.empty()) {
+		if (!is_connection_lost()) return true;
+		disconnect(); // The server has accepted the connection only to close it.
+		return false;
+	}
 	c->callback_begin = c->callback_end = c->callback_cancel = [](size_t message_id, size_t client_id, SPDNotificationType type) { on_event(message_id, client_id, type); };
 	if (set_setting("NOTIFICATION BEGIN", "on") && set_setting("NOTIFICATION END", "on") && set_setting("NOTIFICATION CANCEL", "on")) client_id = atoi(id[0].c_str());
 	return true;
 }
 
 void speechd_engine::disconnect() {
+	if (connection && is_connection_lost()) ((SPDConnection*)connection)->socket = -1; // It is already closed, but up to version 0.11, spd_close closes it again, which would close any file that has been opened since and got the same number.
 	if (connection) spd_close((SPDConnection*)connection); // Ends the thread that calls on_event.
 	connection = nullptr;
 	client_id = 0;
@@ -389,16 +402,19 @@ static int run_dialog(const vector<string>& args, const string& input, string& o
 
 string linux_input_box(const string& title, const string& text, const string& default_value) {
 	string output;
-	int exit_code = run_dialog({"zenity", "--entry", "--title=" + title, "--text=" + escape_dialog_label(text, true), "--entry-text=" + default_value}, "", output);
-	if (exit_code < 0) {
+	int exit_code = run_dialog({"zenity", "--entry", "--title=" + title, "--text=" + escape_dialog_label(text, true), "--entry-text=" + default_value}, "", output, g_zenity_environment);
+	bool accepted = exit_code == 0 || exit_code == 10, canceled = exit_code == 11 || exit_code == 12; // With 1, it couldn't reach the display. Programs that imitate zenity can still return 0.
+	if (!accepted && !canceled) {
 		output.clear();
-		vector<string> args = {"kdialog", "--title=" + title, "--inputbox=" + escape_dialog_label(text, false)};
+		vector<string> args = {"kdialog", "--title=" + (title.empty() ? " " : title), "--inputbox=" + escape_dialog_label(escape_qt_text(text), false)};
 		// The default value can only be a separate argument here, and Qt looks for its own options such as -stylesheet=file even after --. Such a value is left out, while negative numbers are harmless.
 		if (default_value.size() < 2 || default_value[0] != '-' || (default_value[1] >= '0' && default_value[1] <= '9')) args.insert(args.end(), {"--", default_value});
 		exit_code = run_dialog(args, "", output);
+		accepted = exit_code == 0;
+		canceled = exit_code == 1;
 	}
-	if (exit_code < 0) set_last_error(LAST_ERROR_NOT_SUPPORTED, "the dialog can't be shown, as neither zenity nor kdialog works");
-	if (exit_code != 0) return "\xff";
+	if (!accepted && !canceled) set_last_error(LAST_ERROR_NOT_SUPPORTED, "the dialog can't be shown, as neither zenity nor kdialog works");
+	if (!accepted) return "\xff";
 	if (!output.empty() && output.back() == '\n') output.pop_back(); // Added by the program.
 	return output;
 }
@@ -406,10 +422,22 @@ string linux_input_box(const string& title, const string& text, const string& de
 bool linux_info_box(const string& title, const string& text, const string& value) {
 	// Neither program can show a label above its text viewer, so the label becomes the beginning of the text. This goes through standard input because the length of an argument is limited.
 	string content = text.empty() ? value : text + "\n\n" + value, output;
-	int exit_code = run_dialog({"zenity", "--text-info", "--title=" + title}, content, output);
-	if (exit_code < 0) exit_code = run_dialog({"kdialog", "--title=" + title, "--textbox=-"}, content, output);
-	if (exit_code < 0) set_last_error(LAST_ERROR_NOT_SUPPORTED, "the dialog can't be shown, as neither zenity nor kdialog works");
-	return exit_code >= 0;
+	int exit_code = run_dialog({"zenity", "--text-info", "--title=" + title}, content, output, g_zenity_environment);
+	bool shown = exit_code == 0 || (exit_code >= 10 && exit_code <= 12); // As in linux_input_box.
+	if (!shown) {
+		string escaped; // Kdialog adds one line after the other to its viewer, which looks for HTML in each of them.
+		for (size_t start = 0, end; start < content.size(); start = end) {
+			end = content.find('\n', start);
+			const bool last = end == string::npos;
+			escaped += escape_qt_text(content.substr(start, last ? end : end - start));
+			if (!last) escaped += '\n';
+			end = last ? content.size() : end + 1;
+		}
+		exit_code = run_dialog({"kdialog", "--title=" + (title.empty() ? " " : title), "--textbox=-"}, escaped, output);
+		shown = exit_code == 0 || exit_code == 1;
+	}
+	if (!shown) set_last_error(LAST_ERROR_NOT_SUPPORTED, "the dialog can't be shown, as neither zenity nor kdialog works");
+	return shown;
 }
 
 // SDL's own message boxes also use zenity, but only with buttons that no key is connected to, and without it they are drawn directly on the screen, where Orca can't read them. The buttons of both programs have access keys. GTK is not loaded into this process because it could conflict with the version that a plugin or the tray icons of SDL have loaded.

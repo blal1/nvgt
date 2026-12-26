@@ -22,6 +22,8 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <tlhelp32.h>
+#elif defined(__linux__)
+#include "linux.h"
 #endif
 
 static PrismContext* g_prism = nullptr;
@@ -93,6 +95,9 @@ static PrismBackend* select_screen_reader() {
 
 static PrismBackend* get_screen_reader() {
 	if (!g_prism) {
+		#ifdef __linux__
+		ignore_broken_pipes();
+		#endif
 		PrismConfig config = prism_config_init();
 		config.availability_callback = screen_reader_availability_changed;
 		g_prism = prism_init(&config);

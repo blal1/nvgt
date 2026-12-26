@@ -205,8 +205,8 @@ std::string escape_dialog_label(const std::string& text, bool escape_underscores
 }
 
 // Qt shows a text as HTML if it looks like it, so such a text becomes HTML that looks like the original.
-static std::string escape_qt_text(const std::string& text) {
-	if (text.find('<') == std::string::npos) return text;
+std::string escape_qt_text(const std::string& text) {
+	if (text.find('<') == std::string::npos && text.find("&lt;") == std::string::npos) return text;
 	std::string result = "<qt>";
 	for (char c : text) {
 		if (c == '<') result += "&lt;";
