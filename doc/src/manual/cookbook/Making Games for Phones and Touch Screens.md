@@ -13,6 +13,7 @@ Phone support is the youngest part of NVGT, so it's fair to say what that means 
 * **Android** is getting quite stable. The recognition of gestures works, but it is still young and needs more testing. Files that are bundled with `#pragma asset` can be used with the same paths as on a computer, but this was only tested with a simulated package and not yet on a device. If you want to rely on what has been used the longest, put your sounds in a pack that is embedded in the game, as shown below.
 * **iOS** is new and has been tested far less than any other platform. In particular gestures, motion sensors, `tts_voice`, recording, and what happens after an interruption such as a phone call still have to be tried on real devices.
 * The programs on this page were compiled, and their rules and gesture assignments were run on a computer with simulated fingers. They weren't tried on a phone.
+* The script test/interact/phone.nvgt in the source code of NVGT goes through assets, dialogs and gestures on a real phone, and ends with a summary that you can send. Its first lines explain how to install it. If you have a phone, running it with and without a screen reader helps a lot.
 
 The To do page in the appendix has the current state. Test on a real device early, with the screen reader that your players use, and not only at the end.
 

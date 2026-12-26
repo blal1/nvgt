@@ -1,0 +1,346 @@
+/* Tests what NVGT can only show on a real phone: bundled assets, gestures and dialogs, with and without a screen reader such as TalkBack. AI-generated.
+ * How to use it:
+ * 1. On a computer with Java and the Android SDK, compile it from this directory: nvgt -c -p android phone.nvgt
+ * 2. Copy phone.apk to the phone, open it there and allow the installation. Or turn on USB debugging on the phone, connect it, and run: adb install -r phone.apk
+ * 3. Start it and follow what it says. This takes about ten minutes. It checks almost everything by itself, and only asks what it can't know.
+ * 4. At the end it shows a summary and copies it. Paste it into a message.
+ * 5. Do it all once with TalkBack on and once with TalkBack off, because the phone gives different touches to the application.
+ * If a gesture doesn't work, just wait or press the back button, and the next one follows.
+ * It is meant for iOS too, where there is no back button.
+*/
+#pragma asset "../data/audio;phone/sounds"
+#pragma asset "../data/phone.pack;phone/deep/er/numbers.pack"
+#pragma asset "phone.nvgt;phone/script.txt"
+#pragma asset "../data/inflated.txt;phone_root.txt"
+#pragma config "build.product_name=NVGT phone test"
+#pragma config "build.product_identifier=dev.nvgt.phone_test"
+#include "speech.nvgt"
+#include "touch_gestures.nvgt"
+
+const uint GESTURE_TIME = 30000;
+string report;
+uint passed = 0, failed = 0;
+
+void add_result(const string&in name, bool success, const string&in details = "") {
+	if (success) passed++;
+	else failed++;
+	report += (success ? "ok: " : "FAILED: ") + name + (details == "" ? "" : ", " + details) + "\n";
+}
+
+// Assets, all without help from the tester.
+funcdef string asset_check(); // Returns what is wrong, or an empty string.
+void run_check(const string&in name, asset_check@ check) {
+	string problem;
+	try {
+		problem = check();
+	} catch {
+		problem = get_exception_info();
+	}
+	string error = problem == "" ? "" : get_last_error_text();
+	add_result(name, problem == "", problem + (error == "" ? "" : ", last error: " + error));
+}
+string sorted(string[]@ list) {
+	for (uint i = 0; i < list.length(); i++) list[i].replace_this("\\", "/");
+	list.sort_ascending();
+	return join(list, " ");
+}
+string check_finding() {
+	if (!file_exists("phone/script.txt") or !file_exists("phone/sounds/one.ogg") or !file_exists(cwdir() + "/phone/sounds/one.ogg")) return "a file isn't found";
+	if (!directory_exists("phone") or !directory_exists("phone/deep") or !directory_exists("phone/deep/er/")) return "a directory isn't found";
+	if (file_exists("phone/none.txt") or file_exists("phone/sounds") or directory_exists("phone/script.txt")) return "something is found that doesn't exist";
+	if (file_get_size("phone/sounds/one.ogg") != 7021) return "the size of a sound is " + file_get_size("phone/sounds/one.ogg");
+	return "";
+}
+string check_missing() {
+	file f;
+	get_last_error();
+	if (f.open("phone/none.txt", "rb")) return "a missing file was opened";
+	int error = get_last_error();
+	return error == LAST_ERROR_NOT_FOUND ? "" : "the error is " + error;
+}
+string check_listing() {
+	string list = sorted(find_directories("phone/*"));
+	if (list != "deep sounds") return "directories: " + list;
+	list = sorted(find_files("phone/sounds/*_step1.ogg"));
+	if (list != "carpet_step1.ogg concrete_step1.ogg") return "files: " + list;
+	if (find_files("phone/sounds/*").length() != 19) return find_files("phone/sounds/*").length() + " sounds instead of 19";
+	list = sorted(glob("ph*/d*/*/*.pack"));
+	if (list != "phone/deep/er/numbers.pack") return "glob: " + list;
+	return "";
+}
+// The root always exists as a real directory too, and a game that saves something creates others.
+string check_mixed_listing() {
+	if (find_files("phone_root.txt").length() != 1) return "the file in the root isn't listed";
+	if (sorted(find_directories("phone*")) != "phone") return "the directory in the root isn't listed";
+	if (!file_put_contents("phone/sounds/mine.txt", "mine")) return "can't write beside assets";
+	string list = sorted(find_files("phone/sounds/*"));
+	file_delete("phone/sounds/mine.txt");
+	if (list.find("mine.txt") < 0) return "the new file isn't listed";
+	return list.split(" ").length() == 20 ? "" : "after writing a file, there are " + list.split(" ").length() + " files instead of 20";
+}
+string check_seeking() { // This one is compressed.
+	string text = file_get_contents("phone/script.txt");
+	if (!text.starts_with("/* Tests what") or text.find("the end of the " + "script") < 0) return "the text is incomplete";
+	file f("phone/script.txt", "rb");
+	if (f.size != text.length()) return "the size is " + f.size + " instead of " + text.length();
+	uint[] positions = {9000, 100, 12000, 0, 8191, 4096, f.size - 20};
+	for (uint i = 0; i < positions.length(); i++) {
+		f.seek(positions[i]);
+		if (f.pos != int64(positions[i])) return "wrong position " + f.pos;
+		string part = f.read(10);
+		if (part != text.substr(positions[i], 10) or f.pos != int64(positions[i]) + 10) return "wrong text at " + positions[i];
+	}
+	return "";
+}
+string check_pack() {
+	pack_file p;
+	if (!p.open("phone/deep/er/numbers.pack")) return "it can't be opened";
+	if (p.get_file("text").read() != "in a pack") return "wrong text";
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+	sound@ s = e.sound();
+	return s.stream("one", p) and is_heard(e, s) ? "" : "its sound is silent";
+}
+bool is_heard(audio_engine@ e, sound@ s) {
+	if (!s.play()) return false;
+	timer t;
+	while (t.elapsed < 3000) {
+		float[]@ samples = e.read(512);
+		for (uint i = 0; i < samples.length(); i++) if (abs(samples[i]) > 0.001) return true;
+		wait(2);
+	}
+	return false;
+}
+string check_streams() {
+	string[] names = {"one", "points", "sonar", "thousand", "eighty", "yfs"};
+	audio_engine@[] engines;
+	sound@[] sounds;
+	for (uint i = 0; i < names.length(); i++) {
+		audio_engine e(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+		sound@ s = e.sound();
+		if (!s.stream("phone/sounds/" + names[i] + ".ogg")) return names[i] + " can't be streamed";
+		engines.insert_last(@e);
+		sounds.insert_last(@s);
+	}
+	for (uint round = 0; round < 3; round++) { // All of them are open at the same time.
+		for (uint i = 0; i < names.length(); i++) {
+			if (!sounds[i].seek(0) or !is_heard(engines[i], sounds[i])) return names[i] + " is silent in round " + (round + 1);
+		}
+	}
+	return "";
+}
+string read_everything() {
+	string result;
+	for (uint i = 0; i < 20; i++) result = file_get_contents("phone/script.txt");
+	return result + find_files("phone/sounds/*").length();
+}
+string check_threads() {
+	async<string>@[] tasks(4);
+	for (uint i = 0; i < tasks.length(); i++) @tasks[i] = async<string>(read_everything);
+	string wanted = read_everything();
+	for (uint i = 0; i < tasks.length(); i++) if (tasks[i].value != wanted) return "another thread reads something else";
+	return "";
+}
+string check_directory_change() {
+	string before = cwdir(), problem;
+	if (!chdir("phone/sounds")) return "chdir failed";
+	if (!file_exists("one.ogg") or !file_exists("../script.txt") or file_get_contents("one.ogg").length() != 7021) problem = "the files aren't found from there";
+	else if (file_get_contents("phone_root.txt") != "") problem = "a file of another directory is found";
+	else if (find_files("*.ogg").length() != 19) problem = "the files aren't listed from there";
+	chdir(before);
+	return problem;
+}
+void test_assets() {
+	run_check("assets: finding", check_finding);
+	run_check("assets: missing files", check_missing);
+	run_check("assets: listing", check_listing);
+	run_check("assets: listing together with real files", check_mixed_listing);
+	run_check("assets: seeking in a compressed file", check_seeking);
+	run_check("assets: a pack", check_pack);
+	run_check("assets: several streams", check_streams);
+	run_check("assets: several threads", check_threads);
+	run_check("assets: another current directory", check_directory_change);
+}
+
+// Dialogs.
+bool ask(const string&in name, const string&in text) {
+	bool result = question("Question", text) == 1;
+	add_result(name, result, "according to the tester");
+	return result;
+}
+void test_dialogs() {
+	int button = message_box("Buttons", "Press the button called Second.", {"`First", "Second", "~Third"});
+	add_result("dialogs: message box", button == 2, "button " + button);
+	string lines;
+	for (int i = 1; i <= 60; i++) lines += "This is line " + i + " of a long text.\n";
+	alert("Long message", "Go to the end of this text, where there is a word to remember, and press OK.\n" + lines + "The word is walnut.");
+	string text = input_box("Word", "Which word was at the end of the text?");
+	add_result("dialogs: long message", text.lower().trim_whitespace() == "walnut", "\"" + text + "\"");
+	string special = "é中😀 end";
+	text = input_box("Text field", "Leave the text as it is and press OK.", special);
+	add_result("dialogs: characters", text == special, "\"" + text + "\"");
+	text = input_box("Rotation", "Type the word cat. Then turn the phone on its side, or go to the home screen and back, and press OK. The word must still be there.");
+	add_result("dialogs: rotation", text.lower().trim_whitespace() == "cat", "\"" + text + "\"");
+	info_box("Read-only text", "You should be able to scroll and copy this.", lines + "The word is pepper.");
+	text = input_box("Word", "Which word was at the end of the read-only text?");
+	add_result("dialogs: read-only text", text.lower().trim_whitespace() == "pepper", "\"" + text + "\"");
+	if (PLATFORM == "Android") {
+		get_last_error();
+		text = input_box("Back button", "Close this with the back button or the back gesture, not with one of the buttons.", "x");
+		int error = get_last_error();
+		add_result("dialogs: back button", text == "" and error == LAST_ERROR_CANCELED, "error " + error);
+	}
+	if (!screen_reader_has_speech()) return;
+	ask("dialogs: title and text are read", "When these dialogs appeared, did your screen reader say their title and text by itself?");
+	ask("dialogs: label of the text field", "When you were on a text field, did it say what to type there, and not only that there is a text field?");
+	ask("dialogs: order", "When you swiped right, did you always reach the title, the text, the text field and the buttons in this order?");
+}
+
+// Gestures.
+class gesture_listener : touch_gesture_interface {
+	string wanted, others;
+	bool found = false;
+	gesture_listener(touch_gesture_manager@ m) { super(m); }
+	void on_gesture(touch_gesture@ g) override {
+		if (found or wanted == "" or g.phase == touch_gesture_began or g.phase == touch_gesture_changed) return;
+		string[]@ names = g.get_names();
+		string[]@ accepted = wanted.split(" ");
+		for (uint i = 0; i < accepted.length(); i++) if (names.find(accepted[i]) > -1) found = true;
+		if (found) return;
+		others += (others == "" ? "" : " ") + g.name + (g.phase == touch_gesture_cancelled ? " cancelled" : "");
+		speak("That was " + g.name.replace("_", " ").replace("1f", "").replace("2f", " with 2 fingers") + ". Try again.");
+	}
+}
+class key_listener : touch_keyboard_interface { // The older touch.nvgt, with a single and a double tap at once.
+	string names;
+	key_listener(touch_gesture_manager@ m) { super(m, {{"single_tap1f", 0}, {"double_tap1f", 0}, {"swipe_left1f", 0}}); }
+	void on_tap(touch_screen_finger@ f, uint taps, uint fingers) override { names += get_tap_key_name(taps, fingers) + " "; }
+	void on_swipe(touch_screen_finger@ f, int direction) override { names += get_swipe_name(direction) + " "; }
+	void on_flick(touch_screen_finger@ f, int direction, float velocity) override { on_swipe(f, direction); }
+}
+class explore_listener : touch_explore_interface {
+	string entered, activated;
+	explore_listener(touch_gesture_manager@ m) {
+		super(m);
+		add_item("left", 0, 0.5, 0, 1);
+		add_item("right", 0.5, 1, 0, 1);
+	}
+	void on_item_enter(touch_explore_item@ item) override {
+		entered += item.name + " ";
+		speak(item.name);
+	}
+	void on_item_activate(touch_explore_item@ item) override { activated = item.name; }
+}
+
+touch_gesture_manager@ touch;
+bool cancel_pressed() { return key_pressed(KEY_AC_BACK) or key_pressed(KEY_ESCAPE); }
+funcdef bool condition();
+bool wait_for(condition@ done) {
+	timer t;
+	while (t.elapsed < GESTURE_TIME) {
+		wait(5);
+		touch.monitor();
+		if (done()) return true;
+		if (cancel_pressed()) return false;
+	}
+	return false;
+}
+// Lets go of the last gesture, and gives time to hear what was said.
+void pause_between(const string&in text) {
+	speak(text);
+	timer t;
+	while (t.elapsed < 1200) {
+		wait(5);
+		touch.monitor();
+	}
+}
+void finish_gesture(const string&in name, bool success, const string&in details) {
+	add_result(name, success, details);
+	touch.clear_touch_interfaces();
+	pause_between(success ? "Good." : "Not recognized.");
+}
+
+gesture_listener@ gestures;
+void test_gesture(const string&in instruction, const string&in names) {
+	@gestures = gesture_listener(touch);
+	gestures.wanted = names;
+	touch.add_touch_interface(gestures);
+	speak(instruction);
+	bool success = wait_for(function() { return gestures.found; });
+	finish_gesture("gestures: " + names, success, gestures.others == "" ? (success ? "" : "nothing arrived") : "also recognized " + gestures.others);
+}
+key_listener@ keys;
+touch_joystick_interface@ stick;
+touch_button_interface@ pad;
+explore_listener@ explorer;
+void test_gestures() {
+	@touch = touch_gesture_manager();
+	pause_between("Now the gestures. Wait until each instruction is finished. If a gesture isn't recognized, press the back button or wait.");
+	report += "touch devices: " + get_touch_devices().length() + "\n";
+	string[][] steps = {
+		{"Tap once.", "single_tap1f"}, {"Double tap.", "double_tap1f"}, {"Tap 3 times quickly.", "triple_tap1f"},
+		{"Swipe right.", "swipe_right1f"}, {"Swipe left.", "swipe_left1f"}, {"Swipe up.", "swipe_up1f"}, {"Swipe down.", "swipe_down1f"},
+		{"Put a finger on the screen and hold it for a second.", "long_press1f"}, {"Tap, then touch again and hold.", "double_tap_hold1f"},
+		{"Slide a finger slowly over the screen for 2 seconds.", "drag1f"}, {"Without lifting the finger, swipe right and then down.", "swipe_right_down1f"},
+		{"Draw a circle.", "circle_clockwise1f circle_counterclockwise1f"},
+		{"Tap once with 2 fingers.", "single_tap2f"}, {"Swipe up with 2 fingers.", "swipe_up2f"}, {"Tap once with 3 fingers.", "single_tap3f"},
+		{"Put 2 fingers close together on the screen and move them apart.", "pinch_out2f"}, {"Put 2 fingers far apart on the screen and move them together.", "pinch_in2f"},
+		{"Turn 2 fingers like a knob.", "rotate_clockwise2f rotate_counterclockwise2f"},
+		{"Hold a finger on the left, and tap with another one on the right.", "split_tap1f"}, {"Hold a finger on the left, and swipe up with another one on the right.", "anchored_swipe_up1f"}
+	};
+	for (uint i = 0; i < steps.length(); i++) test_gesture((i + 1) + " of " + (steps.length() + 5) + ". " + steps[i][0], steps[i][1]);
+	uint count = steps.length();
+	@keys = key_listener(touch);
+	touch.add_touch_interface(keys);
+	speak((count + 1) + ". Tap once.");
+	bool success = wait_for(function() { return keys.names != ""; });
+	finish_gesture("touch.nvgt: single tap beside a double tap", success and keys.names == "single_tap1f ", keys.names);
+	@keys = key_listener(touch);
+	touch.add_touch_interface(keys);
+	speak((count + 2) + ". Double tap.");
+	success = wait_for(function() { return keys.names != ""; });
+	finish_gesture("touch.nvgt: double tap", success and keys.names == "double_tap1f ", keys.names);
+	@stick = touch_joystick_interface(touch, 0, 0.5, 0, 1);
+	touch.add_touch_interface(stick);
+	speak((count + 3) + ". Put the left thumb on the left half, and push it up. Keep it there.");
+	success = wait_for(function() { return stick.direction == swipe_touch_direction_up; });
+	if (success) {
+		@pad = touch_button_interface(touch, 0, 0.5, 1, 0, 1);
+		touch.add_touch_interface(pad);
+		speak("Now also tap on the right half, without lifting the left thumb.");
+		success = wait_for(function() { return pad.down; }) and stick.active;
+		finish_gesture("gestures: stick and button together", success, "stick " + (stick.active ? "held" : "released"));
+	} else finish_gesture("gestures: stick", false, "direction " + stick.direction);
+	@explorer = explore_listener(touch);
+	touch.add_touch_interface(explorer);
+	speak((count + 4) + ". Slide a finger slowly from the left half to the right half.");
+	success = wait_for(function() { return explorer.entered.find("left right") > -1; });
+	add_result("gestures: explore by touch", success, explorer.entered);
+	pause_between(success ? "Good." : "Not recognized.");
+	speak((count + 5) + ". Double tap anywhere.");
+	success = wait_for(function() { return explorer.activated != ""; });
+	finish_gesture("gestures: activate an item", success, explorer.activated);
+}
+
+void main() {
+	if (!SCRIPT_COMPILED) {
+		alert("Phone test", "This test must be compiled. The beginning of the script explains how.");
+		return;
+	}
+	show_window("NVGT phone test");
+	string reader = screen_reader_detect();
+	report = "NVGT " + NVGT_VERSION + " phone test\n" + PLATFORM_DISPLAY_NAME + " " + PLATFORM_VERSION + (ANDROID_SDK_VERSION > -1 ? ", SDK " + ANDROID_SDK_VERSION : "") + "\nscreen reader: " + (screen_reader_has_speech() ? reader : "off") + "\nwindow: " + get_window_width() + " x " + get_window_height() + "\n";
+	test_assets();
+	alert("Phone test", "The assets were checked, with " + failed + " errors. Now you will hear a sound.");
+	sound s;
+	add_result("sounds: streaming an asset", s.stream("phone/sounds/yfs.ogg") and s.play_wait());
+	ask("sounds: heard", "Did you hear a sound?");
+	if (question("Phone test", "Next come the dialogs. Do you want to test them?") == 1) test_dialogs();
+	else report += "dialogs skipped\n";
+	if (question("Phone test", "Next come about 25 gestures. Do you want to test them?") == 1) test_gestures();
+	else report += "gestures skipped\n";
+	if (screen_reader_has_speech() != (reader != "")) report += "the screen reader was turned on or off during the test\n";
+	report += passed + " passed, " + failed + " failed\n";
+	bool copied = clipboard_set_text(report);
+	info_box("Phone test", copied ? "The summary was copied. Paste it into a message." : "The summary couldn't be copied, please select it here.", report);
+}
+// This is the end of the script.
