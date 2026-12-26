@@ -1,0 +1,16 @@
+diff --git a/sdk/angelscript/source/as_context.cpp b/sdk/angelscript/source/as_context.cpp
+index 8bd3335..7e276c8 100644
+--- a/sdk/angelscript/source/as_context.cpp
++++ b/sdk/angelscript/source/as_context.cpp
+@@ -5622,9 +5622,8 @@ bool asCContext::CleanStackFrame(bool catchException)
+ 						asUINT progPos = info.programPos;
+ 						if (progPos < tryCatchInfo->tryPos )
+ 						{
+-							if( skipClean >= 0 )
+-								skipClean = 1;
+-							break;
++							// Keep searching, as a variable in the try block can reuse the slot of one that is out of scope
++							skipClean = 1;
+ 						}
+ 						else if( progPos < tryCatchInfo->catchPos )
+ 						{

@@ -185,6 +185,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
     * Memory errors and crashes in array, grid and any with enums of other sizes than 32 bits, or when the code they call changes them. Sorting and inserting is also much faster.
     * Crashes and wrong results of the compiler with 64 bit enums, and with an exception in the constructor of a class.
     * Very deep recursion no longer takes seconds.
+    * An object that is created in a try block is always destroyed when an exception is caught. It was forgotten if an earlier block of the function had used the same place in memory, so a mutex_lock could keep its mutex locked forever.
     * Arrays, dictionaries, any, grid and ref survive scripts that change or destroy them while they are used, and an iterator of a dictionary that is no longer valid throws an exception.
     * Errors in includes and pragmas name the file and line that contains them.
     * The debugger shows enums that are negative or smaller than 32 bits correctly.

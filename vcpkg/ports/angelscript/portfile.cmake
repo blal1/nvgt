@@ -17,6 +17,7 @@ vcpkg_from_github(
         reject-object-in-own-initializer.patch
         skip-destructor-of-incomplete-objects.patch
         preprocess-arm64-assembly.patch
+        release-objects-in-try-block.patch
 )
 
 vcpkg_cmake_configure(

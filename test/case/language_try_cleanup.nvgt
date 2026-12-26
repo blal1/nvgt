@@ -1,0 +1,136 @@
+// AI generated tests for which objects are destroyed when a try block catches an exception. One was once forgotten if an earlier scope of the function had used the same place on the stack, so that for example a mutex remained locked. NVGT corrects this with a patch in vcpkg/ports/angelscript.
+string try_cleanup_functions = """
+int created = 0, destroyed = 0;
+string order;
+spinlock_mutex lock; // Not recursive, so try_lock tells whether a spinlock_mutex_lock still exists.
+class c {
+	int n;
+	c(int n = 0) { this.n = n; created++; }
+	~c() { destroyed++; order += n + " "; }
+	c@ self() { return this; }
+}
+class failing { c member(50); failing() { throw("constructor"); } }
+c make(int n) { return c(n); }
+void fail(const c&in a) { throw("argument"); }
+bool unlocked() { if (!lock.try_lock()) return false; lock.unlock(); return true; }
+int earlier_scope() { { c a(1); spinlock_mutex_lock l(lock); } try { c b(2); spinlock_mutex_lock l(lock); throw("x"); } catch { if (created != destroyed || !unlocked()) return 1; } return 0; }
+int several_scopes() { { c a(1); c b(2); } { c a(3); { c b(4); } } for (int i = 5; i < 8; i++) { c a(i); } if (true) { c a(8); } try { c a(9); c b(10); spinlock_mutex_lock l(lock); throw("x"); } catch { if (created != destroyed || !unlocked()) return 1; } return 0; }
+int live_before() {
+	{ c a(1); }
+	c keep(2); c@ handle = c(3); spinlock_mutex_lock l(lock); string text = "text";
+	try { c b(4); string s = "inside"; throw("x"); } catch { if (created - destroyed != 2) return 1; }
+	if (keep.n != 2 || handle.n != 3 || unlocked() || text != "text") return 2;
+	try { throw("y"); } catch {}
+	return keep.n == 2 && handle.n == 3 && created - destroyed == 2 && !unlocked() ? 0 : 3;
+}
+int nested_inner() {
+	{ c a(1); }
+	try {
+		c outer(2);
+		{ c b(3); }
+		try { c inner(4); throw("x"); } catch { if (created - destroyed != 1) return 1; }
+		if (outer.n != 2) return 2;
+	} catch { return 3; }
+	return created == destroyed ? 0 : 4;
+}
+int nested_outer() {
+	{ c a(1); }
+	try {
+		c outer(2);
+		{ c b(3); }
+		try { c inner(4); spinlock_mutex_lock l(lock); throw("x"); } catch { if (!unlocked()) return 1; c again(5); throw("y"); }
+		return 2;
+	} catch { if (created != destroyed) return 3; }
+	return 0;
+}
+int in_loop() {
+	for (int i = 0; i < 10; i++) {
+		c around(i);
+		{ c a(100); spinlock_mutex_lock l(lock); }
+		try { c b(200); spinlock_mutex_lock l(lock); if (i % 3 != 0) throw("x"); } catch { if (i % 3 == 0) return 1; }
+		if (created - destroyed != 1 || around.n != i || !unlocked()) return 2;
+		{ c after(300); }
+	}
+	return 0;
+}
+int handles() {
+	c shared(1);
+	{ c@ a = shared; c@ b = c(2); }
+	try { c@ a = shared; c@ b = c(3); c@ d = b; throw("x"); } catch { if (created - destroyed != 1) return 1; }
+	return shared.n == 1 ? 0 : 2;
+}
+int ended_block() {
+	{ c a(1); }
+	try { { c b(2); spinlock_mutex_lock l(lock); } { c b(3); } c d(4); { c e(5); } throw("x"); } catch { if (created != destroyed || !unlocked()) return 1; }
+	return 0;
+}
+int constructor() {
+	{ c a(1); failing@ f; }
+	try { c b(2); failing f; c never(3); return 1; } catch { if (created != destroyed) return 2; }
+	try { c b(4); spinlock_mutex@ nothing; spinlock_mutex_lock l(nothing); return 3; } catch { if (created != destroyed || !unlocked()) return 4; }
+	return 0;
+}
+int temporaries() {
+	{ c a(1); }
+	try { c b(2); fail(make(3)); return 1; } catch { if (created != destroyed) return 2; }
+	int sum = 0;
+	foreach (int v : array<int> = {1, 2, 3}) { { c a(4); } try { c b(5); throw("x"); } catch { sum += v; } }
+	return sum == 6 && created == destroyed ? 0 : 3;
+}
+int parameter(c a, c@ b) {
+	{ c x(3); }
+	try { c x(4); throw("x"); } catch { if (created - destroyed != 2) return 1; }
+	return a.n == 1 && b.n == 2 ? 0 : 2;
+}
+int parameters() { return parameter(c(1), c(2)); }
+funcdef int routine();
+string run_all() {
+	routine@[] routines = {earlier_scope, several_scopes, live_before, nested_inner, nested_outer, in_loop, handles, ended_block, constructor, temporaries, parameters};
+	string[] names = {"earlier_scope", "several_scopes", "live_before", "nested_inner", "nested_outer", "in_loop", "handles", "ended_block", "constructor", "temporaries", "parameters"};
+	string failed;
+	for (uint i = 0; i < routines.length(); i++) {
+		created = destroyed = 0; order = "";
+		int result = routines[i]();
+		if (result != 0 || created != destroyed || !unlocked()) failed += names[i] + " " + result + " (" + created + " created, " + destroyed + " destroyed: " + order + "); ";
+		if (!unlocked()) lock.unlock();
+	}
+	return failed == "" ? "right" : failed;
+}
+void main() { print(run_all()); }
+""";
+string try_cleanup_output(string[]@ arguments) {
+	process@ p = run(arguments, PROCESS_CAPTURE);
+	assert(@p != null);
+	timer t;
+	while (p.running and t.elapsed < 30000) wait(5);
+	bool stuck = p.running;
+	if (stuck) p.kill();
+	p.wait();
+	assert(!stuck, "it never ended");
+	return p.stdout.read() + p.stderr.read();
+}
+void test_try_cleanup() {
+	string dir = "tmp/try_cleanup_test", script = dir + "/try_cleanup.nvgt";
+	if (!directory_exists(dir)) directory_create(dir);
+	assert(file_put_contents(script, "#pragma console\n" + try_cleanup_functions));
+	string output = try_cleanup_output({SCRIPT_EXECUTABLE, script});
+	assert(output == "right", output);
+}
+void test_try_cleanup_compiled() { // Compiled programs use another build of the library.
+	#if mac
+		return; // Compiling produces an app bundle.
+	#endif
+	if (SCRIPT_COMPILED) return;
+	string dir = "./tmp/try_cleanup_test", script = dir + "/compiled.nvgt", program = dir + "/compiled";
+	#if windows
+		program += ".exe";
+	#endif
+	if (!directory_exists(dir)) directory_create(dir);
+	if (file_exists(program)) file_delete(program);
+	assert(file_put_contents(script, "#pragma console\n" + try_cleanup_functions));
+	assert(file_put_contents(dir + "/compiled.properties", "build.windows_bundle = 0\nbuild.linux_bundle = 0\nbuild.shared_library_recopy = false\n"));
+	string output = try_cleanup_output({SCRIPT_EXECUTABLE, "-c", "-q", script});
+	assert(file_exists(program), "failed to compile: " + output);
+	output = try_cleanup_output({program});
+	assert(output == "right", output);
+}

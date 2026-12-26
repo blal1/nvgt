@@ -32,7 +32,6 @@ Bundled assets, gestures and dialogs were only tested on a computer, with a simu
 ### Smaller issues
 * On Linux, the first call of screen_reader_speak after Speech Dispatcher was restarted can fail and lose its text. The Prism library can also close a file of the program if it loses the connection to Speech Dispatcher and libspeechd is older than 0.12.
 * The main thread can't stop waiting in the wait method of an atomic when another thread ends the program.
-* If a function had an object in an earlier block, an object that is created in a try block later may never be destroyed when an exception is caught there. A mutex_lock can then keep its mutex locked.
 
 ## Code improvements
 This section specifically lists tasks we wish to perform related to NVGT's c++ code, repository, or other backend. Other than performance, items here should rarely affect application functionality but are instead designed to allow developers to engage in a bit less painful wincing when reading or contributing to NVGT's code.
