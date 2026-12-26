@@ -1,0 +1,35 @@
+// AI generated check of all dialogs with a screen reader, meant for Orca on Linux. Start it from a terminal. Every dialog says what should be heard and what to press. Afterwards, a question asks whether it was so, and the results are printed at the end.
+// Try it with zenity, then with kdialog alone, for example with: sudo mv /usr/bin/zenity /usr/bin/zenity.off (and back afterwards)
+#pragma console
+string report;
+int problems = 0;
+void judge(const string&in name, const string&in expected, bool right, const string&in result) {
+	string error = get_last_error_text();
+	string answer = "the result is wrong";
+	if (right) {
+		int choice = question(name, "Did you hear this without searching for it, and did every key work?\n" + expected);
+		answer = choice == 1 ? "ok" : "not heard as expected";
+	}
+	if (answer != "ok") problems++;
+	report += name + ": " + answer + ", result " + result + (error.empty() ? "" : ", error " + error) + "\n";
+}
+void main() {
+	println("The screen reader functions use: " + screen_reader_detect());
+	get_last_error();
+	int r = alert("First dialog", "This is an alert. Press enter.");
+	judge("alert", "The title \"First dialog\", the text and the button OK.", r == 1, "" + r);
+	r = question("Second dialog", "Press alt with the first letter of the button No, or its first letter in your language.", true);
+	judge("question", "The title, the text, and Yes, No and Cancel with the tab key.", r == 2, "" + r);
+	r = message_box("Third dialog", "Is <b>this</b> read with the signs around the b? Choose Hard with the tab key and press space.", {"`Easy", "Hard", "Save && quit", "~Back"});
+	judge("message_box", "The text with <b> and </b>, and the buttons Easy, Hard, Save & quit and Back.", r == 2, "" + r);
+	r = message_box("Fourth dialog", "Press escape.", {"`Play", "~Leave"}, MESSAGE_BOX_WARNING);
+	judge("escape", "The title and the text, perhaps with the word warning.", r == 2, "" + r);
+	string s = input_box("Fifth dialog", "Your name_with an underscore:", "default");
+	judge("input_box", "The label with its underscore when the field got the focus, and the word default in it. Whatever you typed and confirmed is the result.", !s.empty(), s);
+	s = input_box("Sixth dialog", "Press escape in this field.");
+	bool canceled = s.empty() and get_last_error_text().find("cancel") > -1;
+	judge("canceling input_box", "The label.", canceled, s);
+	bool shown = info_box("Seventh dialog", "Read these lines with the arrow keys, then press escape.", "The second line has <b>signs</b>.\nThe third line ends the text.");
+	judge("info_box", "Each line with the up and down arrow keys, and the text can't be changed.", shown, "" + shown);
+	println(report + problems + " problems");
+}

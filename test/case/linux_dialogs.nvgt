@@ -1,0 +1,88 @@
+// AI generated test of the dialogs on Linux. Small shell scripts called zenity and kdialog take the place of the real programs, note how they were started and give a known answer, so that nothing is shown.
+const string linux_dialogs_directory = "tmp/linux_dialogs";
+string linux_dialogs_path;
+// Makes the program return an exit code and an output, or fail to start if the code is -1.
+void linux_dialogs_program(const string&in name, int code, const string&in output = "") {
+	string base = linux_dialogs_path + "/" + name;
+	string[] files = {"", ".args", ".environment", ".input", ".output"};
+	for (uint i = 0; i < files.length(); i++) if (file_exists(base + files[i])) file_delete(base + files[i]);
+	if (code < 0) return;
+	string script = """#!/bin/sh
+for argument in "$@"; do printf '[%s]' "$argument"; done > "$0.args"
+printf '%s' "$ZENITY_OK $ZENITY_CANCEL $ZENITY_ESC $ZENITY_EXTRA" > "$0.environment"
+/bin/cat > "$0.input"
+/bin/cat "$0.output"
+exit """ + code + "\n";
+	assert(file_put_contents(base + ".output", output) and file_put_contents(base, script));
+	assert(run({"/bin/chmod", "755", base}).wait() == 0);
+}
+string linux_dialogs_read(const string&in file) { return file_exists(linux_dialogs_path + "/" + file) ? file_get_contents(linux_dialogs_path + "/" + file) : "not started"; }
+void linux_dialogs_expect_error(int code, const string&in what) {
+	int error = get_last_error();
+	string text = get_last_error_text();
+	assert(error == code, what + ": expected the error " + code + ", got " + error + " " + text);
+}
+void linux_dialogs_checks() {
+	const string evil = "a\\nb \"$(touch x)\" 'c' `d` --error _e <b>f</b>\n&amp;";
+	get_last_error();
+	// Zenity.
+	linux_dialogs_program("zenity", 10, "typed text \n");
+	linux_dialogs_program("kdialog", 0, "wrong\n");
+	assert(input_box("--title", evil, "--value") == "typed text ");
+	assert(linux_dialogs_read("zenity.args") == "[--entry][--title=--title][--text=" + evil.replace("\\", "\\\\").replace("_", "__") + "][--entry-text=--value]", linux_dialogs_read("zenity.args"));
+	assert(linux_dialogs_read("zenity.environment") == "10 11 12 12" and linux_dialogs_read("kdialog.args") == "not started");
+	linux_dialogs_expect_error(0, "a successful input_box");
+	for (int code = 11; code <= 12; code++) { // The button and the escape key.
+		linux_dialogs_program("zenity", code);
+		assert(input_box("t", "x") == "" and linux_dialogs_read("kdialog.args") == "not started");
+		linux_dialogs_expect_error(LAST_ERROR_CANCELED, "canceling zenity");
+	}
+	string large = string("a line of text\n") * 20000; // Doesn't fit into a pipe or an argument.
+	linux_dialogs_program("zenity", 12);
+	assert(info_box("t", "label", large) and linux_dialogs_read("zenity.input") == "label\n\n" + large);
+	linux_dialogs_expect_error(0, "closing info_box");
+	linux_dialogs_program("zenity", 12, "_Third\n");
+	assert(message_box("t", evil, {"`&First", "~&Second", "&Third"}) == 3);
+	assert(linux_dialogs_read("zenity.args").find("[--text=" + evil + "]") > -1, linux_dialogs_read("zenity.args"));
+	linux_dialogs_program("zenity", 11);
+	assert(question("t", "x") == 2);
+	// Zenity can't reach the display, so kdialog is next.
+	linux_dialogs_program("zenity", 1);
+	assert(input_box("", evil, "-5") == "wrong");
+	assert(linux_dialogs_read("kdialog.args") == "[--title= ][--inputbox=<qt>a\\\\nb \"$(touch x)\" 'c' `d` --error _e &lt;b&gt;f&lt;/b&gt;<br>&amp;amp;</qt>][--][-5]", linux_dialogs_read("kdialog.args"));
+	linux_dialogs_expect_error(0, "a successful kdialog");
+	assert(info_box("t", "", "a\n\n<b>\n") and linux_dialogs_read("kdialog.input") == "a\n\n<qt>&lt;b&gt;</qt>\n", linux_dialogs_read("kdialog.input"));
+	linux_dialogs_program("kdialog", 1);
+	assert(input_box("t", "x", "-stylesheet=x") == "" and linux_dialogs_read("kdialog.args") == "[--title=t][--inputbox=x]", linux_dialogs_read("kdialog.args"));
+	linux_dialogs_expect_error(LAST_ERROR_CANCELED, "canceling kdialog");
+	assert(question("t", "x") == 2);
+	// Neither works or exists.
+	for (int code = 255; code >= -1; code -= 256) {
+		linux_dialogs_program("zenity", code);
+		linux_dialogs_program("kdialog", code);
+		assert(input_box("t", "x") == "");
+		linux_dialogs_expect_error(LAST_ERROR_NOT_SUPPORTED, "input_box without a program");
+		assert(!info_box("t", "x", "y"));
+		linux_dialogs_expect_error(LAST_ERROR_NOT_SUPPORTED, "info_box without a program");
+	}
+	if (read_environment_variable("DISPLAY") == "" and read_environment_variable("WAYLAND_DISPLAY") == "") { // SDL would show a message box otherwise.
+		assert(alert("t", "x") == -1);
+		assert(get_last_error() != 0, "alert without a display gives no error");
+	}
+}
+void test_linux_dialogs() {
+	#if linux
+	string driver = read_environment_variable("SDL_VIDEO_DRIVER", read_environment_variable("SDL_VIDEODRIVER"));
+	if (driver == "dummy" or driver == "offscreen") return; // SDL then shows message boxes itself.
+	assert(directory_exists(linux_dialogs_directory) or directory_create(linux_dialogs_directory));
+	linux_dialogs_path = cwdir() + linux_dialogs_directory;
+	string path = read_environment_variable("PATH");
+	write_environment_variable("PATH", linux_dialogs_path);
+	string error;
+	try {
+		linux_dialogs_checks();
+	} catch { error = get_exception_info(); }
+	write_environment_variable("PATH", path);
+	assert(error.empty(), error);
+	#endif
+}

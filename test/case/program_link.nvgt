@@ -1,0 +1,53 @@
+// AI generated test of compiled programs that are started through symbolic links on Linux and macOS. They must use the directory of the real executable.
+string program_link_output(string[]@ command) {
+	process@ p = run(command, PROCESS_CAPTURE);
+	assert(@p != null, "can't start " + join(command, " "));
+	int code = p.wait();
+	string output = p.stdout.read(), error = p.stderr.read();
+	assert(code == 0, join(command, " ") + " failed: " + output + error);
+	return output;
+}
+void program_link_shell(const string&in command) { program_link_output({"/bin/sh", "-c", command}); }
+void test_program_link() {
+	if (SCRIPT_COMPILED) return;
+	#if windows
+		return;
+	#endif
+	if (!is_console_available()) return; // An error would open a dialog.
+	string root = cwdir() + "tmp/program link";
+	program_link_shell("rm -r -f '" + root + "'; mkdir -p '" + root + "/game' '" + root + "/links'");
+	string game = root + "/game/", links = root + "/links/";
+	assert(file_put_contents(game + "game.nvgt", "#pragma console\n#pragma embed data.dat\nvoid main() {\n\tpack_file p;\n\tprint(file_get_contents(\"next.txt\") + \"|\" + (p.open(\"*\") and p.file_exists(\"inside\")) + \"|\" + SCRIPT_EXECUTABLE + \"|\" + cwdir() + \"|\" + (ARGS.length() > 1 ? ARGS[1] : \"\"));\n}\n"));
+	pack_file p;
+	assert(p.create(game + "data.dat") and p.add_memory("inside", "x") and p.close());
+	program_link_output({SCRIPT_EXECUTABLE, "-c", "-q", "-s", "build.linux_bundle=0", "-s", "build.mac_bundle=1", game + "game.nvgt"});
+	string directory = game, program = game + "game";
+	#if mac
+		directory = game + "game.app/Contents/Resources/";
+		program = game + "game.app/Contents/MacOS/game";
+	#endif
+	assert(file_exists(program), program + " wasn't created");
+	assert(file_put_contents(directory + "next.txt", "found") and file_put_contents(links + "next.txt", "wrong"));
+	string real = program_link_output({"/bin/sh", "-c", "readlink -f '" + program + "' || printf '%s' '" + program + "'"}).trim_whitespace_right();
+	string real_directory = real.substr(0, real.length() - program.length() + directory.length());
+	#if mac
+		real_directory = real.replace("/MacOS/game", "/Resources/");
+	#endif
+	string expected = "found|true|" + real + "|" + real_directory + "|";
+	program_link_shell("cd '" + links + "' && ln -s '" + program + "' absolute && ln -s '../" + program.substr(root.length() + 1) + "' relative && ln -s absolute second && ln -s ../game directory");
+	string output = program_link_output({program, "an argument"});
+	assert(output == "found|true|" + program + "|" + output.split("|")[3] + "|an argument", output); // Without a link, the path is the one that it was started with.
+	string[] names = {"absolute", "relative", "second"};
+	for (uint i = 0; i < names.length(); i++) {
+		output = program_link_output({links + names[i], "an argument"});
+		assert(output == expected + "an argument", names[i] + ": " + output);
+		output = program_link_output({"/bin/sh", "-c", "cd '" + links + "' && ./" + names[i]});
+		assert(output == expected, "./" + names[i] + ": " + output);
+		output = program_link_output({"/bin/sh", "-c", "cd / && PATH='" + links + "':$PATH && " + names[i]}); // The way of a link in /usr/bin.
+		assert(output == expected, names[i] + " in the PATH: " + output);
+	}
+	#if linux
+		output = program_link_output({links + "directory/game"}); // The program itself isn't a link, so nothing changes.
+		assert(output.starts_with("found|true|" + links + "directory/game|"), output);
+	#endif
+}

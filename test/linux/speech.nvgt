@@ -1,0 +1,86 @@
+// AI generated program that run.sh starts to test Speech Dispatcher. The argument says what is supposed to happen.
+#pragma console
+string directory;
+void check(bool result, const string&in what) {
+	if (result) return;
+	println("FAILED: " + what + ", last error " + get_last_error_text());
+	exit(1);
+}
+void check_error(int code, const string&in contains, const string&in what) {
+	string text = get_last_error_text();
+	int error = get_last_error();
+	check(error == code and text.find(contains) > -1, what + ": expected error " + code + " with " + contains + ", got " + error + " " + text);
+	println("As expected: " + text);
+}
+// Tells run.sh to do something to the server, and waits until it is done.
+void ask(const string&in what) {
+	file_put_contents(directory + "/" + what, "");
+	timer t;
+	while (!file_exists(directory + "/" + what + "_done")) {
+		check(t.elapsed < 30000, "no answer to " + what);
+		wait(20);
+	}
+	wait(300);
+}
+// The module of the server writes each text to a file instead of speaking it.
+void check_spoken(const string&in text) {
+	timer t;
+	while (t.elapsed < 15000) {
+		if (file_exists(directory + "/spoken.txt") and file_get_contents(directory + "/spoken.txt").find(text) > -1) return;
+		wait(20);
+	}
+	check(false, "\"" + text + "\" wasn't spoken");
+}
+void main() {
+	string mode = ARGS[1];
+	directory = ARGS[2];
+	get_last_error();
+	tts_voice v("speechd");
+	if (mode == "unreachable" or mode == "no_library") {
+		check(v.voice_count == 0 and !v.speak("text"), "a voice without a server");
+		if (mode == "unreachable") check_error(LAST_ERROR_CONNECTION_FAILED, "Speech Dispatcher", "speak");
+		else check_error(LAST_ERROR_NOT_FOUND, "library", "speak");
+		check(!v.refresh(), "refresh without a server");
+		get_last_error();
+		check(screen_reader_detect() == "" and !screen_reader_speak("text"), "the screen reader without a server");
+		check_error(LAST_ERROR_NOT_FOUND, "screen reader", "screen_reader_speak");
+		tts_voice any_voice; // The built-in voice replaces it.
+		check(any_voice.get_voice_name(any_voice.voice) == "builtin fallback voice", "the built-in voice");
+		return;
+	}
+	check(v.voice_count > 1, "expected voices, got " + v.voice_count);
+	for (int i = 0; i < v.voice_count; i++) println("Voice " + i + ": " + v.get_voice_name(i) + ", language " + v.get_voice_language(i));
+	check(v.speak("first message"), "speak");
+	check_spoken("first message");
+	timer t;
+	check(v.speak_wait("second message") and !v.speaking, "speak_wait");
+	check(t.elapsed < 15000, "speak_wait took " + t.elapsed + " ms, so the events of the server were missed");
+	check_spoken("second message");
+	v.rate = 5;
+	check(v.rate == 5 and v.set_voice(1) and v.speak_wait("third message"), "another voice and rate");
+	check_spoken("third message");
+	check(v.speak_wait("with \"quotes\" and é\n.\nand a dot"), "punctuation");
+	check_spoken("and a dot");
+	check(!v.speak(""), "no text");
+	check_error(LAST_ERROR_INVALID_ARGUMENT, "text", "no text");
+	check(screen_reader_detect() == "Speech Dispatcher", "screen_reader_detect gives " + screen_reader_detect());
+	check(screen_reader_speak("from the screen reader functions", false), "screen_reader_speak");
+	check_spoken("from the screen reader functions");
+	ask("restart");
+	check(v.speak_wait("after the restart"), "speak after a restart");
+	check_spoken("after the restart");
+	check(v.voice == 1 and v.rate == 5, "the settings after a restart");
+	// The number of the closed socket now belongs to a file. Connecting again must not close it.
+	ask("stop");
+	file[] files(20);
+	for (uint i = 0; i < files.length(); i++) check(files[i].open(directory + "/open" + i, "wb"), "open a file");
+	check(!v.speak("lost message"), "speak without a server");
+	check_error(LAST_ERROR_CONNECTION_FAILED, "Speech Dispatcher", "speak after the server has ended");
+	check(!v.stop() and !v.speaking, "stop without a server");
+	check_error(LAST_ERROR_CONNECTION_FAILED, "Speech Dispatcher", "stop");
+	for (uint i = 0; i < files.length(); i++) {
+		files[i].write("still open");
+		check(files[i].close() and file_get_contents(directory + "/open" + i) == "still open", "the connection has closed a file of the game");
+	}
+	check(!screen_reader_speak("lost message"), "screen_reader_speak without a server");
+}

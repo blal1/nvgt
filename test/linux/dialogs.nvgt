@@ -1,0 +1,11 @@
+// AI generated program that run.sh starts to test the real dialogs, whose title is "NVGT test". It prints the result and the error.
+#pragma console
+void main() {
+	string kind = ARGS[1], result;
+	get_last_error();
+	if (kind == "input") result = input_box("NVGT test", "Type <b>_text</b>:", "default");
+	else if (kind == "info") result = info_box("NVGT test", "Label", "a <b>value</b>\nof two lines");
+	else if (kind == "question") result = question("NVGT test", "Is <b>this</b> a question?");
+	else result = alert("NVGT test", "An alert");
+	println(result + "|" + get_last_error());
+}
