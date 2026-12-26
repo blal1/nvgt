@@ -867,7 +867,7 @@ protected:
 		plist_dict_set_item(scene_manifest, "UIApplicationSupportsMultipleScenes", plist_new_bool(0));
 		plist_dict_set_item(scene_manifest, "UISceneConfigurations", plist_new_dict());
 		plist_dict_set_item(plist.get(), "UIApplicationSceneManifest", scene_manifest);
-		plist_dict_set_item(plist.get(), "UIRequiresFullScreen", plist_new_bool(1));
+		plist_dict_set_item(plist.get(), "UIRequiresFullScreen", plist_new_bool(1)); // Keeps the size of the window on iPads. This ends with the SDK of iOS 27, see apple_bundler::write_info.
 		plist_dict_set_item(plist.get(), "UIApplicationSupportsIndirectInputEvents", plist_new_bool(1));
 		const apple_bundler bundler = make_bundler();
 		bundler.write_info(plist.get(), workplace.path(), stub_versions);

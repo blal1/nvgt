@@ -3,15 +3,15 @@ string apple_dir = "tmp/apple bundles é";
 string apple_name = "Sören & <Kátia's> \"Game\"";
 string[] apple_created_stubs;
 
-// The beginning of a program with the first 2 bytes replaced like in a stub, made for iOS 16.1 with the SDK for 26.2.
-string apple_macho(const string&in magic) {
+// The beginning of a program with the first 2 bytes replaced like in a stub, made for iOS 16.1 with the SDK for 26.2 or another version.
+string apple_macho(const string&in magic, uint sdk = 0x1a0200) {
 	datastream ds;
 	ds.binary = true;
 	ds.write(magic + "\xed\xfe");
 	uint[] numbers = {0x0100000c, 0, 2, 2, 96, 0, 0, 0x19, 72};
 	for (uint i = 0; i < numbers.length(); i++) ds.write_uint(numbers[i]);
 	for (uint i = 0; i < 16; i++) ds.write_uint(0);
-	uint[] versions = {0x32, 24, 2, 0x100100, 0x1a0200, 0};
+	uint[] versions = {0x32, 24, 2, 0x100100, sdk, 0};
 	for (uint i = 0; i < versions.length(); i++) ds.write_uint(versions[i]);
 	return ds.str();
 }
@@ -118,6 +118,22 @@ void apple_test_info() {
 		info.check("MinimumOSVersion", "16.1");
 		info.check("DTSDKName", "iphoneos26.2");
 		assert(file_get_contents(apple_dir + "/game.app/game") == apple_macho("\xcf\xfa"), "the header of the program should be restored");
+		// From the SDK for iOS 27 on, the system resizes the window in any case.
+		info.check("UIRequiresFullScreen", "true");
+		info.check("UIRequiresFullScreenIgnoredStartingWithVersion", "(none)");
+		if (apple_created_stubs[0].ends_with("nvgt_ios.bin")) {
+			assert(file_put_contents(apple_created_stubs[0], apple_macho("NV", 0x1b0000)));
+			apple_compile("ios", {"ios_bundle=1"});
+			@info = apple_read_info();
+			info.check("DTSDKName", "iphoneos27.0");
+			info.check("UIRequiresFullScreen", "true");
+			info.check("UIRequiresFullScreenIgnoredStartingWithVersion", "27");
+			info.check("UILaunchScreen", "dict");
+			info.check("UIApplicationSceneManifest", "dict");
+			assert(file_put_contents(apple_created_stubs[0], apple_macho("NV")));
+			apple_compile("ios", {"ios_bundle=1"});
+			@info = apple_read_info();
+		}
 	}
 	assert(!directory_exists(apple_dir + "/game.app/_CodeSignature") and !file_exists(apple_dir + "/game.app/embedded.mobileprovision"));
 	// With all of them.

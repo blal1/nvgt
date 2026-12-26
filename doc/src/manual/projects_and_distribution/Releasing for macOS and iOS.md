@@ -229,9 +229,11 @@ The file Info.plist in the application describes the game to iOS. NVGT writes wh
 
 * `ios_minimum_version`: the oldest system on which the game runs. It can't be older than what NVGT itself needs, which is iOS 16.
 * `ios_devices`: iphone, ipad or both.
-* `ios_orientations`: in which directions the player can hold the device. The names are portrait, portrait_upside_down, landscape_left and landscape_right, and by default all are allowed. Gestures and motion sensors depend on it, so a game that is played in one position should name only this one.
+* `ios_orientations`: in which directions the player can hold the device. The names are portrait, portrait_upside_down, landscape_left and landscape_right, and by default all are allowed. Gestures and motion sensors depend on it, so a game that is played in one position should name only this one. An iPhone without a home button never turns the screen upside down, even if you allow it.
 * `product_icon`: the icon.
 * `microphone_usage` and `ios_motion_usage`: see Texts about permissions, above.
+
+The game also asks for the whole screen with the entry `UIRequiresFullScreen`. On an iPad, this keeps the system from showing it next to another application or in a small window, and makes it respect `ios_orientations`. Apple calls this entry deprecated, and says that a future system will ignore it. If the stub was made with the tools for iOS 27 or newer, the size can change in spite of it, also on an iPhone. NVGT then adds `UIRequiresFullScreenIgnoredStartingWithVersion`, so that this works as in other applications. So don't rely on the size of the screen: call `get_window_width()` and `get_window_height()` when you need it, not only once at the beginning.
 
 For everything else, write a file with the additional entries, and set its path with `ios_info_plist`. Its entries replace those of NVGT with the same name. This one says that the game doesn't use encryption that must be reported, and explains why it looks for other players in the local network:
 
@@ -255,8 +257,10 @@ Whether the first statement is true for your game is something that only you can
 1. Start it with VoiceOver on, and once with VoiceOver off.
 2. Do the gestures arrive? With VoiceOver on, they should go directly to the game.
 3. Do you hear sounds and speech, also when the switch for silent mode is on?
-4. Go to the home screen and come back. Then let somebody call you.
+4. Go to the home screen and come back. Then let somebody call you. Are the sounds there again each time?
 5. Is the progress still there after you have removed the game from the application switcher and started it again?
+
+The source code of NVGT contains the script test/interact/iphone.nvgt. It tries the dialogs, speech, gestures, motion sensors, recording and interruptions one after the other, and copies a summary at the end. If something in your game doesn't work, compile and install this script the same way. It shows whether the problem is in NVGT, and its summary helps us to correct it.
 
 Don't end the game with `exit` from a menu item on iOS. Apple advises against it, and players may take it for a crash. Leave the item Quit out there with `#if_not ios`.
 

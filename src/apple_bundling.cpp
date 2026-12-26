@@ -357,6 +357,8 @@ void apple_bundler::write_info(plist_t info, const string& app, const macho_vers
 		if (!versions.sdk.empty()) {
 			plist_dict_set_item(info, "DTPlatformVersion", make_plist_string(versions.sdk));
 			plist_dict_set_item(info, "DTSDKName", make_plist_string("iphoneos" + versions.sdk));
+			// For a program made with the SDK of iOS 27, UIRequiresFullScreen no longer prevents a new size, but only delays it until the user lets go of the window, on iPhones as well. Ignoring it there gives the program the normal behavior, for which SDL is made. See Apple's technical note TN3192.
+			if (parse_version(versions.sdk) >= vector<int>{27, 0, 0}) plist_dict_set_item(info, "UIRequiresFullScreenIgnoredStartingWithVersion", make_plist_string("27"));
 		}
 		const string motion = config.getString("build.ios_motion_usage", "");
 		if (!motion.empty()) plist_dict_set_item(info, "NSMotionUsageDescription", make_plist_string(motion));

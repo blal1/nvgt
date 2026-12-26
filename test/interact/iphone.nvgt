@@ -1,0 +1,258 @@
+// NonVisual Gaming Toolkit (NVGT)
+// Copyright (C) 2022-2025 Sam Tupy
+// License: zlib (see license.md in the root of the NVGT distribution)
+
+/* Goes through everything that only a real iPhone or iPad can show: the dialogs, speech, gestures, motion sensors, recording and interruptions such as phone calls.
+ * It explains each step on the device, takes about 10 minutes, and ends with a summary that you can copy and send. Headphones and a second phone that can call you are useful but not required.
+ * Compile it with nvgt -c -p ios iphone.nvgt, and install it as described in Releasing for macOS and iOS. Go through it once with VoiceOver and once without. It also runs on Android.
+*/
+#include "speech.nvgt"
+#include "touch_gestures.nvgt"
+
+string[] results;
+void report(const string&in name, const string&in result) { results.insert_last(name + ": " + result); }
+// Asks the tester about something that the script can't find out.
+bool ask(const string&in name, const string&in text) {
+	int answer = question(name, text);
+	report(name, answer == 1 ? "yes" : answer == 2 ? "NO" : "NO ANSWER, the dialog returned " + answer);
+	return answer == 1;
+}
+void say(const string&in text) { speak(text); }
+
+void test_dialogs() {
+	alert("Dialogs", "The first steps are about dialogs. Read each one completely before you close it. This one has an OK button.");
+	ask("Alert", "Did you hear or see the title Dialogs, the text and the OK button of the dialog before this one?");
+	string text;
+	for (int i = 1; i <= 40; i++) text += "This is line " + i + (i == 40 ? ", the last one. Now close the dialog." : ".") + "\n";
+	uint64 start = ticks();
+	bool closed = info_box("Information", "Forty lines of text", text);
+	report("info_box returned", (closed ? "true" : "FALSE") + " after " + (ticks() - start) / 1000 + " seconds");
+	ask("Information title", "Did the dialog have the title Information, and above the text the caption Forty lines of text?");
+	ask("Information text", "Could you read and scroll all 40 lines, without a keyboard appearing?");
+	ask("Information close", "Was there exactly one button, called Close in your language? With VoiceOver, also try its escape gesture next time: move two fingers quickly like the letter Z.");
+	info_box("Information", "Please close this one with the escape gesture of VoiceOver, or with the button if VoiceOver is off", "A short text.");
+	ask("Information escape", "Did it close in the way you chose?");
+	string typed = input_box("Input", "Type the word orchard, then choose OK.", "apple");
+	report("input_box", typed == "" ? "EMPTY" : "returned " + typed);
+	typed = input_box("Input", "Now choose Cancel.", "apple");
+	report("input_box canceled", typed == "" ? "ok" : "RETURNED " + typed);
+}
+
+void test_speech() {
+	tts_voice voice;
+	report("Voices", "" + voice.voice_count + ", chosen: " + voice.get_voice_name(voice.voice));
+	if (voice.voice_count < 1) return;
+	alert("Speech", "Now a voice of the system speaks, not VoiceOver. Close this dialog and listen.");
+	wait(500);
+	bool started = voice.speak("This is the default voice of the system.");
+	bool at_once = voice.speaking;
+	timer t;
+	while (voice.speaking and t.elapsed < 15000) wait(5);
+	report("speak", (started ? "started" : "FAILED") + ", speaking right after the call: " + at_once + ", for " + t.elapsed + " milliseconds");
+	voice.rate = 6;
+	voice.speak_wait("This is faster.");
+	voice.rate = 0;
+	voice.pitch = 6;
+	voice.speak_wait("This is higher.");
+	voice.pitch = 0;
+	voice.speak("This sentence is much too long, and nobody should ever hear its end, because the script stops it after one second, so if you hear the word banana, something is wrong.");
+	wait(1500);
+	voice.stop();
+	t.restart();
+	while (voice.speaking and t.elapsed < 3000) wait(5);
+	report("stop", voice.speaking ? "STILL SPEAKING" : "ok after " + t.elapsed + " milliseconds");
+	ask("Speech", "Did you hear a normal, a fast and a high sentence, and one that was cut off before the word banana?");
+	sound@ s = voice.speak_to_sound("This sentence comes from a sound.");
+	report("speak_to_sound", @s == null ? "FAILED" : "" + s.length_in_milliseconds + " milliseconds");
+	if (@s != null) {
+		s.play_wait();
+		ask("Speech in a sound", "Did you hear: This sentence comes from a sound?");
+	}
+	if (voice.voice_count < 2) return;
+	int other = (voice.voice + 1) % voice.voice_count;
+	bool set = voice.set_voice(other);
+	report("set_voice", (set and voice.voice == other ? "ok, " : "WRONG, ") + voice.get_voice_name(voice.voice));
+	voice.speak_wait("And this is another voice.");
+	ask("Another voice", "Was the last sentence spoken by a different voice?");
+}
+
+class gesture_test : touch_gesture_interface {
+	string[] names;
+	string last;
+	bool touched = false;
+	gesture_test(touch_gesture_manager@ m) { super(m); }
+	void on_gesture(touch_gesture@ g) override {
+		touched = true;
+		if (g.phase == touch_gesture_changed or g.phase == touch_gesture_cancelled) return;
+		string[]@ n = g.get_names();
+		for (uint i = 0; i < n.length(); i++) names.insert_last(n[i]);
+		last = n[0];
+	}
+}
+touch_gesture_manager touch;
+gesture_test@ gestures;
+
+void test_gestures() {
+	string[] wanted = {"single_tap1f", "double_tap1f", "long_press1f", "swipe_right1f", "swipe_up1f", "circle_clockwise1f", "single_tap2f", "swipe_left2f", "pinch_out2f", "rotate_clockwise2f", "swipe_down3f"};
+	string[] instructions = {"Tap once with one finger.", "Double tap with one finger.", "Hold one finger on the screen for a second.", "Swipe right with one finger.", "Swipe up with one finger.", "Draw a circle clockwise with one finger.", "Tap with two fingers.", "Swipe left with two fingers.", "Put two fingers down close together and move them apart.", "Put two fingers down and turn them clockwise.", "Swipe down with three fingers."};
+	alert("Gestures", "Now come " + wanted.length() + " gestures. Do what you are told. A gesture that isn't detected within 15 seconds is skipped. With VoiceOver on, touch the middle of the screen once if nothing reacts.");
+	report("Touch devices", "" + get_touch_devices().length());
+	for (uint i = 0; i < wanted.length(); i++) {
+		string others;
+		gestures.names.resize(0);
+		gestures.last = "";
+		say(instructions[i]);
+		timer t;
+		bool found = false;
+		while (!found and t.elapsed < 15000) {
+			wait(5);
+			touch.monitor();
+			found = gestures.names.find(wanted[i]) > -1;
+			if (found or gestures.last == "") continue;
+			others += (others == "" ? "" : ", ") + gestures.last;
+			gestures.last = "";
+		}
+		report("Gesture " + wanted[i], (found ? "ok" : "NOT DETECTED") + (others == "" ? "" : ", but first " + others));
+		say(found ? "Good." : "Skipped.");
+		wait(1200);
+	}
+	report("Screen", get_window_width() + " by " + get_window_height());
+}
+
+string describe(const vector&in v) { return round(v.x, 2) + ", " + round(v.y, 2) + ", " + round(v.z, 2); }
+void test_motion() {
+	alert("Motion sensors", "Lay the device flat on a table with the screen up, then close this dialog and don't touch it for three seconds.");
+	motion_sensor accelerometer(MOTION_SENSOR_ACCELEROMETER), gyroscope(MOTION_SENSOR_GYROSCOPE);
+	report("Sensors", "accelerometer " + (accelerometer.active ? "ok" : "MISSING") + ", gyroscope " + (gyroscope.active ? "ok" : "MISSING"));
+	if (!accelerometer.active) return;
+	wait(3000);
+	report("Flat, about 0, 0, 9.8 expected", describe(accelerometer.value));
+	say("Now hold the device upright and turn it around quickly for five seconds.");
+	float largest = 0, turned = 0;
+	timer t;
+	while (t.elapsed < 8000) {
+		wait(5);
+		float a = accelerometer.value.length(), g = gyroscope.active ? gyroscope.value.length() : 0;
+		if (a > largest) largest = a;
+		if (g > turned) turned = g;
+	}
+	report("Moved", "acceleration up to " + round(largest, 1) + ", rotation up to " + round(turned, 1));
+}
+
+void test_recording() {
+	alert("Recording", "The system may now ask whether this game can use the microphone. Allow it. Then say a sentence as soon as you hear: speak now. You will hear the recording afterwards.");
+	if (ANDROID_SDK_VERSION > 0 and !android_request_permission("android.permission.RECORD_AUDIO")) {
+		report("Recording", "permission denied");
+		return;
+	}
+	try {
+		microphone mic;
+		say("Speak now.");
+		float[] recording;
+		float peak = 0;
+		int first = -1;
+		timer t;
+		while (t.elapsed < 6000) {
+			wait(20);
+			float[]@ part = mic.read();
+			if (@part == null) continue;
+			for (uint i = 0; i < part.length(); i++) {
+				if (abs(part[i]) > peak) peak = abs(part[i]);
+				recording.insert_last(part[i]);
+			}
+			if (first < 0 and peak > 0) first = t.elapsed;
+		}
+		mic.set_state(AUDIO_NODE_STATE_STOPPED);
+		report("Recording", recording.length() / sound_default_engine.channels + " frames in 6 seconds at " + sound_default_engine.sample_rate + " hertz, first sound after " + first + " milliseconds, peak " + round(peak, 3));
+		sound s;
+		if (recording.length() > 0 and s.load_pcm(recording, sound_default_engine.sample_rate, sound_default_engine.channels)) s.play_wait();
+		if (!ask("Hearing the recording", "Did you hear your sentence?")) ask("Permission", "Was this the first time that the system asked for the microphone? Then start the script again later and look whether recording works the second time.");
+	} catch {
+		report("Recording", "EXCEPTION " + get_exception_info());
+	}
+}
+
+// Plays a tone while something interrupts the program, and checks that the sound and the microphone run again when the tester is back.
+void test_interruption(const string&in name, const string&in instruction, sound@ tone, bool record) {
+	if (question(name, instruction + " While you wait, a soft tone plays. When you are back in the game, tap the screen with one finger. Do you want to try this?") != 1) {
+		report(name, "skipped");
+		return;
+	}
+	microphone@ mic;
+	if (record) @mic = microphone();
+	tone.play_looped();
+	wait(500);
+	touch.monitor();
+	gestures.touched = false;
+	uint64 clock = sound_default_engine.time_in_frames, last = ticks(), moved = last, longest = 0;
+	timer t;
+	while (!gestures.touched and t.elapsed < 300000) {
+		wait(20);
+		touch.monitor();
+		if (sound_default_engine.time_in_frames != clock) {
+			clock = sound_default_engine.time_in_frames;
+			moved = ticks();
+		}
+		uint64 pause = ticks() - moved;
+		if (ticks() - last > pause) pause = ticks() - last;
+		if (pause > longest) longest = pause;
+		last = ticks();
+	}
+	wait(1500);
+	if (record) mic.reset();
+	clock = sound_default_engine.time_in_frames;
+	wait(1000);
+	int frames = int(sound_default_engine.time_in_frames - clock);
+	string result = "the sound paused for up to " + longest + " milliseconds, and " + (frames > 0 ? "runs again" : "IS STILL STOPPED");
+	if (record) {
+		float[]@ part = mic.read();
+		result += ", the microphone " + (@part != null and part.length() > 0 ? "runs" : "IS STOPPED");
+		mic.set_state(AUDIO_NODE_STATE_STOPPED);
+	}
+	report(name, result);
+	bool heard = question(name, "Did you hear the tone again after you came back, before this question?") == 1;
+	report(name + ", tone heard", heard ? "yes" : "NO");
+	tone.stop();
+}
+void test_interruptions() {
+	float[] samples(44100);
+	for (uint i = 0; i < samples.length(); i++) samples[i] = float(sin(i * 440.0 * 2.0 * 3.14159265358979 / 44100.0)) * 0.1f;
+	sound tone;
+	tone.load_pcm(samples, 44100, 1);
+	test_interruption("Home screen", "Go to the home screen, wait there for ten seconds, then come back.", tone, false);
+	test_interruption("Phone call", "Let somebody call you. Answer, hang up after a few seconds, and come back.", tone, false);
+	test_interruption("Declined call", "Let somebody call you, and decline the call.", tone, false);
+	test_interruption("Phone call while recording", "The same as before, but the game also uses the microphone. Let somebody call you, answer, hang up and come back.", tone, true);
+	test_interruption("Siri", "Open Siri or another assistant, ask for the time, and come back.", tone, false);
+	test_interruption("Headphones", "Connect headphones, listen to the tone, then disconnect them.", tone, false);
+	test_interruption("Silent mode", "Switch the silent mode of the device on, listen, then switch it off again.", tone, false);
+	test_interruption("Locked screen", "Lock the device, wait for ten seconds, and unlock it.", tone, false);
+}
+
+void main() {
+	if (!system_is_mobile) {
+		alert("iPhone test", "This script is for a phone or a tablet. Compile it with nvgt -c -p ios iphone.nvgt.");
+		return;
+	}
+	show_window("iPhone test");
+	@gestures = gesture_test(touch);
+	touch.add_touch_interface(gestures);
+	report("System", PLATFORM + ", " + PLATFORM_VERSION);
+	report("Screen reader", screen_reader_has_speech() ? screen_reader_detect() : "none");
+	string[] names = {"dialogs", "speech", "gestures", "motion sensors", "recording", "interruptions"};
+	for (uint i = 0; i < names.length(); i++) {
+		if (question("Part " + (i + 1) + " of " + names.length(), "Do you want to test " + names[i] + "?") != 1) {
+			report("Part " + names[i], "skipped");
+			continue;
+		}
+		if (i == 0) test_dialogs();
+		else if (i == 1) test_speech();
+		else if (i == 2) test_gestures();
+		else if (i == 3) test_motion();
+		else if (i == 4) test_recording();
+		else test_interruptions();
+	}
+	string summary = join(results, "\n");
+	bool copied = clipboard_set_text(summary);
+	info_box("Summary", copied ? "The summary was copied. Paste it into a message." : "The summary couldn't be copied, but you can select it here.", summary);
+}

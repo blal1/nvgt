@@ -11,6 +11,7 @@
 	## Remarks:
 		The user can move through the text with the arrow keys and copy it, which makes this function better than `alert()` for longer texts such as instructions, a list of changes or an error report.
 		The name of the button is in the user's language.
+		On MacOS, the escape and return keys close the dialog as well, and the tab key moves between the text and the button. On IOS, these keys work with a connected keyboard, and the escape gesture of VoiceOver closes the dialog.
 		This function must only be called on your application's main thread. Running it on another thread, for example with the async class, can crash the program, particularly on MacOS.
 		On Linux, this function requires either zenity or kdialog to be installed on the user's system, zenity being used if both are available, and the label appears at the beginning of the text field.
 */

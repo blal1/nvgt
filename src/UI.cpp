@@ -313,7 +313,10 @@ std::string input_box(const std::string& title, const std::string& text, const s
 	Poco::UnicodeConverter::convert(valueU, resultA);
 	return resultA;
 	#elif defined(__APPLE__)
-	std::string r = apple_input_box(title, text, default_value, system_button_name("OK"), system_button_name("Cancel"), false, false);
+	#ifndef NVGT_MOBILE
+	if (SDL_IsMainThread()) InputInit(); // Creates the application object.
+	#endif
+	std::string r = apple_input_box(title, text, default_value, system_button_name("OK"), system_button_name("Cancel"));
 	if (g_window) g_window->raise();
 	if (r == "\xff") {
 		set_last_error(LAST_ERROR_CANCELED, "the user canceled the dialog");
@@ -344,8 +347,12 @@ bool info_box(const std::string& title, const std::string& text, const std::stri
 	if (g_window) g_window->raise();
 	return r;
 	#elif defined(__APPLE__)
-	apple_input_box(title, text, value, system_button_name("OK"), system_button_name("Cancel"), false, false);
-	return true;
+	#ifndef NVGT_MOBILE
+	if (SDL_IsMainThread()) InputInit();
+	#endif
+	bool r = apple_info_box(title, text, value, system_button_name("Close"));
+	if (g_window) g_window->raise();
+	return r;
 	#elif defined(__ANDROID__)
 	return android_info_box(title, text, value, system_button_name("Close"));
 	#else
@@ -695,13 +702,13 @@ uint64_t idle_ticks() {
 	IOObjectRelease(iter);
 	if (entry) {
 		CFNumberRef obj = (CFNumberRef)IORegistryEntryCreateCFProperty(entry, CFSTR("HIDIdleTime"), kCFAllocatorDefault, 0);
+		IOObjectRelease(entry);
 		if (obj) {
 			int64_t idleTimeNanoSeconds = 0;
 			CFNumberGetValue(obj, kCFNumberSInt64Type, &idleTimeNanoSeconds);
 			CFRelease(obj);
 			return idleTimeNanoSeconds / 1000000;
 		}
-		IOObjectRelease(entry);
 	}
 	return -1;
 	#elif defined(__ANDROID__)
