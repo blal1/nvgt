@@ -142,6 +142,20 @@ static PrismBackend* require_screen_reader(uint64_t feature = 0) {
 	return backend;
 }
 
+template <class F> static bool screen_reader_say(F&& say, const std::string& text, bool interrupt) {
+	PrismBackend* backend = require_screen_reader();
+	if (!backend) return false;
+	PrismError result = say(backend, text.c_str(), interrupt);
+	#ifdef __linux__
+	if (result == PRISM_ERROR_NOT_INITIALIZED || result == PRISM_ERROR_SPEAK_FAILURE || result == PRISM_ERROR_INTERNAL) { // Speech Dispatcher or Orca may have been restarted since it was last used. Elsewhere, a screen reader may have spoken the text and only failed to braille it, so trying again could speak it twice.
+		g_screen_reader_stale = true;
+		backend = get_screen_reader();
+		if (backend) result = say(backend, text.c_str(), interrupt); // Otherwise the first error is the reason.
+	}
+	#endif
+	return screen_reader_succeeded(result);
+}
+
 bool screen_reader_load() {
 	Poco::FastMutex::ScopedLock lock(g_screen_reader_mutex);
 	return get_screen_reader() != nullptr;
@@ -177,13 +191,11 @@ bool screen_reader_is_speaking() {
 }
 bool screen_reader_output(const std::string& text, bool interrupt) {
 	Poco::FastMutex::ScopedLock lock(g_screen_reader_mutex);
-	PrismBackend* backend = require_screen_reader();
-	return backend && screen_reader_succeeded(prism_backend_output(backend, text.c_str(), interrupt));
+	return screen_reader_say(prism_backend_output, text, interrupt);
 }
 bool screen_reader_speak(const std::string& text, bool interrupt) {
 	Poco::FastMutex::ScopedLock lock(g_screen_reader_mutex);
-	PrismBackend* backend = require_screen_reader();
-	return backend && screen_reader_succeeded(prism_backend_speak(backend, text.c_str(), interrupt));
+	return screen_reader_say(prism_backend_speak, text, interrupt);
 }
 bool screen_reader_braille(const std::string& text) {
 	Poco::FastMutex::ScopedLock lock(g_screen_reader_mutex);

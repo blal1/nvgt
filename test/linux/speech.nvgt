@@ -67,6 +67,8 @@ void main() {
 	check(screen_reader_speak("from the screen reader functions", false), "screen_reader_speak");
 	check_spoken("from the screen reader functions");
 	ask("restart");
+	check(screen_reader_speak("screen reader after the restart", false), "screen_reader_speak after a restart");
+	check_spoken("screen reader after the restart");
 	check(v.speak_wait("after the restart"), "speak after a restart");
 	check_spoken("after the restart");
 	check(v.voice == 1 and v.rate == 5, "the settings after a restart");
