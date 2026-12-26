@@ -48,6 +48,12 @@
 #include <miniaudio_libvorbis.h>
 #include <miniaudio_libopus.h>
 #include <iostream>
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#if TARGET_OS_IPHONE
+#include "apple.h"
+#endif
+#endif
 #ifdef __linux__
 #include <SDL3/SDL_loadso.h>
 static void quiet_alsa_handler(const char *file, int line, const char *function, int err, const char *fmt, ...) {}
@@ -122,6 +128,26 @@ static ma_result init_null_device(ma_device_config cfg, ma_device* device) {
 	cfg.playback.pDeviceID = nullptr;
 	return ma_device_init(&g_null_sound_context, &cfg, device);
 }
+// The devices that play or record until the script stops them. On iOS, miniaudio stops all devices when a phone call or something else interrupts the program, and leaves it to us to start them again.
+class running_devices {
+	static inline mutex devices_mutex;
+	static inline unordered_set<ma_device*> devices;
+public:
+	static void add(ma_device* device) {
+		lock_guard<mutex> l(devices_mutex);
+		devices.insert(device);
+	}
+	static void remove(ma_device* device) {
+		lock_guard<mutex> l(devices_mutex);
+		devices.erase(device);
+	}
+	static void resume() {
+		lock_guard<mutex> l(devices_mutex);
+		for (ma_device* device : devices) {
+			if (ma_device_get_state(device) == ma_device_state_stopped) ma_device_start(device);
+		}
+	}
+};
 audio_engine *new_default_audio_engine();
 #ifdef NVGT_LIBRARY
 // A program that embeds NVGT may only use audio engines of its own, for example without a device, so the default one is created when something needs it. It can also be created again after uninit_sound().
@@ -167,6 +193,9 @@ bool init_sound() {
 	add_decoder(ma_decoding_backend_libvorbis);
 	add_decoder(ma_decoding_backend_libopus);
 	g_soundsystem_initialized.test_and_set();
+	#if defined(__APPLE__) && TARGET_OS_IPHONE
+	apple_watch_audio_session(running_devices::resume);
+	#endif
 	refresh_audio_devices();
 	#ifndef NVGT_LIBRARY
 	g_audio_engine = new_default_audio_engine();
@@ -498,9 +527,11 @@ public:
 		set_listener_direction(0, 0, 1, 0); // Y forward
 		set_listener_world_up(0, 0, 0, 1);  // Z up
 		engine_endpoint = new endpoint_node(reinterpret_cast<ma_node_base *>(ma_engine_get_endpoint(&*engine)), this);
+		if (device && (flags & NO_AUTO_START) == 0) running_devices::add(&*device);
 	}
 	~audio_engine_impl() {
 		if (device) {
+			running_devices::remove(&*device);
 			ma_device_stop(&*device);
 			ma_device_uninit(&*device);
 		}
@@ -550,6 +581,7 @@ public:
 		if (device < -1 || device >= int(g_sound_output_devices.size())) return no_such_device(device);
 		ma_device *old_dev = ma_engine_get_device(&*engine);
 		if (!old_dev || device > -1 && ma_device_id_equal(&old_dev->playback.id, &g_sound_output_devices[device].id)) return false;
+		running_devices::remove(old_dev);
 		ma_engine_stop(&*engine);
 		ma_device_config cfg = ma_device_config_init(ma_device_type_playback);
 		if (device > -1) cfg.playback.pDeviceID = &g_sound_output_devices[device].id;
@@ -571,7 +603,10 @@ public:
 			g_soundsystem_last_error = ma_device_init(&g_sound_context, &cfg, old_dev); // Try to at least initialize the default device so as not to leave useless engine.
 			if (g_soundsystem_last_error != MA_SUCCESS) g_soundsystem_last_error = init_null_device(cfg, old_dev);
 		}
-		if ((g_soundsystem_last_error = ma_engine_start(&*engine)) == MA_SUCCESS) return true;
+		if ((g_soundsystem_last_error = ma_engine_start(&*engine)) == MA_SUCCESS) {
+			running_devices::add(old_dev);
+			return true;
+		}
 		set_last_sound_error(g_soundsystem_last_error, "sound device " + std::to_string(device));
 		return false;
 	}
@@ -617,8 +652,15 @@ public:
 	bool set_time_in_milliseconds(unsigned long long time) override { return engine ? (g_soundsystem_last_error = ma_engine_set_time_in_milliseconds(&*engine, time)) == MA_SUCCESS : false; }
 	int get_channels() const override { return engine ? ma_engine_get_channels(&*engine) : 0; }
 	int get_sample_rate() const override { return engine ? ma_engine_get_sample_rate(&*engine) : 0; }
-	bool start() override { return engine ? (ma_engine_start(&*engine)) == MA_SUCCESS : false; }
-	bool stop() override { return engine ? (ma_engine_stop(&*engine)) == MA_SUCCESS : false; }
+	bool start() override {
+		if (!engine || ma_engine_start(&*engine) != MA_SUCCESS) return false;
+		if (device) running_devices::add(&*device);
+		return true;
+	}
+	bool stop() override {
+		if (device) running_devices::remove(&*device);
+		return engine ? (ma_engine_stop(&*engine)) == MA_SUCCESS : false;
+	}
 	bool set_volume(float volume) override { return engine ? (g_soundsystem_last_error = ma_engine_set_volume(&*engine, volume)) == MA_SUCCESS : false; }
 	float get_volume() const override { return engine ? ma_engine_get_volume(&*engine) : 0; }
 	bool set_gain(float db) override { return engine ? (g_soundsystem_last_error = ma_engine_set_gain_db(&*engine, db)) == MA_SUCCESS : false; }
@@ -2310,14 +2352,18 @@ public:
 		device_config.capture.pDeviceID = (device >= 0 && device < g_sound_input_devices.size()) ? &g_sound_input_devices[device_index].id : nullptr;
 		if ((g_soundsystem_last_error = ma_device_init(&g_sound_context, &device_config, &*capture_device)) != MA_SUCCESS) throw error_code_exception(LAST_ERROR_AUDIO_DEVICE, "failed to initialize capture device");
 		if ((g_soundsystem_last_error = ma_device_start(&*capture_device)) != MA_SUCCESS) audio_node_impl::set_state(ma_node_state_stopped);
+		else running_devices::add(&*capture_device);
 	}
 	~microphone_impl() {
-		if (capture_device) ma_device_uninit(&*capture_device);
+		if (!capture_device) return;
+		running_devices::remove(&*capture_device);
+		ma_device_uninit(&*capture_device);
 	}
 	bool set_device(int device) override {
 		if (device == device_index) return true;
 		if (device < -1 || device >= int(g_sound_input_devices.size())) return no_such_device(device);
 		if (capture_device) {
+			running_devices::remove(&*capture_device);
 			ma_device_stop(&*capture_device);
 			ma_device_uninit(&*capture_device);
 		}
@@ -2343,6 +2389,7 @@ public:
 			capture_device.reset();
 			return false;
 		}
+		running_devices::add(&*capture_device);
 		return true;
 	}
 	int get_device() const override { return device_index; }
@@ -2350,10 +2397,14 @@ public:
 		bool ret = audio_node_impl::set_state(state);
 		if (!capture_device) return ret;
 		if (!ret) return false;
-		if (state == ma_node_state_stopped) return ma_device_stop(&*capture_device) == MA_SUCCESS;
-		else if (state == ma_node_state_started) {
+		if (state == ma_node_state_stopped) {
+			running_devices::remove(&*capture_device);
+			return ma_device_stop(&*capture_device) == MA_SUCCESS;
+		} else if (state == ma_node_state_started) {
 			this->reset();
-			return ma_device_start(&*capture_device) == MA_SUCCESS;
+			if (ma_device_start(&*capture_device) != MA_SUCCESS) return false;
+			running_devices::add(&*capture_device);
+			return true;
 		}
 		return false;
 	}
