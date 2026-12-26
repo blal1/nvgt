@@ -51,6 +51,7 @@
 #include <Poco/Net/ServerSocket.h>
 #include <Poco/Net/SocketAddress.h>
 #include <Poco/Net/StreamSocket.h>
+#include <Poco/NumberFormatter.h>
 #include <Poco/Path.h>
 #include <Poco/Thread.h>
 #include <Poco/UTF8String.h>
@@ -1243,11 +1244,8 @@ public:
 			v = dereference(v);
 			if (!v.ptr) return "null";
 		}
-		if (v.type_id == asTYPEID_FLOAT || v.type_id == asTYPEID_DOUBLE) {
-			char text[64];
-			auto end = v.type_id == asTYPEID_FLOAT ? std::to_chars(text, text + sizeof(text), *(float*)v.ptr) : std::to_chars(text, text + sizeof(text), *(double*)v.ptr);
-			return string(text, end.ptr);
-		}
+		if (v.type_id == asTYPEID_FLOAT) return Poco::NumberFormatter::format(*(float*)v.ptr); // std::to_chars needs macOS 13.3 for these.
+		if (v.type_id == asTYPEID_DOUBLE) return Poco::NumberFormatter::format(*(double*)v.ptr);
 		if (!(v.type_id & asTYPEID_MASK_OBJECT)) return ToString(v.ptr, v.type_id, 0, GetEngine());
 		if (is_string(v)) return quote(*(string*)v.ptr, string_limit);
 		asITypeInfo* type = GetEngine()->GetTypeInfoById(v.type_id);
