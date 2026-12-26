@@ -67,6 +67,8 @@ internal static unsafe partial class Native {
 	[LibraryImport(Lib, StringMarshallingCustomType = typeof(CString))][UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])] public static partial int nvgt_engine_load_plugin(nint engine, string name);
 	[LibraryImport(Lib, StringMarshallingCustomType = typeof(CString))][UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])] public static partial int nvgt_engine_register_function(nint engine, string declaration, delegate* unmanaged[Cdecl]<void*, RawValue*, nuint, RawValue*, int> callback, void* userData);
 	[LibraryImport(Lib)][UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])] public static partial int nvgt_get_argument_type(nuint index, RawValue* type);
+	[LibraryImport(Lib)][UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])] public static partial int nvgt_get_calling_script(out nint script);
+	[LibraryImport(Lib)][UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])] public static partial int nvgt_engine_set_script_permissions(nint engine, byte** rules, nuint count);
 	[LibraryImport(Lib, StringMarshallingCustomType = typeof(CString))][UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])] public static partial int nvgt_variable_create(nint engine, string type, RawValue* value, out nint variable);
 	[LibraryImport(Lib)][UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])] public static partial int nvgt_variable_get(nint variable, RawValue* value);
 	[LibraryImport(Lib)][UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])] public static partial int nvgt_variable_set(nint variable, RawValue* value);

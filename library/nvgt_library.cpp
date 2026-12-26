@@ -59,6 +59,7 @@
 #include "nvgt_angelscript.h"
 #include "pack.h"
 #include "random_interface.h"
+#include "script_permissions.h"
 #include "scriptstuff.h"
 #include "serialize.h" // g_string_typeid
 #include "sound.h"
@@ -132,6 +133,7 @@ struct engine_state {
 	std::deque<host_function> functions; // Their addresses must not change.
 	std::map<asIScriptFunction*, std::vector<asIScriptFunction*>> default_arguments; // Of functions that are built into NVGT, which exist forever.
 	uint64_t next_module = 1;
+	std::optional<std::vector<std::string>> permissions; // Of scripts that are loaded from now on.
 };
 static std::unique_ptr<engine_state> g_state; // Only changes on the main thread while no other one can be in script_thread_begin().
 static std::atomic<uint64_t> g_state_id = 0;
@@ -240,6 +242,7 @@ static std::shared_ptr<variable_entry> find_variable(nvgt_object* variable) {
 	if (!result) fail(NVGT_ERROR_INVALID_ARGUMENT, "this is an object instead of a variable from nvgt_variable_create");
 	return result;
 }
+static const uintptr_t SCRIPT_HANDLE_USERDATA = 0x4e56535a; // Key of the handle that a module belongs to.
 static bool remove_handle(uint64_t id) {
 	std::shared_ptr<handle_entry> entry; // Released after the mutex, as this can run the destructor of a script class.
 	std::unique_lock<std::shared_mutex> l(g_handles_mutex);
@@ -687,8 +690,11 @@ static function_ptr compile_function(asIScriptModule* mod, const std::string& ns
 	clear_messages();
 	asIScriptFunction* func = nullptr;
 	if (mod->CompileFunction("nvgt_execute", code.c_str(), line_offset, 0, &func) < 0) fail(NVGT_ERROR_COMPILATION, take_messages());
+	function_ptr result(func);
+	if (!script_permissions_check(mod, {func})) fail(NVGT_ERROR_ACCESS_DENIED, take_messages());
+	func->SetUserData(mod->GetUserData(SCRIPT_HANDLE_USERDATA), SCRIPT_HANDLE_USERDATA); // Such a function has no module.
 	clear_messages();
-	return function_ptr(func);
+	return result;
 }
 
 // Executes a context and turns anything but a normal end into an error.
@@ -1242,6 +1248,7 @@ static void destroy_engine() {
 	g_original_settings->apply();
 	library_reset_input();
 	library_reset_profiler();
+	library_reset_physics_materials();
 	SDL_ResetHints();
 	set_hints();
 	for (host_function& f : g_state->functions) g_script_engine->RemoveConfigGroup(f.group.c_str()); // Functions that couldn't be removed would stay callable, but there is no script left that could do so.
@@ -1276,12 +1283,16 @@ static void load_script(nvgt_engine* engine, const std::string& name, const std:
 	{
 		std::lock_guard<std::recursive_mutex> l(g_build_mutex);
 		clear_messages();
-		mod = library_build("nvgt_game:" + std::to_string(g_state->next_module++), name, code);
-		if (!mod) fail(NVGT_ERROR_COMPILATION, take_messages());
+		bool refused;
+		mod = library_build("nvgt_game:" + std::to_string(g_state->next_module++), name, code, g_state->permissions ? &*g_state->permissions : nullptr, refused);
+		if (!mod) fail(refused ? NVGT_ERROR_ACCESS_DENIED : NVGT_ERROR_COMPILATION, take_messages());
 		if (!g_script_messages_warn.empty()) write_log(NVGT_LOG_WARNING, g_script_messages_warn);
 		clear_messages();
 	}
 	std::shared_ptr<script_entry> entry = std::make_shared<script_entry>(mod, name);
+	entry->users++; // Functions of the program that are called below can already get the handle, but not release it.
+	*script = add_handle<nvgt_script>(entry);
+	mod->SetUserData(*script, SCRIPT_HANDLE_USERDATA);
 	if (g_scriptpath.empty()) g_scriptpath = Poco::Path(name).makeAbsolute().makeParent().toString();
 	struct callback_mode {
 		const bool previous = g_app_callback_mode;
@@ -1310,11 +1321,13 @@ static void load_script(nvgt_engine* engine, const std::string& name, const std:
 	} catch (...) {
 		g_initialising_globals = was_initialising;
 		clear_messages();
+		remove_handle(handle_id(*script));
+		*script = nullptr;
 		discard_module(mod);
 		throw;
 	}
 	g_initialising_globals = was_initialising;
-	*script = add_handle<nvgt_script>(entry);
+	entry->users--;
 }
 
 // Running a complete script
@@ -1473,6 +1486,27 @@ nvgt_result NVGT_CALL nvgt_engine_load_plugin(nvgt_engine* engine, const char* n
 		engine_scope scope(engine, true);
 		std::string error = std::string("failed to load plugin ") + required(name, "name");
 		if (!load_nvgt_plugin(name, &error)) fail(NVGT_ERROR_NOT_FOUND, error);
+	});
+}
+nvgt_result NVGT_CALL nvgt_engine_set_script_permissions(nvgt_engine* engine, const char* const* rules, size_t count) {
+	return guard([&] {
+		engine_scope scope(engine, true);
+		if (!rules && count) fail(NVGT_ERROR_INVALID_ARGUMENT, "rules must not be NULL");
+		if (!rules) {
+			g_state->permissions.reset();
+			return;
+		}
+		std::vector<std::string> list;
+		for (size_t i = 0; i < count; i++) list.push_back(required(rules[i], "a rule"));
+		{
+			std::lock_guard<std::recursive_mutex> l(g_build_mutex);
+			struct probe_module {
+				asIScriptModule* mod = g_script_engine->GetModule("nvgt_library_probe", asGM_ALWAYS_CREATE);
+				~probe_module() { discard_module(mod); }
+			} probe;
+			script_permissions_set(probe.mod, list); // Throws if a rule means nothing.
+		}
+		g_state->permissions = std::move(list);
 	});
 }
 nvgt_result NVGT_CALL nvgt_engine_register_function(nvgt_engine* engine, const char* declaration, nvgt_function_callback callback, void* user_data) {
@@ -1634,6 +1668,18 @@ nvgt_result NVGT_CALL nvgt_script_execute(nvgt_script* script, const char* code,
 	});
 }
 
+nvgt_result NVGT_CALL nvgt_get_calling_script(nvgt_script** script) {
+	return guard([&] {
+		if (!script) fail(NVGT_ERROR_INVALID_ARGUMENT, "script must not be NULL");
+		*script = nullptr;
+		if (!g_host_call) fail(NVGT_ERROR_INVALID_STATE, "only a function that a script has called can do this");
+		asIScriptContext* ctx = asGetActiveContext();
+		asIScriptFunction* caller = ctx && ctx->GetCallstackSize() ? ctx->GetFunction(0) : nullptr;
+		asIScriptModule* mod = caller ? caller->GetModule() : nullptr;
+		if (caller) *script = static_cast<nvgt_script*>(mod ? mod->GetUserData(SCRIPT_HANDLE_USERDATA) : caller->GetUserData(SCRIPT_HANDLE_USERDATA));
+		if (!*script) fail(NVGT_ERROR_NOT_FOUND, "the function wasn't called by the code of a script");
+	});
+}
 nvgt_result NVGT_CALL nvgt_get_argument_type(size_t index, nvgt_value* type) {
 	return guard([&] {
 		if (!type) fail(NVGT_ERROR_INVALID_ARGUMENT, "type must not be NULL");

@@ -23,7 +23,7 @@ mod error;
 mod objects;
 mod value;
 
-pub use engine::{Engine, LogLevel, Script, Shared};
+pub use engine::{Engine, LogLevel, Script, ScriptId, Shared};
 pub use error::{Code, Error, Result};
 pub use objects::{AudioEngine, AudioFlags, Mixer, Object, Pack, Sample, Sound, Variable, Vector};
 pub use value::{FromValue, Value};
@@ -45,6 +45,15 @@ pub fn argument_type(index: usize) -> Result<String> {
 	let mut name = value::RawValues::one();
 	call!(nvgt_get_argument_type(index, name.pointer()))?;
 	name.read(0)?.to()
+}
+
+/// Only for a function that a script is calling: the script that has called it. Fails with [`Code::NOT_FOUND`] if none did so directly, for example because it was passed to async. Refuse what isn't for every script in this case.
+///
+/// Compare it with [`Script::id`]. While a script initializes its global variables, [`Engine::load`] and [`Engine::compile`] haven't returned yet, but the script will have this id.
+pub fn calling_script() -> Result<ScriptId> {
+	let mut id = 0;
+	call!(nvgt_get_calling_script(&mut id))?;
+	Ok(ScriptId(id))
 }
 
 /// The version of NVGT.

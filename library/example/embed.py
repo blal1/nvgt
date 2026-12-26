@@ -108,6 +108,12 @@ class Script:
 		self.nvgt.check(self.nvgt.lib.nvgt_script_stop(c.c_void_p(self.handle), c.byref(code)))
 		return code.value
 
+	def __eq__(self, other):
+		return isinstance(other, Script) and self.handle == other.handle
+
+	def __hash__(self):
+		return hash(self.handle)
+
 	def release(self):
 		self.nvgt.check(self.nvgt.lib.nvgt_script_release(c.c_void_p(self.handle)))
 
@@ -212,6 +218,16 @@ class NVGT:
 				return 1
 		self.callbacks.append(Callback(callback))
 		self.check(self.lib.nvgt_engine_register_function(self.engine, declaration.encode(), self.callbacks[-1], None))
+
+	def limit(self, *rules):
+		"""Limits what scripts that are loaded afterwards can use: limit("*", "-group:filesystem"). Without any rule, they can only use the language itself. limit(None) removes the limits."""
+		self.check(self.lib.nvgt_engine_set_script_permissions(self.engine, None if rules == (None,) else (c.c_char_p * (len(rules) + 1))(*[r.encode() for r in rules]), c.c_size_t(0 if rules == (None,) else len(rules))))
+
+	def calling_script(self):
+		"""Only for a registered function that is being called: the script that has called it. Compare it with those that you have loaded. Raises an exception if none did so directly."""
+		script = c.c_void_p()
+		self.check(self.lib.nvgt_get_calling_script(c.byref(script)))
+		return Script(self, script.value)
 
 	def variable(self, type, x=None):
 		handle, (value, keep) = c.c_void_p(), self.pack(x)

@@ -170,6 +170,14 @@ static void physics_material_registry_init() {
 		(*g_physics_materials)[p.name] = m;
 	}
 }
+#ifdef NVGT_LIBRARY
+void library_reset_physics_materials() {
+	if (!g_physics_materials) return;
+	delete g_physics_materials; // Shapes keep a reference to what they use.
+	g_physics_materials = nullptr;
+	physics_material_registry_init();
+}
+#endif
 static void physics_material_define_acoustics(const string& name, float abs_low, float abs_mid, float abs_high, float scattering, float trans_low, float trans_mid, float trans_high) {
 	if (name.empty()) return;
 	Ref<nvgt_physics_material>& m = (*g_physics_materials)[name];

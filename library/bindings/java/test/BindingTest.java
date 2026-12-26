@@ -374,6 +374,33 @@ public class BindingTest {
 		}
 	}
 
+	static void limits() {
+		try (Engine engine = engine()) {
+			var callers = new ArrayList<Script>();
+			engine.register("int secret()", _ -> {
+				callers.add(engine.callingScript());
+				return 5;
+			});
+			engine.register("int allowed()", _ -> 6);
+			Script first = engine.compile("first", "int early = secret(); int f() { return secret(); }");
+			Script second = engine.compile("second", "int f() { return secret(); } int g() { async<int> a(secret); a.wait(); return a.failed ? 1 : 0; }");
+			equal(second.call("f"), 5);
+			equal(first.call("f"), 5);
+			check(callers.equals(List.of(first, second, first)) && !first.equals(second) && callers.get(1).hashCode() == second.hashCode());
+			equal(second.call("g"), 1);
+			error(ErrorCode.INVALID_STATE, engine::callingScript);
+			engine.setScriptPermissions("group:core", "allowed");
+			check(error(ErrorCode.ACCESS_DENIED, () -> engine.compile("a", "int f() { return secret(); }")).getMessage().contains("secret"));
+			error(ErrorCode.ACCESS_DENIED, () -> engine.compile("a", "#include \"a.nvgt\""));
+			error(ErrorCode.INVALID_ARGUMENT, () -> engine.setScriptPermissions("nonsense"));
+			equal(engine.compile("a", "int f() { return allowed(); }").call("f"), 6);
+			engine.setScriptPermissions();
+			error(ErrorCode.ACCESS_DENIED, () -> engine.compile("a", "int f() { return allowed(); }"));
+			engine.removeScriptPermissions();
+			equal(engine.compile("a", "int f() { return secret(); }").call("f"), 5);
+		}
+	}
+
 	static void applications() {
 		try (Engine engine = engine()) {
 			Script script = engine.compile("application", "int n = 0; string state; string[] args; app_result app_init() { args = ARGS; n = 0; state = 'started'; return APP_CONTINUE; } bool app_iterate() { return ++n < 5; } void app_quit(app_result r) { state = 'result ' + int(r); }");
@@ -527,7 +554,7 @@ public class BindingTest {
 
 	public static void main(String[] args) {
 		if (args.length > 0) Engine.setLibrary(Path.of(args[0]));
-		List<Map.Entry<String, Test>> tests = List.of(Map.entry("values", BindingTest::values), Map.entry("errors", BindingTest::errors), Map.entry("callbacks", BindingTest::callbacks), Map.entry("objects", BindingTest::objects), Map.entry("garbage collection", BindingTest::garbage), Map.entry("threads", BindingTest::threads), Map.entry("run", BindingTest::run), Map.entry("references", BindingTest::references), Map.entry("any type", BindingTest::anyType), Map.entry("application callbacks", BindingTest::applications), Map.entry("engine", BindingTest::engines), Map.entry("audio", BindingTest::audio), Map.entry("packs", BindingTest::packs));
+		List<Map.Entry<String, Test>> tests = List.of(Map.entry("values", BindingTest::values), Map.entry("errors", BindingTest::errors), Map.entry("callbacks", BindingTest::callbacks), Map.entry("objects", BindingTest::objects), Map.entry("garbage collection", BindingTest::garbage), Map.entry("threads", BindingTest::threads), Map.entry("run", BindingTest::run), Map.entry("references", BindingTest::references), Map.entry("any type", BindingTest::anyType), Map.entry("limited scripts", BindingTest::limits), Map.entry("application callbacks", BindingTest::applications), Map.entry("engine", BindingTest::engines), Map.entry("audio", BindingTest::audio), Map.entry("packs", BindingTest::packs));
 		for (var test : tests) {
 			int before = failures;
 			try {

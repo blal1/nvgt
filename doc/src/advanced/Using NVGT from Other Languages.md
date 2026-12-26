@@ -172,6 +172,41 @@ As in any language, a variable that is changed on one thread while a script uses
 
 Your function may call the library, including the script that has called it. It can't destroy the engine or run another main function. It must return normally: an exception of C++ or another language, or longjmp, must not leave it.
 
+### Which script has called it
+A function can treat scripts differently, for example to give each add-on a folder of its own. nvgt_get_calling_script returns the script whose code has called it, which is the same pointer as from nvgt_script_load_file or nvgt_script_load_string:
+
+```c
+static nvgt_result NVGT_CALL save(void* user_data, nvgt_value* arguments, size_t argument_count, nvgt_value* result) {
+	nvgt_script* caller;
+	if (nvgt_get_calling_script(&caller) != NVGT_OK || caller != trusted_script) {
+		nvgt_set_error(NVGT_ERROR_ACCESS_DENIED, "this script can't save");
+		return NVGT_ERROR_ACCESS_DENIED;
+	}
+	/* ... */
+	return NVGT_OK;
+}
+```
+
+* If no script has called the function directly, this fails with NVGT_ERROR_NOT_FOUND. This happens if your program uses nvgt_engine_call, or if a script passes the function to async. As in the example, refuse what isn't for everyone in this case.
+* A script can call a function of yours while its global variables are initialized. The function that loads the script hasn't returned yet then, but has already stored the pointer.
+* Shared functions and classes belong to the script that was loaded first, even if another one calls them.
+
+## Limiting what scripts can do
+A script can normally do everything that your program can, such as deleting files. If players can write scripts for your program, choose what is allowed before you load them:
+
+```c
+const char* rules[] = {"group:core", "group:time", "random", "get_score"};
+nvgt_engine_set_script_permissions(engine, rules, 4);
+nvgt_script_load_file(engine, "addon.nvgt", &addon);
+nvgt_engine_set_script_permissions(engine, NULL, 0); /* No limits for the next scripts. */
+```
+
+The rules are those of the method set_permissions of the script_module class, whose page lists the groups. They can also name functions that you have registered, or all of them with "group:library". Register your functions and load plugins first, as a rule that means nothing is an error. An array without any rules only allows the language itself.
+
+A script that uses anything else isn't loaded, and you get NVGT_ERROR_ACCESS_DENIED with a text that says what isn't allowed and where. It also can't use #include or #pragma, because these read files and change settings. The limits stay with a script: they also apply to nvgt_script_execute, and don't change when you set others later.
+
+Your own functions can do everything, so check what a script passes to them. Permissions limit neither the time that a script needs nor its memory. Run it in a process of its own if it could try to block your program, see below.
+
 ## Coroutines
 A coroutine that a script creates while you call one of its functions continues when the script calls yield() and whenever you call nvgt_engine_update. Call this function regularly, for example 100 times per second in the main loop of a game. It also releases objects that refer to each other. nvgt_script_run does this itself.
 
@@ -190,7 +225,9 @@ nvgt_engine_destroy aborts what other threads are still executing. If one doesn'
 ## Only one engine
 There can only be one engine at a time in a process, because NVGT keeps its state in global variables. nvgt_engine_create returns NVGT_ERROR_ALREADY_EXISTS for a second one. This is rarely a limitation, as you can load as many scripts as you like into one engine. They have separate variables and functions, but share things such as the default audio engine, the window and the state of the keyboard. Use several processes if you need more separation.
 
-You can destroy the engine and create another one as often as you like. The new one begins with the original settings: what scripts have changed, such as ssl_verify_certificates, legacy_input_mode or the names of keys, is forgotten. A hint of SDL that your own program has set is also forgotten if it uses the same copy of SDL. A few things stay as they are until your program ends: the library itself can't be unloaded, plugins remain loaded, and roughly as much memory as an empty script needs isn't given back.
+library/example/processes.py shows this in Python: it runs each script in a process of its own, calls its functions through a pipe, and ends and restarts the process of a script that never returns, while the other one continues to work. The same is possible in any language, as the library doesn't need to know about it.
+
+You can destroy the engine and create another one as often as you like. The new one begins with the original settings: what scripts have changed, such as ssl_verify_certificates, legacy_input_mode the names of keys or the materials of physics, is forgotten. A hint of SDL that your own program has set is also forgotten if it uses the same copy of SDL. A few things stay as they are until your program ends: the library itself can't be unloaded, plugins remain loaded, and roughly as much memory as an empty script needs isn't given back.
 
 Destroy the engine before your program ends if you use sound.
 
@@ -219,7 +256,7 @@ nvgt_sound_play(sound, 0);
 If your program already has its own audio output, create an audio engine with NVGT_AUDIO_NO_DEVICE and fetch what it plays with nvgt_audio_read, as floating point samples. nvgt_audio_set_default makes the sounds of scripts use it too. No audio device is opened then, as long as you call it before anything uses the default one.
 
 ## Versions
-nvgt_get_api_version returns the version of the interface, with the major number in the upper 16 bits. A program continues to work with a newer library as long as the major number is the same. If you load the library while your program is running, check this number first. Version 1.1 added parameters of any type, variables for results that are references, and the functions that run a script from your own loop.
+nvgt_get_api_version returns the version of the interface, with the major number in the upper 16 bits. A program continues to work with a newer library as long as the major number is the same. If you load the library while your program is running, check this number first. Version 1.1 added parameters of any type, variables for results that are references, and the functions that run a script from your own loop. Version 1.2 added nvgt_engine_set_script_permissions and nvgt_get_calling_script.
 
 The structure nvgt_options begins with its own size, so that members can be added at its end. Set struct_size to sizeof(nvgt_options), and everything that you don't use to 0.
 

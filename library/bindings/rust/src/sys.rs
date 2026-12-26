@@ -4,7 +4,7 @@ use std::ffi::{c_char, c_void, CStr, CString};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
-pub const API_VERSION: u32 = 0x0001_0001;
+pub const API_VERSION: u32 = 0x0001_0002;
 
 pub const NULL: u32 = 0;
 pub const BOOL: u32 = 1;
@@ -65,6 +65,8 @@ functions! {
 	nvgt_engine_load_plugin(Handle, Str) -> i32;
 	nvgt_engine_register_function(Handle, Str, FunctionCallback, *mut c_void) -> i32;
 	nvgt_get_argument_type(usize, *mut RawValue) -> i32;
+	nvgt_get_calling_script(*mut Handle) -> i32;
+	nvgt_engine_set_script_permissions(Handle, *const Str, usize) -> i32;
 	nvgt_variable_create(Handle, Str, *const RawValue, *mut Handle) -> i32;
 	nvgt_variable_get(Handle, *mut RawValue) -> i32;
 	nvgt_variable_set(Handle, *const RawValue) -> i32;

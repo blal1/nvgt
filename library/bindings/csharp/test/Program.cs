@@ -44,7 +44,7 @@ Engine New() {
 	return engine;
 }
 var tests = new (string Name, Action Run)[] {
-	("values", Values), ("errors", Errors), ("callbacks", Callbacks), ("objects", Objects), ("garbage collection", Garbage), ("threads", Threads), ("run", Run), ("references", References), ("any type", AnyType), ("application callbacks", Applications), ("engine", Engines), ("audio", Audio), ("packs", Packs)
+	("values", Values), ("errors", Errors), ("callbacks", Callbacks), ("objects", Objects), ("garbage collection", Garbage), ("threads", Threads), ("run", Run), ("references", References), ("any type", AnyType), ("limited scripts", Limits), ("application callbacks", Applications), ("engine", Engines), ("audio", Audio), ("packs", Packs)
 };
 foreach (var (name, run) in tests) {
 	int before = failures;
@@ -336,6 +336,31 @@ void AnyType() {
 	Equal(script.Call("f"), unicode + "5");
 	Check(seen.SequenceEqual([1, 0.5, "a", true]) && types.Count == 5 && types[0] == "int" && types[2] == "string" && types[4].StartsWith("dictionary"), $"{string.Join(", ", seen)}; {string.Join(", ", types)}");
 	Fails<NvgtException>(() => Engine.ArgumentType(0));
+}
+
+void Limits() {
+	using Engine engine = New();
+	Script? caller = null;
+	engine.Register("int secret()", _ => { caller = engine.CallingScript; return 5; });
+	engine.Register("int allowed()", _ => 6);
+	using Script first = engine.Compile("int early = secret(); int f() { return secret(); }");
+	Check(caller == first);
+	using Script second = engine.Compile("int f() { return secret(); } int g() { async<int> a(secret); a.wait(); return a.failed ? 1 : 0; }");
+	Equal(second.Call("f"), 5);
+	Check(caller == second && caller != first && second.Equals(caller) && caller!.GetHashCode() == second.GetHashCode());
+	first.Call("f");
+	Check(caller == first);
+	Equal(second.Call("g"), 1);
+	Error(ErrorCode.InvalidState, () => _ = engine.CallingScript);
+	engine.SetScriptPermissions("group:core", "allowed");
+	Check(Error(ErrorCode.AccessDenied, () => engine.Compile("int f() { return secret(); }")).Contains("secret"));
+	Error(ErrorCode.AccessDenied, () => engine.Compile("#include \"a.nvgt\""));
+	Error(ErrorCode.InvalidArgument, () => engine.SetScriptPermissions("nonsense"));
+	Equal(engine.Compile("int f() { return allowed(); }").Call("f"), 6);
+	engine.SetScriptPermissions();
+	Error(ErrorCode.AccessDenied, () => engine.Compile("int f() { return allowed(); }"));
+	engine.RemoveScriptPermissions();
+	Equal(engine.Compile("int f() { return secret(); }").Call("f"), 5);
 }
 
 void Applications() {

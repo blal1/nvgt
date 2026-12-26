@@ -15,6 +15,7 @@
 #ifdef NVGT_LIBRARY
 #include <cstdint>
 #include <string>
+#include <vector>
 
 class asIScriptContext;
 class asIScriptFunction;
@@ -42,13 +43,14 @@ bool library_app_iterate(int& retcode, bool fail); // Processes events and calls
 void library_app_pace(uint64_t frame_start); // Waits after an iteration as SDL_MAIN_CALLBACK_RATE demands.
 void library_app_stop(int& retcode);
 void library_app_abandon(); // Without calling anything in the script.
-asIScriptModule* library_build(const std::string& module_name, const std::string& section_name, const std::string* code); // Compiles a file, or the given code. The global variables aren't initialized yet. Errors are sent to the message callback of the engine.
+asIScriptModule* library_build(const std::string& module_name, const std::string& section_name, const std::string* code, const std::vector<std::string>* permissions, bool& refused); // Compiles a file, or the given code. The global variables aren't initialized yet. Errors are sent to the message callback of the engine. Permissions are null, or the rules of script_permissions_set. refused tells whether the script uses something that they don't allow.
 void library_end_coroutines();
 void library_release_contexts();
 
 // Settings that a script can change must not remain for the next engine. library/nvgt_library.cpp keeps the original values of those that have functions or variables of their own.
 void library_reset_input(); // input.cpp
 void library_reset_profiler(); // scriptstuff.cpp
+void library_reset_physics_materials(); // jolt.cpp
 bool library_stop_garbage_collection(); // scriptstuff.cpp. Waits for the thread of garbage_collect_mode 3 and returns to mode 2. Returns false and changes nothing if the thread doesn't end.
 unsigned int get_garbage_collect_auto_frequency();
 bool set_garbage_collect_auto_frequency(unsigned int frequency);

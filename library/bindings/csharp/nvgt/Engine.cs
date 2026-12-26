@@ -19,7 +19,7 @@ public delegate Value HostFunction(Value[] arguments);
 /// <summary>The engine of NVGT. There can only be one at a time in a process.</summary>
 /// <remarks>The thread that creates it is the main thread. Members that say so can only be used there, all others on any thread. Without a synchronization context, code after an await usually runs on another thread.</remarks>
 public sealed unsafe class Engine : IDisposable {
-	const uint ApiVersion = 0x00010001;
+	const uint ApiVersion = 0x00010002;
 	internal readonly nint Id;
 	readonly int mainThread = Environment.CurrentManagedThreadId;
 	readonly Action<LogLevel, string>? log;
@@ -112,6 +112,20 @@ public sealed unsafe class Engine : IDisposable {
 		Native.Check(Native.nvgt_get_argument_type(checked((nuint)index), &type));
 		return (string)Value.Take(null!, &type)!; // Only objects need the engine.
 	}
+
+	/// <summary>Only for a function that a script is calling: the script that has called it. Fails with <see cref="ErrorCode.NotFound"/> if none did so directly, for example because it was passed to async. Refuse what isn't for every script in this case.</summary>
+	/// <remarks>Compare it with the scripts that you have loaded. While a script initializes its global variables, <see cref="Load"/> and <see cref="Compile"/> haven't returned yet, but what they return will be equal to this.</remarks>
+	public Script CallingScript {
+		get {
+			Native.Check(Native.nvgt_get_calling_script(out nint script));
+			return new Script(this, script);
+		}
+	}
+
+	/// <summary>Limits what the scripts that are loaded afterwards can use, with the rules of script_module::set_permissions, such as "*", "-group:filesystem" or the name of a registered function. Without any rule, they can only use the language itself. A script that uses anything else, or #include or #pragma, isn't loaded, which fails with <see cref="ErrorCode.AccessDenied"/>. Load plugins and register functions before you name them in a rule. This doesn't limit time or memory. Main thread.</summary>
+	public void SetScriptPermissions(params string[] rules) => Script.WithStrings(rules, p => Native.nvgt_engine_set_script_permissions(Id, p, (nuint)rules.Length));
+	/// <summary>Lets the scripts that are loaded afterwards use everything again. Main thread.</summary>
+	public void RemoveScriptPermissions() => Native.Check(Native.nvgt_engine_set_script_permissions(Id, null, 0));
 
 	/// <summary>Loads a script and initializes its global variables. Main thread.</summary>
 	public Script Load(string path) {
@@ -220,7 +234,8 @@ public sealed unsafe class Engine : IDisposable {
 }
 
 /// <summary>A script that was loaded. It stays loaded until it's disposed or the engine is closed, even if the program forgets it.</summary>
-public sealed unsafe class Script : IDisposable {
+/// <remarks>Two of these are equal if they stand for the same script.</remarks>
+public sealed unsafe class Script : IDisposable, IEquatable<Script> {
 	readonly Engine engine;
 	readonly nint id;
 	bool released;
@@ -228,6 +243,11 @@ public sealed unsafe class Script : IDisposable {
 		this.engine = engine;
 		this.id = id;
 	}
+	public bool Equals(Script? other) => other is not null && id == other.id;
+	public override bool Equals(object? other) => Equals(other as Script);
+	public override int GetHashCode() => id.GetHashCode();
+	public static bool operator ==(Script? a, Script? b) => a is null ? b is null : a.Equals(b);
+	public static bool operator !=(Script? a, Script? b) => !(a == b);
 	/// <summary>Unloads the script. Main thread.</summary>
 	/// <exception cref="NvgtException">The script is running (<see cref="ErrorCode.InUse"/>), or this isn't the main thread.</exception>
 	public void Release() {
@@ -265,13 +285,17 @@ public sealed unsafe class Script : IDisposable {
 	}
 	delegate int BeginFunction(byte** arguments, nuint count, out int running, out int exitCode);
 	static int? Begin(string[] arguments, BeginFunction function) {
-		var pointers = new nint[arguments.Length + 1];
+		int running = 0, code = 0;
+		WithStrings(arguments, p => function(p, (nuint)arguments.Length, out running, out code));
+		return running != 0 ? null : code;
+	}
+	internal delegate int StringsFunction(byte** strings);
+	/// <summary>Calls a function with an array, which is never null, and checks the result.</summary>
+	internal static void WithStrings(string[] strings, StringsFunction function) {
+		var pointers = new nint[strings.Length + 1];
 		try {
-			for (int i = 0; i < arguments.Length; i++) pointers[i] = (nint)CString.ConvertToUnmanaged(arguments[i]);
-			fixed (nint* p = pointers) {
-				Native.Check(function((byte**)p, (nuint)arguments.Length, out int running, out int code));
-				return running != 0 ? null : code;
-			}
+			for (int i = 0; i < strings.Length; i++) pointers[i] = (nint)CString.ConvertToUnmanaged(strings[i]);
+			fixed (nint* p = pointers) Native.Check(function((byte**)p));
 		} finally {
 			foreach (nint p in pointers) CString.Free((byte*)p);
 		}

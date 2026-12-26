@@ -18,7 +18,7 @@ import java.nio.file.Path;
 
 /** The functions of library/nvgt_library.h as they are, in the same order. One that a newer minor version adds needs a line here and a method that calls it. Handles and sizes are of the type long, as Java only supports this on systems with 64 bits. */
 final class Native {
-	static final int API_VERSION = 0x00010001;
+	static final int API_VERSION = 0x00010002;
 
 	/** Finds functions in the library, which can't be unloaded. */
 	private static final SymbolLookup LIBRARY = load();
@@ -73,6 +73,8 @@ final class Native {
 	static final Function ENGINE_LOAD_PLUGIN = function("nvgt_engine_load_plugin", JAVA_LONG, ADDRESS);
 	static final Function ENGINE_REGISTER_FUNCTION = function("nvgt_engine_register_function", JAVA_LONG, ADDRESS, ADDRESS, ADDRESS);
 	static final Function GET_ARGUMENT_TYPE = function("nvgt_get_argument_type", JAVA_LONG, ADDRESS);
+	static final Function GET_CALLING_SCRIPT = function("nvgt_get_calling_script", ADDRESS);
+	static final Function ENGINE_SET_SCRIPT_PERMISSIONS = function("nvgt_engine_set_script_permissions", JAVA_LONG, ADDRESS, JAVA_LONG);
 	static final Function VARIABLE_CREATE = function("nvgt_variable_create", JAVA_LONG, ADDRESS, ADDRESS, ADDRESS);
 	static final Function VARIABLE_GET = function("nvgt_variable_get", JAVA_LONG, ADDRESS);
 	static final Function VARIABLE_SET = function("nvgt_variable_set", JAVA_LONG, ADDRESS);

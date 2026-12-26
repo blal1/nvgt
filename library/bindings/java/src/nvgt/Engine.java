@@ -126,6 +126,20 @@ public final class Engine implements AutoCloseable {
 		return (String) Values.get(null, (arena, type) -> Native.GET_ARGUMENT_TYPE.call((long) index, type)); // Only objects need the engine.
 	}
 
+	/** Only for a function that a script is calling: the script that has called it. Fails with {@link ErrorCode#NOT_FOUND} if none did so directly, for example because it was passed to async. Refuse what isn't for every script in this case. Compare it with equals() to the scripts that you have loaded. While a script initializes its global variables, {@link #load} and {@link #compile} haven't returned yet, but what they return will be equal to this. */
+	public Script callingScript() {
+		return new Script(this, Native.create((_, script) -> Native.GET_CALLING_SCRIPT.call(script)));
+	}
+
+	/** Limits what the scripts that are loaded afterwards can use, with the rules of script_module::set_permissions, such as "*", "-group:filesystem" or the name of a registered function. Without any rule, they can only use the language itself. A script that uses anything else, or #include or #pragma, isn't loaded, which fails with {@link ErrorCode#ACCESS_DENIED}. Load plugins and register functions before you name them in a rule. This doesn't limit time or memory. Main thread. */
+	public void setScriptPermissions(String... rules) {
+		try (Arena arena = Arena.ofConfined()) {
+			Native.ENGINE_SET_SCRIPT_PERMISSIONS.call(id, Script.strings(arena, rules), (long) rules.length);
+		}
+	}
+	/** Lets the scripts that are loaded afterwards use everything again. Main thread. */
+	public void removeScriptPermissions() { Native.ENGINE_SET_SCRIPT_PERMISSIONS.call(id, MemorySegment.NULL, 0L); }
+
 	/** Loads a script and initializes its global variables. Main thread. */
 	public Script load(Path path) {
 		return new Script(this, Native.create((arena, script) -> Native.SCRIPT_LOAD_FILE.call(id, Native.string(arena, path.toString()), script)));

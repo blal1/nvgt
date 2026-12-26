@@ -372,6 +372,37 @@ func TestAnyType(t *testing.T) {
 	isTrue(t, err != nil)
 }
 
+func TestLimitedScripts(t *testing.T) {
+	e := newEngine(t)
+	var callers []*Script
+	ok(t, e.Register("int secret()", func(a []any) (any, error) {
+		caller, err := e.CallingScript()
+		callers = append(callers, caller)
+		return 5, err
+	}))
+	ok(t, e.Register("int allowed()", func(a []any) (any, error) { return 6, nil }))
+	first := compile(t, e, "int early = secret(); int f() { return secret(); }")
+	second := compile(t, e, "int f() { return secret(); } int g() { async<int> a(secret); a.wait(); return a.failed ? 1 : 0; }")
+	equal(t, 5)(second.Call("f"))
+	equal(t, 5)(first.Call("f"))
+	isTrue(t, len(callers) == 3 && callers[0].Is(first) && callers[1].Is(second) && callers[2].Is(first) && !first.Is(second))
+	equal(t, 1)(second.Call("g"))
+	_, err := e.CallingScript()
+	fails(t, ErrInvalidState, err)
+	ok(t, e.SetScriptPermissions("group:core", "allowed"))
+	_, err = e.Compile("a", "int f() { return secret(); }")
+	isTrue(t, strings.Contains(fails(t, ErrAccessDenied, err).Message, "secret"))
+	_, err = e.Compile("a", "#include \"a.nvgt\"")
+	fails(t, ErrAccessDenied, err)
+	fails(t, ErrInvalidArgument, e.SetScriptPermissions("nonsense"))
+	equal(t, 6)(compile(t, e, "int f() { return allowed(); }").Call("f"))
+	ok(t, e.SetScriptPermissions())
+	_, err = e.Compile("a", "int f() { return allowed(); }")
+	fails(t, ErrAccessDenied, err)
+	ok(t, e.RemoveScriptPermissions())
+	equal(t, 5)(compile(t, e, "int f() { return secret(); }").Call("f"))
+}
+
 func TestApplicationCallbacks(t *testing.T) {
 	e := newEngine(t)
 	s := compile(t, e, "int n = 0; string state; string[] args; app_result app_init() { args = ARGS; n = 0; state = 'started'; return APP_CONTINUE; } bool app_iterate() { return ++n < 5; } void app_quit(app_result r) { state = 'result ' + int(r); }")

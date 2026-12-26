@@ -75,6 +75,7 @@
 #include "random.h"
 #include "jolt.h"
 #include "script_reflection.h"
+#include "script_permissions.h"
 #include "scriptstuff.h"
 #include "serialize.h"
 #include "sound.h"
@@ -1813,21 +1814,34 @@ void library_app_abandon() {
 	g_library_app = nullptr;
 	g_threads_end_program = false;
 }
+// Including files and the directives reach beyond the script itself, which permissions know nothing of. refused is a bool.
+static int library_refuse_include(const char* file_name, const char* section_name, CScriptBuilder* builder, void* refused) {
+	*(bool*)refused = true;
+	builder->GetEngine()->WriteMessage(section_name, 0, 0, asMSGTYPE_ERROR, format("a script with permissions can't include %s", string(file_name)).c_str());
+	return -1;
+}
+static int library_refuse_pragma(const string& text, CScriptBuilder& builder, void* refused) {
+	*(bool*)refused = true;
+	builder.GetEngine()->WriteMessage("", 0, 0, asMSGTYPE_ERROR, "a script with permissions can't use #pragma");
+	return -1;
+}
 static int library_pragma_callback(const string& text, CScriptBuilder& builder, void* user) {
 	if (text.find("namespace") == text.find_first_not_of(" \t") && text.find("namespace") != string::npos) return -1; // The engine is configured already.
 	return PragmaCallback(text, builder, nullptr);
 }
-asIScriptModule* library_build(const string& module_name, const string& section_name, const string* code) {
+asIScriptModule* library_build(const string& module_name, const string& section_name, const string* code, const vector<string>* permissions, bool& refused) {
+	refused = false;
 	asIScriptEngine* engine = g_script_engine;
 	g_pending_plugins.clear();
 	if (g_platform == "auto") determine_compile_platform();
 	CScriptBuilder builder;
-	builder.SetIncludeCallback(IncludeCallback, 0);
-	builder.SetPragmaCallback(library_pragma_callback, 0);
+	builder.SetIncludeCallback(permissions ? library_refuse_include : IncludeCallback, &refused);
+	builder.SetPragmaCallback(permissions ? library_refuse_pragma : library_pragma_callback, &refused);
 	if (builder.StartNewModule(engine, module_name.c_str()) < 0) return nullptr;
 	asIScriptModule* mod = builder.GetModule();
 	mod->SetAccessMask(NVGT_SUBSYSTEM_EVERYTHING);
 	try {
+		if (permissions) script_permissions_set(mod, *permissions);
 		define_platform_words(builder);
 		bool success = (code ? builder.AddSectionFromMemory(section_name.c_str(), code->c_str(), code->size()) : builder.AddSectionFromFile(section_name.c_str())) >= 0;
 		ConfigureEngineOptions(engine); // The script may have set some with #pragma config.
@@ -1836,7 +1850,10 @@ asIScriptModule* library_build(const string& module_name, const string& section_
 			success = load_nvgt_plugin(g_pending_plugins[i], &error);
 			if (!success) engine->WriteMessage(section_name.c_str(), 0, 0, asMSGTYPE_ERROR, error.c_str());
 		}
-		if (success && builder.BuildModule() >= 0) return mod;
+		if (success && builder.BuildModule() >= 0) {
+			if (script_permissions_check(mod)) return mod;
+			refused = true;
+		}
 	} catch (exception& e) {
 		engine->WriteMessage(section_name.c_str(), 0, 0, asMSGTYPE_ERROR, describe_exception(e).text.c_str());
 	}

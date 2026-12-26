@@ -270,6 +270,33 @@ fn any_type() -> Result<()> {
 	Ok(())
 }
 
+fn limits() -> Result<()> {
+	let engine = engine()?;
+	let callers: Arc<Mutex<Vec<nvgt::ScriptId>>> = Arc::default();
+	engine.register("int secret()", { let callers = callers.clone(); move |_| {
+		callers.lock().unwrap().push(nvgt::calling_script()?);
+		Ok(5)
+	} })?;
+	engine.register("int allowed()", |_| Ok(6))?;
+	let first = engine.compile("first", "int early = secret(); int f() { return secret(); }")?;
+	let second = engine.compile("second", "int f() { return secret(); } int g() { async<int> a(secret); a.wait(); return a.failed ? 1 : 0; }")?;
+	assert_eq!((second.call("f", args![])?, first.call("f", args![])?), (5.into(), 5.into()));
+	assert_eq!(*callers.lock().unwrap(), [first.id(), second.id(), first.id()]);
+	assert_ne!(first.id(), second.id());
+	assert_eq!(second.call("g", args![])?, 1.into());
+	fails(Code::INVALID_STATE, nvgt::calling_script());
+	engine.set_script_permissions(Some(&["group:core", "allowed"]))?;
+	assert!(fails(Code::ACCESS_DENIED, engine.compile("a", "int f() { return secret(); }")).message.contains("secret"));
+	fails(Code::ACCESS_DENIED, engine.compile("a", "#include \"a.nvgt\""));
+	fails(Code::INVALID_ARGUMENT, engine.set_script_permissions(Some(&["nonsense"])));
+	assert_eq!(engine.compile("a", "int f() { return allowed(); }")?.call("f", args![])?, 6.into());
+	engine.set_script_permissions(Some(&[]))?;
+	fails(Code::ACCESS_DENIED, engine.compile("a", "int f() { return allowed(); }"));
+	engine.set_script_permissions(None)?;
+	assert_eq!(engine.compile("a", "int f() { return secret(); }")?.call("f", args![])?, 5.into());
+	Ok(())
+}
+
 fn applications() -> Result<()> {
 	let engine = engine()?;
 	let script = engine.compile("application", "int n = 0; string state; string[] args; app_result app_init() { args = ARGS; n = 0; state = 'started'; return APP_CONTINUE; } bool app_iterate() { return ++n < 5; } void app_quit(app_result r) { state = 'result ' + int(r); }")?;
@@ -436,7 +463,7 @@ fn main() {
 	if let Some(path) = std::env::args_os().nth(1) {
 		nvgt::load(path).expect("the library can't be loaded");
 	}
-	let tests: [(&str, fn() -> Result<()>); 12] = [("values", values), ("errors", errors), ("callbacks", callbacks), ("objects", objects), ("threads", threads), ("run", run), ("references", references), ("any type", any_type), ("application callbacks", applications), ("engines", engines), ("audio", audio), ("packs", packs)];
+	let tests: [(&str, fn() -> Result<()>); 13] = [("values", values), ("errors", errors), ("callbacks", callbacks), ("objects", objects), ("threads", threads), ("run", run), ("references", references), ("any type", any_type), ("limited scripts", limits), ("application callbacks", applications), ("engines", engines), ("audio", audio), ("packs", packs)];
 	let mut failures = 0;
 	for (name, test) in tests {
 		// A failed assertion prints its message itself.

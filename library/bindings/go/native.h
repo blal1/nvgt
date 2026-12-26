@@ -21,6 +21,8 @@ typedef const char* text;
 	F(nvgt_result, engine_add_include_directory, (handle e, text path), (ENGINE, path)) \
 	F(nvgt_result, engine_load_plugin, (handle e, text name), (ENGINE, name)) \
 	F(nvgt_result, get_argument_type, (size_t index, nvgt_value* type), (index, type)) \
+	F(nvgt_result, get_calling_script, (handle* s), ((nvgt_script**)s)) \
+	F(nvgt_result, engine_set_script_permissions, (handle e, char** rules, size_t count), (ENGINE, (const char* const*)rules, count)) \
 	F(nvgt_result, variable_create, (handle e, text type, nvgt_value* value, handle* o), (ENGINE, type, value, (nvgt_object**)o)) \
 	F(nvgt_result, variable_get, (handle o, nvgt_value* value), (OBJECT, value)) \
 	F(nvgt_result, variable_set, (handle o, nvgt_value* value), (OBJECT, value)) \

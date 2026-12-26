@@ -230,6 +230,40 @@ class LibraryTest(unittest.TestCase):
 			self.setUp()
 			self.assertEqual({name: x for name, x in read().items() if x != before[name]}, {})
 
+	def test_materials_are_reset(self):
+		read = "string f() { physics_material@ m = physics_material_get('wood'); string[]@ names = physics_material_list(); return round(m.friction, 3) + ' ' + names.length() + ' ' + (names.find('mine') > -1) + ' ' + physics_material_create(1, 0, 'mine').acoustic_absorption_low; }"
+		before = self.nvgt.compile(read).call("f")
+		script = self.nvgt.compile(read + "void change() { physics_material_get('wood').friction = 0.9f; physics_material_define_acoustics('mine', 0.7f, 0.7f, 0.7f, 0.7f, 0.7f, 0.7f, 0.7f); }")
+		script.call("change")
+		self.assertNotEqual(script.call("f"), before)
+		script = None
+		self.audio = None
+		self.nvgt.close()
+		self.setUp()
+		self.assertEqual(self.nvgt.compile(read).call("f"), before)
+
+	def test_limits(self):
+		"""The functions of the example that belong to permissions."""
+		callers = []
+		self.nvgt.register("int secret()", lambda: callers.append(self.nvgt.calling_script()) or 5)
+		first, second = [self.nvgt.compile("int f() { return secret(); }") for i in range(2)]
+		self.assertEqual([second.call("f"), first.call("f"), callers], [5, 5, [second, first]])
+		self.fails(3, self.nvgt.calling_script)
+		self.nvgt.limit("group:core")
+		self.assertIn("secret", self.fails(8, self.nvgt.compile, "int f() { return secret(); }"))
+		self.fails(2, self.nvgt.limit, "nonsense")
+		self.nvgt.limit()
+		self.fails(8, self.nvgt.compile, "string f() { return 'a' + 1; }")
+		self.assertEqual(self.nvgt.compile("int f() { return 6; }").call("f"), 6)
+		self.nvgt.limit(None)
+		self.assertEqual(self.nvgt.compile("int f() { return secret(); }").call("f"), 5)
+
+	def test_processes_example(self):
+		example = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "example", "processes.py")
+		result = subprocess.run([sys.executable, example, LIBRARY], capture_output=True, text=True, timeout=60)
+		self.assertEqual((result.returncode, result.stderr), (0, ""))
+		self.assertEqual(result.stdout.splitlines(), ["first has counted to 3, second to 1", "first failed: the script needed more than 1 second", "second still works and has counted to 2", "first was started again and has counted to 1"])
+
 	def test_profiler_is_reset(self):
 		self.nvgt.compile("void g() {} void f() { start_profiling(); for (int i = 0; i < 100; i++) g(); }").call("f")
 		self.audio = None

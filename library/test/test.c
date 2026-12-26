@@ -32,6 +32,9 @@ static void NVGT_CALL on_log(void* user_data, int32_t level, const char* text) {
 	log_count++;
 	strncpy(log_text, text, sizeof(log_text) - 1);
 }
+static int is_int(const nvgt_value* v, int64_t x) {
+	return v->type == NVGT_TYPE_INT && v->as.integer == x;
+}
 static int is_string(nvgt_value* v, const char* text) { /* Also clears it. */
 	const int result = v->type == NVGT_TYPE_STRING && v->length == strlen(text) && !strcmp(v->as.string, text);
 	nvgt_value_clear(v);
@@ -806,6 +809,130 @@ static void test_threads(void) {
 	CHECK(thread_results[6] == NVGT_OK && thread_results[8] == NVGT_OK);
 }
 
+static nvgt_script* loaded[2]; /* What the next function compares its caller with. */
+static nvgt_result NVGT_CALL host_who(void* user_data, nvgt_value* a, size_t n, nvgt_value* result) { /* int who(): 0 or 1 for a script in loaded, 2 for another one, -1 for none. */
+	nvgt_script* caller = (nvgt_script*)1;
+	const nvgt_result r = nvgt_get_calling_script(&caller);
+	if (r != NVGT_OK) {
+		CHECK(r == NVGT_ERROR_NOT_FOUND && !caller);
+		*result = nvgt_int(-1);
+	} else *result = nvgt_int(caller == loaded[0] ? 0 : caller == loaded[1] ? 1 : 2);
+	FAILS(NVGT_ERROR_INVALID_ARGUMENT, nvgt_get_calling_script(NULL));
+	return NVGT_OK;
+}
+static nvgt_result NVGT_CALL host_ask_other(void* user_data, nvgt_value* a, size_t n, nvgt_value* result) { /* int ask_other(): calls the other script, which calls who(). */
+	nvgt_script* caller;
+	OK(nvgt_get_calling_script(&caller));
+	return nvgt_script_call(loaded[caller == loaded[0]], "ask", NULL, 0, result);
+}
+static nvgt_result NVGT_CALL host_release_caller(void* user_data, nvgt_value* a, size_t n, nvgt_value* result) { /* int release_caller(): must fail, also while the script is still being loaded. */
+	nvgt_script* caller;
+	OK(nvgt_get_calling_script(&caller));
+	*result = nvgt_int(nvgt_script_release(caller));
+	return NVGT_OK;
+}
+static void test_calling_script(void) {
+	static const char* code = "int early = who(); int released = release_caller(); int ask() { return who(); } int given(int x = who()) { return x; } int other() { return ask_other(); } int both() { return other() * 10 + who(); } int from_async() { async<int> a(ask); return a.value; }"
+		"int direct() { async<int> a(who); return a.value; } bool less(const int&in a, const int&in b) { order = who(); return a < b; } int order = 9; int sorted() { array<int> a = {2, 1}; a.sort(less); return order; }";
+	nvgt_script* failed = (nvgt_script*)1;
+	nvgt_value v;
+	int i;
+	loaded[0] = loaded[1] = NULL;
+	OK(nvgt_engine_register_function(engine, "int who()", host_who, NULL));
+	OK(nvgt_engine_register_function(engine, "int ask_other()", host_ask_other, NULL));
+	OK(nvgt_engine_register_function(engine, "int release_caller()", host_release_caller, NULL));
+	for (i = 0; i < 2; i++) {
+		OK(nvgt_script_load_string(engine, "caller", code, SIZE_MAX, &loaded[i]));
+		OK(nvgt_script_get_global(loaded[i], "early", &v)); CHECK(is_int(&v, i)); /* The handle was already stored. */
+		OK(nvgt_script_get_global(loaded[i], "released", &v)); CHECK(is_int(&v, NVGT_ERROR_IN_USE));
+	}
+	for (i = 0; i < 2; i++) {
+		OK(nvgt_script_call(loaded[i], "ask", NULL, 0, &v)); CHECK(is_int(&v, i));
+		OK(nvgt_script_call(loaded[i], "given", NULL, 0, &v)); CHECK(is_int(&v, i)); /* The default argument belongs to the script too. */
+		OK(nvgt_script_call(loaded[i], "other", NULL, 0, &v)); CHECK(is_int(&v, 1 - i));
+		OK(nvgt_script_call(loaded[i], "both", NULL, 0, &v)); CHECK(is_int(&v, (1 - i) * 10 + i));
+		OK(nvgt_script_call(loaded[i], "from_async", NULL, 0, &v)); CHECK(is_int(&v, i));
+		OK(nvgt_script_call(loaded[i], "direct", NULL, 0, &v)); CHECK(is_int(&v, -1));
+		OK(nvgt_script_call(loaded[i], "sorted", NULL, 0, &v)); CHECK(is_int(&v, i));
+		OK(nvgt_script_execute(loaded[i], "return who();", "int", &v)); CHECK(is_int(&v, i));
+	}
+	OK(nvgt_engine_call(engine, "who", NULL, 0, &v)); CHECK(is_int(&v, -1));
+	for (i = 0; i < 2; i++) OK(nvgt_script_release(loaded[i]));
+	for (i = 0; i < 2; i++) OK(nvgt_script_load_string(engine, "caller", "shared int common() { return who(); } int ask() { return common(); }", SIZE_MAX, &loaded[i]));
+	OK(nvgt_script_call(loaded[1], "ask", NULL, 0, &v)); CHECK(is_int(&v, 0)); /* As the documentation says. */
+	FAILS(NVGT_ERROR_INVALID_STATE, nvgt_get_calling_script(&failed)); CHECK(!failed);
+	failed = (nvgt_script*)1;
+	FAILS(NVGT_ERROR_EXCEPTION, nvgt_script_load_string(engine, "a", "int a = who(); int zero = 0; int b = 1 / zero;", SIZE_MAX, &failed)); CHECK(!failed);
+	for (i = 0; i < 2; i++) OK(nvgt_script_release(loaded[i]));
+}
+static nvgt_result load_code(const char* code) {
+	nvgt_script* s;
+	const nvgt_result r = nvgt_script_load_string(engine, "limited", code, SIZE_MAX, &s);
+	if (r == NVGT_OK) OK(nvgt_script_release(s));
+	else CHECK(!s);
+	return r;
+}
+static nvgt_result NVGT_CALL host_secret(void* user_data, nvgt_value* a, size_t n, nvgt_value* result) {
+	*result = nvgt_int(77);
+	return NVGT_OK;
+}
+static void test_permissions(const char* root) {
+	/* Each of these is possible without permissions, which proves that they are the reason why it fails. */
+	static const char* refused[] = {"int f() { return secret(); }", "int a = secret();", "bool f() { return file_exists(\"a\"); }", "void f() { file x; }", "class c { file@ x; } bool f() { c d; return d.x.open(\"a\", \"rb\"); }", "void f() { array<file@> a; }", "funcdef int g(); g@ f() { return secret; }",
+		"class c { int x = secret(); }", "string f() { return read_environment_variable(\"PATH\"); }", "void f(int a = secret()) {} void g() { f(); }", "script_module@ f() { return script_get_module(\"a\"); }", "#pragma config test.option = 1\nvoid f() {}", "#include \"size.nvgt\"\nvoid f() {}"};
+	static const char* rules[] = {"group:core", "allowed"};
+	static const char* everything[] = {"*", "-group:filesystem", "-secret"};
+	static const char* unknown[] = {"group:core", "no_such_thing"};
+	static const char* unsafe[] = {"script_module"};
+	static const char* hole[] = {"*", NULL};
+	const char* none = NULL;
+	nvgt_script* limited;
+	nvgt_script* before;
+	nvgt_value v;
+	size_t i;
+	char path[1024];
+	snprintf(path, sizeof(path), "%s/release/include", root);
+	OK(nvgt_engine_add_include_directory(engine, path));
+	OK(nvgt_engine_register_function(engine, "int secret()", host_secret, NULL));
+	OK(nvgt_engine_register_function(engine, "int allowed()", host_secret, NULL));
+	for (i = 0; i < sizeof(refused) / sizeof(*refused); i++) OK(load_code(refused[i]));
+	OK(nvgt_script_load_string(engine, "before", "int f() { return secret(); }", SIZE_MAX, &before));
+	OK(nvgt_engine_set_script_permissions(engine, rules, 2));
+	for (i = 0; i < sizeof(refused) / sizeof(*refused); i++) {
+		FAILS(NVGT_ERROR_ACCESS_DENIED, load_code(refused[i]));
+		CHECK(*nvgt_get_last_error_text());
+	}
+	FAILS(NVGT_ERROR_ACCESS_DENIED, load_code("int f() { return secret(); }")); CHECK(strstr(nvgt_get_last_error_text(), "secret") != NULL);
+	FAILS(NVGT_ERROR_COMPILATION, load_code("int f() { return undefined_name; }"));
+	OK(nvgt_script_call(before, "f", NULL, 0, &v)); CHECK(is_int(&v, 77)); /* Not affected. */
+	OK(nvgt_script_execute(before, "return secret();", "int", &v)); CHECK(is_int(&v, 77));
+	OK(nvgt_script_load_string(engine, "limited", "int f() { string s = \"abc\"; return allowed() + s.length(); }", SIZE_MAX, &limited));
+	OK(nvgt_script_call(limited, "f", NULL, 0, &v)); CHECK(is_int(&v, 80));
+	OK(nvgt_script_execute(limited, "return allowed();", "int", &v)); CHECK(is_int(&v, 77));
+	FAILS(NVGT_ERROR_ACCESS_DENIED, nvgt_script_execute(limited, "return secret();", "int", &v)); CHECK(strstr(nvgt_get_last_error_text(), "secret") != NULL);
+	/* A mistake keeps what was set before. */
+	FAILS(NVGT_ERROR_INVALID_ARGUMENT, nvgt_engine_set_script_permissions(engine, unknown, 2)); CHECK(strstr(nvgt_get_last_error_text(), "no_such_thing") != NULL);
+	FAILS(NVGT_ERROR_INVALID_ARGUMENT, nvgt_engine_set_script_permissions(engine, unsafe, 1));
+	FAILS(NVGT_ERROR_INVALID_ARGUMENT, nvgt_engine_set_script_permissions(engine, hole, 2));
+	FAILS(NVGT_ERROR_INVALID_ARGUMENT, nvgt_engine_set_script_permissions(engine, NULL, 1));
+	FAILS(NVGT_ERROR_ACCESS_DENIED, load_code("int f() { return secret(); }"));
+	OK(load_code("int f() { return allowed(); }"));
+	OK(nvgt_engine_set_script_permissions(engine, everything, 3));
+	OK(load_code("int f() { timer t; return allowed() + random(1, 2); }"));
+	FAILS(NVGT_ERROR_ACCESS_DENIED, load_code("int f() { return secret(); }"));
+	FAILS(NVGT_ERROR_ACCESS_DENIED, load_code("bool f() { return file_exists(\"a\"); }"));
+	OK(nvgt_engine_set_script_permissions(engine, &none, 0));
+	OK(load_code("int f(int x) { return x * 2; }"));
+	FAILS(NVGT_ERROR_ACCESS_DENIED, load_code("int f() { return allowed(); }"));
+	OK(nvgt_engine_set_script_permissions(engine, NULL, 0));
+	for (i = 0; i < sizeof(refused) / sizeof(*refused); i++) OK(load_code(refused[i]));
+	FAILS(NVGT_ERROR_ACCESS_DENIED, nvgt_script_execute(limited, "return secret();", "int", &v)); /* Stays limited. */
+	OK(nvgt_script_release(limited));
+	OK(nvgt_script_release(before));
+	OK(nvgt_engine_set_script_permissions(engine, rules, 1)); /* Must not remain for the next engine. */
+	FAILS(NVGT_ERROR_ACCESS_DENIED, load_code("int f() { return allowed(); }"));
+}
+
 int main(int argc, char** argv) {
 	nvgt_options options = {sizeof(nvgt_options), 0, on_log, &log_count};
 	struct { nvgt_options o; int newer; } newer;
@@ -831,6 +958,8 @@ int main(int argc, char** argv) {
 		test_audio(argv[1]);
 		test_threads();
 		test_callbacks();
+		test_calling_script();
+		test_permissions(argv[1]);
 		OK(nvgt_script_get_global(script, "whole", &v));
 		OK(nvgt_engine_destroy(engine));
 		nvgt_value_clear(&v); CHECK(v.type == NVGT_TYPE_NULL);

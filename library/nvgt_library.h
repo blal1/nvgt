@@ -34,7 +34,7 @@ extern "C" {
 #endif
 
 /* The version of this interface, the major number in the upper 16 bits and the minor one in the lower 16. Functions, types of values and members at the end of structures that begin with struct_size can be added in a minor version. Anything else needs a new major version. */
-#define NVGT_LIBRARY_API_VERSION 0x00010001
+#define NVGT_LIBRARY_API_VERSION 0x00010002
 
 /* Handles. They aren't pointers to anything that a program can read, and a handle that was already released is recognized and refused with NVGT_ERROR_INVALID_HANDLE. */
 typedef struct nvgt_engine nvgt_engine;
@@ -138,6 +138,8 @@ NVGT_API nvgt_result NVGT_CALL nvgt_engine_add_include_directory(nvgt_engine* en
 NVGT_API nvgt_result NVGT_CALL nvgt_engine_load_plugin(nvgt_engine* engine, const char* name); /* Main thread. The same as #pragma plugin. Plugins stay loaded until the process ends. */
 NVGT_API nvgt_result NVGT_CALL nvgt_engine_register_function(nvgt_engine* engine, const char* declaration, nvgt_function_callback callback, void* user_data); /* Main thread. For scripts that are loaded afterwards. */
 NVGT_API nvgt_result NVGT_CALL nvgt_get_argument_type(size_t index, nvgt_value* type); /* Since version 1.1. Only for a callback that is being called: the type of an argument, counted from 0, such as "uint8" or "string". This tells what the script expects from a parameter that is declared as ?&out. It is "void" if the script passed null to ?&in, or doesn't want the value of ?&out. */
+NVGT_API nvgt_result NVGT_CALL nvgt_get_calling_script(nvgt_script** script); /* Since version 1.2. Only for a callback that is being called: the script whose code has called it, so that it can treat scripts differently. This is the handle from the function that has loaded the script, don't release it for this. While the global variables of a script are initialized, that function hasn't returned yet, but has already stored the handle. Fails with NVGT_ERROR_NOT_FOUND if no script did so directly, for example because the program used nvgt_engine_call() or a script passed the function to async. Refuse what isn't for everyone in this case. */
+NVGT_API nvgt_result NVGT_CALL nvgt_engine_set_script_permissions(nvgt_engine* engine, const char* const* rules, size_t count); /* Main thread. Since version 1.2. Limits what the scripts that are loaded afterwards can use, with the rules of script_module::set_permissions, such as "*", "-group:filesystem" or the name of a function of the program. NULL removes the limits, and a count of 0 with any other pointer allows nothing. A script that uses anything else, or #include or #pragma, isn't loaded, which fails with NVGT_ERROR_ACCESS_DENIED. Load plugins and register functions before you name them in a rule. This doesn't limit time or memory. */
 
 /* Since version 1.1. Variables that belong to the program, for its functions that return a reference, through which scripts can read and change them. The type can be that of a number or a boolean, an enumeration, "string", a value type such as "vector", or a handle such as "sound@". The value can be NULL for the default one. Create a variable once and return it as often as needed: *result = nvgt_handle(variable). Release it with nvgt_object_release(), which doesn't harm a script that is still using it. Other functions of the library don't accept it. */
 NVGT_API nvgt_result NVGT_CALL nvgt_variable_create(nvgt_engine* engine, const char* type, const nvgt_value* value, nvgt_object** variable);

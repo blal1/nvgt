@@ -97,6 +97,13 @@ impl Engine {
 		call!(nvgt_engine_register_function(self.id, declaration.as_ptr(), on_call, pointer.cast()))
 	}
 
+	/// Limits what the scripts that are loaded afterwards can use, with the rules of script_module::set_permissions, such as "*", "-group:filesystem" or the name of a registered function. With an empty list, they can only use the language itself. A script that uses anything else, or #include or #pragma, isn't loaded, which fails with [`Code::ACCESS_DENIED`]. Load plugins and register functions before you name them in a rule. This doesn't limit time or memory. `None` removes the limits.
+	pub fn set_script_permissions(&self, rules: Option<&[&str]>) -> Result<()> {
+		let strings = c_strings(rules.unwrap_or_default())?;
+		let pointers: Vec<_> = strings.iter().map(|a| a.as_ptr()).collect();
+		call!(nvgt_engine_set_script_permissions(self.id, if rules.is_some() { pointers.as_ptr() } else { null() }, pointers.len()))
+	}
+
 	/// Loads a script and initializes its global variables.
 	pub fn load(&self, path: impl AsRef<Path>) -> Result<Script> {
 		let path = c_path(path.as_ref())?;
@@ -167,6 +174,10 @@ impl Drop for Engine {
 	}
 }
 
+/// Tells which script this is, see [`Script::id`] and [`calling_script`](crate::calling_script). No other script gets the same one, even after this one was released.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ScriptId(pub(crate) Handle);
+
 /// A script that was loaded. It is released when it's dropped, unless it is running.
 pub struct Script {
 	id: Handle,
@@ -175,6 +186,9 @@ pub struct Script {
 }
 
 impl Script {
+	pub fn id(&self) -> ScriptId {
+		ScriptId(self.id)
+	}
 	/// Unloads the script. Dropping it does the same, but can't tell about errors, such as [`Code::IN_USE`] if it's running.
 	pub fn release(&mut self) -> Result<()> {
 		if self.id != 0 {

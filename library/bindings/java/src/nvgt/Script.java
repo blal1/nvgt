@@ -7,7 +7,7 @@ import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.util.OptionalInt;
 
-/** A script that was loaded. It stays loaded until it or the engine is closed, even if the program forgets it. */
+/** A script that was loaded. It stays loaded until it or the engine is closed, even if the program forgets it. Two of these are equal if they stand for the same script. */
 public final class Script implements AutoCloseable {
 	private final Engine engine;
 	private final long id;
@@ -17,6 +17,8 @@ public final class Script implements AutoCloseable {
 		this.engine = engine;
 		this.id = id;
 	}
+	@Override public boolean equals(Object other) { return other instanceof Script s && s.id == id; }
+	@Override public int hashCode() { return Long.hashCode(id); }
 	/**
 	 * Unloads the script. Main thread.
 	 * @throws NvgtException if the script is running, or this isn't the main thread. The script stays loaded.
@@ -57,7 +59,7 @@ public final class Script implements AutoCloseable {
 			return running.get(JAVA_INT, 0) != 0 ? OptionalInt.empty() : OptionalInt.of(code.get(JAVA_INT, 0));
 		}
 	}
-	private static MemorySegment strings(Arena arena, String[] strings) {
+	static MemorySegment strings(Arena arena, String[] strings) {
 		MemorySegment pointers = arena.allocate(ADDRESS, strings.length + 1L);
 		for (int i = 0; i < strings.length; i++) pointers.setAtIndex(ADDRESS, i, Native.string(arena, strings[i]));
 		return pointers;

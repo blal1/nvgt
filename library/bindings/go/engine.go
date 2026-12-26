@@ -155,6 +155,27 @@ func ArgumentType(index int) (string, error) {
 	return getString(func(v *C.nvgt_value) C.nvgt_result { return C.go_get_argument_type(C.size_t(index), v) })
 }
 
+// CallingScript can only be used by a function that a script is calling. It returns the script that has called it, which you can compare with [Script.Is] to those that you have loaded. While a script initializes its global variables, [Engine.Load] and [Engine.Compile] haven't returned yet, but this is already the same script. It fails with ErrNotFound if no script did so directly, for example because the function was passed to async. Refuse what isn't for every script in this case.
+func (e *Engine) CallingScript() (*Script, error) {
+	var id C.handle
+	if err := check(func() C.nvgt_result { return C.go_get_calling_script(&id) }); err != nil {
+		return nil, err
+	}
+	return &Script{engine: e, id: id}, nil
+}
+
+// SetScriptPermissions limits what the scripts that are loaded afterwards can use, with the rules of script_module::set_permissions, such as "*", "-group:filesystem" or the name of a registered function. Without any rule, they can only use the language itself. A script that uses anything else, or #include or #pragma, isn't loaded, which fails with ErrAccessDenied. Load plugins and register functions before you name them in a rule. This doesn't limit time or memory. Main thread.
+func (e *Engine) SetScriptPermissions(rules ...string) error {
+	return withArray(rules, func(array **C.char) C.nvgt_result {
+		return C.go_engine_set_script_permissions(e.id, array, C.size_t(len(rules)))
+	})
+}
+
+// RemoveScriptPermissions lets the scripts that are loaded afterwards use everything again. Main thread.
+func (e *Engine) RemoveScriptPermissions() error {
+	return check(func() C.nvgt_result { return C.go_engine_set_script_permissions(e.id, nil, 0) })
+}
+
 // Load loads a script and initializes its global variables. Main thread.
 func (e *Engine) Load(path string) (*Script, error) {
 	return e.newScript(func(t []C.text, id *C.handle) C.nvgt_result { return C.go_script_load_file(e.id, t[0], id) }, path)
@@ -277,6 +298,9 @@ type Script struct {
 	id       C.handle
 	released bool
 }
+
+// Is returns whether both are the same script.
+func (s *Script) Is(other *Script) bool { return other != nil && s.id == other.id }
 
 // Release unloads the script. It fails with ErrInUse while the script is running. Main thread.
 func (s *Script) Release() error {
