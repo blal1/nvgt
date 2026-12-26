@@ -152,6 +152,30 @@ static bool script_threads_ending() {
 	std::lock_guard<std::mutex> l(g_script_threads_mutex);
 	return g_script_threads_closing;
 }
+// The wait and notify methods of atomics. Nothing can interrupt those of the standard library, so a thread that waits would keep the program from ending.
+struct atomic_waiters {
+	std::mutex mutex;
+	std::condition_variable changed;
+};
+static atomic_waiters& get_atomic_waiters(const void* obj) { // Several objects can share these, which only wakes up a thread more often than needed.
+	static atomic_waiters* waiters = new atomic_waiters[64]; // Never released, a thread may still be waiting when the process ends.
+	return waiters[(reinterpret_cast<uintptr_t>(obj) >> 4) % 64];
+}
+template <class F> static void atomic_wait_until(const void* obj, F&& changed) {
+	if (changed()) return;
+	atomic_waiters& waiters = get_atomic_waiters(obj);
+	auto try_wait = [&](int ms) {
+		std::unique_lock<std::mutex> l(waiters.mutex);
+		return waiters.changed.wait_for(l, std::chrono::milliseconds(ms), changed);
+	};
+	if (thread_is_main()) main_thread_wait(-1, try_wait);
+	else while (!try_wait(50)) if (script_threads_ending()) return; // The calling script is aborted.
+}
+template <typename T> static void atomic_notify(T* obj) {
+	atomic_waiters& waiters = get_atomic_waiters(obj);
+	{ std::lock_guard<std::mutex> l(waiters.mutex); } // A thread that has just seen the old value is waiting after this.
+	waiters.changed.notify_all(); // Also for notify_one, as the first thread may be waiting for another object.
+}
 bool script_thread_wait(unsigned int ms) {
 	Event event;
 	const bool result = script_event_wait(event, ms);
@@ -761,8 +785,12 @@ template <class T> void atomics_destruct(T* obj) {
 template<typename T> bool is_always_lock_free(T* obj) {
 	return obj->is_always_lock_free;
 }
-template<typename T> void atomic_notify_one(T* obj) { obj->notify_one(); }
-template<typename T> void atomic_notify_all(T* obj) { obj->notify_all(); }
+template<typename atomic_type, typename T> void atomic_wait(const atomic_type* obj, T old, std::memory_order order) {
+	atomic_wait_until(obj, [=] { return obj->load(order) != old; });
+}
+static void atomic_flag_wait(const std::atomic_flag* obj, bool old, std::memory_order order) {
+	atomic_wait_until(obj, [=] { return obj->test(order) != old; });
+}
 template<typename atomic_type, typename T> T atomic_post_inc(atomic_type* obj) { return (*obj)++; }
 template<typename atomic_type, typename T> T atomic_post_dec(atomic_type* obj) { return (*obj)--; }
 template<typename T>
@@ -804,9 +832,9 @@ template<typename atomic_type, typename divisible_type> void register_atomic_typ
 	engine->RegisterObjectMethod(type_name.c_str(), Poco::format("bool compare_exchange_weak(%s& expected, %s desired, memory_order order = MEMORY_ORDER_SEQ_CST)", regular_type_name, regular_type_name).c_str(), asMETHODPR(atomic_type, compare_exchange_weak, (divisible_type&, divisible_type, std::memory_order) noexcept, bool), asCALL_THISCALL);
 	engine->RegisterObjectMethod(type_name.c_str(), Poco::format("bool compare_exchange_strong(%s& expected, %s desired, memory_order success, memory_order failure)", regular_type_name, regular_type_name).c_str(), asMETHODPR(atomic_type, compare_exchange_strong, (divisible_type&, divisible_type, std::memory_order, std::memory_order) noexcept, bool), asCALL_THISCALL);
 	engine->RegisterObjectMethod(type_name.c_str(), Poco::format("bool compare_exchange_strong(%s& expected, %s desired, memory_order order = MEMORY_ORDER_SEQ_CST)", regular_type_name, regular_type_name).c_str(), asMETHODPR(atomic_type, compare_exchange_strong, (divisible_type&, divisible_type, std::memory_order) noexcept, bool), asCALL_THISCALL);
-	engine->RegisterObjectMethod(type_name.c_str(), Poco::format("void wait(%s old, memory_order order = MEMORY_ORDER_SEQ_CST) const", regular_type_name).c_str(), asMETHODPR(atomic_type, wait, (divisible_type, std::memory_order) const noexcept, void), asCALL_THISCALL);
-engine->RegisterObjectMethod(type_name.c_str(), "void notify_one()", asFUNCTION(atomic_notify_one<atomic_type>), asCALL_CDECL_OBJFIRST);
-	engine->RegisterObjectMethod(type_name.c_str(), "void notify_all()", asFUNCTION(atomic_notify_all<atomic_type>), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod(type_name.c_str(), Poco::format("void wait(%s old, memory_order order = MEMORY_ORDER_SEQ_CST) const", regular_type_name).c_str(), asFUNCTION((atomic_wait<atomic_type, divisible_type>)), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod(type_name.c_str(), "void notify_one()", asFUNCTION(atomic_notify<atomic_type>), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod(type_name.c_str(), "void notify_all()", asFUNCTION(atomic_notify<atomic_type>), asCALL_CDECL_OBJFIRST);
 	// Begin type-specific atomics
 if constexpr((std::is_integral_v<divisible_type>
 #ifdef __cpp_lib_atomic_float
@@ -854,9 +882,9 @@ void RegisterAtomics(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("atomic_flag", "void clear(memory_order order = MEMORY_ORDER_SEQ_CST)", asMETHODPR(std::atomic_flag, clear, (std::memory_order), void), asCALL_THISCALL);
 	engine->RegisterObjectMethod("atomic_flag", "bool test(memory_order order = MEMORY_ORDER_SEQ_CST) const", asMETHODPR(std::atomic_flag, test, (std::memory_order) const noexcept, bool), asCALL_THISCALL);
 	engine->RegisterObjectMethod("atomic_flag", "bool test_and_set(memory_order order = MEMORY_ORDER_SEQ_CST)", asMETHODPR(std::atomic_flag, test_and_set, (std::memory_order) noexcept, bool), asCALL_THISCALL);
-	engine->RegisterObjectMethod("atomic_flag", "void wait(bool old, memory_order order = MEMORY_ORDER_SEQ_CST) const", asMETHODPR(std::atomic_flag, wait, (bool, std::memory_order) const noexcept, void), asCALL_THISCALL);
-	engine->RegisterObjectMethod("atomic_flag", "void notify_one()", asMETHOD(std::atomic_flag, notify_one), asCALL_THISCALL);
-	engine->RegisterObjectMethod("atomic_flag", "void notify_all()", asMETHOD(std::atomic_flag, notify_all), asCALL_THISCALL);
+	engine->RegisterObjectMethod("atomic_flag", "void wait(bool old, memory_order order = MEMORY_ORDER_SEQ_CST) const", asFUNCTION(atomic_flag_wait), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("atomic_flag", "void notify_one()", asFUNCTION(atomic_notify<std::atomic_flag>), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("atomic_flag", "void notify_all()", asFUNCTION(atomic_notify<std::atomic_flag>), asCALL_CDECL_OBJFIRST);
 	register_atomic_type<std::atomic_int, int>(engine, "atomic_int", "int");
 	register_atomic_type<std::atomic_uint, unsigned int>(engine, "atomic_uint", "uint");
 	register_atomic_type<std::atomic_int8_t, int8_t>(engine, "atomic_int8", "int8");

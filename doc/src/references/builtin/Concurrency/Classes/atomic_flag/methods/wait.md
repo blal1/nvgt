@@ -11,3 +11,5 @@ void wait(bool old, memory_order order = MEMORY_ORDER_SEQ_CST) const;
 
 ## Remarks:
 This function is guaranteed to return only when the value has changed, even if the underlying implementation unblocks spuriously.
+
+If another thread ends the program meanwhile, with exit() or an exception that nothing catches, this function doesn't return and the program ends.

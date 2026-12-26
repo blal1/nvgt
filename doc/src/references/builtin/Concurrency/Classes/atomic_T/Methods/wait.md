@@ -15,3 +15,5 @@ This function is available on all atomic types.
 Within the above function signature, `T` is used as a placeholder for the actual type. For example, if this object is an `atomic_int`, then `T` SHALL be `int`.
 
 This function is guaranteed to return only when the value has changed, even if the underlying implementation unblocks spuriously.
+
+If another thread ends the program meanwhile, with exit() or an exception that nothing catches, this function doesn't return and the program ends.

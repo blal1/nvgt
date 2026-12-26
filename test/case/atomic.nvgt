@@ -37,3 +37,36 @@ void test_atomic() {
 	test_atomic_flag();
 	test_atomic_counters();
 }
+
+// AI generated: several threads that wait for the same or different atomic objects, which are all woken up.
+atomic_int atomic_wait_turn, atomic_wait_ready;
+int atomic_wait_player(int id) {
+	atomic_wait_ready++;
+	atomic_wait_ready.notify_one();
+	for (int i = 0; i < 200; i++) {
+		int current;
+		while ((current = atomic_wait_turn.load()) % 4 != id) atomic_wait_turn.wait(current);
+		atomic_wait_turn++;
+		atomic_wait_turn.notify_all();
+	}
+	return id;
+}
+void test_atomic_wait() {
+	atomic_int unchanged = 5;
+	unchanged.wait(4); // It has another value already.
+	atomic_wait_turn = -1; // Nobody's turn yet.
+	atomic_wait_ready = 0;
+	async<int>@[] players;
+	for (int i = 0; i < 4; i++) players.insert_last(async<int>(atomic_wait_player, i));
+	int ready;
+	while ((ready = atomic_wait_ready.load()) < 4) atomic_wait_ready.wait(ready);
+	timer t;
+	atomic_wait_turn = 0;
+	atomic_wait_turn.notify_all();
+	for (int i = 0; i < 4; i++) {
+		assert(players[i].try_wait(20000), "player " + i + " is stuck at " + atomic_wait_turn.load());
+		assert(players[i].value == i);
+	}
+	assert(atomic_wait_turn == 800);
+	assert(t.elapsed < 10000, "800 turns took " + t.elapsed + " ms"); // They would take 40 seconds if notifying did nothing.
+}
