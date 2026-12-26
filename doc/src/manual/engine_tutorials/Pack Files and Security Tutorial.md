@@ -193,7 +193,7 @@ The quotes in the pragma line are only required if the name contains spaces, but
 
 When you run the script from source, nothing is embedded yet. NVGT knows this, and opens the pack on the disk instead, so the same code works in both cases. The pack must therefore exist before you run or compile the game.
 
-If the pack is in a directory, write the whole path in the pragma line, but only the name of the file when you open it. A pack embedded with `#pragma embed "data/sounds.dat"` is opened with `*sounds.dat`. For this reason, two embedded packs can't have the same filename.
+A relative path starts at the directory of the main script. If the pack is in another directory, write the whole path in the pragma line, but only the name of the file when you open it. A pack embedded with `#pragma embed "data/sounds.dat"` is opened with `*sounds.dat`. For this reason, two embedded packs can't have the same filename.
 
 ### Differences with BGT
 

@@ -63,3 +63,17 @@ void test_compiled_with_other_version() { // Pretend that the stub belongs to an
 	assert(file_put_contents(program, other));
 	compiled_exit_check(program, 65, "", "compiled with NVGT " + NVGT_VERSION);
 }
+// The path of an embedded pack begins at the directory of the script. The working directory, where this test runs, is only used if nothing is there.
+void test_compiled_embed() {
+	if (SCRIPT_COMPILED) return;
+	string dir = "./tmp/compiled_exit_test";
+	assert(directory_exists(dir + "/packs") or directory_create(dir + "/packs"));
+	string[] packs = {dir + "/packs/first.dat", dir + "/second.dat"};
+	for (uint i = 0; i < packs.length(); i++) {
+		pack_file p;
+		assert(p.create(packs[i]) and p.add_memory("inside", i == 0 ? "a" : "bcd") and p.close());
+	}
+	string program = compiled_exit_build("embed", "#pragma embed packs/first.dat\n#pragma embed \"tmp/compiled_exit_test/second.dat\"\nvoid main() {\n\tpack_file a, b;\n\tprint(\"\" + a.open(\"*first.dat\") + b.open(\"*second.dat\") + a.get_file_size(\"inside\") + b.get_file_size(\"inside\"));\n}\n");
+	for (uint i = 0; i < packs.length(); i++) assert(file_delete(packs[i]));
+	compiled_exit_check(program, 0, "truetrue13");
+}

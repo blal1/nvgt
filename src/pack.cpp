@@ -22,7 +22,9 @@
 #include <Poco/BinaryReader.h>
 #include "last_error.h"
 #include "misc_functions.h" // is_valid_utf8
+#include "nvgt.h" // g_scriptpath
 #include <angelscript.h>
+#include <Poco/File.h>
 #include <Poco/Path.h>
 #include <algorithm>
 #include <iostream>
@@ -624,7 +626,9 @@ void write_embedded_packs(Poco::BinaryWriter& bw) {
 	bw.write7BitEncoded(uint32_t(g_embedding_packs.size()));
 	for (const auto& p : g_embedding_packs) {
 		bw << p.first;
-		sdl_file_input_stream fs(p.second);
+		std::string path = Poco::Path(p.second).makeAbsolute(Poco::Path(g_scriptpath)).toString();
+		if (!Poco::File(path).exists()) path = p.second; // Relative to the working directory, which used to be the only way.
+		sdl_file_input_stream fs(path);
 		bw << uint32_t(fs.size());
 		Poco::StreamCopier::copyStream(fs, bw.stream());
 		fs.close();

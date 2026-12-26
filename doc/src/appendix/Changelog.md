@@ -184,6 +184,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 * generate_system_fingerprint and generate_system_fingerprint_legacy1 could crash on a Mac without a readable serial number. Their code was rewritten, and their results are the same as before.
 * Bundling:
     * Compiling could delete or replace the original files of assets, for example those of `#pragma asset "../sounds"`, or files in linked folders.
+    * The path of `#pragma embed` starts at the directory of the main script, so compiling from another directory finds the pack.
     * Packages can be created in folders whose names contain any character.
 * Scripting language:
     * Memory errors and crashes in array, grid and any with enums of other sizes than 32 bits, or when the code they call changes them. Sorting and inserting is also much faster.
