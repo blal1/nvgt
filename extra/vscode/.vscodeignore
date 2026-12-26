@@ -1,2 +1,8 @@
 test/**
+editor-test/**
+tools/**
+node_modules/**
+*.vsix
 .vscodeignore
+.gitignore
+DEVELOPMENT.md

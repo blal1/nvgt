@@ -2,10 +2,13 @@
 const {test} = require("node:test");
 const assert = require("node:assert");
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
-const {tokenize, parse, includes} = require("../lib/parser");
+const {tokenize, parse, includes, pragmaIncludes, commentAbove} = require("../lib/parser");
 const {Symbols, Document, readType} = require("../lib/symbols");
-const {findProgram, debugArguments, runArguments, collectFiles} = require("../lib/nvgt");
+const {findProgram, includeDirectories, optionDirectories, debugArguments, runArguments, checkArguments, compileArguments, readText, collectFiles, parseMessages, columnRange, describeMessages} = require("../lib/nvgt");
+const {description, kindOf} = require("../lib/describe");
+const {summary, keyOf} = require("../tools/describe");
 
 const root = path.join(__dirname, "..");
 const sample = fs.readFileSync(path.join(__dirname, "sample.nvgt"), "utf8").replace(/\r/g, "");
@@ -84,13 +87,48 @@ test("the files of the extension are valid", () => {
 	for (const m of Object.values(contributes.menus).flat()) assert.ok(contributes.commands.some(c => c.command === m.command));
 });
 
-test("the problem matcher understands the errors of NVGT", () => {
-	const {pattern} = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).contributes.problemMatchers[0];
-	const lines = "Compilation error: file: C:\\games\\my game.nvgt\r\nline: 12 (5)\r\nERROR: No matching symbol 'x'\r\n".split("\n").map(l => l.replace("\r", ""));
-	const results = pattern.map((p, i) => new RegExp(p.regexp).exec(lines[i]));
-	assert.equal(results[0][1], "C:\\games\\my game.nvgt");
-	assert.deepEqual(results[1].slice(1), ["12", "5"]);
-	assert.deepEqual(results[2].slice(1), ["ERROR", "No matching symbol 'x'"]);
+test("the extension is safe and accessible by its manifest", () => {
+	const manifest = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")), contributes = manifest.contributes;
+	const trust = manifest.capabilities.untrustedWorkspaces;
+	assert.equal(trust.supported, "limited");
+	for (const name of ["nvgt.path", "nvgt.arguments"]) assert.ok(trust.restrictedConfigurations.includes(name) && contributes.configuration.properties[name].scope === "machine-overridable", name);
+	assert.deepEqual(manifest.extensionKind, ["workspace"]);
+	assert.equal(contributes.keybindings, undefined); // Any key could collide with one of a screen reader.
+	for (const c of contributes.commands) assert.ok(c.category === "NVGT" && /^[A-Z][A-Za-z ]+$/.test(c.title), c.title);
+	for (const file of ["LICENSE", "README.md", "CHANGELOG.md", "ACCESSIBILITY.md"]) assert.ok(fs.existsSync(path.join(root, file)), file);
+	assert.ok(fs.readFileSync(path.join(root, "CHANGELOG.md"), "utf8").includes("## " + manifest.version));
+});
+
+const output = "Compilation error: file: C:\\games\\my game.nvgt\r\r\nline: 11 (1)\r\r\nINFO: Compiling void main()\r\r\n\r\r\nfile: C:\\games\\my game.nvgt\r\r\nline: 12 (5)\r\r\nERROR: No matching symbol 'x'\r\r\n\r\r\nfile: C:\\games\\my game.nvgt\r\r\nline: 11 (1)\r\r\nINFO: Compiling void main()\r\r\n\r\r\nfile: C:\\games\\été.nvgt\r\r\nline: 3 (1)\r\r\nWARNING: Unreachable code\r\r\n\r\r\n\r\n";
+const exception = "unhandled exception\nin function: void deep()\nfile: D:/jeu d'été 游戏/a.nvgt\nline: 2\ndescription: Index out of bounds\n--- call stack ---\n";
+// Applies the patterns as the editor does: all of them must match lines that follow each other.
+function matchProblems(name, text) {
+	const {pattern} = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).contributes.problemMatchers.find(m => m.name === name), lines = text.split(/\r*\n/), result = [];
+	for (let i = 0; i + pattern.length <= lines.length; i++) {
+		const found = pattern.map((p, n) => new RegExp(p.regexp).exec(lines[i + n]));
+		if (found.every(f => f)) result.push(found.flatMap(f => f.slice(1)));
+	}
+	return result;
+}
+
+test("the problem matchers understand the errors of NVGT", () => {
+	assert.deepEqual(matchProblems("nvgt", output), [["C:\\games\\my game.nvgt", "12", "5", "ERROR", "No matching symbol 'x'"], ["C:\\games\\été.nvgt", "3", "1", "WARNING", "Unreachable code"]]);
+	assert.deepEqual(matchProblems("nvgt-exception", exception), [["D:/jeu d'été 游戏/a.nvgt", "2", "Index out of bounds"]]);
+	assert.deepEqual([matchProblems("nvgt", exception), matchProblems("nvgt-exception", output)], [[], []]);
+});
+
+test("messages of the compiler", () => {
+	const messages = parseMessages(output);
+	assert.deepEqual(messages.map(m => [m.file, m.line, m.column, m.severity, m.message]), [["C:\\games\\my game.nvgt", 12, 5, "error", "No matching symbol 'x'"], ["C:\\games\\été.nvgt", 3, 1, "warning", "Unreachable code"]]);
+	assert.deepEqual(parseMessages("error: File not found: gone.nvgt\n"), []);
+	assert.equal(parseMessages("Compilation error: file: a.nvgt\nline: 0 (0)\nERROR: failed to compile a,\nException: no tools\n\n")[0].message, "failed to compile a,\nException: no tools");
+	assert.equal(describeMessages([{file: "/a/b.nvgt", line: 4, severity: "error", message: "Expected ';'"}]), "1 error. b.nvgt, line 4: Expected ';'");
+	assert.equal(describeMessages([{file: "/a/b.nvgt", line: 4, severity: "warning", message: "w"}, {file: "/a/c.nvgt", line: 0, severity: "error", message: "e"}, {file: "x", line: 1, severity: "error", message: "f"}]), "2 errors and 1 warning. c.nvgt: e");
+	assert.equal(describeMessages([]), "");
+	assert.deepEqual(columnRange("\tfoo(bar);", 2), [1, 4]);
+	assert.deepEqual(columnRange('x("é", foo);', 9), [7, 10]); // é has two bytes.
+	assert.deepEqual(columnRange("\tint a;", 0), [1, 4]);
+	assert.deepEqual(columnRange("", 7), [0, 0]);
 });
 
 test("tokens", () => {
@@ -132,6 +170,7 @@ test("incomplete code doesn't stop the parser", () => {
 		parse(text);
 		for (const f of ["complete", "at", "signatures"]) open(text + "|").document[f](text.length);
 	}
+	assert.deepEqual(pragmaIncludes("#pragma include ../my lib\r\n #pragma include \"b c\"\n#pragma console"), ["../my lib", "b c"]);
 	assert.ok(parse("void f() { x( }\nvoid g() {}").some(d => d.name === "g"));
 });
 
@@ -187,19 +226,70 @@ test("parameters", () => {
 	assert.equal(help("if (|"), null);
 });
 
-test("programs and files", () => {
-	const dir = fs.mkdtempSync(path.join(require("os").tmpdir(), "nvgt-vscode-"));
-	const file = path.join(dir, "nvgt.exe");
+test("descriptions", () => {
+	const comment = (text, name) => commentAbove(text, text.indexOf(name));
+	assert.equal(comment("int a; // not this\nint b;", "int b"), "");
+	assert.equal(comment("// Starts it.\r\n// Then waits.\r\nvoid f() {}", "void f"), "Starts it. Then waits.");
+	assert.equal(comment("/* old */ int x;\n/**\n * Loads\n * a file.\n */\nvoid f() {}", "void f"), "Loads a file.");
+	assert.equal(comment("// ------\n\nint a;", "int a"), "");
+	const find = (name, member) => { const d = reference.find(x => x.name === name); return member ? d.members.find(m => m.name === member) : d; };
+	assert.match(description(find("wait")), /^[A-Z].*\.$/);
+	assert.match(description(find("sound", "load")), /sound/);
+	assert.match(description(find("sound", "volume")), /\.$/);
+	assert.equal(description({kind: "function", name: "constructor", owner: ""}), "");
+	assert.deepEqual([find("wait"), find("sound", "load"), find("key_code", "KEY_A"), find("window"), find("sound", "sound")].map(kindOf), ["Function.", "Method of sound.", "Constant of the enumeration key_code.", "Enumeration in the namespace spec.", "Constructor."]);
+	assert.equal(summary("# load\nLoads `x` from [a file](b.md), e.g. a sound. It returns\nfalse on failure.\n\n`bool load();`\n"), "Loads x from a file, e.g. a sound. It returns false on failure.");
+	assert.equal(summary("/**\r\n\tWait a while.\r\n\tvoid wait(int ms = 5);\r\n*/\r\n// Example:"), "Wait a while.");
+	assert.deepEqual(["builtin/Audio/Classes/sound/Methods/load.md", "builtin/Audio/Classes/sound/!sound.md", "builtin/User Interface/Functions/wait.nvgt"].map(keyOf), ["sound.load", "sound", "wait"]);
+});
+
+test("programs", () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nvgt vscode é-")), file = path.join(dir, "nvgt.exe"), find = (name, values = {}) => findProgram(name, Object.assign({environment: {}, platform: "win32", places: []}, values));
 	fs.writeFileSync(file, "");
-	assert.equal(findProgram("nvgt", {Path: "relative;" + dir}, "win32"), file);
-	assert.equal(findProgram(path.join(dir, "nvgt"), {}, "win32"), file);
-	assert.equal(findProgram("missing", {Path: dir}, "win32"), "");
-	fs.unlinkSync(file);
+	assert.equal(find("nvgt", {environment: {Path: "relative;\"" + dir + "\""}}), file);
+	assert.equal(find(path.join(dir, "nvgt")), file);
+	assert.equal(find(`"${file}"`), file);
+	assert.equal(find(dir), file);
+	assert.equal(find(path.join(dir, "nvgtw.exe")), "");
+	fs.writeFileSync(path.join(dir, "nvgtw.exe"), "");
+	assert.equal(find(path.join(dir, "nvgtw.exe")), file);
+	assert.equal(find("./nvgt.exe", {folder: dir}), file);
+	assert.equal(find("missing", {environment: {Path: dir}}), "");
+	assert.deepEqual([find("nvgt", {places: ["missing", file]}), find("other", {places: [file]})], [file, ""]);
+	// A folder that is only being looked at must not provide the program.
+	const before = process.cwd();
+	process.chdir(dir);
+	try {
+		for (const name of ["nvgt", "./nvgt", "nvgt.exe"]) assert.equal(find(name, {environment: {Path: ".;;"}}), "", name);
+	} finally {
+		process.chdir(before);
+	}
+	assert.equal(includeDirectories(file)[0], path.join(fs.realpathSync(dir), "include"));
+	assert.deepEqual(includeDirectories(""), []);
+	fs.writeFileSync(file, "\ufeffint a;");
+	assert.equal(readText(file), "int a;");
+	assert.equal(readText(dir), undefined);
+	for (const name of ["nvgt.exe", "nvgtw.exe"]) fs.unlinkSync(path.join(dir, name));
 	fs.rmdirSync(dir);
 	assert.deepEqual(debugArguments(["-w1"]), ["--dap", "-w1"]);
 	assert.deepEqual(runArguments(["-w1"], "a.nvgt", ["-x"]), ["-w1", "a.nvgt", "--", "-x"]);
+	assert.deepEqual(checkArguments(["-w1"], "a.nvgt", "b c"), ["-w1", "--quiet", "--generate-predefined=b c", "a.nvgt"]);
+	assert.deepEqual(compileArguments([], "a.nvgt", "linux", true), ["--platform=linux", "--compile-debug", "a.nvgt"]);
+	assert.deepEqual(optionDirectories(["-w1", "-Ia", "-I", "b", "--include-directory=c d"], path.resolve("x")), ["a", "b", "c d"].map(d => path.resolve("x", d)));
+});
+
+test("included files", () => {
 	assert.deepEqual(includes("#include \"a.nvgt\"\n// #include \"b\"\n\t#include 'c'"), ["a.nvgt", "c"]);
-	const main = path.resolve("game", "main.nvgt"), library = path.resolve("lib");
-	const texts = {[path.resolve("game", "a.nvgt")]: "#include \"main.nvgt\"\n#include \"b.nvgt\"", [path.join(library, "b.nvgt")]: "int b;"};
+	const main = path.resolve("game", "main.nvgt"), library = path.resolve("lib"), extra = path.resolve("game", "extra", "c.nvgt");
+	const texts = {[path.resolve("game", "a.nvgt")]: "#include \"main.nvgt\"\n#include \"b.nvgt\"\n#pragma include extra", [path.join(library, "b.nvgt")]: "#include \"c.nvgt\"", [extra]: "int c;"};
 	assert.deepEqual([...collectFiles(main, "#include \"a.nvgt\"", [library], f => texts[f]).keys()], [main, ...Object.keys(texts)]);
+	const collected = [...collectFiles(path.join(root, "test", "main.nvgt"), "#include \"sam*.nvgt\"", [], readText).keys()];
+	assert.deepEqual(collected.slice(1), [path.join(root, "test", "sample.nvgt")]);
+	// A script must not make the editor connect to another computer.
+	const read = [];
+	collectFiles(main, "#include \"//server/share/x.nvgt\"\n#include \"\\\\\\\\server\\\\share\\\\*.nvgt\"\n#pragma include //server/share\n#include \"y.nvgt\"", [library], f => { read.push(f); });
+	if (process.platform === "win32") {
+		assert.ok(read.length && !read.some(f => /^[\\/]{2}/.test(f)), read.join(" "));
+		assert.deepEqual([...collectFiles("\\\\server\\share\\main.nvgt", "#include \"x.nvgt\"", [], () => "").keys()].length, 2);
+	}
 });

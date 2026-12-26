@@ -214,4 +214,22 @@ function includes(text) {
 	return result;
 }
 
-module.exports = {tokenize, parse, includes, join};
+// The folders that a script adds with #pragma include.
+function pragmaIncludes(text) {
+	return [...text.matchAll(/^[ \t]*#pragma[ \t]+include[ \t]+(.+?)[ \t\r]*$/gm)].map(m => m[1].replace(/^"(.*)"$/, "$1"));
+}
+
+// The comment right above a declaration, as one paragraph.
+function commentAbove(text, start) {
+	const before = text.slice(0, start).replace(/\r/g, ""), block = /(?:^|\n)[ \t]*\/\*((?:(?!\*\/)[^])*)\*\/[ \t]*\n?[ \t]*$/.exec(before);
+	const lines = [];
+	if (block) lines.push(...block[1].split("\n").map(l => l.replace(/^\s*\*+/, "")));
+	else {
+		const all = before.split("\n");
+		if (all.pop().trim()) return "";
+		for (let m; (m = /^\s*\/\/+(.*)$/.exec(all.pop() || ""));) lines.unshift(m[1]);
+	}
+	return lines.map(l => l.trim()).filter(l => /[^\W_]/.test(l)).join(" ");
+}
+
+module.exports = {tokenize, parse, includes, pragmaIncludes, commentAbove, join};

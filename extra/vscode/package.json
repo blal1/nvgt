@@ -1,21 +1,36 @@
 {
 	"name": "nvgt",
-	"displayName": "NVGT",
-	"description": "Write, run and debug scripts for the NonVisual Gaming Toolkit.",
+	"displayName": "NVGT (NonVisual Gaming Toolkit)",
+	"description": "Write, check, run, debug and compile scripts of the NonVisual Gaming Toolkit, a game engine for audio games. Made to be used with a screen reader.",
 	"version": "0.1.0",
-	"publisher": "nvgt",
+	"publisher": "publisher-placeholder",
+	"preview": true,
+	"pricing": "Free",
 	"license": "Zlib",
+	"homepage": "https://nvgt.dev",
+	"bugs": {"url": "https://github.com/samtupy/nvgt/issues"},
 	"repository": {"type": "git", "url": "https://github.com/samtupy/nvgt.git", "directory": "extra/vscode"},
 	"engines": {"vscode": "^1.75.0"},
-	"categories": ["Programming Languages", "Debuggers", "Snippets"],
-	"keywords": ["nvgt", "angelscript", "audio games", "accessibility"],
+	"categories": ["Programming Languages", "Debuggers", "Snippets", "Linters"],
+	"keywords": ["nvgt", "nonvisual gaming toolkit", "angelscript", "audio games", "accessibility", "screen reader", "blind"],
+	"extensionKind": ["workspace"],
 	"main": "./extension.js",
 	"activationEvents": ["onLanguage:angelscript", "onDebugResolve:nvgt"],
 	"capabilities": {
-		"untrustedWorkspaces": {"supported": false, "description": "Running a script executes code of the folder."},
-		"virtualWorkspaces": false
+		"untrustedWorkspaces": {
+			"supported": "limited",
+			"description": "In a folder that you don't trust, NVGT is not started. Scripts can't be run, debugged, checked or compiled, and the settings nvgt.path and nvgt.arguments of the folder are ignored. Syntax highlighting and completion work.",
+			"restrictedConfigurations": ["nvgt.path", "nvgt.arguments"]
+		},
+		"virtualWorkspaces": {
+			"supported": "limited",
+			"description": "Only syntax highlighting and snippets are available, because NVGT needs scripts that are files on a computer."
+		}
 	},
-	"scripts": {"test": "node --test"},
+	"scripts": {
+		"test": "node --test",
+		"vscode:prepublish": "node tools/describe.js"
+	},
 	"contributes": {
 		"languages": [
 			{"id": "nvgt", "aliases": ["NVGT", "nvgt"], "extensions": [".nvgt"], "configuration": "./language-configuration.json"}
@@ -27,18 +42,25 @@
 			{"language": "nvgt", "path": "./snippets/nvgt.json"}
 		],
 		"commands": [
-			{"command": "nvgt.run", "title": "Run script", "category": "NVGT"},
-			{"command": "nvgt.debug", "title": "Debug script", "category": "NVGT"},
-			{"command": "nvgt.updateReference", "title": "Update the list of NVGT's functions and classes", "category": "NVGT"}
+			{"command": "nvgt.run", "title": "Run Script", "category": "NVGT", "icon": "$(play)"},
+			{"command": "nvgt.debug", "title": "Debug Script", "category": "NVGT", "icon": "$(debug-alt)"},
+			{"command": "nvgt.check", "title": "Check Script for Errors", "category": "NVGT", "icon": "$(check)"},
+			{"command": "nvgt.compile", "title": "Compile Script to a Program", "category": "NVGT", "icon": "$(package)"},
+			{"command": "nvgt.showOutput", "title": "Show Output of NVGT", "category": "NVGT"},
+			{"command": "nvgt.updateReference", "title": "Update the List of Functions and Classes", "category": "NVGT"}
 		],
 		"menus": {
 			"commandPalette": [
-				{"command": "nvgt.run", "when": "resourceExtname == .nvgt"},
-				{"command": "nvgt.debug", "when": "resourceExtname == .nvgt"}
+				{"command": "nvgt.run", "when": "resourceExtname == .nvgt && resourceScheme == file"},
+				{"command": "nvgt.debug", "when": "resourceExtname == .nvgt && resourceScheme == file"},
+				{"command": "nvgt.check", "when": "resourceExtname == .nvgt && resourceScheme == file"},
+				{"command": "nvgt.compile", "when": "resourceExtname == .nvgt && resourceScheme == file"}
 			],
 			"editor/title/run": [
-				{"command": "nvgt.run", "when": "resourceExtname == .nvgt", "group": "navigation@1"},
-				{"command": "nvgt.debug", "when": "resourceExtname == .nvgt", "group": "navigation@2"}
+				{"command": "nvgt.run", "when": "resourceExtname == .nvgt && resourceScheme == file", "group": "navigation@1"},
+				{"command": "nvgt.debug", "when": "resourceExtname == .nvgt && resourceScheme == file", "group": "navigation@2"},
+				{"command": "nvgt.check", "when": "resourceExtname == .nvgt && resourceScheme == file", "group": "navigation@3"},
+				{"command": "nvgt.compile", "when": "resourceExtname == .nvgt && resourceScheme == file", "group": "navigation@4"}
 			]
 		},
 		"configuration": {
@@ -48,14 +70,14 @@
 					"type": "string",
 					"default": "nvgt",
 					"scope": "machine-overridable",
-					"description": "The command line version of NVGT, such as C:/nvgt/nvgt.exe. The default works if NVGT's folder is in the PATH. On Windows don't choose nvgtw.exe, which can't debug."
+					"description": "The command line version of NVGT, such as C:/nvgt/nvgt.exe. The default works if NVGT is in the PATH or where its installer puts it. A path that isn't complete is relative to the folder that is open."
 				},
 				"nvgt.arguments": {
 					"type": "array",
 					"items": {"type": "string"},
 					"default": [],
 					"scope": "machine-overridable",
-					"description": "Options for NVGT itself each time a script is run or debugged, such as --warnings=1. Each is a separate item."
+					"description": "Options for NVGT itself each time a script is run, debugged, checked or compiled, such as --warnings=1. Each is a separate item."
 				},
 				"nvgt.completion": {
 					"type": "boolean",
@@ -101,11 +123,25 @@
 				"name": "nvgt",
 				"label": "NVGT compilation errors",
 				"owner": "nvgt",
+				"source": "nvgt",
 				"fileLocation": "absolute",
 				"pattern": [
 					{"regexp": "^(?:Compilation (?:error|warnings): )?file: (.+?)\\s*$", "file": 1},
 					{"regexp": "^line: (\\d+) \\((\\d+)\\)\\s*$", "line": 1, "column": 2},
-					{"regexp": "^(ERROR|WARNING|INFO): (.*?)\\s*$", "severity": 1, "message": 2}
+					{"regexp": "^(ERROR|WARNING|INFO): ((?!Compiling ).*?)\\s*$", "severity": 1, "message": 2}
+				]
+			},
+			{
+				"name": "nvgt-exception",
+				"label": "NVGT exceptions",
+				"owner": "nvgt-exception",
+				"source": "nvgt exception",
+				"severity": "error",
+				"fileLocation": "absolute",
+				"pattern": [
+					{"regexp": "^file: (.+?)\\s*$", "file": 1},
+					{"regexp": "^line: (\\d+)\\s*$", "line": 1},
+					{"regexp": "^description: (.*?)\\s*$", "message": 1}
 				]
 			}
 		]
