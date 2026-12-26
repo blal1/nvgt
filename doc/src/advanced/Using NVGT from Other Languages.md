@@ -11,7 +11,9 @@ With this library, a program can:
 The library can't compile a script into an executable. Nothing in it opens a window or a message box by itself, only a script that asks for one does so.
 
 ## Building the library
-The library isn't part of the releases of NVGT, so you have to build it. Follow the page about building NVGT for your system, and add the option NVGT_LIBRARY to the first command:
+Each release of NVGT has the library as a separate file, nvgt_<version>_library_<platform>, which is a .zip or .tar.gz. It contains the library, nvgt.lib on Windows, the header nvgt_library.h, the directory include, the examples and the bindings for other languages.
+
+To build it yourself, follow the page about building NVGT for your system, and add the option NVGT_LIBRARY to the first command:
 
 ```
 cmake --preset windows -DNVGT_LIBRARY=ON
@@ -21,6 +23,8 @@ cmake --build --preset windows --target nvgt_library_publish
 The second command only builds the library, leave out the target to build everything. The library is copied to the release directory. On Windows, the file nvgt.lib that a C or C++ program is linked with stays in bin/library in the build directory.
 
 Everything that the library offers is declared and described in library/nvgt_library.h. The directory library/example contains a complete program in C, and one in Python with classes that you can use in your own programs.
+
+The directory library/bindings contains ready-made bindings for C#, Rust, Java and Go. They release objects, turn errors into exceptions or results of the language, convert values, and let scripts call functions of your program. Its readme.md tells how to add one to your program and what to know about threads. `python library/bindings/test.py path_to_the_library` tests those whose tools are installed.
 
 Ship the library with your program. A directory called include next to the library is searched for the files that scripts include, and a directory called lib for plugins.
 
@@ -84,7 +88,29 @@ Arguments that have a default value can be left out at the end. If the function 
 
 nvgt_script_execute compiles and executes statements as if they were in a function of the script. Use it for anything that has no function of its own.
 
-nvgt_script_run runs the main function of a complete program, and returns when it has ended.
+If a parameter accepts any type, which is declared as ?&in or ?&out, a number is passed as an int64, uint64 or double, a string as a string and an object as what it is. For ?&out, the type of the value that you pass tells which one you want, for example nvgt_int(0).
+
+nvgt_script_run runs a complete program, and returns when it has ended.
+
+## Running a program from your own loop
+A script can define app_iterate and the other callbacks instead of main, see the page about the application callbacks. nvgt_script_run runs such a script too. If your program has a main loop of its own, use these functions instead:
+
+```c
+int32_t running, exit_code;
+nvgt_result r = nvgt_script_start(script, NULL, 0, &running, &exit_code);
+while (r == NVGT_OK && running) {
+	/* Whatever else your program does, and a short wait. */
+	r = nvgt_script_iterate(script, &running, &exit_code);
+}
+```
+
+* nvgt_script_start sets ARGS and calls app_init.
+* nvgt_script_iterate processes events and gives them to app_event, continues coroutines, and calls app_iterate once. It doesn't wait, so your loop determines the speed. nvgt_engine_update isn't needed meanwhile, and returns NVGT_ERROR_INVALID_STATE.
+* nvgt_script_stop ends the script before it does so itself. app_quit receives APP_SUCCESS.
+
+As soon as running is 0, or an exception was returned, app_quit and on_exit were already called and there is nothing left to stop. You can start the script again, but its global variables keep their values.
+
+Only one script can run at a time. In between, you can still call functions of this and other scripts. If such a call uses exit(), only the call ends. Destroying the engine ends a script that is still running without calling app_quit, so call nvgt_script_stop before.
 
 ## Offering functions to scripts
 Before you load a script, declare the functions that it can call:
@@ -98,7 +124,51 @@ static nvgt_result NVGT_CALL get_score(void* user_data, nvgt_value* arguments, s
 nvgt_engine_register_function(engine, "int get_score(int level)", get_score, NULL);
 ```
 
-To make the function throw an exception in the script, call nvgt_set_error with a text and return anything but NVGT_OK. The name can begin with a namespace, as in "int game::get_score(int level)". Parameters of any type (?&in) and results that are references aren't supported.
+To make the function throw an exception in the script, call nvgt_set_error with a text and return anything but NVGT_OK. The name can begin with a namespace, as in "int game::get_score(int level)".
+
+### Parameters of any type
+A parameter that is declared as `const ?&in` accepts anything that a script passes. Look at the type of the value that you receive, or call nvgt_get_argument_type for the exact one, such as "uint8" or "vector". If the script passes null, the value is of type NVGT_TYPE_NULL. Use `const ?&in` rather than `?&in`, because the latter copies objects, and some can't be copied.
+
+With `?&out`, a function can return a value of the type that the script wants. What you store is converted to it, and if this isn't possible, the script gets an exception:
+
+```c
+/* bool load_setting(const string&in name, ?&out value) */
+static nvgt_result NVGT_CALL load_setting(void* user_data, nvgt_value* arguments, size_t argument_count, nvgt_value* result) {
+	arguments[1] = nvgt_int(80);
+	*result = nvgt_bool(1);
+	return NVGT_OK;
+}
+```
+
+`?&inout` isn't supported.
+
+### Results that are references
+A function that returns `int&` lets the script read and change a variable of your program, as in `score() += 10;`. The script accesses it after your function has returned, so NVGT must know that the memory still exists. For this reason, you can't return the address of a variable of your own, but only one that the library has created:
+
+```c
+static nvgt_object* score;
+
+static nvgt_result NVGT_CALL get_score(void* user_data, nvgt_value* arguments, size_t argument_count, nvgt_value* result) {
+	*result = nvgt_handle(score);
+	return NVGT_OK;
+}
+
+/* ... */
+nvgt_value start = nvgt_int(0);
+nvgt_variable_create(engine, "int", &start, &score);
+nvgt_engine_register_function(engine, "int& score()", get_score, NULL);
+```
+
+nvgt_variable_get and nvgt_variable_set read and change it from your program, and nvgt_object_release releases it. A script that is still using the variable can finish doing so. Create each variable once and return it every time. One that you create for each call is only released when the function that the script was called with ends, which can be never in the case of main.
+
+The type of the variable must be exactly that of the reference. Numbers, booleans, enumerations, strings, value types such as vector and handles such as `sound@&` are possible. nvgt_engine_register_function returns NVGT_ERROR_NOT_SUPPORTED for others:
+
+* References to objects that are always used through handles, such as `sound&`. Return `sound@` instead.
+* References to `ref`.
+
+As in any language, a variable that is changed on one thread while a script uses it on another needs protection, for example with a mutex.
+
+### What such a function may do
 
 Your function may call the library, including the script that has called it. It can't destroy the engine or run another main function. It must return normally: an exception of C++ or another language, or longjmp, must not leave it.
 
@@ -120,7 +190,7 @@ nvgt_engine_destroy aborts what other threads are still executing. If one doesn'
 ## Only one engine
 There can only be one engine at a time in a process, because NVGT keeps its state in global variables. nvgt_engine_create returns NVGT_ERROR_ALREADY_EXISTS for a second one. This is rarely a limitation, as you can load as many scripts as you like into one engine. They have separate variables and functions, but share things such as the default audio engine, the window and the state of the keyboard. Use several processes if you need more separation.
 
-You can destroy the engine and create another one as often as you like. A few things stay as they are until your program ends: the library itself can't be unloaded, plugins remain loaded, and roughly as much memory as an empty script needs isn't given back.
+You can destroy the engine and create another one as often as you like. The new one begins with the original settings: what scripts have changed, such as ssl_verify_certificates, legacy_input_mode or the names of keys, is forgotten. A hint of SDL that your own program has set is also forgotten if it uses the same copy of SDL. A few things stay as they are until your program ends: the library itself can't be unloaded, plugins remain loaded, and roughly as much memory as an empty script needs isn't given back.
 
 Destroy the engine before your program ends if you use sound.
 
@@ -129,7 +199,7 @@ Destroy the engine before your program ends if you use sound.
 * Configuration files, such as those with the extension properties or .nvgtrc, aren't read. Use nvgt_engine_set_option.
 * What a script prints is written to the standard output of your program.
 * `#pragma namespace` isn't available, because the engine is already set up when the script is loaded.
-* The callbacks app_init, app_iterate, app_event and app_quit aren't called. Call the functions of the script yourself.
+* The callbacks app_init, app_iterate, app_event and app_quit are only called by nvgt_script_run, or by nvgt_script_start and the functions that belong to it.
 * The debugger, script_reload() and the bundling of files aren't available.
 * On Windows, call nvgt_engine_create on a thread where windows can be created if your scripts show one.
 
@@ -149,7 +219,7 @@ nvgt_sound_play(sound, 0);
 If your program already has its own audio output, create an audio engine with NVGT_AUDIO_NO_DEVICE and fetch what it plays with nvgt_audio_read, as floating point samples. nvgt_audio_set_default makes the sounds of scripts use it too. No audio device is opened then, as long as you call it before anything uses the default one.
 
 ## Versions
-nvgt_get_api_version returns the version of the interface, with the major number in the upper 16 bits. A program continues to work with a newer library as long as the major number is the same. If you load the library while your program is running, check this number first.
+nvgt_get_api_version returns the version of the interface, with the major number in the upper 16 bits. A program continues to work with a newer library as long as the major number is the same. If you load the library while your program is running, check this number first. Version 1.1 added parameters of any type, variables for results that are references, and the functions that run a script from your own loop.
 
 The structure nvgt_options begins with its own size, so that members can be added at its end. Set struct_size to sizeof(nvgt_options), and everything that you don't use to 0.
 

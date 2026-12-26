@@ -1690,6 +1690,9 @@ asIScriptContext* RequestContextCallback(asIScriptEngine *engine, void* /*param*
 }
 void ReturnContextCallback(asIScriptEngine *engine, asIScriptContext *ctx, void* /*param*/) {
 	ctx->Unprepare();
+	#ifdef NVGT_LIBRARY
+	library_context_returned(ctx);
+	#endif
 	ctx->SetUserData(nullptr, CONTEXT_MGR); // Or yield() would act on the context manager wherever this context is reused, such as in an async call.
 	ScopedLock<Mutex> l(g_ctx_pool_mutex);
 	g_ctx_pool.push_back(ctx);
@@ -1744,6 +1747,71 @@ int library_run_coroutines() {
 	const int count = g_ctx_mgr->ExecuteScripts();
 	g_library_call_depth--;
 	return count;
+}
+static nvgt_sdl_callback_state* g_library_app = nullptr; // Set from library_app_start() until app_quit() has returned.
+bool library_uses_callbacks(asIScriptModule* mod) {
+	nvgt_entry_points ep;
+	string err;
+	return resolve_entry_points(mod, ep, err) && ep.use_callbacks;
+}
+bool library_app_has_iterate(asIScriptModule* mod) { return mod->GetFunctionByDecl("app_result app_iterate()") || mod->GetFunctionByDecl("bool app_iterate()"); }
+static bool library_app_continue(SDL_AppResult result, int& retcode) {
+	if (result == SDL_APP_CONTINUE) return true;
+	g_threads_end_program = false;
+	g_exit_pending = g_shutting_down = false;
+	nvgt_sdl_app_quit(g_library_app, result);
+	g_ctx_mgr->AbortAll(); // As in ExecuteScript.
+	g_exit_pending = g_shutting_down = false; // app_quit() can also call exit().
+	retcode = g_library_app->retcode != 0 ? g_library_app->retcode : result == SDL_APP_FAILURE ? 1 : 0;
+	library_app_abandon();
+	return false;
+}
+bool library_app_start(asIScriptModule* mod, int& retcode) {
+	g_thread_exception_claimed = g_thread_exception_pending = false;
+	g_library_app = new nvgt_sdl_callback_state;
+	g_library_app->engine = g_script_engine;
+	string err;
+	resolve_entry_points(mod, g_library_app->ep, err); // This finds all functions even if it would prefer main().
+	g_app_callback_mode = g_threads_end_program = true;
+	g_library_call_depth++;
+	void* appstate = nullptr;
+	g_active_callback_state = g_library_app;
+	const bool running = library_app_continue(nvgt_sdl_app_init(&appstate, 0, nullptr), retcode);
+	g_active_callback_state = nullptr;
+	g_library_call_depth--;
+	return running;
+}
+bool library_app_iterate(int& retcode, bool fail) {
+	g_library_call_depth++;
+	SDL_AppResult result = fail ? SDL_APP_FAILURE : SDL_APP_CONTINUE;
+	if (fail) g_library_app->retcode = -1;
+	SDL_Event event;
+	while (result == SDL_APP_CONTINUE && SDL_PollEvent(&event)) result = nvgt_sdl_app_event(g_library_app, &event);
+	if (result == SDL_APP_CONTINUE) result = nvgt_sdl_app_iterate(g_library_app);
+	const bool running = library_app_continue(result, retcode);
+	g_library_call_depth--;
+	return running;
+}
+void library_app_pace(uint64_t frame_start) {
+	const char* hint = SDL_GetHint(SDL_HINT_MAIN_CALLBACK_RATE);
+	if (!hint) return;
+	if (!SDL_strcmp(hint, "waitevent")) {
+		SDL_WaitEvent(nullptr);
+		return;
+	}
+	const double rate = SDL_atof(hint);
+	const uint64_t frame = rate > 0 ? uint64_t(SDL_NS_PER_SECOND / rate) : 0, elapsed = SDL_GetTicksNS() - frame_start;
+	if (elapsed < frame) SDL_DelayNS(frame - elapsed);
+}
+void library_app_stop(int& retcode) {
+	g_library_call_depth++;
+	library_app_continue(SDL_APP_SUCCESS, retcode);
+	g_library_call_depth--;
+}
+void library_app_abandon() {
+	delete g_library_app;
+	g_library_app = nullptr;
+	g_threads_end_program = false;
 }
 static int library_pragma_callback(const string& text, CScriptBuilder& builder, void* user) {
 	if (text.find("namespace") == text.find_first_not_of(" \t") && text.find("namespace") != string::npos) return -1; // The engine is configured already.

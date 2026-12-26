@@ -25,6 +25,13 @@ def private_memory():
 		c.windll.kernel32.GetCurrentProcess.restype = c.c_void_p
 		c.windll.psapi.GetProcessMemoryInfo(c.c_void_p(c.windll.kernel32.GetCurrentProcess()), c.byref(counters), counters.cb)
 		return counters.PrivateUsage
+	if sys.platform == "darwin":
+		class Usage(c.Structure):  # struct rusage_info_v0
+			_fields_ = [("uuid", c.c_uint8 * 16)] + [(n, c.c_uint64) for n in ("user_time", "system_time", "pkg_idle_wkups", "interrupt_wkups", "pageins", "wired_size", "resident_size", "phys_footprint", "proc_start_abstime", "proc_exit_abstime")]
+		usage = Usage()
+		if c.CDLL(None).proc_pid_rusage(os.getpid(), 0, c.byref(usage)):
+			raise OSError("proc_pid_rusage failed")
+		return usage.phys_footprint
 	with open("/proc/self/statm") as f:
 		return int(f.read().split()[5]) * 4096
 
@@ -187,9 +194,116 @@ class LibraryTest(unittest.TestCase):
 		self.assertTrue(self.nvgt.compile("bool f() { return sound_default_mixer is null && sound_default_pack is null; }").call("f"))
 		self.assertEqual(self.log, [])
 
+	def test_settings_are_reset(self):
+		"""What a script has set must not affect the next engine either."""
+		settings = {  # An expression, its type, and statements that change it.
+			"get_ssl_verify_certificates()": ("bool", "ssl_verify_certificates = false;"),
+			"speedhack_protection": ("bool", "speedhack_protection = false;"),
+			"timer_default_accuracy": ("uint64", "timer_default_accuracy = 1;"),
+			"legacy_input_mode": ("bool", "legacy_input_mode = false;"),
+			"get_key_name(KEY_A) + get_key_name(KEY_B)": ("string", "set_key_name(KEY_A, 'first'); set_key_name(KEY_A, 'second'); set_key_name(KEY_B, 'third');"),
+			"get_garbage_collect_mode()": ("int", "garbage_collect_mode = 3; wait(50);"),
+			"get_garbage_collect_auto_frequency()": ("int", "garbage_collect_auto_frequency = 5000;"),
+			"get_sound_netstream_timeout()": ("uint", "sound_netstream_timeout = 5;"),
+			"get_sound_netstream_buffer_size()": ("uint", "sound_netstream_buffer_size = 4096;"),
+			"get_sound_global_hrtf()": ("bool", "set_sound_global_hrtf(!get_sound_global_hrtf());"),
+			"get_mouse_relative_mode()": ("bool", "set_mouse_relative_mode(true);"),
+			"sdl_get_hint('SDL_APP_NAME')": ("string", "set_application_name('test');"),
+			"sdl_get_hint('SDL_MAIN_CALLBACK_RATE')": ("string", "sdl_set_hint('SDL_MAIN_CALLBACK_RATE', '30');"),
+			"sdl_get_hint('SDL_NO_SIGNAL_HANDLERS')": ("string", "sdl_set_hint('SDL_NO_SIGNAL_HANDLERS', '0');"),
+		}
+
+		def read():
+			script = self.nvgt.compile("void f() {}")
+			return {name: script.execute("return %s;" % name, type) for name, (type, change) in settings.items()}
+		for i in range(2):  # Also after the settings have been reset once.
+			before = read()
+			self.assertIs(before["get_ssl_verify_certificates()"], True)
+			script = self.nvgt.compile("void f() {}")
+			for name, (type, change) in settings.items():
+				script.execute(change)
+			after = read()
+			self.assertEqual([name for name in settings if before[name] == after[name]], [])
+			script = None
+			self.audio = None
+			self.nvgt.close()
+			self.setUp()
+			self.assertEqual({name: x for name, x in read().items() if x != before[name]}, {})
+
+	def test_profiler_is_reset(self):
+		self.nvgt.compile("void g() {} void f() { start_profiling(); for (int i = 0; i < 100; i++) g(); }").call("f")
+		self.audio = None
+		self.nvgt.close()
+		self.setUp()
+		self.assertNotIn("void g()", self.nvgt.compile("string f() { return generate_profile(false); }").call("f"))
+
+	def test_references(self):
+		score, name = self.nvgt.variable("int", 5), self.nvgt.variable("string", UNICODE)
+		self.nvgt.register("int& score()", lambda: score)
+		self.nvgt.register("string& name()", lambda: name)
+		script = self.nvgt.compile("int f() { score() += 2; name() += '!'; return score(); }")
+		self.assertEqual(script.call("f"), 7)
+		self.assertEqual((score.value, name.value), (7, UNICODE + "!"))
+		score.value = 40
+		self.assertEqual(script.call("f"), 42)
+		self.nvgt.register("dictionary@& stored()", lambda: stored)
+		stored = self.nvgt.variable("dictionary@", self.nvgt.create("dictionary"))
+		self.nvgt.compile("void f() { stored().set('k', 6); }").call("f")
+		self.assertTrue(stored.value.call("exists", "k"))
+		score = name = stored = None
+
+	def test_any_type(self):
+		seen = []
+		self.nvgt.register("void see(const ?&in x)", lambda x: seen.append(x))
+		self.nvgt.compile("void f() { see(1); see(0.5); see('%s'); see(true); see(null); dictionary d; see(@d); async<void> a(g); a.wait(); } void g() { see('thread'); }" % UNICODE).call("f")
+		self.assertEqual(seen[:5], [1, 0.5, UNICODE, True, None])
+		self.assertFalse(seen[5].call("exists", "k"))
+		self.assertEqual(seen[6], "thread")
+		seen.clear()
+
+	def test_callbacks(self):
+		code = "int n = 0; string state; string[] args; app_result app_init() { args = ARGS; n = 0; state = 'started'; return APP_CONTINUE; } bool app_iterate() { return ++n < 5; } void app_quit(app_result r) { state = 'result ' + int(r); }"
+		script = self.nvgt.compile(code)
+		self.assertIsNone(script.start("a", UNICODE))
+		self.assertEqual(script.execute("return args[2];", "string"), UNICODE)
+		self.assertEqual((script["state"], script["n"]), ("started", 0))
+		count = 1
+		while script.iterate() is None:
+			count += 1
+		self.assertEqual((script["state"], script["n"], count), ("result 1", 5, 5))
+		script.start()
+		script.iterate()
+		self.assertEqual((script.stop(), script["n"]), (0, 1))
+		self.assertEqual((script.run(), script["n"]), (0, 5))
+		failing = self.nvgt.compile("bool app_iterate() { throw('%s'); return true; }" % UNICODE)
+		self.assertIn(UNICODE, self.fails(1002, failing.run))
+		failing.start()
+		self.assertIn(UNICODE, self.fails(1002, failing.iterate))
+		self.fails(3, failing.iterate)
+		script.start()  # Left running for nvgt_engine_destroy().
+
+	def test_events(self):
+		"""app_event() and keys, with events that the script makes itself. The window is only one of SDL's dummy driver."""
+		script = self.nvgt.compile("app_result app_init() { sdl_set_hint('SDL_VIDEO_DRIVER', 'dummy'); return @show_window('test') !is null ? APP_CONTINUE : APP_FAILURE; } uint[] types; int pressed = 0, n = 0; void app_event(uint32 type) { types.insert_last(type); } bool app_iterate() { if (key_pressed(KEY_A)) pressed++; n++; if (n == 1) simulate_key_down(KEY_A); else if (n == 3) simulate_key_up(KEY_A); return true; } bool has(uint t) { return types.find(t) >= 0; }")
+		script.start()
+		for i in range(5):
+			self.assertIsNone(script.iterate())
+		self.assertEqual((script["pressed"], script.call("has", 0x300), script.call("has", 0x301)), (1, True, True))
+		self.assertEqual(script.stop(), 0)
+
 	def test_leaks(self):
 		def cycle():
 			self.nvgt.register("int twice(int x)", lambda x: x * 2)
+			variable = self.nvgt.variable("array<int>@", self.nvgt.create("array<int>", 1000))
+			self.nvgt.register("array<int>@& kept()", lambda: variable)
+			self.nvgt.register("string& temporary()", lambda: self.nvgt.variable("string", "x" * 1000))
+			self.nvgt.register("void see(const ?&in x)", lambda x: None)
+			app = self.nvgt.compile("app_result app_init() { create_coroutine(co, null); return APP_CONTINUE; } bool app_iterate() { kept().length(); see(temporary()); see(@kept()); return true; } void co(dictionary@ d) { while (true) yield(); }")
+			app.start()
+			app.iterate()
+			app.stop()
+			app.start()
+			app.iterate()
 			script = self.nvgt.compile("class a { a@ other; string s = 'x'; } int f() { a b; @b.other = b; array<a@> c = {b}; dictionary d = {{'k', b}}; return twice(2); } void co(dictionary@ d) { yield(); } void g() { create_coroutine(co, null); }")
 			for i in range(20):
 				script.call("f")
@@ -197,7 +311,7 @@ class LibraryTest(unittest.TestCase):
 			sound = self.audio.call("sound")
 			sound.call("load_pcm", self.nvgt.create("array<float>", 44100), 44100, 1)
 			sound.call("play")
-			sound = script = None
+			sound = script = app = variable = None
 			self.audio = None
 			self.nvgt.close()
 			gc.collect()

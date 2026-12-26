@@ -1333,8 +1333,8 @@ public:
 		args.setIgnoreError(!g_ssl_verify_certificates.load(std::memory_order_relaxed) || tls_is_trusted_by_script(sender, args));
 	}
 };
-static bool get_ssl_verify_certificates() { return g_ssl_verify_certificates.load(std::memory_order_relaxed); }
-static void set_ssl_verify_certificates(bool verify) { g_ssl_verify_certificates.store(verify, std::memory_order_relaxed); }
+bool get_ssl_verify_certificates() { return g_ssl_verify_certificates.load(std::memory_order_relaxed); }
+void set_ssl_verify_certificates(bool verify) { g_ssl_verify_certificates.store(verify, std::memory_order_relaxed); }
 
 void RegisterInternet(asIScriptEngine* engine) {
 	#ifdef _WIN32

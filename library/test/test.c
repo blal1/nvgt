@@ -288,6 +288,360 @@ static void test_scripts(void) {
 	FAILS(NVGT_ERROR_INVALID_HANDLE, nvgt_script_call(NULL, "add", NULL, 0, NULL));
 }
 
+/* Parameters of any type */
+static nvgt_result NVGT_CALL host_any(void* user_data, nvgt_value* a, size_t n, nvgt_value* result) { /* string any_value(const ?&in, const ?&in = 7) */
+	char text[256];
+	nvgt_value type;
+	size_t i, length = 0;
+	(void)user_data;
+	text[0] = 0;
+	for (i = 0; i < n; i++) {
+		CHECK(nvgt_get_argument_type(i, &type) == NVGT_OK);
+		length += snprintf(text + length, sizeof(text) - length, "%s=", type.as.string);
+		nvgt_value_clear(&type);
+		if (a[i].type == NVGT_TYPE_BOOL) length += snprintf(text + length, sizeof(text) - length, "%s;", a[i].as.boolean ? "true" : "false");
+		else if (a[i].type == NVGT_TYPE_INT) length += snprintf(text + length, sizeof(text) - length, "%lld;", (long long)a[i].as.integer);
+		else if (a[i].type == NVGT_TYPE_UINT) length += snprintf(text + length, sizeof(text) - length, "u%llu;", (unsigned long long)a[i].as.uinteger);
+		else if (a[i].type == NVGT_TYPE_FLOAT) length += snprintf(text + length, sizeof(text) - length, "%g;", a[i].as.number);
+		else if (a[i].type == NVGT_TYPE_STRING) length += snprintf(text + length, sizeof(text) - length, "%s;", a[i].as.string);
+		else if (a[i].type == NVGT_TYPE_OBJECT) {
+			nvgt_value x;
+			if (nvgt_object_get(a[i].as.object, "x", &x) == NVGT_OK) length += snprintf(text + length, sizeof(text) - length, "x%g;", x.type == NVGT_TYPE_FLOAT ? x.as.number : (double)x.as.integer);
+			else length += snprintf(text + length, sizeof(text) - length, "object;");
+		} else length += snprintf(text + length, sizeof(text) - length, "null;");
+	}
+	CHECK(nvgt_get_argument_type(n, &type) == NVGT_ERROR_INVALID_ARGUMENT);
+	return nvgt_value_set_string(result, text, SIZE_MAX);
+}
+static nvgt_value stored; /* What the next function stores. */
+static nvgt_result NVGT_CALL host_any_out(void* user_data, nvgt_value* a, size_t n, nvgt_value* result) { /* string any_out(?&out) */
+	(void)user_data;
+	CHECK(n == 1 && a[0].type == NVGT_TYPE_NULL);
+	CHECK(nvgt_get_argument_type(0, result) == NVGT_OK);
+	return nvgt_value_copy(&a[0], &stored);
+}
+static const char* any_code =
+	"class thing { int x = 1; thing() {} thing(int x) { this.x = x; } }\n"
+	"enum color { RED, GREEN = 5 }\n"
+	"void function_to_pass() {}\n"
+	"string numbers() { uint8 a = 200; float b = 0.5; const int64 c = -9000000000; return any_value(a, b) + any_value(c, true) + any_value(1 + 1, GREEN); }\n"
+	"string strings() { string s = 'a'; return any_value(s, 'b' + s) + any_value(\"\"); }\n"
+	"string objects() { thing@ nothing; thing t(4); vector v(3, 0, 0); return any_value(t, @t) + any_value(v, thing(6)) + any_value(null, @nothing); }\n"
+	"string function_handle() { return any_value(@function_to_pass); }\n"
+	"string many(int n) { string r; for (int i = 0; i < n; i++) r = any_value(thing(i), string(i)); return r; }\n"
+	"string out_int8() { int8 x = 1; string t = any_out(x); return t + '=' + x; }\n"
+	"string out_double() { double x = 1; string t = any_out(x); return t + '=' + x; }\n"
+	"string out_bool() { bool x = false; string t = any_out(x); return t + '=' + x; }\n"
+	"string out_color() { color x = RED; string t = any_out(x); return t + '=' + int(x); }\n"
+	"string out_string() { string x = 'old'; string t = any_out(x); return t + '=' + x; }\n"
+	"string out_handle() { thing@ x; string t = any_out(@x); return t + '=' + (x is null ? 'null' : string(x.x)); }\n"
+	"string out_object() { thing x; string t = any_out(x); return t + '=' + x.x; }\n"
+	"string out_vector() { vector x(1, 1, 1); string t = any_out(x); return t + '=' + x.x; }\n"
+	"string out_nothing() { return any_out(void); }\n"
+	"thing@ make(int x) { return thing(x); }\n"
+	"dictionary d = {{'number', 5}, {'text', 'hello'}, {'thing', @thing(9)}, {'ratio', 1.5}};\n";
+static int call_is(nvgt_script* s, const char* function, const char* expected) { /* Calls a function without arguments that returns a string. */
+	nvgt_value r;
+	if (nvgt_script_call(s, function, NULL, 0, &r) != NVGT_OK) return 0;
+	if (r.type == NVGT_TYPE_STRING && strcmp(r.as.string, expected)) printf("%s returned %s\n", function, r.as.string);
+	return is_string(&r, expected);
+}
+static void test_any(void) {
+	nvgt_script* s;
+	nvgt_value r, v, args[3];
+	nvgt_object* o;
+	int i;
+	FAILS(NVGT_ERROR_INVALID_STATE, nvgt_get_argument_type(0, &v));
+	OK(nvgt_engine_register_function(engine, "string any_value(const ?&in a, const ?&in b = 7)", host_any, NULL));
+	OK(nvgt_engine_register_function(engine, "string any_out(?&out a)", host_any_out, NULL));
+	OK(nvgt_engine_register_function(engine, "int spaced::any_value(int a = 1 > 0 ? 3 : 4, const?&in b = \"a?,?\")", host_add, NULL));
+	FAILS(NVGT_ERROR_ALREADY_EXISTS, nvgt_engine_register_function(engine, "void any_out(?&out other)", host_any_out, NULL));
+	FAILS(NVGT_ERROR_NOT_SUPPORTED, nvgt_engine_register_function(engine, "void f(?&inout a)", host_any, NULL));
+	FAILS(NVGT_ERROR_NOT_SUPPORTED, nvgt_engine_register_function(engine, "void f(?& a)", host_any, NULL));
+	FAILS(NVGT_ERROR_INVALID_ARGUMENT, nvgt_engine_register_function(engine, "void f(? a)", host_any, NULL));
+	FAILS(NVGT_ERROR_INVALID_ARGUMENT, nvgt_engine_register_function(engine, "void f(array<?>@ a)", host_any, NULL));
+	FAILS(NVGT_ERROR_INVALID_ARGUMENT, nvgt_engine_register_function(engine, "void f(?[]&in a)", host_any, NULL));
+	FAILS(NVGT_ERROR_INVALID_ARGUMENT, nvgt_engine_register_function(engine, "void f(?@&in a)", host_any, NULL));
+	FAILS(NVGT_ERROR_INVALID_ARGUMENT, nvgt_engine_register_function(engine, "?&in f()", host_any, NULL));
+	OK(nvgt_script_load_string(engine, "any.nvgt", any_code, SIZE_MAX, &s)); /* Nothing of the above has broken the compiler. */
+	CHECK(call_is(s, "numbers", "uint8=u200;float=0.5;int64=-9000000000;bool=true;int=2;color=5;"));
+	CHECK(call_is(s, "strings", "string=a;string=ba;string=;int=7;"));
+	OK(nvgt_script_call(s, "objects", NULL, 0, &r));
+	CHECK(!strncmp(r.as.string, "thing=x4;thing@=x4;", 19) && strstr(r.as.string, "vector=x3;") && strstr(r.as.string, "x6;"));
+	CHECK(strstr(r.as.string, "=null;") != NULL); nvgt_value_clear(&r);
+	OK(nvgt_script_call(s, "function_handle", NULL, 0, &r)); CHECK(strstr(r.as.string, "=object;") != NULL); nvgt_value_clear(&r);
+	args[0] = nvgt_int(1000); OK(nvgt_script_call(s, "many", args, 1, &r)); CHECK(is_string(&r, "thing=x999;string=999;"));
+
+	stored = nvgt_int(-3);
+	CHECK(call_is(s, "out_int8", "int8=-3")); CHECK(call_is(s, "out_double", "double=-3")); CHECK(call_is(s, "out_nothing", "void"));
+	FAILS(NVGT_ERROR_EXCEPTION, nvgt_script_call(s, "out_string", NULL, 0, &r)); CHECK(strstr(nvgt_get_last_error_text(), "any_out") && strstr(nvgt_get_last_error_text(), "string"));
+	stored = nvgt_int(1000); FAILS(NVGT_ERROR_EXCEPTION, nvgt_script_call(s, "out_int8", NULL, 0, &r));
+	stored = nvgt_int(5); CHECK(call_is(s, "out_color", "color=5"));
+	stored = nvgt_bool(1); CHECK(call_is(s, "out_bool", "bool=true"));
+	stored = nvgt_string("new"); CHECK(call_is(s, "out_string", "string=new"));
+	stored = nvgt_null(); CHECK(call_is(s, "out_int8", "int8=0")); CHECK(call_is(s, "out_string", "string=")); CHECK(call_is(s, "out_handle", "thing@=null"));
+	args[0] = nvgt_int(8); OK(nvgt_script_call(s, "make", args, 1, &stored)); CHECK(call_is(s, "out_handle", "thing@=8")); CHECK(call_is(s, "out_object", "thing=8"));
+	FAILS(NVGT_ERROR_EXCEPTION, nvgt_script_call(s, "out_vector", NULL, 0, &r));
+	nvgt_value_clear(&stored);
+	for (i = 0; i < 3; i++) args[i] = nvgt_float(2);
+	OK(nvgt_object_create(engine, NULL, "vector", args, 3, &o));
+	stored = nvgt_handle(o); CHECK(call_is(s, "out_vector", "vector=2"));
+
+	/* The same in the other direction: the type of the argument tells what is wanted. */
+	OK(nvgt_script_get_global(s, "d", &v));
+	args[0] = nvgt_string("number"); args[1] = nvgt_int(0); OK(nvgt_object_call(v.as.object, "get", args, 2, &r)); CHECK(r.as.boolean == 1 && args[1].type == NVGT_TYPE_INT && args[1].as.integer == 5);
+	args[1] = nvgt_float(0); OK(nvgt_object_call(v.as.object, "get", args, 2, &r)); CHECK(args[1].type == NVGT_TYPE_FLOAT && args[1].as.number == 5);
+	args[0] = nvgt_string("ratio"); OK(nvgt_object_call(v.as.object, "get", args, 2, &r)); CHECK(args[1].as.number == 1.5);
+	args[0] = nvgt_string("text"); args[1] = nvgt_string("not used"); OK(nvgt_object_call(v.as.object, "get", args, 2, &r)); CHECK(r.as.boolean == 1 && is_string(&args[1], "hello"));
+	args[1] = nvgt_null(); FAILS(NVGT_ERROR_INVALID_ARGUMENT, nvgt_object_call(v.as.object, "bool get(const string&in, ?&out) const", args, 2, &r));
+	args[0] = nvgt_int(1); OK(nvgt_script_call(s, "make", args, 1, &r));
+	args[0] = nvgt_string("thing"); args[1] = nvgt_handle(r.as.object); OK(nvgt_object_call(v.as.object, "get", args, 2, NULL));
+	CHECK(args[1].type == NVGT_TYPE_OBJECT && args[1].as.object != r.as.object);
+	OK(nvgt_object_get(args[1].as.object, "x", args)); CHECK(args[0].as.integer == 9); nvgt_value_clear(&args[1]);
+	OK(nvgt_object_get(r.as.object, "x", args)); CHECK(args[0].as.integer == 1); nvgt_value_clear(&r);
+	nvgt_value_clear(&v);
+	args[0] = nvgt_uint(3); OK(nvgt_engine_call(engine, "any_value", args, 1, &r)); CHECK(is_string(&r, "uint64=u3;int64=7;"));
+	stored = nvgt_int(77); args[0] = nvgt_int(0); OK(nvgt_engine_call(engine, "any_out", args, 1, &r)); CHECK(is_string(&r, "int64") && args[0].as.integer == 77);
+	stored = nvgt_handle(o); args[0] = nvgt_handle(o); OK(nvgt_engine_call(engine, "any_out", args, 1, &r)); CHECK(is_string(&r, "vector") && args[0].as.object != o); nvgt_value_clear(&args[0]);
+	OK(nvgt_object_release(o));
+	OK(nvgt_script_release(s));
+}
+
+/* Functions that return a reference */
+static nvgt_result NVGT_CALL host_variable(void* user_data, nvgt_value* a, size_t n, nvgt_value* result) { /* user_data is the address of the variable. */
+	(void)a; (void)n;
+	*result = nvgt_handle(*(nvgt_object**)user_data);
+	return NVGT_OK;
+}
+static nvgt_result NVGT_CALL host_int(void* user_data, nvgt_value* a, size_t n, nvgt_value* result) {
+	(void)user_data; (void)a; (void)n;
+	*result = nvgt_int(1);
+	return NVGT_OK;
+}
+static nvgt_result NVGT_CALL host_temporary(void* user_data, nvgt_value* a, size_t n, nvgt_value* result) { /* string& temporary(int): a new variable that is released right away. */
+	char text[64];
+	nvgt_value v;
+	nvgt_object* variable;
+	(void)user_data; (void)n;
+	snprintf(text, sizeof(text), "a temporary string, number %d", (int)a[0].as.integer);
+	v = nvgt_string(text);
+	CHECK(nvgt_variable_create(engine, "string", &v, &variable) == NVGT_OK);
+	*result = nvgt_handle(variable);
+	result->flags = NVGT_VALUE_OWNED;
+	return NVGT_OK;
+}
+static nvgt_object* released = NULL;
+static nvgt_result NVGT_CALL host_release(void* user_data, nvgt_value* a, size_t n, nvgt_value* result) {
+	(void)user_data; (void)a; (void)n; (void)result;
+	return nvgt_object_release(released);
+}
+static const char* reference_code =
+	"int change() { score() += 5; score()++; score() = score() * 2; return score(); }\n"
+	"string text() { name() += '!'; name().insert(name().length(), '?'); return name() + name().length(); }\n"
+	"double move() { place().x = 4; place() += vector(1, 2, 0); return place().x + place().y; }\n"
+	"string handle() { if (@current() !is null) return 'not null'; dictionary d; d['k'] = 3; @current() = @d; return string(int(current()['k'])); }\n"
+	"void twice(int&inout x) { x *= 2; } int passed() { twice(score()); return score(); }\n"
+	"int& forward() { return score(); } int forwarded() { forward() = 50; return score(); }\n"
+	"string both(const string&in a, const string&in b) { return a + '|' + b; } string temporaries() { return both(temporary(1), temporary(2)); }\n"
+	"void hold(string&inout s, string&out r) { release(); s += ' is still there'; r = s; } string released_early() { string r; hold(leaving(), r); return r; }\n"
+	"void wrong_value() { not_a_variable(); } void wrong_type() { wrong_variable() = 1; } void missing() { released_variable() = 1; }\n"
+	"int read_only() { return constant(); }\n";
+static void test_references(void) {
+	nvgt_script* s;
+	nvgt_value v, r, args[1];
+	nvgt_object* score, *name, *place, *current, *flag, *gone, *o;
+	v = nvgt_int(10); OK(nvgt_variable_create(engine, "int", &v, &score));
+	v = nvgt_string("start"); OK(nvgt_variable_create(engine, "string", &v, &name));
+	OK(nvgt_variable_create(engine, "vector", NULL, &place));
+	OK(nvgt_variable_create(engine, "dictionary@", NULL, &current));
+	OK(nvgt_variable_create(engine, "bool", NULL, &flag));
+	v = nvgt_string("this string"); OK(nvgt_variable_create(engine, "string", &v, &released));
+	OK(nvgt_variable_create(engine, "int", NULL, &gone));
+	FAILS(NVGT_ERROR_NOT_FOUND, nvgt_variable_create(engine, "missing", NULL, &o)); CHECK(!o);
+	FAILS(NVGT_ERROR_NOT_FOUND, nvgt_variable_create(engine, "void", NULL, &o));
+	FAILS(NVGT_ERROR_NOT_SUPPORTED, nvgt_variable_create(engine, "dictionary", NULL, &o)); CHECK(strstr(nvgt_get_last_error_text(), "dictionary@") != NULL);
+	v = nvgt_int(300); FAILS(NVGT_ERROR_INVALID_ARGUMENT, nvgt_variable_create(engine, "uint8", &v, &o));
+
+	OK(nvgt_engine_register_function(engine, "int& score()", host_variable, &score));
+	OK(nvgt_engine_register_function(engine, "const int& constant()", host_variable, &score));
+	OK(nvgt_engine_register_function(engine, "string &name()", host_variable, &name));
+	OK(nvgt_engine_register_function(engine, "vector& place()", host_variable, &place));
+	OK(nvgt_engine_register_function(engine, "dictionary@& current()", host_variable, &current));
+	OK(nvgt_engine_register_function(engine, "string& leaving()", host_variable, &released));
+	OK(nvgt_engine_register_function(engine, "void release()", host_release, NULL));
+	OK(nvgt_engine_register_function(engine, "string& temporary(int n)", host_temporary, NULL));
+	OK(nvgt_engine_register_function(engine, "int& not_a_variable()", host_int, NULL));
+	OK(nvgt_engine_register_function(engine, "int& wrong_variable()", host_variable, &flag));
+	OK(nvgt_engine_register_function(engine, "int& released_variable()", host_variable, &gone));
+	FAILS(NVGT_ERROR_NOT_SUPPORTED, nvgt_engine_register_function(engine, "dictionary& f()", host_variable, &current)); CHECK(strstr(nvgt_get_last_error_text(), "dictionary@") != NULL);
+	FAILS(NVGT_ERROR_NOT_SUPPORTED, nvgt_engine_register_function(engine, "sound& f()", host_variable, &current));
+	OK(nvgt_script_load_string(engine, "references.nvgt", reference_code, SIZE_MAX, &s));
+
+	OK(nvgt_script_call(s, "change", NULL, 0, &r)); CHECK(r.as.integer == 32);
+	OK(nvgt_variable_get(score, &v)); CHECK(v.type == NVGT_TYPE_INT && v.as.integer == 32);
+	v = nvgt_int(7); OK(nvgt_variable_set(score, &v));
+	OK(nvgt_script_call(s, "read_only", NULL, 0, &r)); CHECK(r.as.integer == 7);
+	OK(nvgt_script_call(s, "passed", NULL, 0, &r)); CHECK(r.as.integer == 14);
+	OK(nvgt_script_call(s, "forwarded", NULL, 0, &r)); CHECK(r.as.integer == 50);
+	OK(nvgt_script_call(s, "forward", NULL, 0, &r)); CHECK(r.as.integer == 50);
+	OK(nvgt_engine_call(engine, "score", NULL, 0, &r)); CHECK(r.as.integer == 50);
+	v = nvgt_string("no number"); FAILS(NVGT_ERROR_INVALID_ARGUMENT, nvgt_variable_set(score, &v));
+	CHECK(call_is(s, "text", "start!?7"));
+	OK(nvgt_variable_get(name, &v)); CHECK(is_string(&v, "start!?"));
+	OK(nvgt_script_call(s, "move", NULL, 0, &r)); CHECK(r.as.number == 7);
+	OK(nvgt_variable_get(place, &v)); OK(nvgt_object_get(v.as.object, "x", &r)); CHECK(r.as.number == 5); nvgt_value_clear(&v);
+	OK(nvgt_variable_get(current, &v)); CHECK(v.type == NVGT_TYPE_NULL);
+	CHECK(call_is(s, "handle", "3"));
+	OK(nvgt_variable_get(current, &v)); args[0] = nvgt_string("k"); OK(nvgt_object_call(v.as.object, "exists", args, 1, &r)); CHECK(r.as.boolean == 1); nvgt_value_clear(&v);
+	CHECK(call_is(s, "temporaries", "a temporary string, number 1|a temporary string, number 2"));
+	CHECK(call_is(s, "released_early", "this string is still there"));
+	FAILS(NVGT_ERROR_INVALID_HANDLE, nvgt_variable_get(released, &v));
+
+	FAILS(NVGT_ERROR_EXCEPTION, nvgt_script_call(s, "wrong_value", NULL, 0, NULL)); CHECK(strstr(nvgt_get_last_error_text(), "nvgt_variable_create") != NULL);
+	FAILS(NVGT_ERROR_EXCEPTION, nvgt_script_call(s, "wrong_type", NULL, 0, NULL)); CHECK(strstr(nvgt_get_last_error_text(), "bool") != NULL);
+	OK(nvgt_object_release(gone)); FAILS(NVGT_ERROR_EXCEPTION, nvgt_script_call(s, "missing", NULL, 0, NULL));
+
+	/* A variable isn't an object, but can be copied and released like one. */
+	args[0] = nvgt_handle(score); FAILS(NVGT_ERROR_INVALID_ARGUMENT, nvgt_script_call(script, "over", args, 1, &r));
+	FAILS(NVGT_ERROR_INVALID_ARGUMENT, nvgt_object_get_type(score, &v));
+	OK(nvgt_script_get_global(script, "whole", &v)); FAILS(NVGT_ERROR_INVALID_ARGUMENT, nvgt_variable_get(v.as.object, &r)); nvgt_value_clear(&v);
+	OK(nvgt_value_copy(&v, &args[0])); OK(nvgt_object_release(score)); FAILS(NVGT_ERROR_INVALID_HANDLE, nvgt_variable_get(score, &r));
+	OK(nvgt_variable_get(v.as.object, &r)); CHECK(r.as.integer == 50); nvgt_value_clear(&v);
+	OK(nvgt_script_release(s));
+	/* The others are left for nvgt_engine_destroy. */
+}
+
+/* Scripts with app_iterate */
+static nvgt_script* app;
+static int app_calls = 0;
+static nvgt_result NVGT_CALL host_during_app(void* user_data, nvgt_value* a, size_t n, nvgt_value* result) {
+	(void)user_data; (void)a; (void)n; (void)result;
+	app_calls++;
+	CHECK(nvgt_script_iterate(app, NULL, NULL) == NVGT_ERROR_INVALID_STATE);
+	CHECK(nvgt_script_stop(app, NULL) == NVGT_ERROR_INVALID_STATE);
+	CHECK(nvgt_script_start(app, NULL, 0, NULL, NULL) == NVGT_ERROR_INVALID_STATE);
+	CHECK(nvgt_script_run(app, NULL, 0, NULL) == NVGT_ERROR_INVALID_STATE);
+	CHECK(nvgt_script_release(app) == NVGT_ERROR_IN_USE);
+	CHECK(nvgt_engine_destroy(engine) == NVGT_ERROR_INVALID_STATE);
+	return nvgt_script_call(app, "note", NULL, 0, NULL);
+}
+static const char* app_code =
+	"string trace; bool mode = APP_CALLBACK_MODE; int frames = 0; int end_at = 3; int end_how = 0; int note_count = 0; int in_quit = 0;\n"
+	"void note() { note_count++; }\n"
+	"void co(dictionary@ d) { while (true) { trace += 'c'; yield(); } }\n"
+	"void bad_co(dictionary@ d) { yield(); throw('co failed'); }\n"
+	"void bad_thread(dictionary@ d) { throw('thread failed'); }\n"
+	"app_result app_init() { trace += 'i' + ARGS.length(); create_coroutine(co, null); during(); if (end_how == 1) return APP_SUCCESS; if (end_how == 2) return APP_FAILURE; if (end_how == 3) throw('init failed'); return APP_CONTINUE; }\n"
+	"app_result app_iterate() { trace += 'f'; frames++; during(); if (frames < end_at) return APP_CONTINUE;\n"
+	" if (end_how == 4) return APP_FAILURE; if (end_how == 5) exit(21); if (end_how == 6) throw('iterate failed'); if (end_how == 7) { create_coroutine(bad_co, null); end_at = 1000; return APP_CONTINUE; } if (end_how == 8) { create_coroutine(exit_co, null); end_at = 1000; return APP_CONTINUE; }\n"
+	" if (end_how == 9) { thread t; t.start(bad_thread, null); wait(5000); return APP_CONTINUE; } return APP_SUCCESS; }\n"
+	"void exit_co(dictionary@ d) { exit(22); }\n"
+	"app_result app_event(uint32 type) { if (type == 256) { trace += 'q'; return APP_SUCCESS; } return APP_CONTINUE; }\n"
+	"void app_quit(app_result r) { trace += 'e' + int(r); if (in_quit == 1) throw('quit failed'); if (in_quit == 2) exit(30); }\n"
+	"void on_exit() { trace += 'x'; }\n"
+	"string reset(int how, int quit) { string t = trace; trace = ''; frames = 0; end_at = 3; end_how = how; in_quit = quit; return t; }\n"
+	"void send_quit() { SDL_QUIT }\n"
+	"void leave() { exit(40); } void start_bad() { thread t; t.start(bad_thread, null); wait(5000); }\n";
+static void reset_app(int how, int quit) {
+	nvgt_value args[2], r;
+	args[0] = nvgt_int(how); args[1] = nvgt_int(quit);
+	OK(nvgt_script_call(app, "reset", args, 2, &r)); nvgt_value_clear(&r);
+}
+static int drive_app(int how, int quit, nvgt_result expected, int expected_code, const char* trace) { /* Runs it from this loop. */
+	int32_t running = 1, code_ = -99;
+	nvgt_value v;
+	nvgt_result result;
+	int count = 0, success;
+	reset_app(how, quit);
+	result = nvgt_script_start(app, NULL, 0, &running, &code_);
+	while (result == NVGT_OK && running && count++ < 100) result = nvgt_script_iterate(app, &running, &code_);
+	nvgt_script_get_global(app, "trace", &v);
+	success = result == expected && !running && code_ == expected_code && !strcmp(v.as.string, trace);
+	if (!success) printf("way %d: result %d, code %d, trace %s\n", how, (int)result, (int)code_, v.as.string);
+	nvgt_value_clear(&v);
+	CHECK(nvgt_script_iterate(app, &running, &code_) == NVGT_ERROR_INVALID_STATE);
+	return success;
+}
+static void test_callbacks(void) {
+	nvgt_script* s, *other;
+	nvgt_value v;
+	int32_t running, code_;
+	int i;
+	const char* arguments[] = {"one"};
+	char* text, *place;
+	OK(nvgt_engine_register_function(engine, "void during()", host_during_app, NULL));
+	text = (char*)malloc(strlen(app_code) + 1); strcpy(text, app_code);
+	place = strstr(text, "SDL_QUIT"); memcpy(place, "note(); ", 8);
+	OK(nvgt_script_load_string(engine, "app.nvgt", text, SIZE_MAX, &app)); free(text);
+	OK(nvgt_script_get_global(app, "mode", &v)); CHECK(v.as.boolean == 1);
+	OK(nvgt_script_get_global(script, "counter", &v));
+	FAILS(NVGT_ERROR_INVALID_STATE, nvgt_script_iterate(app, NULL, NULL)); FAILS(NVGT_ERROR_INVALID_STATE, nvgt_script_stop(app, NULL));
+	FAILS(NVGT_ERROR_NOT_FOUND, nvgt_script_start(script, NULL, 0, NULL, NULL));
+	FAILS(NVGT_ERROR_INVALID_ARGUMENT, nvgt_script_start(app, NULL, 1, NULL, NULL));
+
+	CHECK(drive_app(0, 0, NVGT_OK, 0, "i1cfcfcfe1x"));
+	CHECK(drive_app(1, 0, NVGT_OK, 0, "i1e1x"));
+	CHECK(drive_app(2, 0, NVGT_OK, 1, "i1e2x"));
+	CHECK(drive_app(3, 0, NVGT_ERROR_EXCEPTION, -1, "i1e2x"));
+	CHECK(drive_app(4, 0, NVGT_OK, 1, "i1cfcfcfe2x"));
+	CHECK(drive_app(5, 0, NVGT_OK, 21, "i1cfcfcfe2x"));
+	CHECK(drive_app(6, 0, NVGT_ERROR_EXCEPTION, -1, "i1cfcfcfe2x"));
+	CHECK(drive_app(8, 0, NVGT_OK, 22, "i1cfcfcfce2x"));
+	CHECK(drive_app(9, 0, NVGT_ERROR_EXCEPTION, -1, "i1cfcfcfe2x"));
+	CHECK(drive_app(0, 1, NVGT_ERROR_EXCEPTION, -1, "i1cfcfcfe1x"));
+	CHECK(drive_app(0, 2, NVGT_OK, 30, "i1cfcfcfe1x"));
+
+	/* With nvgt_script_run */
+	reset_app(0, 0); OK(nvgt_script_run(app, arguments, 1, &code_)); CHECK(code_ == 0);
+	OK(nvgt_script_get_global(app, "trace", &v)); CHECK(is_string(&v, "i2cfcfcfe1x"));
+	reset_app(5, 0); OK(nvgt_script_run(app, NULL, 0, &code_)); CHECK(code_ == 21);
+	reset_app(7, 0); FAILS(NVGT_ERROR_EXCEPTION, nvgt_script_run(app, NULL, 0, &code_)); CHECK(code_ == -1 && strstr(nvgt_get_last_error_text(), "co failed"));
+	OK(nvgt_engine_update(engine, &running)); CHECK(running == 0); /* No coroutine is left. */
+	OK(nvgt_script_call(app, "note", NULL, 0, NULL));
+
+	/* What the program can do between iterations */
+	reset_app(0, 0); OK(nvgt_script_start(app, NULL, 0, &running, NULL)); CHECK(running == 1);
+	OK(nvgt_script_iterate(app, &running, NULL)); CHECK(running == 1);
+	FAILS(NVGT_ERROR_INVALID_STATE, nvgt_engine_update(engine, NULL));
+	FAILS(NVGT_ERROR_IN_USE, nvgt_script_release(app));
+	FAILS(NVGT_ERROR_INVALID_STATE, nvgt_script_run(app, NULL, 0, NULL)); FAILS(NVGT_ERROR_INVALID_STATE, nvgt_script_start(app, NULL, 0, NULL, NULL));
+	OK(nvgt_script_load_string(engine, "main.nvgt", "bool mode = APP_CALLBACK_MODE; bool now() { return APP_CALLBACK_MODE; } int main() { return 5; } bool app_iterate() { return false; }", SIZE_MAX, &other));
+	OK(nvgt_script_get_global(other, "mode", &v)); CHECK(v.as.boolean == 0);
+	OK(nvgt_script_call(other, "now", NULL, 0, &v)); CHECK(v.as.boolean == 1);
+	FAILS(NVGT_ERROR_INVALID_STATE, nvgt_script_run(other, NULL, 0, NULL)); FAILS(NVGT_ERROR_INVALID_STATE, nvgt_script_iterate(other, NULL, NULL));
+	FAILS(NVGT_ERROR_EXITED, nvgt_script_call(app, "leave", NULL, 0, NULL)); CHECK(nvgt_get_exit_code() == 40); /* Only ends the call. */
+	OK(nvgt_script_iterate(app, &running, NULL)); CHECK(running == 1);
+	OK(nvgt_script_stop(app, &code_)); CHECK(code_ == 0);
+	OK(nvgt_script_get_global(app, "trace", &v)); CHECK(is_string(&v, "i1cffe1x")); /* exit() has ended the coroutine. */
+	FAILS(NVGT_ERROR_INVALID_STATE, nvgt_script_stop(app, NULL));
+	reset_app(0, 0); OK(nvgt_script_start(app, NULL, 0, NULL, NULL));
+	CHECK(nvgt_script_call(app, "start_bad", NULL, 0, NULL) != NVGT_OK);
+	FAILS(NVGT_ERROR_EXCEPTION, nvgt_script_iterate(app, &running, &code_)); CHECK(!running && code_ == -1 && strstr(nvgt_get_last_error_text(), "thread failed"));
+
+	/* main() is preferred, unless an option says otherwise. */
+	OK(nvgt_script_run(other, NULL, 0, &code_)); CHECK(code_ == 5);
+	OK(nvgt_script_start(other, NULL, 0, &running, &code_)); CHECK(running == 1);
+	OK(nvgt_script_iterate(other, &running, &code_)); CHECK(running == 0 && code_ == 0);
+	OK(nvgt_engine_set_option(engine, "app.callback_mode", "true"));
+	OK(nvgt_script_run(other, NULL, 0, &code_)); CHECK(code_ == 0);
+	OK(nvgt_engine_set_option(engine, "app.callback_mode", "false"));
+	OK(nvgt_script_run(other, NULL, 0, &code_)); CHECK(code_ == 5);
+	FAILS(NVGT_ERROR_NOT_FOUND, nvgt_script_run(app, NULL, 0, &code_));
+	OK(nvgt_script_release(other));
+
+	/* The rate, for which nvgt_script_run waits but nvgt_script_iterate doesn't */
+	OK(nvgt_script_load_string(engine, "rate.nvgt", "int n = 0; uint64 begin; uint64 time; void app_init() { n = 0; begin = ticks(); } bool app_iterate() { time = ticks() - begin; return ++n < 11; } void rate(const string&in x) { sdl_set_hint(\"SDL_MAIN_CALLBACK_RATE\", x); }", SIZE_MAX, &s));
+	v = nvgt_string("50"); OK(nvgt_script_call(s, "rate", &v, 1, NULL));
+	OK(nvgt_engine_set_option(engine, "app.callback_mode", "true")); OK(nvgt_script_run(s, NULL, 0, NULL));
+	OK(nvgt_script_get_global(s, "time", &v)); CHECK(v.as.uinteger >= 150);
+	OK(nvgt_script_start(s, NULL, 0, &running, NULL)); for (i = 0; running; i++) OK(nvgt_script_iterate(s, &running, NULL)); CHECK(i == 11);
+	OK(nvgt_script_get_global(s, "time", &v)); CHECK(v.as.uinteger < 150);
+	v = nvgt_string("0"); OK(nvgt_script_call(s, "rate", &v, 1, NULL));
+	OK(nvgt_script_release(s));
+	CHECK(app_calls > 0);
+	reset_app(0, 0); OK(nvgt_script_start(app, NULL, 0, NULL, NULL)); /* Is still running when the engine is destroyed. */
+}
+
 static void test_run(void) {
 	nvgt_script* s;
 	int32_t code_ = 0;
@@ -461,8 +815,11 @@ int main(int argc, char** argv) {
 		FAILS(NVGT_ERROR_ALREADY_EXISTS, nvgt_engine_create(NULL, &second)); CHECK(!second);
 		test_scripts();
 		test_run();
+		test_any();
+		test_references();
 		test_audio(argv[1]);
 		test_threads();
+		test_callbacks();
 		OK(nvgt_script_get_global(script, "whole", &v));
 		OK(nvgt_engine_destroy(engine));
 		nvgt_value_clear(&v); CHECK(v.type == NVGT_TYPE_NULL);

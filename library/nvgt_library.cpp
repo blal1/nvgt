@@ -26,6 +26,7 @@
 #include <string>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 #ifdef _WIN32
@@ -47,7 +48,9 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <angelscript.h>
+#include <scriptdictionary.h>
 #include <scripthelper.h>
+#include "datastreams.h"
 #include "embedding.h"
 #include "events.h"
 #include "input.h"
@@ -59,6 +62,8 @@
 #include "scriptstuff.h"
 #include "serialize.h" // g_string_typeid
 #include "sound.h"
+#include "sound_nodes.h"
+#include "sound_service.h"
 #include "threading.h"
 #include "tts.h"
 #include "UI.h"
@@ -136,6 +141,7 @@ static std::recursive_mutex g_build_mutex; // The compiler can only do one thing
 static std::string g_library_path;
 static std::atomic<bool> g_run_active = false; // The first exception while a script runs is returned by nvgt_script_run.
 static std::string g_run_exception;
+static uint64_t g_app_script = 0; // The handle of the script that nvgt_script_start has started, only used on the main thread.
 
 static void write_log(int level, const std::string& text) {
 	std::lock_guard<std::mutex> l(g_log_mutex);
@@ -176,13 +182,31 @@ struct script_entry : handle_entry {
 	std::atomic<int> users = 0;
 	script_entry(asIScriptModule* mod, const std::string& name) : mod(mod), name(name) {}
 };
-struct object_entry : handle_entry {
+struct value_entry : handle_entry {}; // What nvgt_object_release and values can release.
+struct object_entry : value_entry {
 	void* object;
 	asITypeInfo* type;
 	object_entry(void* object, asITypeInfo* type) : object(object), type(type) { type->AddRef(); } // Takes over a reference to the object.
 	~object_entry() {
 		g_script_engine->ReleaseScriptObject(object, type);
 		type->Release();
+	}
+};
+struct variable_entry : value_entry { // What functions of the program that return a reference refer to.
+	int type_id;
+	asITypeInfo* type; // Null for numbers.
+	uint64_t number = 0;
+	std::string text;
+	void* object = nullptr; // Null, what a handle refers to, or an object that belongs to the variable.
+	variable_entry(int type_id) : type_id(type_id), type(g_script_engine->GetTypeInfoById(type_id)) { if (type) type->AddRef(); }
+	~variable_entry() {
+		if (object) g_script_engine->ReleaseScriptObject(object, type);
+		if (type) type->Release();
+	}
+	void* address() {
+		if (type_id == g_string_typeid) return &text;
+		if (type_id & asTYPEID_OBJHANDLE) return &object;
+		return type_id & asTYPEID_MASK_OBJECT ? object : &number;
 	}
 };
 static std::unordered_map<uint64_t, std::shared_ptr<handle_entry>> g_handles;
@@ -206,7 +230,16 @@ template <class E, class H> static std::shared_ptr<E> find_handle(H* handle, con
 	if (!result) fail(NVGT_ERROR_INVALID_HANDLE, std::string("this isn't the handle of ") + what + ", or it was already released");
 	return result;
 }
-static std::shared_ptr<object_entry> find_object(nvgt_object* object) { return find_handle<object_entry>(object, "an object"); }
+static std::shared_ptr<object_entry> find_object(nvgt_object* object) {
+	auto result = std::dynamic_pointer_cast<object_entry>(find_handle<value_entry>(object, "an object"));
+	if (!result) fail(NVGT_ERROR_INVALID_ARGUMENT, "this is a variable instead of an object, nvgt_variable_get returns its value");
+	return result;
+}
+static std::shared_ptr<variable_entry> find_variable(nvgt_object* variable) {
+	auto result = std::dynamic_pointer_cast<variable_entry>(find_handle<value_entry>(variable, "a variable"));
+	if (!result) fail(NVGT_ERROR_INVALID_ARGUMENT, "this is an object instead of a variable from nvgt_variable_create");
+	return result;
+}
 static bool remove_handle(uint64_t id) {
 	std::shared_ptr<handle_entry> entry; // Released after the mutex, as this can run the destructor of a script class.
 	std::unique_lock<std::shared_mutex> l(g_handles_mutex);
@@ -216,6 +249,23 @@ static bool remove_handle(uint64_t id) {
 	g_handles.erase(it);
 	l.unlock();
 	return true;
+}
+
+// A script can use a reference for as long as the context that received it is executing something, even if the program releases the variable in the meantime.
+using variable_set = std::unordered_set<std::shared_ptr<variable_entry>>;
+static std::unordered_map<asIScriptContext*, variable_set> g_referenced_variables;
+static std::mutex g_referenced_variables_mutex;
+static void keep_variable(asIScriptContext* ctx, const std::shared_ptr<variable_entry>& variable) {
+	std::lock_guard<std::mutex> l(g_referenced_variables_mutex);
+	g_referenced_variables[ctx].insert(variable);
+}
+void library_context_returned(asIScriptContext* ctx) {
+	variable_set variables; // Released after the mutex, as in remove_handle().
+	std::lock_guard<std::mutex> l(g_referenced_variables_mutex);
+	auto it = g_referenced_variables.find(ctx);
+	if (it == g_referenced_variables.end()) return;
+	variables.swap(it->second);
+	g_referenced_variables.erase(it);
 }
 
 // Each function that uses the engine has one of these, so that the engine isn't destroyed under it.
@@ -531,8 +581,7 @@ struct parameter {
 };
 // How well a value suits a parameter, 0 is best and a negative number means that it doesn't.
 static int match_parameter(const parameter& p, const nvgt_value& value) {
-	if (p.is_any()) return p.only_out() ? -1 : 6;
-	if (p.only_out()) return 0;
+	if (p.is_any()) return p.only_out() && value.type == NVGT_TYPE_NULL ? -1 : 6;
 	if (is_string_type(p.type_id)) return value.type == NVGT_TYPE_STRING ? 0 : -1;
 	if (is_object_type(p.type_id)) {
 		if (value.type == NVGT_TYPE_NULL) return p.type_id & asTYPEID_OBJHANDLE ? 0 : -1;
@@ -558,7 +607,7 @@ static int match_function(asIScriptFunction* func, const nvgt_value* arguments, 
 		reason = std::string(func->GetDeclaration()) + " takes fewer arguments";
 		return -1;
 	}
-	int total = 0;
+	int total = 0, out_total = 0; // An argument for an &out parameter always suits, but its type decides between functions that suit equally well.
 	for (asUINT i = 0; i < parameters; i++) {
 		const parameter p(func, i);
 		if (i >= count) {
@@ -566,14 +615,18 @@ static int match_function(asIScriptFunction* func, const nvgt_value* arguments, 
 			reason = std::string(func->GetDeclaration()) + " takes more arguments";
 			return -1;
 		}
-		const int cost = match_parameter(p, arguments[i]);
+		int cost = match_parameter(p, arguments[i]);
+		if (p.only_out() && (cost >= 0 || !p.is_any())) {
+			out_total += p.is_any() ? 1 : cost < 0 ? 9 : cost;
+			continue;
+		}
 		if (cost < 0) {
-			reason = "argument " + std::to_string(i + 1) + " of " + func->GetDeclaration() + " can't be " + describe_value(arguments[i]);
+			reason = "argument " + std::to_string(i + 1) + " of " + func->GetDeclaration() + " can't be " + describe_value(arguments[i]) + (p.is_any() ? ", because its type tells which one is wanted" : "");
 			return -1;
 		}
 		total += cost;
 	}
-	return total;
+	return total * 1000 + out_total;
 }
 static asIScriptFunction* choose_function(const function_list& functions, const std::string& name, const nvgt_value* arguments, size_t count) {
 	if (functions.empty()) fail(NVGT_ERROR_NOT_FOUND, "there is no function " + name);
@@ -657,6 +710,7 @@ struct argument_slot {
 	void* handle = nullptr;
 	void* created = nullptr; // An object for an &out parameter.
 	asITypeInfo* type = nullptr;
+	int any_type_id = 0; // What was passed for a parameter of any type.
 	std::unique_ptr<cast_object> object;
 	~argument_slot() {
 		if (handle) g_script_engine->ReleaseScriptObject(handle, type);
@@ -674,23 +728,37 @@ static void set_number(asIScriptContext* ctx, asUINT index, int type_id, const u
 static void set_argument(const context_holder& ctx, asUINT index, const parameter& p, const nvgt_value& value, argument_slot& slot) {
 	int r = 0;
 	if (p.is_any()) {
+		auto set_any_number = [&](int type_id) {
+			store_number(&slot.number, type_id, value);
+			r = ctx->SetArgVarType(index, &slot.number, slot.any_type_id = type_id);
+		};
 		switch (value.type) {
 			case NVGT_TYPE_NULL: r = ctx->SetArgVarType(index, &slot.handle, 0); break;
-			case NVGT_TYPE_BOOL: store_number(&slot.number, asTYPEID_BOOL, value); r = ctx->SetArgVarType(index, &slot.number, asTYPEID_BOOL); break;
-			case NVGT_TYPE_INT: store_number(&slot.number, asTYPEID_INT64, value); r = ctx->SetArgVarType(index, &slot.number, asTYPEID_INT64); break;
-			case NVGT_TYPE_UINT: store_number(&slot.number, asTYPEID_UINT64, value); r = ctx->SetArgVarType(index, &slot.number, asTYPEID_UINT64); break;
-			case NVGT_TYPE_FLOAT: store_number(&slot.number, asTYPEID_DOUBLE, value); r = ctx->SetArgVarType(index, &slot.number, asTYPEID_DOUBLE); break;
-			case NVGT_TYPE_STRING: slot.text.assign(value.as.string ? value.as.string : "", size_t(value.length)); r = ctx->SetArgVarType(index, &slot.text, g_string_typeid); break;
+			case NVGT_TYPE_BOOL: set_any_number(asTYPEID_BOOL); break;
+			case NVGT_TYPE_INT: set_any_number(asTYPEID_INT64); break;
+			case NVGT_TYPE_UINT: set_any_number(asTYPEID_UINT64); break;
+			case NVGT_TYPE_FLOAT: set_any_number(asTYPEID_DOUBLE); break;
+			case NVGT_TYPE_STRING:
+				if (!p.only_out()) slot.text.assign(value.as.string ? value.as.string : "", size_t(value.length));
+				r = ctx->SetArgVarType(index, &slot.text, slot.any_type_id = g_string_typeid);
+				break;
 			default: {
 				const auto entry = find_object(value.as.object);
 				slot.type = entry->type;
 				const bool by_handle = !(slot.type->GetFlags() & (asOBJ_VALUE | asOBJ_SCOPED));
-				slot.object = std::make_unique<cast_object>(value.as.object, slot.type);
+				slot.any_type_id = slot.type->GetTypeId() | (by_handle ? asTYPEID_OBJHANDLE : 0);
+				void* address = entry->object;
 				if (by_handle) {
-					slot.handle = entry->object;
-					g_script_engine->AddRefScriptObject(slot.handle, slot.type);
-				}
-				r = ctx->SetArgVarType(index, by_handle ? static_cast<void*>(&slot.handle) : entry->object, slot.type->GetTypeId() | (by_handle ? asTYPEID_OBJHANDLE : 0));
+					address = &slot.handle;
+					if (!p.only_out()) {
+						slot.handle = entry->object;
+						g_script_engine->AddRefScriptObject(slot.handle, slot.type);
+					}
+				} else if (p.only_out()) { // The object of the program must not change.
+					address = slot.created = g_script_engine->CreateScriptObjectCopy(entry->object, slot.type);
+					if (!address) fail(NVGT_ERROR_NOT_SUPPORTED, std::string("an object of type ") + slot.type->GetName() + " can't be copied");
+				} else slot.object = std::make_unique<cast_object>(value.as.object, slot.type);
+				r = ctx->SetArgVarType(index, address, slot.any_type_id);
 			}
 		}
 	} else if (is_string_type(p.type_id)) {
@@ -720,9 +788,10 @@ static void set_argument(const context_holder& ctx, asUINT index, const paramete
 	if (r < 0) fail(NVGT_ERROR_INVALID_ARGUMENT, "argument " + std::to_string(index + 1) + " can't be passed to " + ctx->GetFunction(0)->GetDeclaration());
 }
 static void load_argument(const parameter& p, argument_slot& slot, nvgt_value& value) {
-	if (is_string_type(p.type_id)) load_value(value, &slot.text, p.type_id);
-	else if (is_object_type(p.type_id)) load_value(value, p.type_id & asTYPEID_OBJHANDLE ? static_cast<void*>(&slot.handle) : slot.created ? slot.created : slot.object ? slot.object->get() : nullptr, p.type_id);
-	else load_value(value, &slot.number, p.type_id);
+	const int type_id = p.is_any() ? slot.any_type_id : p.type_id;
+	if (is_string_type(type_id)) load_value(value, &slot.text, type_id);
+	else if (is_object_type(type_id)) load_value(value, type_id & asTYPEID_OBJHANDLE ? static_cast<void*>(&slot.handle) : slot.created ? slot.created : slot.object ? slot.object->get() : nullptr, type_id);
+	else load_value(value, &slot.number, type_id);
 }
 // Default arguments are expressions, so a function that returns the value has to be compiled for each.
 static asIScriptFunction* get_default_argument(asIScriptFunction* func, asUINT index, const parameter& p, function_ptr& temporary) {
@@ -732,7 +801,9 @@ static asIScriptFunction* get_default_argument(asIScriptFunction* func, asUINT i
 		auto it = g_state->default_arguments.find(func);
 		if (it != g_state->default_arguments.end() && it->second[index]) return it->second[index];
 	}
-	temporary = compile_function(func->GetModule(), func->GetNamespace() ? func->GetNamespace() : "", (is_object_type(p.type_id) || p.type_id > 0 ? type_name(p.type_id) : "int") + " nvgt_execute() { return " + p.default_value + "; }");
+	// Only the compiler knows the type of the value for a parameter of any type, and a dictionary keeps it.
+	const std::string code = p.is_any() ? std::string("dictionary@ nvgt_execute() { dictionary d = {{\"\", ") + p.default_value + "}}; return d; }" : type_name(p.type_id) + " nvgt_execute() { return " + p.default_value + "; }";
+	temporary = compile_function(func->GetModule(), func->GetNamespace() ? func->GetNamespace() : "", code);
 	if (!cached) return temporary.get();
 	auto& list = g_state->default_arguments[func];
 	list.resize(func->GetParamCount());
@@ -748,12 +819,15 @@ static void call_function(asIScriptFunction* func, void* object, nvgt_value* arg
 	} cleanup_defaults{defaults};
 	for (asUINT i = asUINT(count); i < parameters; i++) {
 		const parameter p(func, i);
-		if (p.only_out() || std::string_view(p.default_value) == "void") continue;
+		if (p.only_out() || std::string_view(p.default_value) == "void" || p.is_any() && std::string_view(p.default_value) == "null") continue;
 		function_ptr temporary;
 		asIScriptFunction* f = get_default_argument(func, i, p, temporary);
 		context_holder ctx(f);
 		execute(ctx);
-		load_result(ctx, f, &defaults[i - count]);
+		if (p.is_any()) {
+			const auto value = static_cast<const CScriptDictionary*>(ctx->GetReturnObject())->find("");
+			load_value(defaults[i - count], const_cast<void*>(value.GetAddressOfValue()), value.GetTypeId());
+		} else load_result(ctx, f, &defaults[i - count]);
 	}
 	context_holder ctx(func);
 	if (object) ctx->SetObject(object);
@@ -764,7 +838,7 @@ static void call_function(asIScriptFunction* func, void* object, nvgt_value* arg
 	try {
 		for (asUINT i = 0; i < parameters && i < count; i++) {
 			const parameter p(func, i);
-			if (p.is_any() || !p.returns_value()) continue;
+			if (!p.returns_value()) continue;
 			nvgt_value changed = nvgt_null();
 			load_argument(p, slots[i], changed);
 			clear_value(arguments[i]);
@@ -859,15 +933,44 @@ static void set_global(asIScriptModule* mod, const char* name, const nvgt_value*
 }
 
 // Functions of the program
+// The program owns what a reference that it returns refers to, as nothing tells when the script no longer needs it.
+static void check_variable_type(int type_id) {
+	asITypeInfo* type = is_object_type(type_id) ? g_script_engine->GetTypeInfoById(type_id) : nullptr;
+	if (!type || (type_id & asTYPEID_OBJHANDLE)) return;
+	if (type->GetFlags() & asOBJ_ASHANDLE) fail(NVGT_ERROR_NOT_SUPPORTED, "variables and references of type " + type_name(type_id) + " aren't supported");
+	if ((type->GetFlags() & asOBJ_REF) && !(type->GetFlags() & asOBJ_SCOPED)) fail(NVGT_ERROR_NOT_SUPPORTED, "variables and references of type " + type_name(type_id) + " aren't supported, use the handle " + type_name(type_id) + "@ instead");
+}
+static void set_return_reference(asIScriptGeneric* gen, asIScriptContext* ctx, const nvgt_value& result) {
+	const int type_id = gen->GetReturnTypeId();
+	if (result.type != NVGT_TYPE_OBJECT) fail(NVGT_ERROR_INVALID_ARGUMENT, "it is declared to return a reference, so the result must be a variable from nvgt_variable_create instead of " + describe_value(result));
+	const auto variable = find_variable(result.as.object);
+	if (type_id != variable->type_id && type_id != (variable->type_id | asTYPEID_HANDLETOCONST)) fail(NVGT_ERROR_INVALID_ARGUMENT, "it is declared to return a reference to " + type_name(type_id) + ", but the variable is of type " + type_name(variable->type_id));
+	keep_variable(ctx, variable);
+	gen->SetReturnAddress(variable->address());
+}
+static parameter get_host_parameter(asIScriptGeneric* gen, asUINT index) {
+	parameter p(gen->GetFunction(), index);
+	if (p.is_any()) p.type_id = gen->GetArgTypeId(index); // That of what the script has passed.
+	return p;
+}
+static thread_local asIScriptGeneric* g_host_call = nullptr; // The innermost one on this thread, for nvgt_get_argument_type.
 static void call_host(asIScriptGeneric* gen) {
+	struct host_call {
+		asIScriptGeneric* outer = g_host_call;
+		~host_call() { g_host_call = outer; }
+	} call;
+	g_host_call = gen;
 	const host_function& h = *static_cast<host_function*>(gen->GetAuxiliary());
 	std::vector<nvgt_value> arguments(gen->GetArgCount(), nvgt_null());
 	nvgt_value result = nvgt_null();
 	asIScriptContext* ctx = asGetActiveContext();
 	try {
 		for (asUINT i = 0; i < arguments.size(); i++) {
-			const parameter p(gen->GetFunction(), i);
-			if (p.only_out()) continue;
+			const parameter p = get_host_parameter(gen, i);
+			if (p.only_out()) {
+				if (!is_object_type(p.type_id) && p.type_id != asTYPEID_VOID) memset(gen->GetArgAddress(i), 0, g_script_engine->GetSizeOfPrimitiveType(p.type_id)); // What the script gets if the callback stores nothing.
+				continue;
+			}
 			void* address = p.is_reference() ? gen->GetArgAddress(i) : is_object_type(p.type_id) && !(p.type_id & asTYPEID_OBJHANDLE) ? gen->GetArgObject(i) : gen->GetAddressOfArg(i);
 			load_value(arguments[i], address, p.type_id);
 		}
@@ -881,11 +984,14 @@ static void call_host(asIScriptGeneric* gen) {
 			ctx->SetException(text.c_str());
 		} else {
 			for (asUINT i = 0; i < arguments.size(); i++) {
-				const parameter p(gen->GetFunction(), i);
+				const parameter p = get_host_parameter(gen, i);
+				if (p.type_id == asTYPEID_VOID) continue; // The script doesn't want the value.
 				if (p.returns_value() && (!p.only_out() || arguments[i].type != NVGT_TYPE_NULL)) store_value(gen->GetArgAddress(i), p.type_id, arguments[i]);
 			}
-			const int type_id = gen->GetReturnTypeId();
-			if (type_id == asTYPEID_VOID) {
+			asDWORD flags = 0;
+			const int type_id = gen->GetFunction()->GetReturnTypeId(&flags);
+			if (flags & asTM_INOUTREF) set_return_reference(gen, ctx, result);
+			else if (type_id == asTYPEID_VOID) {
 				if (result.type != NVGT_TYPE_NULL) fail(NVGT_ERROR_INVALID_ARGUMENT, "it is declared to return nothing");
 			} else if (is_string_type(type_id)) {
 				std::string text;
@@ -912,18 +1018,36 @@ static void call_host(asIScriptGeneric* gen) {
 	for (nvgt_value& v : arguments) clear_value(v);
 	clear_value(result);
 }
+// Only a registered function can have parameters of type ?, so they are replaced with an enumeration to check the declaration.
+static std::string replace_any_types(const std::string& declaration, asUINT& count) {
+	const size_t open = declaration.find('(');
+	std::string result = declaration.substr(0, open + 1);
+	bool type_expected = true;
+	for (size_t pos = open + 1; pos < declaration.size();) {
+		asUINT length = 0;
+		const asETokenClass token_class = g_script_engine->ParseToken(&declaration[pos], declaration.size() - pos, &length);
+		const std::string token = declaration.substr(pos, std::max<asUINT>(length, 1));
+		pos += token.size();
+		if (token == "?" && type_expected) {
+			result += " nvgt_probe_any ";
+			count++;
+		} else result += token;
+		if (token_class != asTC_WHITESPACE && token_class != asTC_COMMENT) type_expected = token == "(" || token == "," || (token == "const" && type_expected);
+	}
+	return result;
+}
 // A registration that fails would make Angelscript refuse to compile anything from then on, so everything that can go wrong is checked before.
 static void check_host_function(const std::string& ns, std::string declaration, std::string& name) {
 	const size_t open = declaration.find('('), close = declaration.rfind(')');
 	if (open == std::string::npos || close == std::string::npos || declaration.find_first_not_of(" \t", close + 1) != std::string::npos) fail(NVGT_ERROR_INVALID_ARGUMENT, "invalid declaration, an example of a valid one is \"int add(int a, int b)\"");
-	if (declaration.find('?') != std::string::npos) fail(NVGT_ERROR_NOT_SUPPORTED, "parameters of any type aren't supported");
 	size_t end = open;
 	while (end > 0 && isspace((unsigned char)declaration[end - 1])) end--;
 	size_t begin = end;
 	while (begin > 0 && !strchr(" \t@&>", declaration[begin - 1])) begin--;
 	name = declaration.substr(begin, end - begin);
 	declaration.replace(begin, end - begin, "nvgt_probe"); // There can be other functions with the real name, which is only tried as that of a method.
-	const std::string code = "funcdef " + declaration + "; interface nvgt_probe_name { void " + name + "(); }";
+	asUINT any_count = 0;
+	const std::string code = "funcdef " + replace_any_types(declaration, any_count) + "; interface nvgt_probe_name { void " + name + "(); } enum nvgt_probe_any { nvgt_probe_value }";
 	const char* probe_name = "nvgt_library_probe";
 	asIScriptModule* probe = g_script_engine->GetModule(probe_name, asGM_ALWAYS_CREATE);
 	struct discard {
@@ -940,15 +1064,24 @@ static void check_host_function(const std::string& ns, std::string declaration, 
 	asIScriptFunction* signature = type ? type->GetFuncdefSignature() : nullptr;
 	if (!signature) fail(NVGT_ERROR_INVALID_ARGUMENT, "invalid declaration of a function");
 	asDWORD flags = 0;
-	signature->GetReturnTypeId(&flags);
-	if (flags & asTM_INOUTREF) fail(NVGT_ERROR_NOT_SUPPORTED, "the function can't return a reference");
+	const int return_type_id = signature->GetReturnTypeId(&flags);
+	if (flags & asTM_INOUTREF) check_variable_type(return_type_id);
+	asITypeInfo* any = probe->GetTypeInfoByName("nvgt_probe_any");
+	const int any_type_id = any ? any->GetTypeId() : -1;
+	for (asUINT i = 0; i < signature->GetParamCount(); i++) {
+		const parameter p(signature, i);
+		if (p.type_id != any_type_id) continue;
+		if ((p.flags & asTM_INOUTREF) == asTM_INOUTREF) fail(NVGT_ERROR_NOT_SUPPORTED, "a parameter of any type can be ?&in or ?&out, but not ?&inout");
+		if (p.is_reference()) any_count--;
+	}
+	if (any_count) fail(NVGT_ERROR_INVALID_ARGUMENT, "a parameter of any type must be declared as ?&in or ?&out");
 	for (asUINT i = 0; i < g_script_engine->GetGlobalFunctionCount(); i++) {
 		asIScriptFunction* f = g_script_engine->GetGlobalFunctionByIndex(i);
 		if (name != f->GetName() || ns != f->GetNamespace() || f->GetParamCount() != signature->GetParamCount()) continue;
 		bool same = true;
 		for (asUINT j = 0; j < f->GetParamCount() && same; j++) {
 			const parameter a(f, j), b(signature, j);
-			same = a.type_id == b.type_id && a.flags == b.flags;
+			same = (a.is_any() ? any_type_id : a.type_id) == b.type_id && a.flags == b.flags;
 		}
 		if (same) fail(NVGT_ERROR_ALREADY_EXISTS, std::string("there is already a function ") + f->GetDeclaration());
 	}
@@ -975,11 +1108,34 @@ static void find_library_path() {
 	#endif
 }
 static std::vector<asPWORD> g_engine_properties; // As they were before any script could change them.
+struct script_settings { // Settings that belong to all scripts. The constructor reads the current ones.
+	bool ssl_verify_certificates = get_ssl_verify_certificates();
+	bool speedhack_protection = g_speedhack_protection;
+	uint64_t timer_default_accuracy = g_timer_default_accuracy;
+	unsigned int garbage_collect_auto_frequency = get_garbage_collect_auto_frequency();
+	unsigned int netstream_timeout = get_sound_netstream_timeout();
+	size_t netstream_buffer_size = g_netstream_buffer_size;
+	int panner = sound_get_default_3d_panner(), attenuator = sound_get_default_3d_attenuator();
+	void apply() const {
+		set_ssl_verify_certificates(ssl_verify_certificates);
+		g_speedhack_protection = speedhack_protection;
+		g_timer_default_accuracy = timer_default_accuracy;
+		set_garbage_collect_auto_frequency(garbage_collect_auto_frequency);
+		set_sound_netstream_timeout(netstream_timeout);
+		g_netstream_buffer_size = netstream_buffer_size;
+		for (int id : {g_audio_basic_panner, g_audio_hrtf_panner}) set_audio_panner_enabled(id, true);
+		for (int id : {g_audio_basic_attenuator, g_audio_hrtf_attenuator}) set_audio_attenuator_enabled(id, true);
+		sound_set_default_3d_panner(panner);
+		sound_set_default_3d_attenuator(attenuator);
+	}
+};
+static std::optional<script_settings> g_original_settings; // As they were before any script could change them.
+static void set_hints() { SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1"); }
 static void init_process() { // The script engine is kept until the process ends, as pointers to its types are stored in many places.
 	if (g_script_engine) return;
 	find_library_path();
 	SDL_SetMainReady();
-	SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
+	set_hints();
 	static library_application* app = nullptr;
 	if (!app) {
 		#ifndef _WIN32
@@ -1007,6 +1163,7 @@ static void init_process() { // The script engine is kept until the process ends
 		fail(NVGT_ERROR_UNKNOWN, "unable to configure the script engine: " + text);
 	}
 	if (!g_string_typeid) g_string_typeid = engine->GetStringFactory();
+	if (!g_original_settings) g_original_settings.emplace();
 	for (int i = 1; i < asEP_LAST_PROPERTY; i++) g_engine_properties.push_back(engine->GetEngineProperty(asEEngineProp(i)));
 }
 static void set_script_arguments(const std::vector<std::string>& arguments) { // The first one is the name of the script.
@@ -1034,10 +1191,16 @@ static void collect_all_garbage() {
 	} while (size && size != previous);
 }
 static void destroy_engine() {
-	if (!stop_script_threads()) {
+	if (!library_stop_garbage_collection() || !stop_script_threads()) {
 		resume_script_threads();
 		fail(NVGT_ERROR_TIMEOUT, "a thread is still using the engine");
 	}
+	if (g_app_script) {
+		library_app_abandon();
+		SDL_QuitSubSystem(SDL_INIT_EVENTS);
+	}
+	g_app_script = 0;
+	g_run_active = false;
 	g_shutting_down = true; // Nothing that still runs, such as a destructor, may start anything new.
 	library_end_coroutines();
 	clear_events();
@@ -1056,12 +1219,22 @@ static void destroy_engine() {
 	set_default_random(random);
 	random->release();
 	collect_all_garbage();
+	{
+		std::unordered_map<asIScriptContext*, variable_set> variables; // Those of contexts that weren't returned.
+		std::lock_guard<std::mutex> l(g_referenced_variables_mutex);
+		variables.swap(g_referenced_variables);
+	}
 	DestroyNVGTWindow();
 	InputDestroy();
 	screen_reader_unload();
 	uninit_sound();
 	collect_all_garbage();
 	library_release_contexts();
+	g_original_settings->apply();
+	library_reset_input();
+	library_reset_profiler();
+	SDL_ResetHints();
+	set_hints();
 	for (host_function& f : g_state->functions) g_script_engine->RemoveConfigGroup(f.group.c_str()); // Functions that couldn't be removed would stay callable, but there is no script left that could do so.
 	Poco::Util::Application::instance().config().removeConfiguration(g_state->config);
 	g_include_dirs.clear();
@@ -1101,6 +1274,11 @@ static void load_script(nvgt_engine* engine, const std::string& name, const std:
 	}
 	std::shared_ptr<script_entry> entry = std::make_shared<script_entry>(mod, name);
 	if (g_scriptpath.empty()) g_scriptpath = Poco::Path(name).makeAbsolute().makeParent().toString();
+	struct callback_mode {
+		const bool previous = g_app_callback_mode;
+		~callback_mode() { if (g_app_script) g_app_callback_mode = previous; }
+	} restore_callback_mode;
+	g_app_callback_mode = library_uses_callbacks(mod); // The global variables of the script may depend on it.
 	const bool was_initialising = g_initialising_globals;
 	g_initialising_globals = true;
 	try {
@@ -1128,6 +1306,65 @@ static void load_script(nvgt_engine* engine, const std::string& name, const std:
 	}
 	g_initialising_globals = was_initialising;
 	*script = add_handle<nvgt_script>(entry);
+}
+
+// Running a complete script
+static void begin_run(const script_use& use, const char* const* arguments, size_t argument_count) {
+	if (library_call_depth() > 0 || asGetActiveContext() || g_app_script) fail(NVGT_ERROR_INVALID_STATE, "a script is already running");
+	if (argument_count && !arguments) fail(NVGT_ERROR_INVALID_ARGUMENT, "arguments must not be NULL");
+	std::vector<std::string> args = {use.name()};
+	for (size_t i = 0; i < argument_count; i++) args.push_back(required(arguments[i], "an argument"));
+	set_script_arguments(args);
+	{
+		std::lock_guard<std::mutex> l(g_log_mutex);
+		g_run_exception.clear();
+	}
+	g_run_active = true;
+}
+static bool run_has_failed() {
+	std::lock_guard<std::mutex> l(g_log_mutex);
+	return !g_run_exception.empty();
+}
+static void end_run(const script_use& use, int retcode, int32_t* exit_code) {
+	g_run_active = false;
+	if (asIScriptFunction* f = use.mod()->GetFunctionByDecl("void on_exit()")) {
+		if (guard([&] { call_function(f, nullptr, nullptr, 0, nullptr); }) == NVGT_ERROR_EXCEPTION) write_log(NVGT_LOG_ERROR, g_library_error.error.text);
+	}
+	if (exit_code) *exit_code = retcode;
+	std::string exception;
+	{
+		std::lock_guard<std::mutex> l(g_log_mutex);
+		exception.swap(g_run_exception);
+	}
+	if (!exception.empty()) fail(NVGT_ERROR_EXCEPTION, exception);
+}
+static void end_app(const script_use& use, int retcode, int32_t* exit_code) {
+	g_app_script = 0;
+	SDL_QuitSubSystem(SDL_INIT_EVENTS);
+	end_run(use, retcode, exit_code);
+}
+static bool begin_app(nvgt_script* script, const script_use& use, const char* const* arguments, size_t argument_count, int32_t* exit_code) { // Returns whether the script continues, as the next function does.
+	begin_run(use, arguments, argument_count);
+	if (!SDL_InitSubSystem(SDL_INIT_EVENTS)) {
+		g_run_active = false;
+		fail(NVGT_ERROR_UNKNOWN, std::string("unable to receive events: ") + SDL_GetError());
+	}
+	g_app_script = handle_id(script);
+	int retcode = 0;
+	if (library_app_start(use.mod(), retcode)) return true;
+	end_app(use, retcode, exit_code);
+	return false;
+}
+static bool iterate_app(const script_use& use, int32_t* exit_code) {
+	int retcode = 0;
+	const bool running = library_app_iterate(retcode, run_has_failed()); // A thread or a coroutine can fail while the program calls another function of the script.
+	garbage_collect_inline_sounds();
+	if (!running) end_app(use, retcode, exit_code);
+	return running;
+}
+static void check_app(nvgt_script* script) {
+	if (library_call_depth() > 0 || asGetActiveContext()) fail(NVGT_ERROR_INVALID_STATE, "a function that a script has called can't do this");
+	if (!g_app_script || handle_id(script) != g_app_script) fail(NVGT_ERROR_INVALID_STATE, "the script wasn't started with nvgt_script_start, or it has ended");
 }
 
 // The interface
@@ -1196,6 +1433,7 @@ nvgt_result NVGT_CALL nvgt_engine_update(nvgt_engine* engine, int32_t* coroutine
 		if (coroutine_count) *coroutine_count = 0;
 		engine_scope scope(engine, true);
 		if (library_call_depth() > 0) fail(NVGT_ERROR_INVALID_STATE, "a script is running");
+		if (g_app_script) fail(NVGT_ERROR_INVALID_STATE, "a script was started with nvgt_script_start, so nvgt_script_iterate does this");
 		const int count = library_run_coroutines();
 		if (coroutine_count) *coroutine_count = count;
 		if (library_exit_pending()) {
@@ -1265,7 +1503,7 @@ nvgt_result NVGT_CALL nvgt_value_copy(nvgt_value* destination, const nvgt_value*
 		const nvgt_value value = *source;
 		if (value.type == NVGT_TYPE_OBJECT) {
 			engine_scope scope;
-			*destination = nvgt_handle(add_handle<nvgt_object>(find_object(value.as.object)));
+			*destination = nvgt_handle(add_handle<nvgt_object>(find_handle<value_entry>(value.as.object, "an object")));
 			destination->flags = NVGT_VALUE_OWNED;
 		} else if (value.type == NVGT_TYPE_STRING) {
 			check_value(value);
@@ -1303,6 +1541,7 @@ nvgt_result NVGT_CALL nvgt_script_release(nvgt_script* script) {
 		{
 			const auto entry = find_handle<script_entry>(script, "a script");
 			if (entry->users > 0) fail(NVGT_ERROR_IN_USE, "the script is being called");
+			if (handle_id(script) == g_app_script) fail(NVGT_ERROR_IN_USE, "the script is running, nvgt_script_stop ends it");
 			for (asIScriptContext* ctx = asGetActiveContext(); ctx; ctx = nullptr) {
 				for (asUINT i = 0; i < ctx->GetCallstackSize(); i++) {
 					asIScriptFunction* f = ctx->GetFunction(i);
@@ -1322,34 +1561,59 @@ nvgt_result NVGT_CALL nvgt_script_run(nvgt_script* script, const char* const* ar
 		if (exit_code) *exit_code = 0;
 		engine_scope scope(true);
 		script_use use(script);
-		if (library_call_depth() > 0) fail(NVGT_ERROR_INVALID_STATE, "a script is already running");
-		if (argument_count && !arguments) fail(NVGT_ERROR_INVALID_ARGUMENT, "arguments must not be NULL");
+		if (library_call_depth() > 0 || g_app_script) fail(NVGT_ERROR_INVALID_STATE, "a script is already running");
+		if (library_uses_callbacks(use.mod())) {
+			bool running = begin_app(script, use, arguments, argument_count, exit_code);
+			while (running) {
+				const uint64_t start = SDL_GetTicksNS();
+				running = iterate_app(use, exit_code);
+				if (running) library_app_pace(start);
+			}
+			return;
+		}
 		asIScriptFunction* func = use.mod()->GetFunctionByDecl("int main()");
 		if (!func) func = use.mod()->GetFunctionByDecl("void main()");
-		if (!func) fail(NVGT_ERROR_NOT_FOUND, "the script has no function int main() or void main()");
-		std::vector<std::string> args = {use.name()};
-		for (size_t i = 0; i < argument_count; i++) args.push_back(required(arguments[i], "an argument"));
-		set_script_arguments(args);
-		{
-			std::lock_guard<std::mutex> l(g_log_mutex);
-			g_run_exception.clear();
-		}
-		g_run_active = true;
+		if (!func) fail(NVGT_ERROR_NOT_FOUND, "the script has no function int main(), void main(), app_result app_iterate() or bool app_iterate()");
+		begin_run(use, arguments, argument_count);
+		g_app_callback_mode = false;
 		bool exited = false;
 		int retcode = 0;
-		const bool success = library_run(func, exited, retcode);
-		g_run_active = false;
-		if (!success) fail(NVGT_ERROR_UNKNOWN, "the function main couldn't be executed");
-		if (asIScriptFunction* f = use.mod()->GetFunctionByDecl("void on_exit()")) {
-			if (guard([&] { call_function(f, nullptr, nullptr, 0, nullptr); }) == NVGT_ERROR_EXCEPTION) write_log(NVGT_LOG_ERROR, g_library_error.error.text);
+		if (!library_run(func, exited, retcode)) {
+			g_run_active = false;
+			fail(NVGT_ERROR_UNKNOWN, "the function main couldn't be executed");
 		}
-		if (exit_code) *exit_code = retcode;
-		std::string exception;
-		{
-			std::lock_guard<std::mutex> l(g_log_mutex);
-			exception.swap(g_run_exception);
-		}
-		if (!exception.empty()) fail(NVGT_ERROR_EXCEPTION, exception);
+		end_run(use, retcode, exit_code);
+	});
+}
+template <class F> static nvgt_result control_script(nvgt_script* script, int32_t* running, int32_t* exit_code, F func) { // The function returns whether the script continues.
+	return guard([&] {
+		if (running) *running = 0;
+		if (exit_code) *exit_code = 0;
+		engine_scope scope(true);
+		script_use use(script);
+		const bool continues = func(use);
+		if (running) *running = continues;
+	});
+}
+nvgt_result NVGT_CALL nvgt_script_start(nvgt_script* script, const char* const* arguments, size_t argument_count, int32_t* running, int32_t* exit_code) {
+	return control_script(script, running, exit_code, [&](const script_use& use) {
+		if (!library_app_has_iterate(use.mod())) fail(NVGT_ERROR_NOT_FOUND, "the script has no function app_result app_iterate() or bool app_iterate()");
+		return begin_app(script, use, arguments, argument_count, exit_code);
+	});
+}
+nvgt_result NVGT_CALL nvgt_script_iterate(nvgt_script* script, int32_t* running, int32_t* exit_code) {
+	return control_script(script, running, exit_code, [&](const script_use& use) {
+		check_app(script);
+		return iterate_app(use, exit_code);
+	});
+}
+nvgt_result NVGT_CALL nvgt_script_stop(nvgt_script* script, int32_t* exit_code) {
+	return control_script(script, nullptr, exit_code, [&](const script_use& use) {
+		check_app(script);
+		int retcode = 0;
+		library_app_stop(retcode);
+		end_app(use, retcode, exit_code);
+		return false;
 	});
 }
 nvgt_result NVGT_CALL nvgt_script_execute(nvgt_script* script, const char* code, const char* return_type, nvgt_value* result) {
@@ -1358,6 +1622,58 @@ nvgt_result NVGT_CALL nvgt_script_execute(nvgt_script* script, const char* code,
 		engine_scope scope(true);
 		script_use use(script);
 		run_code(use.mod(), code, return_type, result);
+	});
+}
+
+nvgt_result NVGT_CALL nvgt_get_argument_type(size_t index, nvgt_value* type) {
+	return guard([&] {
+		if (!type) fail(NVGT_ERROR_INVALID_ARGUMENT, "type must not be NULL");
+		*type = nvgt_null();
+		if (!g_host_call) fail(NVGT_ERROR_INVALID_STATE, "only a function that a script has called can do this");
+		if (index >= size_t(g_host_call->GetArgCount())) fail(NVGT_ERROR_INVALID_ARGUMENT, "there is no argument " + std::to_string(index));
+		const std::string text = type_name(get_host_parameter(g_host_call, asUINT(index)).type_id);
+		string_to_value(*type, text.data(), text.size());
+	});
+}
+nvgt_result NVGT_CALL nvgt_variable_create(nvgt_engine* engine, const char* type, const nvgt_value* value, nvgt_object** variable) {
+	return guard([&] {
+		if (!variable) fail(NVGT_ERROR_INVALID_ARGUMENT, "variable must not be NULL");
+		*variable = nullptr;
+		engine_scope scope(engine);
+		required(type, "type");
+		int type_id;
+		{
+			std::lock_guard<std::recursive_mutex> l(g_build_mutex);
+			clear_messages();
+			type_id = g_script_engine->GetTypeIdByDecl(type);
+			clear_messages();
+		}
+		if (type_id <= asTYPEID_VOID) fail(NVGT_ERROR_NOT_FOUND, std::string("there is no type ") + type);
+		check_variable_type(type_id);
+		auto entry = std::make_shared<variable_entry>(type_id);
+		if (is_object_type(type_id) && !is_string_type(type_id) && !(type_id & asTYPEID_OBJHANDLE)) {
+			entry->object = g_script_engine->CreateScriptObject(entry->type);
+			if (!entry->object) fail(NVGT_ERROR_NOT_SUPPORTED, std::string("an object of type ") + type + " can't be created without arguments");
+		}
+		if (value && value->type != NVGT_TYPE_NULL) store_value(entry->address(), type_id, *value);
+		*variable = add_handle<nvgt_object>(entry);
+	});
+}
+nvgt_result NVGT_CALL nvgt_variable_get(nvgt_object* variable, nvgt_value* value) {
+	return guard([&] {
+		if (!value) fail(NVGT_ERROR_INVALID_ARGUMENT, "value must not be NULL");
+		*value = nvgt_null();
+		engine_scope scope;
+		const auto entry = find_variable(variable);
+		load_value(*value, entry->address(), entry->type_id);
+	});
+}
+nvgt_result NVGT_CALL nvgt_variable_set(nvgt_object* variable, const nvgt_value* value) {
+	return guard([&] {
+		if (!value) fail(NVGT_ERROR_INVALID_ARGUMENT, "value must not be NULL");
+		engine_scope scope;
+		const auto entry = find_variable(variable);
+		store_value(entry->address(), entry->type_id, *value);
 	});
 }
 
@@ -1439,7 +1755,7 @@ nvgt_result NVGT_CALL nvgt_object_create(nvgt_engine* engine, nvgt_script* scrip
 nvgt_result NVGT_CALL nvgt_object_release(nvgt_object* object) {
 	return guard([&] {
 		engine_scope scope;
-		find_object(object);
+		find_handle<value_entry>(object, "an object");
 		remove_handle(handle_id(object));
 	});
 }

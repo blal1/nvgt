@@ -12,6 +12,7 @@
 
 #pragma once
 
+#include <atomic>
 #include <string>
 #include <angelscript.h>
 #include "nvgt.h"
@@ -21,7 +22,7 @@ class CScriptDictionary;
 
 bool script_compiled();
 void profiler_callback(asIScriptContext* ctx, void* obj);
-extern int g_gc_mode;
+extern std::atomic<int> g_gc_mode;
 void prepare_profiler();
 void garbage_collect_action();
 extern asIScriptFunction* g_profiler_last_func;

@@ -1,7 +1,7 @@
 /* Uses NVGT from C: a script calls a function of this program and is called by it, then a tone is generated and moves from left to right.
  * Nothing is heard, because the output of the audio engine is only fetched and measured. Create it without NVGT_AUDIO_NO_DEVICE to play sounds normally.
  * With Visual Studio: cl embed.c /I path_to_nvgt\library path_to\nvgt.lib
- * With GCC on Linux: gcc embed.c -I path_to_nvgt/library -L path_to_nvgt/release -lnvgt -lm
+ * With GCC on Linux: gcc embed.c -I path_to_nvgt/library -L path_to_nvgt/release -lnvgt -lm -Wl,-rpath,'$ORIGIN'   (the program then finds libnvgt.so in its own directory)
  */
 #include <math.h>
 #include <stdio.h>

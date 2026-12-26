@@ -37,6 +37,9 @@
  * following map variable makes this possible.
  */
 static std::unordered_map<unsigned int, std::string> g_key_names;
+#ifdef NVGT_LIBRARY
+static std::unordered_map<unsigned int, const char*> g_original_key_names; // Those of SDL for the keys above, which exist forever.
+#endif
 static bool g_legacy_input_mode = true; // If true, pressed/released states last until queried. If false, they last for exactly one frame.
 static unsigned char g_keys_pressed[SDL_SCANCODE_COUNT];
 static unsigned char g_keys_repeating[SDL_SCANCODE_COUNT];
@@ -231,6 +234,9 @@ bool SetKeyName(int key, const std::string& name) {
 		set_last_error(LAST_ERROR_INVALID_ARGUMENT, name.empty() ? "the name of the key is empty" : "there is no key " + std::to_string(key));
 		return false;
 	}
+	#ifdef NVGT_LIBRARY
+	g_original_key_names.emplace(key, SDL_GetScancodeName(static_cast<SDL_Scancode>(key)));
+	#endif
 	g_key_names[key] = name;
 	return SDL_SetScancodeName(static_cast<SDL_Scancode>(key), g_key_names[key].c_str());
 }
@@ -534,6 +540,22 @@ static int g_preferred_joystick = 0;
 
 // Global list of active joystick instances for updating
 static std::vector<joystick*> g_active_joysticks;
+#ifdef NVGT_LIBRARY
+void library_reset_input() {
+	for (const auto& i : g_original_key_names) SDL_SetScancodeName(static_cast<SDL_Scancode>(i.first), i.second);
+	g_original_key_names.clear();
+	g_key_names.clear(); // Only now that SDL no longer points to them.
+	g_legacy_input_mode = true;
+	g_mouse_relative_mode = false;
+	g_preferred_joystick = 0;
+	g_user_input.clear();
+	memset(g_keys_pressed, 0, sizeof(g_keys_pressed));
+	memset(g_keys_repeating, 0, sizeof(g_keys_repeating));
+	memset(g_keys_released, 0, sizeof(g_keys_released));
+	memset(g_mouse_buttons_pressed, 0, sizeof(g_mouse_buttons_pressed));
+	memset(g_mouse_buttons_released, 0, sizeof(g_mouse_buttons_released));
+}
+#endif
 static Poco::FastMutex g_joysticks_mutex;
 
 // Helper function to count joysticks

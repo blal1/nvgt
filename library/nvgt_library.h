@@ -34,7 +34,7 @@ extern "C" {
 #endif
 
 /* The version of this interface, the major number in the upper 16 bits and the minor one in the lower 16. Functions, types of values and members at the end of structures that begin with struct_size can be added in a minor version. Anything else needs a new major version. */
-#define NVGT_LIBRARY_API_VERSION 0x00010000
+#define NVGT_LIBRARY_API_VERSION 0x00010001
 
 /* Handles. They aren't pointers to anything that a program can read, and a handle that was already released is recognized and refused with NVGT_ERROR_INVALID_HANDLE. */
 typedef struct nvgt_engine nvgt_engine;
@@ -107,7 +107,8 @@ enum {
 /* Can be called on any thread, but never on 2 at once. The text is only valid until the callback returns. The callback must not call the library. */
 typedef void (NVGT_CALL* nvgt_log_callback)(void* user_data, int32_t level, const char* text);
 
-/* A function that scripts can call. Store what it returns in result, which is of type NVGT_TYPE_NULL at first. A string there must stay valid until the function has returned, or be stored with nvgt_value_set_string(). The arguments belong to the library and are released afterwards, use nvgt_value_copy() to keep one. For parameters that are declared as &out or &inout, store the new value in the argument, after nvgt_value_clear() if it's &inout.
+/* A function that scripts can call. Store what it returns in result, which is of type NVGT_TYPE_NULL at first. A string there must stay valid until the function has returned, or be stored with nvgt_value_set_string(). The arguments belong to the library and are released afterwards, use nvgt_value_copy() to keep one. For parameters that are declared as &out or &inout, store the new value in the argument, after nvgt_value_clear() if it's &inout. An argument for a parameter of any type (?&in or ?&out) is converted from or to the type that the script uses, which nvgt_get_argument_type() returns.
+ * If the function is declared to return a reference such as int&, the result must be the handle of a variable from nvgt_variable_create().
  * Return NVGT_OK, or anything else to throw an exception in the script, whose text can be set with nvgt_set_error(). */
 typedef nvgt_result (NVGT_CALL* nvgt_function_callback)(void* user_data, nvgt_value* arguments, size_t argument_count, nvgt_value* result);
 
@@ -136,6 +137,12 @@ NVGT_API nvgt_result NVGT_CALL nvgt_engine_set_option(nvgt_engine* engine, const
 NVGT_API nvgt_result NVGT_CALL nvgt_engine_add_include_directory(nvgt_engine* engine, const char* path); /* Main thread. The folder "include" next to the library is always searched. */
 NVGT_API nvgt_result NVGT_CALL nvgt_engine_load_plugin(nvgt_engine* engine, const char* name); /* Main thread. The same as #pragma plugin. Plugins stay loaded until the process ends. */
 NVGT_API nvgt_result NVGT_CALL nvgt_engine_register_function(nvgt_engine* engine, const char* declaration, nvgt_function_callback callback, void* user_data); /* Main thread. For scripts that are loaded afterwards. */
+NVGT_API nvgt_result NVGT_CALL nvgt_get_argument_type(size_t index, nvgt_value* type); /* Since version 1.1. Only for a callback that is being called: the type of an argument, counted from 0, such as "uint8" or "string". This tells what the script expects from a parameter that is declared as ?&out. It is "void" if the script passed null to ?&in, or doesn't want the value of ?&out. */
+
+/* Since version 1.1. Variables that belong to the program, for its functions that return a reference, through which scripts can read and change them. The type can be that of a number or a boolean, an enumeration, "string", a value type such as "vector", or a handle such as "sound@". The value can be NULL for the default one. Create a variable once and return it as often as needed: *result = nvgt_handle(variable). Release it with nvgt_object_release(), which doesn't harm a script that is still using it. Other functions of the library don't accept it. */
+NVGT_API nvgt_result NVGT_CALL nvgt_variable_create(nvgt_engine* engine, const char* type, const nvgt_value* value, nvgt_object** variable);
+NVGT_API nvgt_result NVGT_CALL nvgt_variable_get(nvgt_object* variable, nvgt_value* value);
+NVGT_API nvgt_result NVGT_CALL nvgt_variable_set(nvgt_object* variable, const nvgt_value* value);
 
 /* Values. A string that is passed with a length of SIZE_MAX ends at its first 0 byte. */
 NVGT_API nvgt_result NVGT_CALL nvgt_value_set_string(nvgt_value* value, const char* string, size_t length); /* Stores a copy. Doesn't release a previous value. */
@@ -146,10 +153,14 @@ NVGT_API void NVGT_CALL nvgt_value_clear(nvgt_value* value); /* Releases what be
 NVGT_API nvgt_result NVGT_CALL nvgt_script_load_file(nvgt_engine* engine, const char* path, nvgt_script** script); /* Main thread. */
 NVGT_API nvgt_result NVGT_CALL nvgt_script_load_string(nvgt_engine* engine, const char* name, const char* code, size_t length, nvgt_script** script); /* Main thread. The name appears in messages, and relative includes are searched for in its folder. */
 NVGT_API nvgt_result NVGT_CALL nvgt_script_release(nvgt_script* script); /* Main thread. Fails with NVGT_ERROR_IN_USE while the script is being called. */
-NVGT_API nvgt_result NVGT_CALL nvgt_script_run(nvgt_script* script, const char* const* arguments, size_t argument_count, int32_t* exit_code); /* Main thread. Runs main() until it and all coroutines have ended, then on_exit(). The arguments become ARGS. */
+NVGT_API nvgt_result NVGT_CALL nvgt_script_run(nvgt_script* script, const char* const* arguments, size_t argument_count, int32_t* exit_code); /* Main thread. Runs main() until it and all coroutines have ended, then on_exit(). Since version 1.1, a script with app_iterate() instead of main() is run until it ends. The arguments become ARGS. */
+/* Since version 1.1. These run a script with app_iterate() from the loop of the program instead. All are for the main thread, and running and exit_code can be NULL. Once the script has ended, running is 0, app_quit() and on_exit() were called, exit_code is set, and nvgt_script_stop() isn't needed. This is also the case when NVGT_ERROR_EXCEPTION is returned. Only one script can run at a time. */
+NVGT_API nvgt_result NVGT_CALL nvgt_script_start(nvgt_script* script, const char* const* arguments, size_t argument_count, int32_t* running, int32_t* exit_code); /* Calls app_init(). */
+NVGT_API nvgt_result NVGT_CALL nvgt_script_iterate(nvgt_script* script, int32_t* running, int32_t* exit_code); /* Processes events and passes them to app_event(), continues coroutines, and calls app_iterate() once. Use this instead of nvgt_engine_update(). */
+NVGT_API nvgt_result NVGT_CALL nvgt_script_stop(nvgt_script* script, int32_t* exit_code); /* Ends the script early. app_quit() receives APP_SUCCESS. */
 NVGT_API nvgt_result NVGT_CALL nvgt_script_execute(nvgt_script* script, const char* code, const char* return_type, nvgt_value* result); /* Main thread. Compiles and executes statements. The type can be NULL if they return nothing. */
 
-/* Calls. The function is a name if this and the arguments tell which one is meant, otherwise its declaration, such as "int add(int, int)". Either can begin with a namespace. Arguments with a default value can be left out at the end. For parameters that are declared as &out or &inout, the argument is replaced with the new value, which must be cleared. The result can be NULL, otherwise it must be cleared and is of type NVGT_TYPE_NULL if the call fails. */
+/* Calls. The function is a name if this and the arguments tell which one is meant, otherwise its declaration, such as "int add(int, int)". Either can begin with a namespace. Arguments with a default value can be left out at the end. For parameters that are declared as &out or &inout, the argument is replaced with the new value, which must be cleared. For ?&out, pass a value of the type that you want, such as nvgt_int(0). The result can be NULL, otherwise it must be cleared and is of type NVGT_TYPE_NULL if the call fails. */
 NVGT_API nvgt_result NVGT_CALL nvgt_script_call(nvgt_script* script, const char* function, nvgt_value* arguments, size_t argument_count, nvgt_value* result);
 NVGT_API nvgt_result NVGT_CALL nvgt_engine_call(nvgt_engine* engine, const char* function, nvgt_value* arguments, size_t argument_count, nvgt_value* result); /* Calls a function that is built into NVGT, such as "ticks". */
 NVGT_API nvgt_result NVGT_CALL nvgt_script_get_global(nvgt_script* script, const char* name, nvgt_value* value);

@@ -58,6 +58,21 @@ class Object:
 		self.nvgt.check(self.nvgt.lib.nvgt_object_set(c.c_void_p(self.handle), name.encode(), c.byref(value)))
 
 
+class Variable(Object):
+	"""What a registered function that returns a reference, such as int&, must return. Keep it for as long as the function is used."""
+
+	@property
+	def value(self):
+		value = Value()
+		self.nvgt.check(self.nvgt.lib.nvgt_variable_get(c.c_void_p(self.handle), c.byref(value)))
+		return self.nvgt.take(value)
+
+	@value.setter
+	def value(self, x):
+		value, keep = self.nvgt.pack(x)
+		self.nvgt.check(self.nvgt.lib.nvgt_variable_set(c.c_void_p(self.handle), c.byref(value)))
+
+
 class Script:
 	def __init__(self, nvgt, handle):
 		self.nvgt, self.handle = nvgt, handle
@@ -73,6 +88,24 @@ class Script:
 	def run(self, *args):
 		code = c.c_int32()
 		self.nvgt.check(self.nvgt.lib.nvgt_script_run(c.c_void_p(self.handle), (c.c_char_p * len(args))(*[a.encode() for a in args]), c.c_size_t(len(args)), c.byref(code)))
+		return code.value
+
+	def start(self, *args):
+		"""Calls app_init(). This and the next function return None while the script continues, otherwise its exit code."""
+		return self.control(self.nvgt.lib.nvgt_script_start, (c.c_char_p * len(args))(*[a.encode() for a in args]), c.c_size_t(len(args)))
+
+	def iterate(self):
+		"""Processes events and calls app_iterate() once. Call this in the main loop of the program."""
+		return self.control(self.nvgt.lib.nvgt_script_iterate)
+
+	def control(self, function, *args):
+		running, code = c.c_int32(), c.c_int32()
+		self.nvgt.check(function(c.c_void_p(self.handle), *args, c.byref(running), c.byref(code)))
+		return None if running.value else code.value
+
+	def stop(self):
+		code = c.c_int32()
+		self.nvgt.check(self.nvgt.lib.nvgt_script_stop(c.c_void_p(self.handle), c.byref(code)))
 		return code.value
 
 	def release(self):
@@ -179,6 +212,11 @@ class NVGT:
 				return 1
 		self.callbacks.append(Callback(callback))
 		self.check(self.lib.nvgt_engine_register_function(self.engine, declaration.encode(), self.callbacks[-1], None))
+
+	def variable(self, type, x=None):
+		handle, (value, keep) = c.c_void_p(), self.pack(x)
+		self.check(self.lib.nvgt_variable_create(self.engine, type.encode(), c.byref(value), c.byref(handle)))
+		return Variable(self, handle.value)
 
 	def load(self, path):
 		script = c.c_void_p()

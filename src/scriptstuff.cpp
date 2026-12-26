@@ -15,6 +15,8 @@
 #include <chrono>
 #include <cstring>
 #include <map>
+#include <system_error>
+#include <thread>
 #include <vector>
 #ifdef _WIN32
 	#include <windows.h>
@@ -44,8 +46,8 @@ std::string g_debug_info;
 void debug_callback(asIScriptContext* ctx, void* obj) {
 }
 
-int g_gc_mode = 2;
-Poco::Thread* g_gc_thread = nullptr;
+std::atomic<int> g_gc_mode = 2;
+static std::atomic<bool> g_gc_thread_running = false;
 asQWORD g_gc_auto_full_time = ticks();
 unsigned int g_gc_auto_frequency = 300000;
 void garbage_collect(bool full = true) {
@@ -63,14 +65,16 @@ void garbage_collect_action() {
 		g_gc_auto_full_time = ticks();
 	}
 }
-void garbage_collect_thread(void* user) {
+static void garbage_collect_thread() {
 	Poco::Thread::sleep(10);
-	while (g_gc_mode == 3) {
-		Poco::Thread::sleep(5);
-		garbage_collect_action();
-	}
-	delete g_gc_thread;
-	g_gc_thread = nullptr;
+	do {
+		while (g_gc_mode == 3) {
+			Poco::Thread::sleep(5);
+			garbage_collect_action();
+		}
+		asThreadCleanup();
+		g_gc_thread_running = false;
+	} while (g_gc_mode == 3 && !g_gc_thread_running.exchange(true)); // The mode may just have been set again while this thread still counted as running.
 }
 int get_garbage_collect_mode() {
 	return g_gc_mode;
@@ -80,15 +84,33 @@ bool set_garbage_collect_mode(int m) {
 		set_last_error(LAST_ERROR_INVALID_ARGUMENT, "the garbage collection mode must be from 1 to 3");
 		return false;
 	}
-	if (m == 3 && !g_gc_thread) {
-		g_gc_thread = new Poco::Thread;
-		if (!g_gc_thread)
-			return false;
-		g_gc_thread->start(garbage_collect_thread);
-	}
 	g_gc_mode = m;
+	if (m == 3 && !g_gc_thread_running.exchange(true)) {
+		try {
+			std::thread(garbage_collect_thread).detach();
+		} catch (std::system_error& e) {
+			g_gc_mode = 2;
+			g_gc_thread_running = false;
+			set_last_error(LAST_ERROR_UNKNOWN, e.what());
+			return false;
+		}
+	}
 	return true;
 }
+#ifdef NVGT_LIBRARY
+bool library_stop_garbage_collection() {
+	const int mode = g_gc_mode;
+	g_gc_mode = 2;
+	for (int i = 0; g_gc_thread_running; i++) {
+		if (i == 1000) { // It is executing a destructor that doesn't end.
+			set_garbage_collect_mode(mode);
+			return false;
+		}
+		Poco::Thread::sleep(1);
+	}
+	return true;
+}
+#endif
 unsigned int get_garbage_collect_auto_frequency() {
 	return g_gc_auto_frequency;
 }
@@ -163,6 +185,13 @@ void start_profiling() {
 	g_is_profiling = true;
 	reset_profiler();
 }
+#ifdef NVGT_LIBRARY
+void library_reset_profiler() { // It refers to functions of scripts that no longer exist.
+	g_is_profiling = false;
+	reset_profiler();
+	g_profiler_current_section = nullptr;
+}
+#endif
 void stop_profiling() {
 	asIScriptContext* ctx = asGetActiveContext();
 	if (!g_is_profiling || !ctx)
