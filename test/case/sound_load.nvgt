@@ -111,3 +111,17 @@ string sound_test_properties(sound@ s) {
 	s.get_cone(inner, outer, gain);
 	return s.volume + " " + s.pan + " " + s.pitch + " " + s.min_gain + " " + s.max_gain + " " + s.min_distance + " " + s.max_distance + " " + s.doppler_factor + " " + s.current_fade_volume + " " + round(inner, 3) + " " + round(outer, 3) + " " + gain;
 }
+void test_load_pcm_odd_size() { // Such sounds had a length of 0.
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE | AUDIO_ENGINE_DURATIONS_IN_FRAMES, 44100, 2);
+	for (uint channels = 1; channels <= 3; channels++) {
+		for (uint frames = 1; frames < 5000; frames = frames * 3 + (frames % 2)) {
+			uint8[] bytes(frames * channels, 128);
+			int16[] shorts(frames * channels);
+			int[] ints(frames * channels);
+			float[] floats(frames * channels);
+			sound@[] sounds = {e.sound(), e.sound(), e.sound(), e.sound()};
+			assert(sounds[0].load_pcm(bytes, 44100, channels) and sounds[1].load_pcm(shorts, 44100, channels) and sounds[2].load_pcm(ints, 44100, channels) and sounds[3].load_pcm(floats, 44100, channels));
+			for (uint i = 0; i < sounds.length(); i++) assert(sounds[i].length == frames, "type %0, %1 channels: %2 of %3 frames".format(i, channels, sounds[i].length, frames));
+		}
+	}
+}

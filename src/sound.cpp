@@ -17,6 +17,7 @@
 #include <string>
 #include <thread>
 #include <vector>
+#include <Poco/BinaryWriter.h>
 #include <Poco/FileStream.h>
 #include <Poco/Format.h>
 #include <Poco/MemoryStream.h>
@@ -2371,17 +2372,24 @@ bool sound::pcm_to_wav(const void *buffer, unsigned int size, ma_format format, 
 		default:
 			return false;
 	}
-	frame_size *= channels;
-	Poco::MemoryOutputStream stream((char *)output, size + 44);
-	ma_encoder_config cfg = ma_encoder_config_init(ma_encoding_format_wav, format, channels, samplerate);
-	ma_encoder encoder;
-	if ((g_soundsystem_last_error = ma_encoder_init(wav_write_proc, wav_seek_proc, &stream, &cfg, &encoder)) != MA_SUCCESS)
+	if (!buffer || channels < 1 || samplerate < 1) {
+		g_soundsystem_last_error = MA_INVALID_ARGS;
 		return false;
-	// Should be okay to push the content in one go:
-	ma_uint64 frames_written;
-	bool success = (g_soundsystem_last_error = ma_encoder_write_pcm_frames(&encoder, buffer, size / frame_size, &frames_written)) == MA_SUCCESS;
-	ma_encoder_uninit(&encoder);
-	return success;
+	}
+	frame_size *= channels;
+	size -= size % frame_size;
+	// The header is written here rather than by miniaudio, because that adds a byte after data of an odd size, for which the output has no room.
+	Poco::MemoryOutputStream stream((char*)output, 44);
+	Poco::BinaryWriter header(stream, Poco::BinaryWriter::LITTLE_ENDIAN_BYTE_ORDER);
+	header.writeRaw("RIFF");
+	header << uint32_t(size + 36);
+	header.writeRaw("WAVEfmt ");
+	header << uint32_t(16) << uint16_t(format == ma_format_f32 ? 3 : 1) << uint16_t(channels) << uint32_t(samplerate) << uint32_t(samplerate * frame_size) << uint16_t(frame_size) << uint16_t(frame_size / channels * 8);
+	header.writeRaw("data");
+	header << uint32_t(size);
+	memcpy((char*)output + 44, buffer, size);
+	g_soundsystem_last_error = MA_SUCCESS;
+	return true;
 }
 
 template < class T, auto Function, typename ReturnType, typename... Args >
