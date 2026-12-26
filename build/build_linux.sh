@@ -20,6 +20,13 @@ if [[ "$IS_CI" != 1 ]]; then
 else
 	echo Running on CI.
 fi
+if [[ "$2" == "library" ]]; then
+	# Only libnvgt.so, in a build directory of its own because its options change how everything else is compiled.
+	cmake --preset linux -B build/library -DNVGT_LIBRARY=ON -DNVGT_STUBS=OFF -DNVGT_PLUGINS=OFF
+	cmake --build build/library --target nvgt_library_publish
+	echo NVGT library built.
+	exit
+fi
 cmake --preset linux
 cmake --build --preset linux
 echo NVGT built.

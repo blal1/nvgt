@@ -14,6 +14,7 @@ import tarfile
 import tempfile
 import unittest
 import xml.etree.ElementTree as ElementTree
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -21,6 +22,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import make_apt_repository
 import make_deb
+import make_library
 import make_manifests
 
 def make_elf(needed, soname="", versions=(), machine=62):
@@ -145,6 +147,22 @@ class package_tests(unittest.TestCase):
 		self.assertIn('DisplayVersion: "1.2.0"', (output / "winget/manifests/s/Someone/NVGT/1.2.0-dev/Someone.NVGT.installer.yaml").read_text())
 	def test_manifests_without_files(self):
 		with self.assertRaises(SystemExit): self.run_manifests("1.2.0", "1.2.0", ["other.exe"])
+	def test_library(self):
+		for name in ["library/nvgt_library.h", "license.md", "release/include/form.nvgt", "library/example/embed.c", "library/example/left_by_a_build.obj", "library/bindings/a/b.txt", "3rd_party_licenses.html", "libnvgt.so", "nvgt.dll", "nvgt.lib"]:
+			path = self.root / name
+			path.parent.mkdir(parents=True, exist_ok=True)
+			path.write_text(name)
+		def git(*args): subprocess.run(["git", "-C", str(self.root), *args], check=True, capture_output=True)
+		git("init")
+		git("add", "library/example/embed.c", "library/bindings", "release/include")
+		def content(library, import_library, archive):
+			files = make_library.list_files(self.root, self.root / library, import_library, self.root / "3rd_party_licenses.html")
+			make_library.make_archive(self.root / archive, "nvgt_library", files)
+			return {n.removeprefix("nvgt_library/") for n in (zipfile.ZipFile(self.root / archive).namelist() if archive.endswith(".zip") else tarfile.open(self.root / archive).getnames())}
+		common = {"nvgt_library.h", "license.md", "3rd_party_licenses.html", "include/form.nvgt", "example/embed.c", "bindings/a/b.txt"}
+		self.assertEqual(content("libnvgt.so", None, "output/library.tar.gz"), common | {"libnvgt.so"})
+		self.assertEqual(content("nvgt.dll", self.root / "nvgt.lib", "output/library.zip"), common | {"nvgt.dll", "nvgt.lib"})
+		with self.assertRaises(FileNotFoundError): content("libnvgt.dylib", None, "output/mac.tar.gz")
 	@unittest.skipUnless(shutil.which("gpg") and sys.platform != "win32", "gpg is not available")
 	def test_apt(self):
 		home = self.root / "gpg"

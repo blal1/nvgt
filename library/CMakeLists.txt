@@ -17,7 +17,7 @@ set_target_properties(nvgt_library PROPERTIES
 	LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
 	ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/library")
 if(NVGT_TARGET STREQUAL "linux")
-	target_link_options(nvgt_library PRIVATE "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/linux_exports.txt" "-Wl,-z,nodelete" "-Wl,-Bsymbolic")
+	target_link_options(nvgt_library PRIVATE "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/linux_exports.txt" "-Wl,-z,nodelete" "-Wl,-Bsymbolic" "-Wl,-z,defs") # Without defs, a missing function would only be noticed when the library is loaded.
 	set_property(TARGET nvgt_library APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/linux_exports.txt")
 elseif(NVGT_TARGET STREQUAL "macos")
 	set_target_properties(nvgt_library PROPERTIES MACOSX_RPATH ON)

@@ -9,6 +9,9 @@ on:
       - "*"
     paths-ignore:
       - "web/**"
+# Jobs that need more ask for it themselves.
+permissions:
+  contents: read
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -37,6 +40,8 @@ jobs:
   mac_build:
     runs-on: macos-26
     needs: generate_config
+    outputs:
+      dependencies: ${{ steps.cache_macos.outputs.cache-primary-key }}
     steps:
     - uses: actions/checkout@v5
       with:
@@ -121,6 +126,8 @@ jobs:
   linux_build:
     runs-on: ubuntu-22.04
     needs: generate_config
+    outputs:
+      dependencies: ${{ steps.cache.outputs.cache-primary-key }}
     steps:
     - uses: actions/checkout@v5
       with:
@@ -277,6 +284,8 @@ jobs:
   windows_build:
     runs-on: windows-latest
     needs: generate_config
+    outputs:
+      dependencies: ${{ steps.cache.outputs.cache-primary-key }}
     steps:
     - uses: actions/checkout@v5
       with:
@@ -343,6 +352,8 @@ jobs:
   windows_arm64_build:
     runs-on: windows-11-arm
     needs: generate_config
+    outputs:
+      dependencies: ${{ steps.cache.outputs.cache-primary-key }}
     steps:
     - uses: actions/checkout@v5
       with:
@@ -446,6 +457,87 @@ jobs:
             ../release/nvgt tests.nvgt -- -n -v
           fi
         fi
+
+  library:
+    # NVGT as a shared library for programs in other languages, see doc/src/advanced/Using NVGT from Other Languages.md. It is compiled separately and published as files of its own, and only publish_library waits for this job, so a problem here can't hold back anything else.
+    needs: ["linux_build", "mac_build", "windows_build", "windows_arm64_build"]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - { os: ubuntu-22.04, platform: linux, build: linux_build, dependencies: lindev }
+        - { os: macos-26, platform: mac, build: mac_build, dependencies: macosdev }
+        - { os: windows-latest, platform: windows, build: windows_build, dependencies: windev, preset: windows, arch: x64 }
+        - { os: windows-11-arm, platform: windows_arm64, build: windows_arm64_build, dependencies: windev_arm64, preset: windows-arm64, arch: arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+    - uses: actions/checkout@v5
+      with:
+        persist-credentials: false
+    - uses: actions/cache/restore@v4
+      # The jobs above have built or found these.
+      with:
+        path: ${{ matrix.dependencies }}
+        key: ${{ needs[matrix.build].outputs.dependencies }}
+        fail-on-cache-miss: true
+    - uses: actions/setup-python@v6
+      with:
+        python-version: '3.13'
+    - uses: jwlawson/actions-setup-cmake@v2
+      if: runner.os == 'Windows'
+      with:
+        cmake-version: '4.0.1'
+    - uses: ilammy/msvc-dev-cmd@v1
+      if: runner.os == 'Windows'
+      with:
+        arch: ${{ matrix.arch }}
+    - name: build on linux
+      if: runner.os == 'Linux'
+      run: bash build/build_linux.sh ci library
+    - name: build on mac
+      if: runner.os == 'macOS'
+      run: zsh build/build_macos.sh ci library
+    - name: configure on windows
+      if: runner.os == 'Windows'
+      env:
+        PRESET: ${{ matrix.preset }}
+      run: |
+        choco install -y ninja
+        cmake --preset $env:PRESET -B build/library -DNVGT_LIBRARY=ON -DNVGT_STUBS=OFF -DNVGT_PLUGINS=OFF
+    - name: build on windows
+      if: runner.os == 'Windows'
+      run: cmake --build build/library --target nvgt_library_publish
+    - name: licenses
+      working-directory: doc/OSL
+      run: |
+        python -m pip install -r ../requirements.txt
+        python make_osl_document.py
+    - name: package
+      shell: bash
+      env:
+        PLATFORM: ${{ matrix.platform }}
+      run: |
+        options=()
+        if [ "$RUNNER_OS" = "Windows" ]; then options=(--import-library build/library/bin/library/nvgt.lib); fi
+        python install/packages/make_library.py "$PLATFORM" "${options[@]}" --output library_package
+    - name: test on linux
+      if: runner.os == 'Linux'
+      run: |
+        sudo apt install -y xvfb
+        xvfb-run -a python install/packages/test_library.py library_package/nvgt_*
+    - name: test on mac
+      if: runner.os == 'macOS'
+      run: python install/packages/test_library.py library_package/nvgt_*
+    - name: test on windows
+      if: runner.os == 'Windows'
+      # Not in bash, which has a program called link of its own.
+      run: python install/packages/test_library.py (Get-Item library_package/nvgt_*).FullName
+    - uses: actions/upload-artifact@v7
+      with:
+        # Doesn't end with _package or _release, which other jobs download.
+        name: library_${{ matrix.platform }}
+        path: library_package
 
   cleanup_config:
     runs-on: ubuntu-latest
@@ -766,6 +858,86 @@ jobs:
         path: apt
         if-no-files-found: ignore
 
+  test_package_scripts:
+    # Nothing waits for this job and the next three.
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v5
+      with:
+        persist-credentials: false
+    - run: python3 install/packages/test_packages.py
+
+  test_linux_package:
+    # This one and the next two install the packages like a user.
+    needs: linux_package
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:22.04", "ubuntu:24.04", "debian:12", "debian:13"]
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@v5
+      with:
+        persist-credentials: false
+    - uses: actions/download-artifact@v8
+      with:
+        name: linux_deb_package
+        path: deb
+    - name: test
+      shell: bash
+      run: bash install/packages/test_linux.sh deb/*.deb
+
+  test_windows_package:
+    needs: ["windows_package", "windows_arm64_package"]
+    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+        manager: [winget, scoop]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+    - uses: actions/checkout@v5
+      with:
+        persist-credentials: false
+    - uses: actions/download-artifact@v8
+      with:
+        pattern: 'windows*_package'
+        path: packages
+    - name: install winget
+      if: matrix.manager == 'winget'
+      run: |
+        if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+          Install-Module Microsoft.WinGet.Client -Force -Repository PSGallery
+          Repair-WinGetPackageManager -AllUsers
+        }
+    - name: test
+      env:
+        REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
+        MANAGER: ${{ matrix.manager }}
+      run: install/packages/test_windows.ps1 -Packages packages -RepositoryUrl $env:REPOSITORY_URL -Manager $env:MANAGER
+
+  test_mac_package:
+    needs: mac_package
+    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@v5
+      with:
+        persist-credentials: false
+    - uses: actions/download-artifact@v8
+      with:
+        name: mac_package
+        path: packages
+    - name: test
+      env:
+        REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
+      run: bash install/packages/test_mac.sh packages "$REPOSITORY_URL"
+
   publish_latest:
     runs-on: ubuntu-latest
     needs: ["windows_package", "windows_arm64_package", "mac_package", "linux_package"]
@@ -829,6 +1001,33 @@ jobs:
         checksumGenerateAssets: "false"
         assets: |
           - path: '*_package/nvgt_${{env.nvgt_version}}*'
+
+  publish_library:
+    # Adds the library to the release that one of the jobs above has just published. Platforms whose library doesn't work are left out.
+    runs-on: ubuntu-latest
+    needs: ["library", "publish_latest", "publish_release"]
+    if: ${{ !cancelled() && (needs.publish_latest.result == 'success' || needs.publish_release.result == 'success') }}
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/download-artifact@v8
+      with:
+        pattern: 'library_*'
+        path: library
+        merge-multiple: true
+    - name: publish
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || github.ref_name == 'fallback' && 'fallback' || 'latest' }}
+      run: |
+        shopt -s nullglob
+        files=(library/nvgt_*)
+        if [ ${#files[@]} -eq 0 ]; then
+          echo "::warning::There is no library to publish."
+          exit 0
+        fi
+        gh release upload "$RELEASE_TAG" "${files[@]}" --clobber
 
   update_website:
     # The documentation of the public version on the website comes from the tag that has just been released.

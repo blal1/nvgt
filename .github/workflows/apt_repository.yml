@@ -1,0 +1,82 @@
+# Makes a repository for apt from Debian packages that were already built, and publishes it with GitHub Pages if asked to. It only runs when somebody starts it. See doc/src/advanced/Packaging NVGT for Package Managers.md.
+name: apt repository
+
+on:
+  workflow_dispatch:
+    inputs:
+      sources:
+        description: Tags of releases or numbers of runs of the release workflow whose packages the repository contains, separated by spaces
+        required: true
+        type: string
+      publish:
+        description: Publish the result with GitHub Pages, in place of what is there now
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apt_repository
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+    - uses: actions/checkout@v5
+      with:
+        persist-credentials: false
+    - name: download packages
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        SOURCES: ${{ inputs.sources }}
+      run: bash install/packages/download_debs.sh packages
+    - name: make repository
+      env:
+        APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+        APT_SIGNING_PASSPHRASE: ${{ secrets.APT_SIGNING_PASSPHRASE }}
+        APT_REPOSITORY_URL: ${{ vars.APT_REPOSITORY_URL || format('https://{0}.github.io/{1}', github.repository_owner, github.event.repository.name) }}
+      run: |
+        if [ -z "$APT_SIGNING_KEY" ]; then
+          echo "::error::The secret APT_SIGNING_KEY is not set."
+          exit 1
+        fi
+        for suite in stable dev; do
+          shopt -s nullglob
+          files=(packages/"$suite"/*.deb)
+          if [ ${#files[@]} -gt 0 ]; then python3 install/packages/make_apt_repository.py "${files[@]}" --url "$APT_REPOSITORY_URL" --suite "$suite" --output apt; fi
+        done
+        size="$(du -sm apt | cut -f1)"
+        echo "The repository takes $size MB."
+        if [ "$size" -gt 1000 ]; then
+          echo "::error::GitHub Pages accepts at most 1 GB. Name fewer versions."
+          exit 1
+        fi
+    - uses: actions/upload-artifact@v7
+      with:
+        name: apt_repository
+        path: apt
+        retention-days: 7
+    - uses: actions/upload-pages-artifact@v5
+      if: inputs.publish
+      with:
+        path: apt
+
+  publish:
+    needs: build
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+    - uses: actions/deploy-pages@v5
+      id: deployment
