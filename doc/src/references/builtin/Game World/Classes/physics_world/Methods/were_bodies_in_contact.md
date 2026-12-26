@@ -8,7 +8,7 @@ Check whether two bodies were touching at the last update.
 * const physics_body_id&in b: the second body.
 
 ## Returns:
-bool: true if the bodies were in contact. Bodies that have fallen asleep count as not in contact, even if one rests on the other.
+bool: true if the bodies were in contact. Bodies that have fallen asleep count as not in contact, even if one rests on the other. This is different for a soft body, which keeps its contacts while it sleeps.
 
 ## Remarks:
 To be told when contacts start and end rather than checking, use `set_contact_listener()`.

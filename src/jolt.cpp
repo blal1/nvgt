@@ -12,11 +12,14 @@
 
 #include <cfloat>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
+#include <map>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -72,6 +75,12 @@
 #include <Jolt/Physics/Constraints/SliderConstraint.h>
 #include <Jolt/Physics/Vehicle/VehicleConstraint.h>
 #include <Jolt/Physics/Vehicle/WheeledVehicleController.h>
+#include <Jolt/Physics/SoftBody/SoftBodyContactListener.h>
+#include <Jolt/Physics/SoftBody/SoftBodyCreationSettings.h>
+#include <Jolt/Physics/SoftBody/SoftBodyManifold.h>
+#include <Jolt/Physics/SoftBody/SoftBodyMotionProperties.h>
+#include <Jolt/Physics/SoftBody/SoftBodyShape.h>
+#include <Jolt/Physics/SoftBody/SoftBodySharedSettings.h>
 #include <Jolt/Physics/Collision/CollidePointResult.h>
 #include <Jolt/Physics/Collision/CollideShape.h>
 #include <Jolt/Physics/Collision/CollisionDispatch.h>
@@ -585,6 +594,7 @@ static const PhysicsMaterial* jolt_shape_first_material(const Shape* shape) {
 		}
 		case EShapeType::Compound: return jolt_shape_first_material(static_cast<const CompoundShape*>(shape)->GetSubShape(0).mShape);
 		case EShapeType::Decorated: return jolt_shape_first_material(static_cast<const DecoratedShape*>(shape)->GetInnerShape());
+		case EShapeType::SoftBody: return PhysicsMaterial::sDefault.GetPtr(); // Jolt would look for the face that an empty id stands for.
 		default: return shape->GetMaterial(SubShapeID());
 	}
 }
@@ -648,9 +658,9 @@ static bool jolt_closest_point_on_surface(const Shape* shape, Vec3Arg scale, Vec
 	return false;
 }
 // The point of a shape closest to a point relative to its center of mass, which is the point itself when it is inside the shape.
-static Vec3 jolt_closest_point(const Shape* shape, Vec3Arg point) {
+static Vec3 jolt_closest_point(const Shape* shape, Vec3Arg point, bool has_inside = true) {
 	AnyHitCollisionCollector<CollidePointCollector> inside;
-	shape->CollidePoint(point, SubShapeIDCreator(), inside);
+	if (has_inside) shape->CollidePoint(point, SubShapeIDCreator(), inside);
 	if (inside.HadHit()) return point;
 	Vec3 closest;
 	if (jolt_closest_point_on_surface(shape, Vec3::sOne(), point, closest)) return closest;
@@ -947,6 +957,7 @@ struct jolt_physics_world;
 struct jolt_character;
 struct jolt_constraint;
 struct jolt_vehicle;
+struct jolt_soft_body;
 static uint64_t body_pair_key(uint32_t a, uint32_t b) { return (uint64_t)max(a, b) << 32 | min(a, b); }
 
 class jolt_contact_listener : public ContactListener {
@@ -976,6 +987,12 @@ public:
 	}
 };
 
+class jolt_soft_contact_listener : public SoftBodyContactListener { // Jolt reports the contacts of soft bodies separately, and doesn't tell when they begin or end.
+public:
+	jolt_physics_world* world = nullptr;
+	void OnSoftBodyContactAdded(const Body& body, const SoftBodyManifold& manifold) override;
+};
+
 // -- Physics world wrapper --
 struct jolt_physics_world : public nvgt_raycast_provider {
 	atomic<int> refcount = 1; // Atomic as acoustic simulation threads may hold references through the raycast provider interface.
@@ -986,6 +1003,7 @@ struct jolt_physics_world : public nvgt_raycast_provider {
 	JoltObjLayerPairFilter obj_layer_pair_filter;
 	PhysicsSystem system;
 	jolt_contact_listener contact_listener;
+	jolt_soft_contact_listener soft_contact_listener;
 	asIScriptFunction* cb_contact_added = nullptr;
 	asIScriptFunction* cb_contact_persisted = nullptr;
 	asIScriptFunction* cb_contact_removed = nullptr;
@@ -993,6 +1011,7 @@ struct jolt_physics_world : public nvgt_raycast_provider {
 	unordered_map<uint32_t, CScriptAny*> user_data; // keyed by BodyID raw value
 	vector<jolt_constraint*> constraints; // The world owns a reference to each, whereas constraints don't keep their world alive.
 	vector<jolt_vehicle*> vehicles; // Owned in the same way.
+	map<uint32_t, jolt_soft_body*> soft_bodies; // Owned in the same way, by the id of the body. Never changed during an update.
 	asIScriptFunction* cb_constraint_broken = nullptr;
 	float last_step_time = 0.0f; // Divides the impulses of constraints into forces.
 	vector<jolt_character*> characters; // Non-owning, characters hold a reference to their world and remove themselves from this list when destroyed. PostSimulation is called on each after every update.
@@ -1005,9 +1024,12 @@ struct jolt_physics_world : public nvgt_raycast_provider {
 		system.Init(max_bodies, 0, max_body_pairs, max_contact_constraints, bp_layer_iface, obj_vs_bp_filter, obj_layer_pair_filter);
 		contact_listener.world = this;
 		system.SetContactListener(&contact_listener);
+		soft_contact_listener.world = this;
+		system.SetSoftBodyContactListener(&soft_contact_listener);
 		system.SetGravity(Vec3(0.0f, 0.0f, -9.81f)); // NVGT's coordinate system has z up, whereas Jolt's default gravity points down the y axis.
 	}
 	~jolt_physics_world() {
+		detach_soft_bodies();
 		detach_vehicles();
 		detach_constraints();
 		if (cb_constraint_broken) { cb_constraint_broken->Release(); cb_constraint_broken = nullptr; }
@@ -1020,6 +1042,7 @@ struct jolt_physics_world : public nvgt_raycast_provider {
 	}
 	void detach_constraints();
 	void detach_vehicles();
+	void detach_soft_bodies();
 	void AddRef() { refcount++; }
 	void Release() { if (--refcount <= 0) delete this; }
 	void retain() override { AddRef(); }
@@ -1059,14 +1082,18 @@ static void jolt_characters_post_simulation(jolt_physics_world* w);
 static void jolt_constraints_post_simulation(jolt_physics_world* w);
 static void jolt_vehicles_pre_simulation(jolt_physics_world* w);
 static void jolt_vehicles_post_simulation(jolt_physics_world* w);
+static void jolt_soft_bodies_pre_simulation(jolt_physics_world* w);
+static void jolt_soft_bodies_post_simulation(jolt_physics_world* w);
 static void jolt_world_update(jolt_physics_world* w, float delta_time, int steps) {
 	Ref<jolt_physics_world> keep(w); // A callback may drop the last handle of the script.
 	jolt_vehicles_pre_simulation(w);
+	jolt_soft_bodies_pre_simulation(w);
 	w->system.Update(delta_time, max(steps, 1), w->temp_alloc, w->job_system);
 	if (delta_time > 0.0f) w->last_step_time = delta_time / max(steps, 1);
 	jolt_characters_post_simulation(w);
 	jolt_vehicles_post_simulation(w);
 	jolt_constraints_post_simulation(w);
+	if (delta_time > 0.0f) jolt_soft_bodies_post_simulation(w); // Otherwise Jolt does nothing.
 	// Dispatch queued contact events on the main thread
 	vector<jolt_contact_event> events;
 	{ lock_guard<mutex> lk(w->contact_listener.events_mutex); events.swap(w->contact_listener.pending); }
@@ -1112,10 +1139,12 @@ static BodyID jolt_world_create_and_add_body(jolt_physics_world* w, jolt_shape_r
 
 static void jolt_constraints_remove_body(jolt_physics_world* w, const BodyID& id);
 static void jolt_vehicles_remove_body(jolt_physics_world* w, const BodyID& id);
+static void jolt_soft_bodies_remove_body(jolt_physics_world* w, const BodyID& id, bool destroyed);
 static void jolt_constraints_shape_changed(jolt_physics_world* w, const BodyID& id, Vec3Arg center_of_mass_change);
 static void jolt_world_remove_body(jolt_physics_world* w, const BodyID& id) {
 	jolt_constraints_remove_body(w, id); // Otherwise they would activate the removed body in the next update.
 	jolt_vehicles_remove_body(w, id);
+	jolt_soft_bodies_remove_body(w, id, false);
 	w->system.GetBodyInterface().RemoveBody(id);
 }
 
@@ -1129,6 +1158,7 @@ static void jolt_world_destroy_body(jolt_physics_world* w, const BodyID& id) {
 	if (jolt_character_owns_body(w, id)) return; // The character destroys it when it is released.
 	jolt_constraints_remove_body(w, id);
 	jolt_vehicles_remove_body(w, id);
+	jolt_soft_bodies_remove_body(w, id, true);
 	jolt_world_set_user_data(w, id, nullptr);
 	w->system.GetBodyInterface().RemoveBody(id); // Does nothing if the body was removed already. Destroying a body that is still in the world would leave a dangling pointer to it.
 	w->system.GetBodyInterface().DestroyBody(id);
@@ -1143,8 +1173,13 @@ static void jolt_world_optimize_broadphase(jolt_physics_world* w) { w->system.Op
 static Vec3* jolt_world_get_gravity(jolt_physics_world* w) { return new_vec3(w->system.GetGravity()); }
 static void jolt_world_set_gravity(jolt_physics_world* w, const Vec3& g) { w->system.SetGravity(g); }
 static uint32_t jolt_world_get_num_bodies(jolt_physics_world* w) { return w->system.GetNumBodies(); }
-static uint32_t jolt_world_get_num_active_bodies(jolt_physics_world* w) { return w->system.GetNumActiveBodies(EBodyType::RigidBody); }
-static bool jolt_world_were_bodies_in_contact(jolt_physics_world* w, const BodyID& a, const BodyID& b) { return w->system.WereBodiesInContact(a, b); }
+static uint32_t jolt_world_get_num_active_bodies(jolt_physics_world* w) { return w->system.GetNumActiveBodies(EBodyType::RigidBody) + w->system.GetNumActiveBodies(EBodyType::SoftBody); }
+static bool jolt_soft_body_were_in_contact(jolt_physics_world* w, const BodyID& a, const BodyID& b);
+static bool jolt_world_were_bodies_in_contact(jolt_physics_world* w, const BodyID& a, const BodyID& b) { return w->system.WereBodiesInContact(a, b) || jolt_soft_body_were_in_contact(w, a, b); }
+static bool jolt_soft_body_is_open(jolt_physics_world* w, const BodyID& id);
+static bool jolt_soft_body_change_velocity(jolt_physics_world* w, const BodyID& id, Vec3Arg value, bool add, bool impulse = false, const Vec3* point = nullptr);
+static bool jolt_soft_body_refuse(jolt_physics_world* w, const BodyID& id, const char* what);
+static bool jolt_is_soft_body(jolt_physics_world* w, const BodyID& id) { return w->system.GetBodyInterface().GetBodyType(id) == EBodyType::SoftBody; }
 
 // Position/rotation
 static Vec3* jolt_world_get_position(jolt_physics_world* w, const BodyID& id) { return new_vec3(w->system.GetBodyInterface().GetPosition(id)); }
@@ -1161,19 +1196,19 @@ static physics_transform jolt_world_get_transform(jolt_physics_world* w, const B
 
 // Velocity
 static Vec3* jolt_world_get_linear_velocity(jolt_physics_world* w, const BodyID& id) { return new_vec3(w->system.GetBodyInterface().GetLinearVelocity(id)); }
-static void jolt_world_set_linear_velocity(jolt_physics_world* w, const BodyID& id, const Vec3& v) { w->system.GetBodyInterface().SetLinearVelocity(id, v); }
+static void jolt_world_set_linear_velocity(jolt_physics_world* w, const BodyID& id, const Vec3& v) { if (!jolt_soft_body_change_velocity(w, id, v, false)) w->system.GetBodyInterface().SetLinearVelocity(id, v); }
 static Vec3* jolt_world_get_angular_velocity(jolt_physics_world* w, const BodyID& id) { return new_vec3(w->system.GetBodyInterface().GetAngularVelocity(id)); }
-static void jolt_world_set_angular_velocity(jolt_physics_world* w, const BodyID& id, const Vec3& v) { w->system.GetBodyInterface().SetAngularVelocity(id, v); }
-static void jolt_world_add_linear_velocity(jolt_physics_world* w, const BodyID& id, const Vec3& v) { w->system.GetBodyInterface().AddLinearVelocity(id, v); }
+static void jolt_world_set_angular_velocity(jolt_physics_world* w, const BodyID& id, const Vec3& v) { if (!jolt_is_soft_body(w, id)) w->system.GetBodyInterface().SetAngularVelocity(id, v); }
+static void jolt_world_add_linear_velocity(jolt_physics_world* w, const BodyID& id, const Vec3& v) { if (!jolt_soft_body_change_velocity(w, id, v, true)) w->system.GetBodyInterface().AddLinearVelocity(id, v); }
 
 // Forces / impulses. These and activation are skipped for bodies that were removed from the world, which Jolt would otherwise activate, and then crash in the next update.
 static bool jolt_world_is_added(jolt_physics_world* w, const BodyID& id) { return w->system.GetBodyInterface().IsAdded(id); }
 static void jolt_world_add_force(jolt_physics_world* w, const BodyID& id, const Vec3& force) { if (jolt_world_is_added(w, id)) w->system.GetBodyInterface().AddForce(id, force); }
 static void jolt_world_add_force_at(jolt_physics_world* w, const BodyID& id, const Vec3& force, const Vec3& point) { if (jolt_world_is_added(w, id)) w->system.GetBodyInterface().AddForce(id, force, point); }
-static void jolt_world_add_torque(jolt_physics_world* w, const BodyID& id, const Vec3& torque) { if (jolt_world_is_added(w, id)) w->system.GetBodyInterface().AddTorque(id, torque); }
-static void jolt_world_add_impulse(jolt_physics_world* w, const BodyID& id, const Vec3& impulse) { if (jolt_world_is_added(w, id)) w->system.GetBodyInterface().AddImpulse(id, impulse); }
-static void jolt_world_add_impulse_at(jolt_physics_world* w, const BodyID& id, const Vec3& impulse, const Vec3& point) { if (jolt_world_is_added(w, id)) w->system.GetBodyInterface().AddImpulse(id, impulse, point); }
-static void jolt_world_add_angular_impulse(jolt_physics_world* w, const BodyID& id, const Vec3& impulse) { if (jolt_world_is_added(w, id)) w->system.GetBodyInterface().AddAngularImpulse(id, impulse); }
+static void jolt_world_add_torque(jolt_physics_world* w, const BodyID& id, const Vec3& torque) { if (jolt_world_is_added(w, id) && !jolt_is_soft_body(w, id)) w->system.GetBodyInterface().AddTorque(id, torque); }
+static void jolt_world_add_impulse(jolt_physics_world* w, const BodyID& id, const Vec3& impulse) { if (jolt_world_is_added(w, id) && !jolt_soft_body_change_velocity(w, id, impulse, true, true)) w->system.GetBodyInterface().AddImpulse(id, impulse); }
+static void jolt_world_add_impulse_at(jolt_physics_world* w, const BodyID& id, const Vec3& impulse, const Vec3& point) { if (jolt_world_is_added(w, id) && !jolt_soft_body_change_velocity(w, id, impulse, true, true, &point)) w->system.GetBodyInterface().AddImpulse(id, impulse, point); }
+static void jolt_world_add_angular_impulse(jolt_physics_world* w, const BodyID& id, const Vec3& impulse) { if (jolt_world_is_added(w, id) && !jolt_is_soft_body(w, id)) w->system.GetBodyInterface().AddAngularImpulse(id, impulse); }
 
 // Activation
 static void jolt_world_activate_body(jolt_physics_world* w, const BodyID& id) { if (jolt_world_is_added(w, id)) w->system.GetBodyInterface().ActivateBody(id); }
@@ -1182,6 +1217,8 @@ static bool jolt_world_is_active(jolt_physics_world* w, const BodyID& id) { retu
 
 // Motion type
 static void jolt_world_set_motion_type(jolt_physics_world* w, const BodyID& id, int motion_type, int activation) {
+	if (motion_type != (int)EMotionType::Dynamic && jolt_soft_body_refuse(w, id, "become static or kinematic, but its vertices can be pinned")) return;
+	if (jolt_is_soft_body(w, id)) return;
 	{
 		BodyLockRead lock(w->system.GetBodyLockInterface(), id);
 		if (!lock.Succeeded()) return;
@@ -1198,7 +1235,7 @@ static int jolt_world_get_motion_type(jolt_physics_world* w, const BodyID& id) {
 
 // Shape
 static void jolt_world_set_shape(jolt_physics_world* w, const BodyID& id, jolt_shape_ref* shape, bool update_mass, int activation) {
-	if (!shape || !shape->shape) return;
+	if (!shape || !shape->shape || jolt_soft_body_refuse(w, id, "be given another shape")) return;
 	if (shape->shape->MustBeStatic() && w->system.GetBodyInterface().GetMotionType(id) == EMotionType::Dynamic) return; // As in create_and_add_body.
 	if (update_mass && w->system.GetBodyInterface().GetMotionType(id) == EMotionType::Dynamic && !jolt_check_dynamic_shape(shape->shape)) return;
 	RefConst<Shape> previous = w->system.GetBodyInterface().GetShape(id);
@@ -1229,13 +1266,14 @@ static CScriptAny* jolt_world_get_user_data(jolt_physics_world* w, const BodyID&
 
 // Kinematic move
 static void jolt_world_move_kinematic(jolt_physics_world* w, const BodyID& id, const Vec3& target_pos, const Quat& target_rot, float delta_time) {
+	if (jolt_soft_body_refuse(w, id, "be moved as a whole, but its pinned vertices can")) return;
 	if (w->system.GetBodyInterface().GetMotionType(id) == EMotionType::Static) return; // A static body may have no motion properties, which Jolt doesn't check.
 	w->system.GetBodyInterface().MoveKinematic(id, target_pos, target_rot, delta_time);
 }
 
 // Sensors report contacts without colliding
 static bool jolt_world_get_sensor(jolt_physics_world* w, const BodyID& id) { return w->system.GetBodyInterface().IsSensor(id); }
-static void jolt_world_set_sensor(jolt_physics_world* w, const BodyID& id, bool sensor) { w->system.GetBodyInterface().SetIsSensor(id, sensor); }
+static void jolt_world_set_sensor(jolt_physics_world* w, const BodyID& id, bool sensor) { if (!(sensor ? jolt_soft_body_refuse(w, id, "be a sensor") : jolt_is_soft_body(w, id))) w->system.GetBodyInterface().SetIsSensor(id, sensor); }
 class solid_body_filter : public IgnoreSingleBodyFilter { // For casts, which look for what is in the way.
 public:
 	using IgnoreSingleBodyFilter::IgnoreSingleBodyFilter;
@@ -1291,7 +1329,9 @@ static CScriptArray* jolt_world_get_bodies_at(jolt_physics_world* w, const Vec3&
 	AllHitCollisionCollector<CollidePointCollector> collector;
 	w->system.GetNarrowPhaseQuery().CollidePoint(point, collector, {}, {}, IgnoreSingleBodyFilter(ignore));
 	vector<BodyID> ids;
-	for (const auto& hit : collector.mHits) ids.push_back(hit.mBodyID);
+	for (const auto& hit : collector.mHits) {
+		if (!jolt_soft_body_is_open(w, hit.mBodyID)) ids.push_back(hit.mBodyID); // Jolt takes what is below a cloth for its inside.
+	}
 	return body_id_array(ids);
 }
 
@@ -1342,12 +1382,16 @@ static void jolt_world_set_gravity_factor(jolt_physics_world* w, const BodyID& i
 
 // -- Body interface: spatial queries --
 // The point of a body closest to a point in the world, which is the point itself when it is inside the body or the body doesn't exist.
+static jolt_soft_body* jolt_soft_body_find(jolt_physics_world* w, const BodyID& id);
+static Vec3 jolt_soft_body_closest_point(const jolt_soft_body* s, Vec3Arg point);
 static Vec3* jolt_world_get_closest_point(jolt_physics_world* w, const BodyID& id, const Vec3& point) {
 	BodyLockRead lock(w->system.GetBodyLockInterface(), id);
 	if (!lock.Succeeded()) return new_vec3(point);
 	const Body& body = lock.GetBody();
 	Mat44 transform = body.GetCenterOfMassTransform();
-	return new_vec3(transform * jolt_closest_point(body.GetShape(), transform.InversedRotationTranslation() * point));
+	const Vec3 local = transform.InversedRotationTranslation() * point;
+	if (body.IsSoftBody() && static_cast<const SoftBodyMotionProperties*>(body.GetMotionProperties())->GetFaces().empty()) return new_vec3(transform * jolt_soft_body_closest_point(jolt_soft_body_find(w, id), local));
+	return new_vec3(transform * jolt_closest_point(body.GetShape(), local, !jolt_soft_body_is_open(w, id)));
 }
 static AABox* jolt_world_get_world_space_bounds(jolt_physics_world* w, const BodyID& id) {
 	BodyLockRead lock(w->system.GetBodyLockInterface(), id);
@@ -1363,7 +1407,7 @@ static void jolt_world_set_max_angular_velocity(jolt_physics_world* w, const Bod
 
 // -- Body interface: buoyancy --
 static bool jolt_world_apply_buoyancy_impulse(jolt_physics_world* w, const BodyID& id, const Vec3& surface_pos, const Vec3& surface_normal, float buoyancy, float linear_drag, float angular_drag, const Vec3& fluid_velocity, const Vec3& gravity, float delta_time) {
-	return jolt_world_is_added(w, id) && w->system.GetBodyInterface().ApplyBuoyancyImpulse(id, surface_pos, surface_normal, buoyancy, linear_drag, angular_drag, fluid_velocity, gravity, delta_time);
+	return jolt_world_is_added(w, id) && !jolt_is_soft_body(w, id) && w->system.GetBodyInterface().ApplyBuoyancyImpulse(id, surface_pos, surface_normal, buoyancy, linear_drag, angular_drag, fluid_velocity, gravity, delta_time);
 }
 
 // -- Global Jolt initialization (called once) --
@@ -1385,7 +1429,7 @@ static void jolt_ensure_init() {
 		std::abort();
 	}
 	Factory::sInstance = new Factory();
-	// Rather than RegisterTypes(), only the shapes NVGT exposes are registered so that the linker can leave out the rest of Jolt (soft bodies, hair and so on). A shape type NVGT exposes in future must be registered here, or collisions with it will crash.
+	// Rather than RegisterTypes(), only the shapes NVGT exposes are registered so that the linker can leave out the rest of Jolt (hair and so on). A shape type NVGT exposes in future must be registered here, or collisions with it will crash.
 	CollisionDispatch::sInit();
 	CompoundShape::sRegister(); // The order is that of RegisterTypes, as later shapes replace some of what earlier ones register.
 	ConvexShape::sRegister();
@@ -1405,6 +1449,7 @@ static void jolt_ensure_init() {
 	OffsetCenterOfMassShape::sRegister();
 	ScaledShape::sRegister();
 	EmptyShape::sRegister();
+	SoftBodyShape::sRegister();
 	if (!PhysicsMaterial::sDefault) PhysicsMaterial::sDefault = new PhysicsMaterialSimple("Default", Color::sGrey);
 	physics_material_registry_init();
 }
@@ -1848,6 +1893,7 @@ static CScriptArray* jolt_world_get_constraints(jolt_physics_world* w, const Bod
 // Creation. An invalid id stands for the world, so that a body can be attached to a place.
 static Body* jolt_constraint_find_body(jolt_physics_world* w, const BodyID& id) {
 	if (id.IsInvalid()) return &Body::sFixedToWorld;
+	if (jolt_soft_body_refuse(w, id, "be attached to a constraint, but its vertices can be pinned and moved")) return nullptr;
 	Body* body = w->system.GetBodyLockInterfaceNoLock().TryGetBody(id);
 	if (body && body->IsInBroadPhase()) return body;
 	jolt_exception("a body given to a constraint is not in this world");
@@ -2330,6 +2376,7 @@ struct jolt_vehicle : public BodyFilter {
 		const auto& pairs = world->contact_listener.connected_pairs;
 		return id != own && (pairs.empty() || !pairs.count(body_pair_key(id.GetIndexAndSequenceNumber(), own.GetIndexAndSequenceNumber())));
 	}
+	bool ShouldCollideLocked(const Body& ground) const override { return !ground.IsSoftBody(); } // Jolt applies the forces of wheels to the whole body they stand on, which a soft one ignores.
 	void apply_input() { // Runs before each step, in one of the threads of the update.
 		float forward = throttle, brakes = brake;
 		if (transmission().mMode != ETransmissionMode::Auto) forward = max(forward, 0.0f);
@@ -2408,7 +2455,7 @@ static bool jolt_wheel_check(const jolt_wheel_settings& s, string& error) {
 }
 static jolt_vehicle* jolt_world_create_vehicle(jolt_physics_world* w, const BodyID& id, CScriptArray* wheels, const Vec3& forward, const Vec3& up) {
 	Body* body = id.IsInvalid() ? nullptr : w->system.GetBodyLockInterfaceNoLock().TryGetBody(id);
-	if (!body || !body->IsInBroadPhase() || !body->IsDynamic()) {
+	if (!body || !body->IsInBroadPhase() || !body->IsDynamic() || body->IsSoftBody()) {
 		jolt_exception("the body of a vehicle must be a dynamic body in this world");
 		return nullptr;
 	}
@@ -2693,6 +2740,634 @@ static void jolt_vehicle_set_wheel_friction(jolt_vehicle* v, uint32_t index, flo
 	v->frictions[index] = friction;
 	jolt_vehicle_activate(v);
 }
+// -- Soft bodies --
+// What a soft body is made of. Jolt's own settings are built from it when the first body is created, and shared by all bodies until something changes.
+static constexpr uint32_t MAX_SOFT_BODY_VERTICES = 65536, MAX_SOFT_BODY_PARTS = 262144, MAX_SOFT_BODY_ITERATIONS = 100;
+struct jolt_soft_body_settings {
+	atomic<int> refcount = 1;
+	vector<SoftBodySharedSettings::Vertex> vertices;
+	vector<SoftBodySharedSettings::Face> faces;
+	vector<SoftBodySharedSettings::Edge> edges;
+	vector<SoftBodySharedSettings::Volume> volumes;
+	vector<uint8_t> pinned;
+	set<array<uint32_t, 3>> known_faces;
+	Ref<nvgt_physics_material> material;
+	float edge_compliance = 0.0f, shear_compliance = 0.0f, bend_compliance = -1.0f;
+	float pressure = 0.0f, damping = 0.1f, friction = 0.2f, restitution = 0.0f, gravity_factor = 1.0f, vertex_radius = 0.0f;
+	uint32_t iterations = 5;
+	bool double_sided = true;
+	Ref<SoftBodySharedSettings> built;
+	float built_compliances[3] = {};
+	bool closed = false; // Whether the faces enclose a volume.
+	void AddRef() { refcount++; }
+	void Release() { if (--refcount <= 0) delete this; }
+	Vec3 position(uint32_t index) const { return Vec3(vertices[index].mPosition); }
+	void build();
+};
+void jolt_soft_body_settings::build() {
+	const float compliances[3] = {edge_compliance, shear_compliance, bend_compliance};
+	if (built && equal(compliances, compliances + 3, built_compliances)) return;
+	copy(compliances, compliances + 3, built_compliances);
+	built = new SoftBodySharedSettings();
+	built->mVertices.assign(vertices.begin(), vertices.end()); // Those that are pinned get no special treatment here. Jolt would leave out the constraints between them, which are missing if they are released later.
+	built->mFaces.assign(faces.begin(), faces.end());
+	map<pair<uint32_t, uint32_t>, uint32_t> uses;
+	for (const auto& f : faces) {
+		for (int i = 0; i < 3; i++) uses[minmax({f.mVertex[i], f.mVertex[(i + 1) % 3]})]++;
+	}
+	closed = !faces.empty() && all_of(uses.begin(), uses.end(), [](const auto& use) { return use.second == 2; });
+	if (closed) {
+		float volume = 0.0f;
+		const Vec3 origin = position(faces[0].mVertex[0]);
+		for (const auto& f : faces) volume += (position(f.mVertex[0]) - origin).Cross(position(f.mVertex[1]) - origin).Dot(position(f.mVertex[2]) - origin);
+		if (volume < 0.0f) { // Inside out, so that pressure would do nothing.
+			for (auto& f : built->mFaces) swap(f.mVertex[1], f.mVertex[2]);
+		}
+	}
+	if (material) built->mMaterials = {material.GetPtr()};
+	const auto compliance = [](float value) { return value < 0.0f ? FLT_MAX : value; };
+	const SoftBodySharedSettings::VertexAttributes attributes(compliance(edge_compliance), compliance(shear_compliance), compliance(bend_compliance));
+	built->CreateConstraints(&attributes, 1, bend_compliance < 0.0f ? SoftBodySharedSettings::EBendType::None : SoftBodySharedSettings::EBendType::Dihedral);
+	built->mEdgeConstraints.insert(built->mEdgeConstraints.end(), edges.begin(), edges.end());
+	built->mVolumeConstraints.assign(volumes.begin(), volumes.end());
+	built->CalculateEdgeLengths();
+	built->CalculateVolumeConstraintVolumes();
+	built->Optimize();
+}
+
+static bool jolt_soft_body_check_index(uint32_t index, size_t count) {
+	if (index < count) return true;
+	jolt_exception("vertex " + to_string(index) + " doesn't exist, the soft body has " + to_string(count) + " vertices");
+	return false;
+}
+static bool jolt_soft_body_check_vertices(const jolt_soft_body_settings* s, initializer_list<uint32_t> indices) {
+	for (const uint32_t* i = indices.begin(); i != indices.end(); i++) {
+		if (!jolt_soft_body_check_index(*i, s->vertices.size())) return false;
+		if (find(indices.begin(), i, *i) == i) continue;
+		jolt_exception("vertex " + to_string(*i) + " is given twice");
+		return false;
+	}
+	return true;
+}
+static bool jolt_soft_body_check_room(size_t count) {
+	if (count < MAX_SOFT_BODY_PARTS) return true;
+	jolt_exception("a soft body can have at most " + to_string(MAX_SOFT_BODY_PARTS) + " faces, edges or volumes");
+	return false;
+}
+static jolt_soft_body_settings* jolt_soft_body_settings_factory() { return new jolt_soft_body_settings(); }
+static uint32_t jolt_soft_body_settings_add_vertex(jolt_soft_body_settings* s, const Vec3& position, float mass, bool pinned) {
+	if (!jolt_is_in_range(position, MAX_SHAPE_COORDINATE)) jolt_exception("the position of a vertex is not a number or too far from the origin");
+	else if (!(mass >= 1.0e-6f && mass <= 1.0e6f)) jolt_exception("the mass of a vertex must be between 0.000001 and 1000000 kilograms");
+	else if (s->vertices.size() >= MAX_SOFT_BODY_VERTICES) jolt_exception("a soft body can have at most " + to_string(MAX_SOFT_BODY_VERTICES) + " vertices");
+	else {
+		s->vertices.emplace_back(Float3(position.GetX(), position.GetY(), position.GetZ()), Float3(0.0f, 0.0f, 0.0f), 1.0f / mass);
+		s->pinned.push_back(pinned);
+		s->built = nullptr;
+		return (uint32_t)s->vertices.size() - 1;
+	}
+	return 0;
+}
+static void jolt_soft_body_settings_add_face(jolt_soft_body_settings* s, uint32_t a, uint32_t b, uint32_t c) {
+	if (!jolt_soft_body_check_vertices(s, {a, b, c}) || !jolt_soft_body_check_room(s->faces.size())) return;
+	const Vec3 side1 = s->position(b) - s->position(a), side2 = s->position(c) - s->position(a);
+	if (!(side1.Cross(side2).Length() > 1.0e-6f * max(side1.LengthSq(), side2.LengthSq()))) {
+		jolt_exception("the vertices of a face must not be in the same place or in a line");
+		return;
+	}
+	array<uint32_t, 3> key = {a, b, c};
+	sort(key.begin(), key.end());
+	if (!s->known_faces.insert(key).second) {
+		jolt_exception("the soft body already has a face with these vertices");
+		return;
+	}
+	s->faces.emplace_back(a, b, c);
+	s->built = nullptr;
+}
+static void jolt_soft_body_settings_add_edge(jolt_soft_body_settings* s, uint32_t a, uint32_t b, float compliance) {
+	if (!jolt_constraint_check_setting(compliance, "the compliance of an edge") || !jolt_soft_body_check_vertices(s, {a, b}) || !jolt_soft_body_check_room(s->edges.size())) return;
+	if (!((s->position(a) - s->position(b)).LengthSq() > 1.0e-10f)) {
+		jolt_exception("the vertices of an edge must not be in the same place");
+		return;
+	}
+	s->edges.emplace_back(a, b, compliance);
+	s->built = nullptr;
+}
+static void jolt_soft_body_settings_add_volume(jolt_soft_body_settings* s, uint32_t a, uint32_t b, uint32_t c, uint32_t d, float compliance) {
+	if (!jolt_constraint_check_setting(compliance, "the compliance of a volume") || !jolt_soft_body_check_vertices(s, {a, b, c, d}) || !jolt_soft_body_check_room(s->volumes.size())) return;
+	const Vec3 side1 = s->position(b) - s->position(a), side2 = s->position(c) - s->position(a), side3 = s->position(d) - s->position(a);
+	const float longest = max(side1.Length(), max(side2.Length(), side3.Length()));
+	if (!(fabs(side1.Cross(side2).Dot(side3)) > 1.0e-6f * longest * longest * longest)) {
+		jolt_exception("the vertices of a volume must not all lie in a plane");
+		return;
+	}
+	s->volumes.emplace_back(a, b, c, d, compliance);
+	s->built = nullptr;
+}
+static uint32_t jolt_soft_body_settings_get_num_vertices(const jolt_soft_body_settings* s) { return (uint32_t)s->vertices.size(); }
+static uint32_t jolt_soft_body_settings_get_num_faces(const jolt_soft_body_settings* s) { return (uint32_t)s->faces.size(); }
+static uint32_t jolt_soft_body_settings_get_num_edges(const jolt_soft_body_settings* s) { return (uint32_t)s->edges.size(); }
+static uint32_t jolt_soft_body_settings_get_num_volumes(const jolt_soft_body_settings* s) { return (uint32_t)s->volumes.size(); }
+static Vec3* jolt_soft_body_settings_get_vertex_position(const jolt_soft_body_settings* s, uint32_t index) { return jolt_soft_body_check_index(index, s->vertices.size()) ? new_vec3(s->position(index)) : nullptr; }
+static float jolt_soft_body_settings_get_vertex_mass(const jolt_soft_body_settings* s, uint32_t index) { return jolt_soft_body_check_index(index, s->vertices.size()) ? 1.0f / s->vertices[index].mInvMass : 0.0f; }
+static bool jolt_soft_body_settings_is_vertex_pinned(const jolt_soft_body_settings* s, uint32_t index) { return jolt_soft_body_check_index(index, s->vertices.size()) && s->pinned[index]; }
+static void jolt_soft_body_settings_pin_vertex(jolt_soft_body_settings* s, uint32_t index, bool pinned) { if (jolt_soft_body_check_index(index, s->vertices.size())) s->pinned[index] = pinned; }
+static nvgt_physics_material* jolt_soft_body_settings_get_material(const jolt_soft_body_settings* s) {
+	if (s->material) s->material->AddRef();
+	return s->material;
+}
+static void jolt_soft_body_settings_set_material(jolt_soft_body_settings* s, nvgt_physics_material* material) {
+	s->material = material;
+	s->built = nullptr;
+	if (!material) return;
+	s->friction = material->friction;
+	s->restitution = material->restitution;
+}
+
+// Ready-made shapes
+static bool jolt_soft_body_check_total_mass(float mass, uint32_t num_vertices) {
+	if (mass / num_vertices >= 1.0e-6f && mass / num_vertices <= 1.0e6f) return true;
+	jolt_exception("the mass of a soft body must be a positive number that is not too small or large for its vertices");
+	return false;
+}
+static jolt_soft_body_settings* jolt_soft_body_cloth_create(uint32_t columns, uint32_t rows, float spacing, float mass) {
+	if (columns < 2 || rows < 2 || (uint64_t)columns * rows > MAX_SOFT_BODY_VERTICES) {
+		jolt_exception("a cloth needs at least 2 columns and rows, and can have at most " + to_string(MAX_SOFT_BODY_VERTICES) + " vertices");
+		return nullptr;
+	}
+	if (!(spacing >= 0.001f && spacing * max(columns, rows) <= MAX_SHAPE_COORDINATE)) {
+		jolt_exception("the spacing of a cloth is not valid");
+		return nullptr;
+	}
+	if (!jolt_soft_body_check_total_mass(mass, columns * rows)) return nullptr;
+	jolt_soft_body_settings* s = new jolt_soft_body_settings();
+	s->iterations = 20; // With Jolt's 5, most things that are heavier than the cloth push its vertices apart and fall through.
+	for (uint32_t y = 0; y < rows; y++) {
+		for (uint32_t x = 0; x < columns; x++) jolt_soft_body_settings_add_vertex(s, Vec3((x - (columns - 1) * 0.5f) * spacing, (y - (rows - 1) * 0.5f) * spacing, 0.0f), mass / (columns * rows), false);
+	}
+	for (uint32_t y = 0; y < rows - 1; y++) {
+		for (uint32_t x = 0; x < columns - 1; x++) {
+			const uint32_t corner = y * columns + x;
+			jolt_soft_body_settings_add_face(s, corner, corner + 1, corner + columns + 1);
+			jolt_soft_body_settings_add_face(s, corner, corner + columns + 1, corner + columns);
+		}
+	}
+	return s;
+}
+static jolt_soft_body_settings* jolt_soft_body_ball_create(float radius, uint32_t detail, float mass) { // An icosahedron whose faces are divided into four as often as detail says.
+	if (!(radius >= 0.001f && radius <= MAX_SHAPE_COORDINATE)) {
+		jolt_exception("the radius of a ball is not valid");
+		return nullptr;
+	}
+	if (detail > 5) {
+		jolt_exception("the detail of a ball must be between 0 and 5");
+		return nullptr;
+	}
+	const uint32_t num_vertices = 10 * (1 << 2 * detail) + 2;
+	if (!jolt_soft_body_check_total_mass(mass, num_vertices)) return nullptr;
+	const float g = 1.618034f;
+	vector<Float3> points = {{-1, g, 0}, {1, g, 0}, {-1, -g, 0}, {1, -g, 0}, {0, -1, g}, {0, 1, g}, {0, -1, -g}, {0, 1, -g}, {g, 0, -1}, {g, 0, 1}, {-g, 0, -1}, {-g, 0, 1}};
+	vector<array<uint32_t, 3>> faces = {{0, 11, 5}, {0, 5, 1}, {0, 1, 7}, {0, 7, 10}, {0, 10, 11}, {1, 5, 9}, {5, 11, 4}, {11, 10, 2}, {10, 7, 6}, {7, 1, 8}, {3, 9, 4}, {3, 4, 2}, {3, 2, 6}, {3, 6, 8}, {3, 8, 9}, {4, 9, 5}, {2, 4, 11}, {6, 2, 10}, {8, 6, 7}, {9, 8, 1}};
+	for (uint32_t i = 0; i < detail; i++) {
+		map<pair<uint32_t, uint32_t>, uint32_t> middles;
+		const auto middle = [&](uint32_t a, uint32_t b) {
+			const auto [it, added] = middles.try_emplace(minmax({a, b}), (uint32_t)points.size());
+			if (added) {
+				Float3 p;
+				(Vec3(points[a]).Normalized() + Vec3(points[b]).Normalized()).StoreFloat3(&p);
+				points.push_back(p);
+			}
+			return it->second;
+		};
+		vector<array<uint32_t, 3>> divided;
+		for (const auto& f : faces) {
+			const uint32_t a = middle(f[0], f[1]), b = middle(f[1], f[2]), c = middle(f[2], f[0]);
+			divided.insert(divided.end(), {{f[0], a, c}, {f[1], b, a}, {f[2], c, b}, {a, b, c}});
+		}
+		faces = std::move(divided);
+	}
+	jolt_soft_body_settings* s = new jolt_soft_body_settings();
+	const Quat turn = Quat::sEulerAngles(Vec3(0.1f, 0.2f, 0.3f)); // Jolt casts a ray along the y axis to find out whether a point is inside, which must not run along an edge for points in the middle.
+	for (const Float3& p : points) jolt_soft_body_settings_add_vertex(s, turn * Vec3(p).Normalized() * radius, mass / num_vertices, false);
+	for (const auto& f : faces) jolt_soft_body_settings_add_face(s, f[0], f[1], f[2]);
+	s->pressure = 100.0f * mass * radius; // Divided by the volume this is about 24 * mass / radius^2, so that the ball rests on an eighth of its cross section, whatever its size.
+	s->edge_compliance = s->shear_compliance = 0.002f * radius / mass; // Lets the pressure stretch it by a few percent. If it can't be stretched at all, it keeps its form without any pressure.
+	s->iterations = detail < 4 ? 10 : detail == 4 ? 20 : 40; // Otherwise the pressure stretches small faces too far.
+	return s;
+}
+static jolt_soft_body_settings* jolt_soft_body_rope_create(float length, uint32_t num_vertices, float mass) {
+	if (num_vertices < 2 || num_vertices > 1000) {
+		jolt_exception("a rope must have between 2 and 1000 vertices");
+		return nullptr;
+	}
+	if (!(length / num_vertices >= 0.001f && length <= MAX_SHAPE_COORDINATE)) {
+		jolt_exception("the length of a rope is not valid");
+		return nullptr;
+	}
+	if (!jolt_soft_body_check_total_mass(mass, num_vertices)) return nullptr;
+	jolt_soft_body_settings* s = new jolt_soft_body_settings();
+	for (uint32_t i = 0; i < num_vertices; i++) {
+		jolt_soft_body_settings_add_vertex(s, Vec3(0.0f, 0.0f, -length * i / (num_vertices - 1)), mass / num_vertices, false);
+		if (i) jolt_soft_body_settings_add_edge(s, i - 1, i, 0.0f);
+	}
+	s->iterations = min(max(num_vertices, 10u), 50u); // The weight reaches the next vertex in each, so with few of them a rope would stretch.
+	return s;
+}
+
+// The handle a script has for a soft body. As with jolt_vehicle, it does nothing anymore once the body was destroyed.
+struct jolt_soft_body {
+	struct contact { // Of a vertex, or of all those that touch the same body.
+		BodyID body;
+		Float3 normal {0.0f, 0.0f, 0.0f}; // Points from the other body to the soft one.
+		float depth = 0.0f;
+	};
+	atomic<int> refcount = 1;
+	jolt_physics_world* world = nullptr; // Null once the body was destroyed, not a reference.
+	Body* body = nullptr;
+	bool closed = false, was_active = false, called = false;
+	vector<Float3> rest; // The undeformed shape, in the same space as the vertices of Jolt.
+	vector<contact> contacts; // For each vertex.
+	map<uint32_t, contact> found, touching; // By body, the first of the update that is running, the second of the last one.
+	vector<uint32_t> moving; // Pinned vertices that must stop after the next update.
+	physics_transform last_transform;
+	void AddRef() { refcount++; }
+	void Release() { if (--refcount <= 0) delete this; }
+	BodyID id() const { return body->GetID(); }
+	SoftBodyMotionProperties* motion() const { return static_cast<SoftBodyMotionProperties*>(body->GetMotionProperties()); }
+	Array<SoftBodyVertex>& vertices() const { return motion()->GetVertices(); }
+	bool check(uint32_t index) const { return body && jolt_soft_body_check_index(index, rest.size()); } // Without a body the functions return 0 rather than throwing.
+	void activate() { jolt_world_activate_body(world, id()); }
+	Vec3 rest_offset() const { // How far the shape moved, which is what its pinned vertices did if it has any.
+		Vec3 pinned = Vec3::sZero(), all = Vec3::sZero();
+		uint32_t num_pinned = 0;
+		for (uint32_t i = 0; i < rest.size(); i++) {
+			const SoftBodyVertex& v = vertices()[i];
+			const Vec3 offset = v.mPosition - Vec3(rest[i]);
+			all += offset;
+			if (v.mInvMass > 0.0f) continue;
+			pinned += offset;
+			num_pinned++;
+		}
+		return num_pinned ? pinned / (float)num_pinned : all / (float)rest.size();
+	}
+	void update_bounds() { // Jolt only does this in an update, before which queries would not find a vertex that was moved.
+		{
+			BodyLockWrite lock(world->system.GetBodyLockInterface(), id());
+			AABox bounds;
+			for (const SoftBodyVertex& v : vertices()) bounds.Encapsulate(v.mPosition);
+			const_cast<AABox&>(motion()->GetLocalBounds()) = bounds;
+		}
+		BodyInterface& bi = world->system.GetBodyInterface();
+		bi.SetPosition(id(), bi.GetPosition(id()), EActivation::DontActivate);
+	}
+	bool recover() { // Extreme settings can make the vertices fly apart until their positions are not numbers anymore, which must not reach the rest of the world or the script.
+		bool valid = jolt_is_finite(body->GetPosition());
+		for (const SoftBodyVertex& v : vertices()) valid = valid && jolt_is_finite(v.mPosition) && jolt_is_finite(v.mVelocity);
+		if (valid) {
+			last_transform = physics_transform(body->GetPosition(), body->GetRotation());
+			return false;
+		}
+		{
+			BodyLockWrite lock(world->system.GetBodyLockInterface(), id());
+			for (uint32_t i = 0; i < rest.size(); i++) {
+				SoftBodyVertex& v = vertices()[i];
+				v.mPosition = v.mPreviousPosition = Vec3(rest[i]);
+				v.mVelocity = Vec3::sZero();
+			}
+		}
+		BodyInterface& bi = world->system.GetBodyInterface();
+		bi.SetLinearAndAngularVelocity(id(), Vec3::sZero(), Vec3::sZero());
+		bi.SetPositionAndRotation(id(), last_transform.GetPosition(), last_transform.GetRotation(), EActivation::DontActivate);
+		update_bounds();
+		return true;
+	}
+};
+static jolt_soft_body* jolt_soft_body_find(jolt_physics_world* w, const BodyID& id) {
+	const auto it = w->soft_bodies.find(id.GetIndexAndSequenceNumber());
+	return it != w->soft_bodies.end() ? it->second : nullptr;
+}
+static bool jolt_soft_body_is_open(jolt_physics_world* w, const BodyID& id) {
+	const jolt_soft_body* s = jolt_soft_body_find(w, id);
+	return s && !s->closed;
+}
+// Jolt calls this from the threads of the update, but never twice at once for the same soft body, once per step if something touches it.
+void jolt_soft_contact_listener::OnSoftBodyContactAdded(const Body& body, const SoftBodyManifold& manifold) {
+	jolt_soft_body* s = jolt_soft_body_find(world, body.GetID());
+	if (!s) return;
+	s->called = true;
+	const Array<SoftBodyVertex>& vertices = manifold.GetVertices();
+	for (uint32_t i = 0; i < vertices.size(); i++) {
+		jolt_soft_body::contact& c = s->contacts[i];
+		c = {};
+		if (!manifold.HasContact(vertices[i])) continue;
+		c.body = manifold.GetContactBodyID(vertices[i]);
+		(body.GetRotation() * -manifold.GetContactNormal(vertices[i])).StoreFloat3(&c.normal);
+		c.depth = max(vertices[i].mLargestPenetration, 0.0f);
+		const auto [it, added] = s->found.try_emplace(c.body.GetIndexAndSequenceNumber(), c);
+		if (!added && c.depth > it->second.depth) it->second = c;
+	}
+	for (uint32_t i = 0; i < manifold.GetNumSensorContacts(); i++) {
+		jolt_soft_body::contact c;
+		c.body = manifold.GetSensorContactBodyID(i);
+		s->found.try_emplace(c.body.GetIndexAndSequenceNumber(), c);
+	}
+}
+static void jolt_soft_body_queue_event(jolt_soft_body* s, jolt_contact_event::Type type, const jolt_soft_body::contact& c) {
+	lock_guard<mutex> lk(s->world->contact_listener.events_mutex);
+	s->world->contact_listener.pending.push_back({type, s->id(), c.body, 0.0f - c.normal.x, 0.0f - c.normal.y, 0.0f - c.normal.z, c.depth});
+}
+static void jolt_soft_bodies_pre_simulation(jolt_physics_world* w) {
+	for (auto& [id, s] : w->soft_bodies) {
+		s->was_active = s->body->IsActive();
+		s->called = false;
+		s->found.clear();
+	}
+}
+static void jolt_soft_bodies_post_simulation(jolt_physics_world* w) {
+	for (auto& [id, s] : w->soft_bodies) {
+		if (!s->was_active && !s->called && !s->body->IsActive()) continue; // It slept, so what it touched it still does.
+		for (const uint32_t i : s->moving) {
+			SoftBodyVertex& v = s->vertices()[i];
+			if (!(v.mInvMass > 0.0f)) v.mVelocity = Vec3::sZero();
+		}
+		s->moving.clear();
+		if (s->recover()) s->found.clear();
+		if (s->found.empty()) fill(s->contacts.begin(), s->contacts.end(), jolt_soft_body::contact());
+		for (const auto& [other, c] : s->found) jolt_soft_body_queue_event(s, s->touching.count(other) ? jolt_contact_event::Persisted : jolt_contact_event::Added, c);
+		for (const auto& [other, c] : s->touching) {
+			if (!s->found.count(other)) jolt_soft_body_queue_event(s, jolt_contact_event::Removed, c);
+		}
+		s->touching.swap(s->found);
+	}
+}
+static void jolt_soft_body_detach(jolt_soft_body* s) {
+	s->world = nullptr;
+	s->body = nullptr;
+	s->rest.clear();
+	s->contacts.clear();
+	s->touching.clear();
+	s->moving.clear();
+	s->Release();
+}
+void jolt_physics_world::detach_soft_bodies() {
+	for (auto& [id, s] : soft_bodies) jolt_soft_body_detach(s);
+	soft_bodies.clear();
+}
+static void jolt_soft_bodies_remove_body(jolt_physics_world* w, const BodyID& id, bool destroyed) {
+	for (auto& [other, s] : w->soft_bodies) {
+		if (s->touching.count(id.GetIndexAndSequenceNumber())) s->activate(); // It may have to fall now, and the end of the contact is reported by the next update.
+	}
+	jolt_soft_body* s = jolt_soft_body_find(w, id);
+	if (!s) return;
+	for (const auto& [other, c] : s->touching) jolt_soft_body_queue_event(s, jolt_contact_event::Removed, c);
+	s->touching.clear();
+	fill(s->contacts.begin(), s->contacts.end(), jolt_soft_body::contact());
+	if (!destroyed) return;
+	w->soft_bodies.erase(id.GetIndexAndSequenceNumber());
+	jolt_soft_body_detach(s);
+}
+static bool jolt_soft_body_were_in_contact(jolt_physics_world* w, const BodyID& a, const BodyID& b) {
+	const jolt_soft_body *first = jolt_soft_body_find(w, a), *second = jolt_soft_body_find(w, b);
+	return first && first->touching.count(b.GetIndexAndSequenceNumber()) || second && second->touching.count(a.GetIndexAndSequenceNumber());
+}
+// The velocity of a soft body is only the average of those of its vertices, and changing it has no effect in Jolt. Returns false for other bodies.
+static bool jolt_soft_body_change_velocity(jolt_physics_world* w, const BodyID& id, Vec3Arg value, bool add, bool impulse, const Vec3* point) {
+	jolt_soft_body* s = jolt_soft_body_find(w, id);
+	if (!s) return false;
+	if (!jolt_is_finite(value) || point && !jolt_is_finite(*point)) {
+		jolt_exception("the velocity or impulse is not valid");
+		return true;
+	}
+	{
+		BodyLockWrite lock(w->system.GetBodyLockInterface(), id);
+		const Mat44 transform = s->body->GetCenterOfMassTransform();
+		const Vec3 local = transform.Multiply3x3Transposed(value), local_point = point ? transform.InversedRotationTranslation() * *point : Vec3::sZero();
+		float mass = 0.0f, nearest_distance = FLT_MAX;
+		SoftBodyVertex* nearest = nullptr;
+		for (SoftBodyVertex& v : s->vertices()) {
+			if (!(v.mInvMass > 0.0f)) continue;
+			mass += 1.0f / v.mInvMass;
+			const float distance = (v.mPosition - local_point).LengthSq();
+			if (distance >= nearest_distance) continue;
+			nearest_distance = distance;
+			nearest = &v;
+		}
+		if (!nearest) return true;
+		const float limit = s->motion()->GetMaxLinearVelocity();
+		Vec3 sum = Vec3::sZero();
+		for (SoftBodyVertex& v : s->vertices()) {
+			if (v.mInvMass > 0.0f && (!point || &v == nearest)) {
+				v.mVelocity = (add ? v.mVelocity : Vec3::sZero()) + local * (!impulse ? 1.0f : point ? v.mInvMass : 1.0f / mass);
+				const float speed = v.mVelocity.Length();
+				if (speed > limit) v.mVelocity *= limit / speed;
+			}
+			sum += v.mVelocity;
+		}
+		s->motion()->SetLinearVelocityClamped(transform.Multiply3x3(sum / (float)s->rest.size()));
+	}
+	s->activate();
+	return true;
+}
+// For the functions that can't work on a soft body. Returns true after setting an exception.
+static bool jolt_soft_body_refuse(jolt_physics_world* w, const BodyID& id, const char* what) {
+	if (!jolt_soft_body_find(w, id)) return false;
+	jolt_exception(string("a soft body can't ") + what);
+	return true;
+}
+// The nearest point of a soft body without faces, such as a rope.
+static Vec3 jolt_soft_body_closest_point(const jolt_soft_body* s, Vec3Arg point) {
+	Vec3 closest = s->vertices()[0].mPosition;
+	const auto consider = [&](Vec3Arg candidate) { if ((candidate - point).LengthSq() < (closest - point).LengthSq()) closest = candidate; };
+	for (const SoftBodyVertex& v : s->vertices()) consider(v.mPosition);
+	for (const SoftBodySharedSettings::Edge& e : s->motion()->GetSettings()->mEdgeConstraints) {
+		const Vec3 a = s->vertices()[e.mVertex[0]].mPosition, side = s->vertices()[e.mVertex[1]].mPosition - a;
+		const float length = side.LengthSq();
+		if (length > 0.0f) consider(a + side * min(max((point - a).Dot(side) / length, 0.0f), 1.0f));
+	}
+	return closest;
+}
+
+static bool jolt_soft_body_check_pressure(float pressure, bool closed) {
+	if (!jolt_constraint_check_setting(pressure, "the pressure of a soft body")) return false;
+	if (pressure == 0.0f || closed) return true;
+	jolt_exception("only a soft body whose faces enclose a volume without holes can have pressure");
+	return false;
+}
+static bool jolt_soft_body_check_iterations(uint32_t iterations) {
+	if (iterations >= 1 && iterations <= MAX_SOFT_BODY_ITERATIONS) return true;
+	jolt_exception("the iterations of a soft body must be between 1 and " + to_string(MAX_SOFT_BODY_ITERATIONS));
+	return false;
+}
+static jolt_soft_body* jolt_world_create_soft_body(jolt_physics_world* w, jolt_soft_body_settings* settings, const Vec3& position, const Quat& rotation, uint16_t layer, int activation) {
+	if (!settings || settings->vertices.empty()) {
+		jolt_exception("a soft body needs settings with vertices");
+		return nullptr;
+	}
+	if (!jolt_is_finite(position) || !isfinite(rotation.LengthSq()) || rotation.LengthSq() < 1.0e-6f) {
+		jolt_exception("the position or rotation of the soft body is not valid");
+		return nullptr;
+	}
+	if (!isfinite(settings->edge_compliance) || !isfinite(settings->shear_compliance) || !isfinite(settings->bend_compliance)) {
+		jolt_exception("a compliance of the soft body is not a valid number");
+		return nullptr;
+	}
+	if (!isfinite(settings->gravity_factor)) {
+		jolt_exception("the gravity_factor of the soft body is not a valid number");
+		return nullptr;
+	}
+	if (!jolt_constraint_check_setting(settings->damping, "the damping of a soft body") || !jolt_constraint_check_setting(settings->friction, "the friction of a soft body") || !jolt_constraint_check_setting(settings->restitution, "the restitution of a soft body") || !jolt_constraint_check_setting(settings->vertex_radius, "the vertex_radius of a soft body") || !jolt_soft_body_check_iterations(settings->iterations)) return nullptr;
+	settings->build();
+	if (!jolt_soft_body_check_pressure(settings->pressure, settings->closed)) return nullptr;
+	const Quat unit_rotation = rotation.Normalized();
+	SoftBodyCreationSettings creation(settings->built, position, unit_rotation, (ObjectLayer)layer);
+	creation.mNumIterations = settings->iterations;
+	creation.mLinearDamping = settings->damping;
+	creation.mFriction = settings->friction;
+	creation.mRestitution = settings->restitution;
+	creation.mPressure = settings->pressure;
+	creation.mGravityFactor = settings->gravity_factor;
+	creation.mVertexRadius = settings->vertex_radius;
+	creation.mFacesDoubleSided = settings->double_sided;
+	Body* body = w->system.GetBodyInterface().CreateSoftBody(creation);
+	if (!body) {
+		set_last_error(LAST_ERROR_INVALID_STATE, "the soft body can't be created: the world already holds as many bodies as it can");
+		return nullptr;
+	}
+	jolt_soft_body* s = new jolt_soft_body();
+	s->world = w;
+	s->body = body;
+	s->closed = settings->closed;
+	s->last_transform = physics_transform(body->GetPosition(), body->GetRotation());
+	s->contacts.resize(settings->vertices.size());
+	s->rest.resize(settings->vertices.size());
+	for (uint32_t i = 0; i < s->rest.size(); i++) {
+		SoftBodyVertex& v = s->vertices()[i];
+		v.mPosition.StoreFloat3(&s->rest[i]);
+		if (settings->pinned[i]) v.mInvMass = 0.0f;
+	}
+	s->motion()->CalculateMassAndInertia();
+	w->soft_bodies[body->GetID().GetIndexAndSequenceNumber()] = s;
+	w->system.GetBodyInterface().AddBody(body->GetID(), (EActivation)activation);
+	s->AddRef();
+	return s;
+}
+static jolt_soft_body* jolt_world_get_soft_body(jolt_physics_world* w, const BodyID& id) {
+	jolt_soft_body* s = jolt_soft_body_find(w, id);
+	if (s) s->AddRef();
+	return s;
+}
+static uint32_t jolt_world_get_num_soft_bodies(jolt_physics_world* w) { return (uint32_t)w->soft_bodies.size(); }
+
+static bool jolt_soft_body_get_is_valid(const jolt_soft_body* s) { return s->body != nullptr; }
+static jolt_physics_world* jolt_soft_body_get_world(const jolt_soft_body* s) {
+	if (s->world) s->world->AddRef();
+	return s->world;
+}
+static BodyID jolt_soft_body_get_body(const jolt_soft_body* s) { return s->body ? s->id() : BodyID(); }
+static uint32_t jolt_soft_body_get_num_vertices(const jolt_soft_body* s) { return (uint32_t)s->rest.size(); }
+static float jolt_soft_body_get_volume(const jolt_soft_body* s) { return s->body && s->closed ? max(s->motion()->GetVolume(), 0.0f) : 0.0f; }
+static float jolt_soft_body_get_pressure(const jolt_soft_body* s) { return s->body ? s->motion()->GetPressure() : 0.0f; }
+static void jolt_soft_body_set_pressure(jolt_soft_body* s, float pressure) {
+	if (!s->body || !jolt_soft_body_check_pressure(pressure, s->closed) || pressure == s->motion()->GetPressure()) return;
+	s->motion()->SetPressure(pressure);
+	s->activate();
+}
+static float jolt_soft_body_get_damping(const jolt_soft_body* s) { return s->body ? s->motion()->GetLinearDamping() : 0.0f; }
+static void jolt_soft_body_set_damping(jolt_soft_body* s, float damping) { if (jolt_constraint_check_setting(damping, "the damping of a soft body") && s->body) s->motion()->SetLinearDamping(damping); }
+static float jolt_soft_body_get_vertex_radius(const jolt_soft_body* s) { return s->body ? s->motion()->GetVertexRadius() : 0.0f; }
+static void jolt_soft_body_set_vertex_radius(jolt_soft_body* s, float radius) {
+	if (!jolt_constraint_check_setting(radius, "the vertex_radius of a soft body") || !s->body || radius == s->motion()->GetVertexRadius()) return;
+	s->motion()->SetVertexRadius(radius);
+	s->activate();
+}
+static uint32_t jolt_soft_body_get_iterations(const jolt_soft_body* s) { return s->body ? s->motion()->GetNumIterations() : 0; }
+static void jolt_soft_body_set_iterations(jolt_soft_body* s, uint32_t iterations) { if (jolt_soft_body_check_iterations(iterations) && s->body) s->motion()->SetNumIterations(iterations); }
+
+static Vec3* jolt_soft_body_get_vertex_position(const jolt_soft_body* s, uint32_t index) { return new_vec3(s->check(index) ? s->body->GetCenterOfMassTransform() * s->vertices()[index].mPosition : Vec3::sZero()); }
+static void jolt_soft_body_set_vertex_position(jolt_soft_body* s, uint32_t index, const Vec3& position) {
+	if (!jolt_is_in_range(position, 1.0e6f)) {
+		jolt_exception("the position of a vertex is not a number or too far away");
+		return;
+	}
+	if (!s->check(index)) return;
+	{
+		BodyLockWrite lock(s->world->system.GetBodyLockInterface(), s->id());
+		SoftBodyVertex& v = s->vertices()[index];
+		v.mPosition = v.mPreviousPosition = s->body->GetInverseCenterOfMassTransform() * position;
+	}
+	s->update_bounds();
+	s->activate();
+}
+static Vec3* jolt_soft_body_get_vertex_velocity(const jolt_soft_body* s, uint32_t index) { return new_vec3(s->check(index) ? s->body->GetRotation() * s->vertices()[index].mVelocity : Vec3::sZero()); }
+static void jolt_soft_body_write_velocity(jolt_soft_body* s, uint32_t index, Vec3Arg velocity) {
+	const float speed = velocity.Length(), limit = s->motion()->GetMaxLinearVelocity();
+	{
+		BodyLockWrite lock(s->world->system.GetBodyLockInterface(), s->id());
+		s->vertices()[index].mVelocity = s->body->GetRotation().Conjugated() * (speed > limit ? velocity * (limit / speed) : velocity);
+	}
+	s->moving.erase(remove(s->moving.begin(), s->moving.end(), index), s->moving.end());
+	s->activate();
+}
+static void jolt_soft_body_set_vertex_velocity(jolt_soft_body* s, uint32_t index, const Vec3& velocity) {
+	if (!jolt_is_in_range(velocity, 1.0e6f)) jolt_exception("the velocity of a vertex is not valid");
+	else if (s->check(index)) jolt_soft_body_write_velocity(s, index, velocity);
+}
+static void jolt_soft_body_move_vertex(jolt_soft_body* s, uint32_t index, const Vec3& position, float delta_time) {
+	if (!jolt_is_in_range(position, 1.0e6f)) jolt_exception("the position of a vertex is not a number or too far away");
+	else if (!(delta_time >= 1.0e-6f) || !isfinite(delta_time)) jolt_exception("delta_time must be a positive number");
+	else if (s->check(index)) {
+		if (s->vertices()[index].mInvMass > 0.0f) {
+			jolt_exception("only a pinned vertex can be moved, but vertex " + to_string(index) + " is free");
+			return;
+		}
+		jolt_soft_body_write_velocity(s, index, (position - s->body->GetCenterOfMassTransform() * s->vertices()[index].mPosition) / delta_time);
+		s->moving.push_back(index);
+	}
+}
+static bool jolt_soft_body_is_vertex_pinned(const jolt_soft_body* s, uint32_t index) { return s->check(index) && !(s->vertices()[index].mInvMass > 0.0f); }
+static void jolt_soft_body_change_pin(jolt_soft_body* s, uint32_t index, bool pinned) {
+	if (!s->check(index) || jolt_soft_body_is_vertex_pinned(s, index) == pinned) return;
+	{
+		BodyLockWrite lock(s->world->system.GetBodyLockInterface(), s->id());
+		SoftBodyVertex& v = s->vertices()[index];
+		v.mInvMass = pinned ? 0.0f : s->motion()->GetSettings()->mVertices[index].mInvMass;
+		if (pinned) v.mVelocity = Vec3::sZero();
+		s->motion()->CalculateMassAndInertia();
+	}
+	s->activate();
+}
+static void jolt_soft_body_pin_vertex(jolt_soft_body* s, uint32_t index) { jolt_soft_body_change_pin(s, index, true); }
+static void jolt_soft_body_release_vertex(jolt_soft_body* s, uint32_t index) { jolt_soft_body_change_pin(s, index, false); }
+static int jolt_soft_body_get_closest_vertex(const jolt_soft_body* s, const Vec3& point) {
+	if (!s->body) return -1;
+	const Vec3 local = s->body->GetInverseCenterOfMassTransform() * point;
+	int closest = -1;
+	float closest_distance = INFINITY;
+	for (uint32_t i = 0; i < s->rest.size(); i++) {
+		const float distance = (s->vertices()[i].mPosition - local).LengthSq();
+		if (!(distance < closest_distance)) continue;
+		closest_distance = distance;
+		closest = (int)i;
+	}
+	return closest;
+}
+static Vec3* jolt_soft_body_get_vertex_displacement(const jolt_soft_body* s, uint32_t index) { return new_vec3(s->check(index) ? s->body->GetRotation() * (s->vertices()[index].mPosition - Vec3(s->rest[index]) - s->rest_offset()) : Vec3::sZero()); }
+static BodyID jolt_soft_body_get_vertex_contact_body(const jolt_soft_body* s, uint32_t index) { return s->check(index) ? s->contacts[index].body : BodyID(); }
+static Vec3* jolt_soft_body_get_vertex_contact_normal(const jolt_soft_body* s, uint32_t index) { return new_vec3(s->check(index) ? Vec3(s->contacts[index].normal) : Vec3::sZero()); }
+static float jolt_soft_body_get_contact_depth(const jolt_soft_body* s, const BodyID& other) {
+	if (!s->body || other.IsInvalid() || !s->touching.count(other.GetIndexAndSequenceNumber())) return 0.0f;
+	const Vec3 offset = s->rest_offset();
+	float depth = 0.0f;
+	for (uint32_t i = 0; i < s->rest.size(); i++) {
+		if (s->contacts[i].body == other) depth = max(depth, (s->body->GetRotation() * (s->vertices()[i].mPosition - Vec3(s->rest[i]) - offset)).Dot(Vec3(s->contacts[i].normal)));
+	}
+	return depth;
+}
+static CScriptArray* jolt_soft_body_get_touching_bodies(const jolt_soft_body* s) {
+	vector<BodyID> ids;
+	for (const auto& [other, c] : s->touching) ids.push_back(c.body);
+	return body_id_array(ids);
+}
+
 static jolt_constraint* jolt_constraint_upcast(jolt_constraint* c) { if (c) c->AddRef(); return c; }
 
 // -- Registration --
@@ -3478,6 +4153,76 @@ static void RegisterJoltVehicle(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod("physics_world", "uint get_num_vehicles() const property", asFUNCTION(jolt_world_get_num_vehicles), asCALL_CDECL_OBJFIRST);
 }
 
+static void RegisterJoltSoftBody(asIScriptEngine* engine) {
+	engine->RegisterObjectType("physics_soft_body_settings", 0, asOBJ_REF);
+	engine->RegisterObjectBehaviour("physics_soft_body_settings", asBEHAVE_FACTORY, "physics_soft_body_settings@ f()", asFUNCTION(jolt_soft_body_settings_factory), asCALL_CDECL);
+	engine->RegisterObjectBehaviour("physics_soft_body_settings", asBEHAVE_ADDREF, "void f()", asMETHOD(jolt_soft_body_settings, AddRef), asCALL_THISCALL);
+	engine->RegisterObjectBehaviour("physics_soft_body_settings", asBEHAVE_RELEASE, "void f()", asMETHOD(jolt_soft_body_settings, Release), asCALL_THISCALL);
+	engine->RegisterObjectMethod("physics_soft_body_settings", "uint add_vertex(const vector&in position, float mass = 0.1f, bool pinned = false)", asFUNCTION(jolt_soft_body_settings_add_vertex), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body_settings", "void add_face(uint vertex1, uint vertex2, uint vertex3)", asFUNCTION(jolt_soft_body_settings_add_face), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body_settings", "void add_edge(uint vertex1, uint vertex2, float compliance = 0.0f)", asFUNCTION(jolt_soft_body_settings_add_edge), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body_settings", "void add_volume(uint vertex1, uint vertex2, uint vertex3, uint vertex4, float compliance = 0.0f)", asFUNCTION(jolt_soft_body_settings_add_volume), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body_settings", "uint get_num_vertices() const property", asFUNCTION(jolt_soft_body_settings_get_num_vertices), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body_settings", "uint get_num_faces() const property", asFUNCTION(jolt_soft_body_settings_get_num_faces), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body_settings", "uint get_num_edges() const property", asFUNCTION(jolt_soft_body_settings_get_num_edges), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body_settings", "uint get_num_volumes() const property", asFUNCTION(jolt_soft_body_settings_get_num_volumes), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body_settings", "vector@ get_vertex_position(uint vertex) const", asFUNCTION(jolt_soft_body_settings_get_vertex_position), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body_settings", "float get_vertex_mass(uint vertex) const", asFUNCTION(jolt_soft_body_settings_get_vertex_mass), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body_settings", "bool is_vertex_pinned(uint vertex) const", asFUNCTION(jolt_soft_body_settings_is_vertex_pinned), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body_settings", "void pin_vertex(uint vertex, bool pinned = true)", asFUNCTION(jolt_soft_body_settings_pin_vertex), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body_settings", "physics_material@ get_material() const property", asFUNCTION(jolt_soft_body_settings_get_material), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body_settings", "void set_material(physics_material@+ material) property", asFUNCTION(jolt_soft_body_settings_set_material), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectProperty("physics_soft_body_settings", "float edge_compliance", asOFFSET(jolt_soft_body_settings, edge_compliance));
+	engine->RegisterObjectProperty("physics_soft_body_settings", "float shear_compliance", asOFFSET(jolt_soft_body_settings, shear_compliance));
+	engine->RegisterObjectProperty("physics_soft_body_settings", "float bend_compliance", asOFFSET(jolt_soft_body_settings, bend_compliance));
+	engine->RegisterObjectProperty("physics_soft_body_settings", "float pressure", asOFFSET(jolt_soft_body_settings, pressure));
+	engine->RegisterObjectProperty("physics_soft_body_settings", "float damping", asOFFSET(jolt_soft_body_settings, damping));
+	engine->RegisterObjectProperty("physics_soft_body_settings", "float friction", asOFFSET(jolt_soft_body_settings, friction));
+	engine->RegisterObjectProperty("physics_soft_body_settings", "float restitution", asOFFSET(jolt_soft_body_settings, restitution));
+	engine->RegisterObjectProperty("physics_soft_body_settings", "float gravity_factor", asOFFSET(jolt_soft_body_settings, gravity_factor));
+	engine->RegisterObjectProperty("physics_soft_body_settings", "float vertex_radius", asOFFSET(jolt_soft_body_settings, vertex_radius));
+	engine->RegisterObjectProperty("physics_soft_body_settings", "uint iterations", asOFFSET(jolt_soft_body_settings, iterations));
+	engine->RegisterObjectProperty("physics_soft_body_settings", "bool double_sided", asOFFSET(jolt_soft_body_settings, double_sided));
+	engine->RegisterGlobalFunction("physics_soft_body_settings@ physics_soft_body_cloth_create(uint columns, uint rows, float spacing, float mass = 1.0f)", asFUNCTION(jolt_soft_body_cloth_create), asCALL_CDECL);
+	engine->RegisterGlobalFunction("physics_soft_body_settings@ physics_soft_body_ball_create(float radius, uint detail = 3, float mass = 1.0f)", asFUNCTION(jolt_soft_body_ball_create), asCALL_CDECL);
+	engine->RegisterGlobalFunction("physics_soft_body_settings@ physics_soft_body_rope_create(float length, uint num_vertices, float mass = 1.0f)", asFUNCTION(jolt_soft_body_rope_create), asCALL_CDECL);
+
+	engine->RegisterObjectType("physics_soft_body", 0, asOBJ_REF);
+	engine->RegisterObjectBehaviour("physics_soft_body", asBEHAVE_ADDREF, "void f()", asMETHOD(jolt_soft_body, AddRef), asCALL_THISCALL);
+	engine->RegisterObjectBehaviour("physics_soft_body", asBEHAVE_RELEASE, "void f()", asMETHOD(jolt_soft_body, Release), asCALL_THISCALL);
+	engine->RegisterObjectMethod("physics_soft_body", "bool get_is_valid() const property", asFUNCTION(jolt_soft_body_get_is_valid), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body", "physics_world@ get_world() const property", asFUNCTION(jolt_soft_body_get_world), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body", "physics_body_id get_body() const property", asFUNCTION(jolt_soft_body_get_body), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body", "uint get_num_vertices() const property", asFUNCTION(jolt_soft_body_get_num_vertices), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body", "float get_volume() const property", asFUNCTION(jolt_soft_body_get_volume), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body", "float get_pressure() const property", asFUNCTION(jolt_soft_body_get_pressure), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body", "void set_pressure(float value) property", asFUNCTION(jolt_soft_body_set_pressure), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body", "float get_damping() const property", asFUNCTION(jolt_soft_body_get_damping), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body", "void set_damping(float value) property", asFUNCTION(jolt_soft_body_set_damping), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body", "float get_vertex_radius() const property", asFUNCTION(jolt_soft_body_get_vertex_radius), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body", "void set_vertex_radius(float value) property", asFUNCTION(jolt_soft_body_set_vertex_radius), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body", "uint get_iterations() const property", asFUNCTION(jolt_soft_body_get_iterations), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body", "void set_iterations(uint value) property", asFUNCTION(jolt_soft_body_set_iterations), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body", "vector@ get_vertex_position(uint vertex) const", asFUNCTION(jolt_soft_body_get_vertex_position), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body", "void set_vertex_position(uint vertex, const vector&in position)", asFUNCTION(jolt_soft_body_set_vertex_position), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body", "vector@ get_vertex_velocity(uint vertex) const", asFUNCTION(jolt_soft_body_get_vertex_velocity), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body", "void set_vertex_velocity(uint vertex, const vector&in velocity)", asFUNCTION(jolt_soft_body_set_vertex_velocity), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body", "void move_vertex(uint vertex, const vector&in position, float delta_time)", asFUNCTION(jolt_soft_body_move_vertex), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body", "bool is_vertex_pinned(uint vertex) const", asFUNCTION(jolt_soft_body_is_vertex_pinned), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body", "void pin_vertex(uint vertex)", asFUNCTION(jolt_soft_body_pin_vertex), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body", "void release_vertex(uint vertex)", asFUNCTION(jolt_soft_body_release_vertex), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body", "int get_closest_vertex(const vector&in point) const", asFUNCTION(jolt_soft_body_get_closest_vertex), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body", "vector@ get_vertex_displacement(uint vertex) const", asFUNCTION(jolt_soft_body_get_vertex_displacement), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body", "physics_body_id get_vertex_contact_body(uint vertex) const", asFUNCTION(jolt_soft_body_get_vertex_contact_body), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body", "vector@ get_vertex_contact_normal(uint vertex) const", asFUNCTION(jolt_soft_body_get_vertex_contact_normal), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body", "float get_contact_depth(const physics_body_id&in body) const", asFUNCTION(jolt_soft_body_get_contact_depth), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_soft_body", "physics_body_id[]@ get_touching_bodies() const", asFUNCTION(jolt_soft_body_get_touching_bodies), asCALL_CDECL_OBJFIRST);
+
+	engine->RegisterObjectMethod("physics_world", "physics_soft_body@ create_soft_body(physics_soft_body_settings@+ settings, const vector&in position, const quaternion&in rotation = IDENTITY_QUATERNION, uint16 layer = PHYSICS_LAYER_MOVING, physics_activation activation = PHYSICS_ACTIVATE)", asFUNCTION(jolt_world_create_soft_body), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_world", "physics_soft_body@ get_soft_body(const physics_body_id&in body) const", asFUNCTION(jolt_world_get_soft_body), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod("physics_world", "uint get_num_soft_bodies() const property", asFUNCTION(jolt_world_get_num_soft_bodies), asCALL_CDECL_OBJFIRST);
+}
+
 void RegisterJolt(asIScriptEngine* engine) {
 	jolt_ensure_init();
 	RegisterJoltMaterial(engine);
@@ -3490,5 +4235,6 @@ void RegisterJolt(asIScriptEngine* engine) {
 	RegisterJoltCharacter(engine);
 	RegisterJoltConstraints(engine);
 	RegisterJoltVehicle(engine);
+	RegisterJoltSoftBody(engine);
 	nvgt_register_raycast_provider_type(engine->GetTypeIdByDecl("physics_world"), jolt_world_get_raycast_provider);
 }

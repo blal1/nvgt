@@ -1,0 +1,37 @@
+/**
+	Describe a rope that hangs down.
+	physics_soft_body_settings@ physics_soft_body_rope_create(float length, uint num_vertices, float mass = 1.0f);
+	## Arguments:
+		* float length: the length in meters.
+		* uint num_vertices: the number of vertices that the rope consists of, between 2 and 1000.
+		* float mass = 1.0f: the mass of the whole rope in kilograms.
+	## Returns:
+		physics_soft_body_settings@: the settings for `physics_world::create_soft_body()`.
+	## Remarks:
+		Vertex 0 is at the origin, and the others are below it. Pin it to hang up the rope.
+		Only the vertices collide with other bodies, so a rope is good for things that swing and are pulled, but thin things pass between its vertices. To connect two bodies with a rope, use `physics_world::create_distance_constraint()` instead.
+		The property `physics_soft_body_settings::iterations` is set to a value that keeps the rope from stretching much.
+		An exception is thrown if the length, number of vertices or mass is not valid.
+*/
+
+// Example:
+void main() {
+	physics_soft_body_settings@ settings = physics_soft_body_rope_create(3, 16);
+	settings.pin_vertex(0);
+	physics_world world;
+	physics_soft_body@ rope = world.create_soft_body(settings, vector(0, 0, 5));
+	uint last = rope.num_vertices - 1;
+	// Swing it by moving the hand that holds it one meter to the right.
+	for (int i = 1; i <= 30; i++) {
+		rope.move_vertex(0, vector(i / 30.0, 0, 5), 1.0 / 60);
+		world.update(1.0 / 60);
+	}
+	float farthest = 0;
+	for (int i = 0; i < 120; i++) {
+		world.update(1.0 / 60);
+		if (rope.get_vertex_position(last).x > farthest) farthest = rope.get_vertex_position(last).x;
+	}
+	rope.release_vertex(0);
+	for (int i = 0; i < 30; i++) world.update(1.0 / 60);
+	alert("Rope", "Its end swings to x " + round(farthest, 1) + ". Half a second after letting go, the upper end is at a height of " + round(rope.get_vertex_position(0).z, 1) + " meters.");
+}

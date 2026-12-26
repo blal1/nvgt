@@ -1,5 +1,5 @@
 # num_active_bodies
-The number of dynamic and kinematic bodies that are awake.
+The number of dynamic, kinematic and soft bodies that are awake.
 
 `const uint physics_world::num_active_bodies;`
 

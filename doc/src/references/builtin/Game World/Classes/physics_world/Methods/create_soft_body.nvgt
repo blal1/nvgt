@@ -1,0 +1,40 @@
+/**
+	Create something that bends and folds, such as a net or a rope, and add it to the world.
+	physics_soft_body@ physics_world::create_soft_body(physics_soft_body_settings@ settings, const vector&in position, const quaternion&in rotation = IDENTITY_QUATERNION, uint16 layer = PHYSICS_LAYER_MOVING, physics_activation activation = PHYSICS_ACTIVATE);
+	## Arguments:
+		* physics_soft_body_settings@ settings: what the soft body consists of.
+		* const vector&in position: where its origin should be.
+		* const quaternion&in rotation = IDENTITY_QUATERNION: how it is turned around its origin.
+		* uint16 layer = PHYSICS_LAYER_MOVING: the layer the body is in.
+		* physics_activation activation = PHYSICS_ACTIVATE: whether it starts awake or asleep.
+	## Returns:
+		physics_soft_body@: the new soft body, or null if the world already holds as many bodies as it can.
+	## Remarks:
+		Its id is in `physics_soft_body::body`. Remove it with `remove_and_destroy_body()`.
+		See physics_soft_body for what soft bodies can and can't do.
+		An exception is thrown if the settings are null, have no vertices or contain a value that is not valid, or if the position or rotation is not valid.
+*/
+
+// Example:
+void main() {
+	// A trampoline that is 3 meters wide and fixed at its border, 1 meter above the ground.
+	uint size = 13;
+	physics_soft_body_settings@ settings = physics_soft_body_cloth_create(size, size, 0.25, 40);
+	settings.edge_compliance = settings.shear_compliance = 0.0001;
+	for (uint i = 0; i < size * size; i++) {
+		uint x = i % size, y = i / size;
+		if (x == 0 or y == 0 or x == size - 1 or y == size - 1) settings.pin_vertex(i);
+	}
+	physics_world world;
+	physics_soft_body@ trampoline = world.create_soft_body(settings, vector(0, 0, 1));
+	physics_sphere_shape@ shape = physics_sphere_shape_create(0.3);
+	shape.density = 200;
+	physics_body_id ball = world.create_and_add_body(shape, vector(0, 0, 3), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	float deepest = 0, highest = 0;
+	for (int i = 0; i < 180; i++) {
+		world.update(1.0 / 60);
+		if (trampoline.get_contact_depth(ball) > deepest) deepest = trampoline.get_contact_depth(ball);
+		if (deepest > 0 and world.get_position(ball).z > highest) highest = world.get_position(ball).z;
+	}
+	alert("Trampoline", "The ball sank in by " + round(deepest * 100, 0) + " centimeters and was thrown up to a height of " + round(highest, 1) + " meters.");
+}

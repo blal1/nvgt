@@ -1,0 +1,582 @@
+// AI generated tests for the soft bodies of physics_world.
+#pragma plugin nvgt_phonon
+void physics_soft_run(physics_world@ world, int steps) { for (int i = 0; i < steps; i++) world.update(1.0 / 60); }
+physics_body_id physics_soft_ball(physics_world@ world, const vector&in position, float radius = 0.3, float density = 100) {
+	physics_sphere_shape@ shape = physics_sphere_shape_create(radius);
+	shape.density = density;
+	return world.create_and_add_body(shape, position, IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+}
+physics_body_id physics_soft_floor(physics_world@ world) { return world.create_and_add_body(physics_plane_shape_create(plane(vector(0, 0, 1), 0), 100), vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING); }
+physics_soft_body_settings@ physics_soft_trampoline(uint size = 13, bool all_sides = true) { // 3 meters wide.
+	physics_soft_body_settings@ s = physics_soft_body_cloth_create(size, size, 3.0 / (size - 1), 40);
+	s.edge_compliance = s.shear_compliance = 0.0001;
+	for (uint i = 0; i < size * size; i++) {
+		uint x = i % size, y = i / size;
+		bool side_x = x == 0 or x == size - 1, side_y = y == 0 or y == size - 1;
+		if (all_sides ? side_x or side_y : side_x and side_y) s.pin_vertex(i);
+	}
+	return s;
+}
+class physics_soft_contacts {
+	int added, persisted, removed;
+	physics_body_id soft;
+	vector normal;
+	bool wrong_order = false;
+	void on_added(const physics_body_id&in a, const physics_body_id&in b, const vector&in n, float depth) { if (a != soft) return; added++; normal = n; if (!(depth >= 0)) wrong_order = true; }
+	void on_persisted(const physics_body_id&in a, const physics_body_id&in b, const vector&in n, float depth) { if (a != soft) return; persisted++; if (added <= removed) wrong_order = true; }
+	void on_removed(const physics_body_id&in a, const physics_body_id&in b) { if (a != soft) return; removed++; if (removed > added) wrong_order = true; }
+	void listen(physics_world@ world) { world.set_contact_listener(physics_contact_added_callback(on_added), physics_contact_persisted_callback(on_persisted), physics_contact_removed_callback(on_removed)); }
+}
+
+void test_physics_soft_body_settings() {
+	physics_soft_body_settings s;
+	assert(s.add_vertex(vector(0, 0, 0)) == 0 and s.add_vertex(vector(1, 0, 0), 2, true) == 1 and s.add_vertex(vector(0, 1, 0)) == 2 and s.add_vertex(vector(0, 0, 1)) == 3, "numbers of vertices");
+	s.add_face(0, 1, 2);
+	s.add_edge(0, 3);
+	s.add_volume(0, 1, 2, 3, 0.01);
+	assert(s.num_vertices == 4 and s.num_faces == 1 and s.num_edges == 1 and s.num_volumes == 1, "counts");
+	assert(s.get_vertex_position(1) == vector(1, 0, 0) and abs(s.get_vertex_mass(1) - 2) < 0.001 and s.is_vertex_pinned(1) and !s.is_vertex_pinned(0), "vertices");
+	s.pin_vertex(1, false);
+	assert(!s.is_vertex_pinned(1), "released");
+	physics_material@ rubber = physics_material_get("rubber");
+	@s.material = rubber;
+	assert(s.material is rubber and s.friction == rubber.friction and s.restitution == rubber.restitution, "the material gives friction and restitution");
+	physics_soft_body_settings@ cloth = physics_soft_body_cloth_create(4, 3, 0.5, 6);
+	assert(cloth.num_vertices == 12 and cloth.num_faces == 12 and cloth.get_vertex_position(0) == vector(-0.75, -0.5, 0) and cloth.get_vertex_position(5) == vector(-0.25, 0, 0) and abs(cloth.get_vertex_mass(3) - 0.5) < 0.001, "cloth");
+	physics_soft_body_settings@ ball = physics_soft_body_ball_create(2, 1, 4.2);
+	assert(ball.num_vertices == 42 and ball.num_faces == 80 and ball.pressure > 0, "ball");
+	for (uint i = 0; i < ball.num_vertices; i++) assert(abs(ball.get_vertex_position(i).length() - 2) < 0.001, "every vertex of a ball is at its radius");
+	physics_soft_body_settings@ rope = physics_soft_body_rope_create(3, 7);
+	assert(rope.num_vertices == 7 and rope.num_edges == 6 and rope.get_vertex_position(6) == vector(0, 0, -3), "rope");
+}
+void test_physics_soft_body_cloth() {
+	physics_world world;
+	physics_soft_body@ cloth = world.create_soft_body(physics_soft_trampoline(9, false), vector(1, 2, 5));
+	assert(cloth !is null and cloth.is_valid and cloth.world is world and world.is_added(cloth.body) and world.num_soft_bodies == 1 and world.num_bodies == 1 and world.num_active_bodies == 1 and world.get_soft_body(cloth.body) is cloth, "created");
+	assert(world.get_motion_type(cloth.body) == PHYSICS_BODY_DYNAMIC and cloth.num_vertices == 81 and cloth.iterations == 20, "values");
+	vector corner = cloth.get_vertex_position(0);
+	assert((corner - vector(-0.5, 0.5, 5)).length() < 0.001, "corner at " + corner);
+	physics_soft_run(world, 180);
+	assert((cloth.get_vertex_position(0) - corner).length() < 0.001 and (cloth.get_vertex_position(80) - vector(2.5, 3.5, 5)).length() < 0.001, "pinned corners stay");
+	vector middle = cloth.get_vertex_position(40);
+	assert(middle.z < 4.9 and middle.z > 3, "the middle hangs down, at " + middle.z);
+	assert(abs(cloth.get_vertex_displacement(40).z - (middle.z - 5)) < 0.01 and cloth.get_vertex_displacement(0).length() < 0.01, "displacement " + cloth.get_vertex_displacement(40));
+	assert(cloth.get_closest_vertex(vector(1, 2, 0)) == 40, "closest vertex");
+	// Without its pins it falls.
+	for (uint i = 0; i < 4; i++) {
+		uint v = i % 2 * 8 + i / 2 * 72;
+		assert(cloth.is_vertex_pinned(v), "pinned");
+		cloth.release_vertex(v);
+		assert(!cloth.is_vertex_pinned(v), "released");
+	}
+	physics_soft_run(world, 60);
+	assert(cloth.get_vertex_position(0).z < 2 and cloth.get_vertex_position(40).z < 2, "it falls");
+	assert(world.get_linear_velocity(cloth.body).z < -5, "velocity");
+	cloth.pin_vertex(0);
+	assert(cloth.get_vertex_velocity(0).length() == 0, "a pinned vertex stops");
+	corner = cloth.get_vertex_position(0);
+	cloth.damping = 2; // Otherwise it swings over the top.
+	physics_soft_run(world, 300);
+	assert((cloth.get_vertex_position(0) - corner).length() < 0.001 and cloth.get_vertex_position(80).z < corner.z, "it hangs from one corner");
+}
+void test_physics_soft_body_ball_on_cloth() {
+	physics_world world;
+	physics_soft_body@ net = world.create_soft_body(physics_soft_trampoline(), vector(0, 0, 3));
+	physics_soft_contacts contacts;
+	contacts.soft = net.body;
+	contacts.listen(world);
+	physics_soft_run(world, 60);
+	physics_body_id ball = physics_soft_ball(world, vector(0, 0, 5)); // 11 kilograms.
+	assert(net.get_contact_depth(ball) == 0 and net.get_touching_bodies().length() == 0, "nothing yet");
+	float lowest = 5, deepest = 0, highest = 0;
+	for (int i = 0; i < 1200; i++) {
+		world.update(1.0 / 60);
+		float z = world.get_position(ball).z;
+		if (z < lowest) lowest = z;
+		if (i > 60 and z > highest) highest = z;
+		if (net.get_contact_depth(ball) > deepest) deepest = net.get_contact_depth(ball);
+	}
+	assert(lowest > 1.5 and world.get_position(ball).z > 2 and world.get_position(ball).z < 3.5, "the net catches the ball, lowest " + lowest + ", now " + world.get_position(ball));
+	assert(contacts.added > 0 and contacts.persisted > 10 and !contacts.wrong_order, "contacts: " + contacts.added + ", " + contacts.persisted + ", " + contacts.removed);
+	assert(contacts.normal.z > 0.5, "the normal points from the soft body to the other, " + contacts.normal);
+	assert(deepest > 0.05 and deepest < 1.5, "deepest " + deepest);
+	assert(world.were_bodies_in_contact(net.body, ball) and world.were_bodies_in_contact(ball, net.body), "in contact");
+	physics_body_id[]@ touching = net.get_touching_bodies();
+	assert(touching.length() == 1 and touching[0] == ball, "touching bodies");
+	int v = net.get_closest_vertex(world.get_position(ball));
+	assert(net.get_vertex_contact_body(v) == ball and net.get_vertex_contact_normal(v).z < -0.5, "contact of the nearest vertex, " + net.get_vertex_contact_normal(v));
+	assert(net.get_vertex_contact_body(0).is_invalid, "contact of a corner");
+	// Even if both sleep.
+	world.deactivate_body(ball);
+	world.deactivate_body(net.body);
+	physics_soft_run(world, 5);
+	assert(world.num_active_bodies == 0, "both should sleep");
+	assert(world.were_bodies_in_contact(net.body, ball) and contacts.added == contacts.removed + 1, "a sleeping soft body keeps its contacts");
+	// Removal while in contact.
+	float loaded = net.get_vertex_position(v).z;
+	world.remove_and_destroy_body(ball);
+	assert(world.is_active(net.body), "the net wakes up");
+	physics_soft_run(world, 60);
+	assert(contacts.added == contacts.removed and !world.were_bodies_in_contact(net.body, ball) and net.get_touching_bodies().length() == 0, "contact with a destroyed body ends");
+	assert(net.get_vertex_position(v).z > loaded, "the net goes up again");
+	ball = physics_soft_ball(world, vector(0, 0, 4));
+	for (int i = 0; i < 60 and !world.were_bodies_in_contact(net.body, ball); i++) world.update(1.0 / 60);
+	int before = contacts.removed;
+	assert(world.were_bodies_in_contact(net.body, ball) and contacts.added == before + 1, "contact with the second ball, " + contacts.added + ", " + before);
+	world.remove_and_destroy_body(net.body);
+	assert(!net.is_valid and world.num_soft_bodies == 0, "the net is gone");
+	physics_soft_run(world, 60);
+	assert(contacts.removed == before + 1 and world.get_position(ball).z < 1, "the ball falls, at " + world.get_position(ball));
+}
+void test_physics_soft_body_pressure() {
+	physics_world world;
+	physics_body_id floor = physics_soft_floor(world);
+	physics_soft_body_settings@ s = physics_soft_body_ball_create(0.5);
+	physics_soft_body@ ball = world.create_soft_body(s, vector(0, 0, 1));
+	float full = ball.volume;
+	assert(full > 0.4 and full < 0.53, "volume " + full);
+	physics_soft_run(world, 300);
+	assert(ball.volume > full * 0.9 and ball.volume < full * 1.3 and world.get_position(ball.body).z > 0.35 and world.get_position(ball.body).z < 0.55, "the ball carries itself, volume " + ball.volume + ", at " + world.get_position(ball.body));
+	assert(ball.get_touching_bodies().length() == 1 and world.were_bodies_in_contact(ball.body, floor), "on the floor");
+	ball.pressure = 0;
+	assert(world.is_active(ball.body), "wakes up");
+	physics_soft_run(world, 300);
+	assert(ball.volume < full * 0.6, "without pressure it collapses, volume " + ball.volume);
+	ball.pressure = s.pressure;
+	physics_soft_run(world, 300);
+	assert(ball.volume > full * 0.9, "it can be inflated again, volume " + ball.volume);
+	// The faces can be given the wrong way round.
+	physics_soft_body_settings box;
+	for (int i = 0; i < 8; i++) box.add_vertex(vector(i & 1, i >> 1 & 1, i >> 2 & 1));
+	uint[] faces = {0, 1, 2, 1, 3, 2, 4, 6, 5, 5, 6, 7, 0, 4, 1, 1, 4, 5, 2, 3, 6, 3, 7, 6, 0, 2, 4, 2, 6, 4, 1, 5, 3, 3, 5, 7};
+	for (uint i = 0; i < faces.length(); i += 3) box.add_face(faces[i], faces[i + 1], faces[i + 2]);
+	physics_soft_body@ first = world.create_soft_body(box, vector(10, 0, 1));
+	physics_soft_body_settings turned;
+	for (int i = 0; i < 8; i++) turned.add_vertex(vector(i & 1, i >> 1 & 1, i >> 2 & 1));
+	for (uint i = 0; i < faces.length(); i += 3) turned.add_face(faces[i], faces[i + 2], faces[i + 1]);
+	physics_soft_body@ second = world.create_soft_body(turned, vector(20, 0, 1));
+	assert(abs(first.volume - 1) < 0.001 and abs(second.volume - 1) < 0.001, "volumes " + first.volume + " and " + second.volume);
+}
+void test_physics_soft_body_rope() {
+	physics_world world;
+	physics_soft_body_settings@ s = physics_soft_body_rope_create(3, 13, 2);
+	s.pin_vertex(0);
+	physics_soft_body@ rope = world.create_soft_body(s, vector(0, 0, 5));
+	physics_soft_run(world, 120);
+	assert(abs(rope.get_vertex_position(12).z - 2) < 0.15, "the rope doesn't stretch much, its end is at " + rope.get_vertex_position(12).z);
+	assert((world.get_closest_point(rope.body, vector(1, 0, 4.1)) - vector(0, 0, 4.1)).length() < 0.05, "closest point " + world.get_closest_point(rope.body, vector(1, 0, 4.1)));
+	physics_body_id hit;
+	float fraction;
+	assert(!world.cast_ray(vector(-1, 0, 4), vector(2, 0, 0), hit, fraction) and world.get_bodies_at(vector(0, 0, 4)).length() == 0, "a rope has no surface");
+	// Moving the pin takes the rest along.
+	for (int i = 0; i < 60; i++) {
+		rope.move_vertex(0, vector((i + 1) / 60.0, 0, 5), 1.0 / 60);
+		world.update(1.0 / 60);
+	}
+	assert((rope.get_vertex_position(0) - vector(1, 0, 5)).length() < 0.01 and rope.get_vertex_velocity(0).length() == 0, "moved to " + rope.get_vertex_position(0));
+	rope.damping = 2;
+	physics_soft_run(world, 600);
+	assert((rope.get_vertex_position(0) - vector(1, 0, 5)).length() < 0.01, "it stays there, at " + rope.get_vertex_position(0));
+	assert(abs(rope.get_vertex_position(12).x - 1) < 0.5, "the end follows, at " + rope.get_vertex_position(12));
+	rope.set_vertex_velocity(12, vector(0, 3, 0));
+	physics_soft_run(world, 10);
+	assert(rope.get_vertex_position(12).y > 0.05, "a vertex can be pushed");
+	rope.damping = 0.1;
+	rope.set_vertex_position(12, vector(1, 1, 3));
+	assert((rope.get_vertex_position(12) - vector(1, 1, 3)).length() < 0.001, "a vertex can be placed");
+	physics_soft_run(world, 60);
+	// A pinned vertex that is given a velocity keeps it.
+	rope.set_vertex_velocity(0, vector(0, 0, 1));
+	physics_soft_run(world, 60);
+	assert(abs(rope.get_vertex_position(0).z - 6) < 0.05, "lifted to " + rope.get_vertex_position(0));
+	// Two pins that were set at creation still have an edge between them when they are released.
+	physics_soft_body_settings@ pair = physics_soft_body_rope_create(1, 2);
+	pair.pin_vertex(0);
+	pair.pin_vertex(1);
+	physics_soft_body@ stick = world.create_soft_body(pair, vector(20, 0, 5));
+	stick.release_vertex(1);
+	physics_soft_run(world, 60);
+	assert(abs((stick.get_vertex_position(0) - stick.get_vertex_position(1)).length() - 1) < 0.05, "the edge between vertices that were pinned");
+}
+void test_physics_soft_body_volume() {
+	physics_world world;
+	physics_soft_floor(world);
+	physics_soft_body_settings s;
+	s.edge_compliance = -1;
+	s.shear_compliance = -1;
+	s.add_vertex(vector(0, 0, 0)); s.add_vertex(vector(1, 0, 0)); s.add_vertex(vector(0, 1, 0)); s.add_vertex(vector(0, 0, 1));
+	s.add_face(0, 2, 1); s.add_face(0, 1, 3); s.add_face(0, 3, 2); s.add_face(1, 2, 3);
+	physics_soft_body@ flat = world.create_soft_body(s, vector(0, 0, 0.5));
+	s.add_volume(0, 1, 2, 3);
+	physics_soft_body@ solid = world.create_soft_body(s, vector(5, 0, 0.5));
+	physics_soft_run(world, 300);
+	assert(flat.volume < 0.01 and abs(solid.volume - 1.0 / 6) < 0.02, "volumes " + flat.volume + " and " + solid.volume);
+}
+void test_physics_soft_body_queries() {
+	physics_world world;
+	physics_soft_body_settings@ s = physics_soft_body_cloth_create(11, 11, 0.2);
+	@s.material = physics_material_get("fabric");
+	for (uint i = 0; i < 11; i++) s.pin_vertex(110 + i);
+	physics_soft_body@ curtain = world.create_soft_body(s, vector(0, 0, 2), quaternion_from_axis_angle(vector(1, 0, 0), 3.14159265 / 2));
+	physics_soft_run(world, 120);
+	physics_body_id hit;
+	float fraction;
+	assert(world.cast_ray(vector(0.05, -2, 2), vector(0, 4, 0), hit, fraction) and hit == curtain.body and abs(fraction - 0.5) < 0.03, "ray from the front, " + fraction);
+	assert(world.cast_ray(vector(0.05, 2, 2), vector(0, -4, 0), hit, fraction) and hit == curtain.body, "ray from behind");
+	assert(!world.cast_ray(vector(3, -2, 2), vector(0, 4, 0), hit, fraction), "ray beside it");
+	vector point, normal;
+	assert(world.cast_shape(physics_sphere_shape_create(0.3), vector(0, -2, 2), IDENTITY_QUATERNION, vector(0, 4, 0), hit, fraction, point, normal) and hit == curtain.body and normal.y < -0.9, "shape cast, " + normal);
+	assert(world.cast_shape(physics_box_shape_create(vector(0.3, 0.3, 0.3)), vector(0, -2, 2), IDENTITY_QUATERNION, vector(0, 4, 0), hit, fraction), "cast of a box");
+	physics_body_id[]@ found = world.get_overlapping_bodies(physics_sphere_shape_create(0.3), vector(0, 0.2, 2));
+	assert(found.length() == 1 and found[0] == curtain.body, "overlap");
+	assert(world.get_overlapping_bodies(physics_sphere_shape_create(0.3), vector(0, 1, 2)).length() == 0, "no overlap");
+	vector closest = world.get_closest_point(curtain.body, vector(0.3, 1, 2));
+	assert(abs(closest.y) < 0.1 and abs(closest.x - 0.3) < 0.1, "closest point " + closest);
+	aabb bounds = world.get_world_space_bounds(curtain.body);
+	assert(abs(bounds.max.z - 3) < 0.05 and abs(bounds.max.x - 1) < 0.1, "bounds");
+	// What is below a cloth is not inside of it.
+	physics_soft_body@ net = world.create_soft_body(physics_soft_trampoline(), vector(20, 0, 5));
+	physics_soft_run(world, 60);
+	vector below = net.get_vertex_position(84) - vector(0.05, 0.03, 0.01);
+	assert(world.get_bodies_at(vector(21, 0.1, 4.9)).length() == 0 and world.get_bodies_at(below).length() == 0, "nothing is in a net");
+	physics_soft_body@ ball = world.create_soft_body(physics_soft_body_ball_create(0.5), vector(30, 0, 5));
+	assert(world.get_bodies_at(vector(30.1, 0, 5)).length() == 1 and world.get_bodies_at(vector(30.6, 0, 5)).length() == 0, "inside a ball");
+	assert(world.get_closest_point(ball.body, vector(30.1, 0, 5)) == vector(30.1, 0, 5), "a point inside a ball");
+	assert(abs(world.get_closest_point(ball.body, vector(32, 0, 5)).x - 30.5) < 0.06, "a point outside a ball");
+	// A vertex that was placed is found before the next update.
+	ball.set_vertex_position(ball.get_closest_vertex(vector(30, 0, 6)), vector(30, 0, 7));
+	assert(world.get_world_space_bounds(ball.body).max.z > 6.9 and world.cast_ray(vector(29, 0.01, 6.5), vector(2, 0, 0), hit, fraction), "a new position");
+}
+void test_physics_soft_body_velocity() {
+	physics_world world;
+	world.gravity = vector(0, 0, 0);
+	physics_soft_body_settings@ s = physics_soft_body_ball_create(0.5, 1, 2);
+	s.damping = 0;
+	physics_soft_body@ ball = world.create_soft_body(s, vector(0, 0, 0));
+	world.set_linear_velocity(ball.body, vector(3, 0, 0));
+	assert((ball.get_vertex_velocity(5) - vector(3, 0, 0)).length() < 0.001 and abs(world.get_linear_velocity(ball.body).x - 3) < 0.001, "set");
+	world.add_linear_velocity(ball.body, vector(0, 1, 0));
+	world.add_impulse(ball.body, vector(0, 0, 4));
+	assert((world.get_linear_velocity(ball.body) - vector(3, 1, 2)).length() < 0.001, "add, " + world.get_linear_velocity(ball.body));
+	physics_soft_run(world, 60);
+	assert((world.get_position(ball.body) - vector(3, 1, 2)).length() < 0.1, "moves to " + world.get_position(ball.body));
+	world.set_linear_velocity(ball.body, vector(0, 0, 0));
+	physics_soft_run(world, 30);
+	world.set_linear_velocity(ball.body, vector(0, 0, 0));
+	world.add_force(ball.body, vector(120, 0, 0));
+	world.update(1.0 / 60);
+	assert(abs(world.get_linear_velocity(ball.body).x - 1) < 0.05, "force, " + world.get_linear_velocity(ball.body));
+	world.set_linear_velocity(ball.body, vector(0, 0, 0));
+	vector top = ball.get_vertex_position(0);
+	world.add_impulse(ball.body, vector(0, 0, 0.1), top);
+	assert(ball.get_vertex_velocity(ball.get_closest_vertex(top)).z > 1, "an impulse at a point");
+	vector where = world.get_position(ball.body);
+	world.set_position(ball.body, where + vector(10, 0, 0));
+	assert((ball.get_vertex_position(0) - top - vector(10, 0, 0)).length() < 0.01, "set_position moves the vertices");
+	world.set_max_linear_velocity(ball.body, 2);
+	world.set_linear_velocity(ball.body, vector(50, 0, 0));
+	assert(abs(world.get_linear_velocity(ball.body).x - 2) < 0.01, "limit");
+}
+void test_physics_soft_body_sensor_and_character() {
+	physics_world world;
+	physics_soft_body@ net = world.create_soft_body(physics_soft_trampoline(25), vector(0, 0, 3));
+	physics_body_id zone = world.create_and_add_body(physics_box_shape_create(vector(1, 1, 1)), vector(0, 0, 3), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
+	world.set_sensor(zone, true);
+	physics_soft_run(world, 60);
+	assert(world.were_bodies_in_contact(net.body, zone) and net.get_contact_depth(zone) == 0, "a sensor notices a soft body");
+	world.remove_and_destroy_body(zone);
+	physics_character player(world, 1.8, 0.3, vector(0, 0, 3.1));
+	physics_soft_run(world, 300);
+	assert(player.position.z > 1.5 and player.position.z < 3, "the net carries a character, at " + player.position);
+	assert(player.supported and player.ground_body == net.body, "ground body, state " + player.ground_state);
+	assert(net.get_contact_depth(player.body) > 0.1, "depth " + net.get_contact_depth(player.body));
+}
+bool physics_soft_rigid_throws(physics_world@ world, const physics_body_id&in soft, const string&in which) {
+	physics_body_id ball = physics_soft_ball(world, vector(0, 0, 20));
+	bool thrown = false;
+	try {
+		if (which == "static") world.set_motion_type(soft, PHYSICS_BODY_STATIC);
+		else if (which == "kinematic") world.set_motion_type(soft, PHYSICS_BODY_KINEMATIC);
+		else if (which == "shape") world.set_shape(soft, physics_sphere_shape_create(1));
+		else if (which == "move") world.move_kinematic(soft, vector(0, 0, 0), IDENTITY_QUATERNION, 0.1);
+		else if (which == "sensor") world.set_sensor(soft, true);
+		else if (which == "constraint") world.create_point_constraint(soft, ball, vector(0, 0, 0));
+		else if (which == "constraint to the world") world.create_fixed_constraint(ball, soft);
+		else if (which == "vehicle") {
+			physics_wheel_settings@[] wheels = {physics_wheel_settings()};
+			world.create_vehicle(soft, wheels);
+		}
+	} catch { thrown = true; }
+	world.remove_and_destroy_body(ball);
+	return thrown;
+}
+void test_physics_soft_body_rigid_functions() {
+	physics_world world;
+	physics_soft_floor(world);
+	physics_soft_body@ ball = world.create_soft_body(physics_soft_body_ball_create(0.5), vector(0, 0, 1));
+	string[] mistakes = {"static", "kinematic", "shape", "move", "sensor", "constraint", "constraint to the world", "vehicle"};
+	for (uint i = 0; i < mistakes.length(); i++) assert(physics_soft_rigid_throws(world, ball.body, mistakes[i]), mistakes[i] + " should throw an exception");
+	world.set_motion_type(ball.body, PHYSICS_BODY_DYNAMIC);
+	world.set_sensor(ball.body, false);
+	assert(!world.is_sensor(ball.body) and world.num_constraints == 0 and world.num_vehicles == 0, "nothing changed");
+	world.set_angular_velocity(ball.body, vector(5, 0, 0));
+	world.add_torque(ball.body, vector(5, 0, 0));
+	world.add_angular_impulse(ball.body, vector(5, 0, 0));
+	assert(!world.apply_buoyancy_impulse(ball.body, vector(0, 0, 5), vector(0, 0, 1), 1.5, 0.5, 0.05, vector(0, 0, 0), world.gravity, 1.0 / 60), "buoyancy");
+	world.add_force(ball.body, vector(0, 0, 1), vector(1, 1, 1));
+	world.set_rotation(ball.body, quaternion_from_axis_angle(vector(1, 0, 0), 1));
+	world.set_friction(ball.body, 0.7);
+	world.set_restitution(ball.body, 0.4);
+	world.set_gravity_factor(ball.body, 0.5);
+	assert(abs(world.get_friction(ball.body) - 0.7) < 0.001 and abs(world.get_restitution(ball.body) - 0.4) < 0.001 and abs(world.get_gravity_factor(ball.body) - 0.5) < 0.001, "values of the body");
+	any data(5);
+	world.set_user_data(ball.body, data);
+	assert(world.get_user_data(ball.body) is data, "user data");
+	world.deactivate_body(ball.body);
+	assert(!world.is_active(ball.body), "asleep");
+	world.activate_body(ball.body);
+	physics_soft_run(world, 60);
+	assert(world.get_position(ball.body).is_finite, "still fine");
+	assert(world.get_soft_body(physics_body_id()) is null and world.get_soft_body(physics_soft_ball(world, vector(9, 9, 9))) is null, "other bodies are not soft");
+	// Wheels go through a soft body, and the vehicle itself lands on it.
+	physics_body_id body = world.create_and_add_body(physics_box_shape_create(vector(0.9, 2, 0.4)), vector(30, 0, 1), IDENTITY_QUATERNION, PHYSICS_BODY_DYNAMIC);
+	physics_wheel_settings@[] wheels = {physics_wheel_settings(vector(-0.8, 1.4, 0)), physics_wheel_settings(vector(0.8, 1.4, 0)), physics_wheel_settings(vector(-0.8, -1.4, 0)), physics_wheel_settings(vector(0.8, -1.4, 0))};
+	physics_vehicle@ car = world.create_vehicle(body, wheels);
+	world.create_soft_body(physics_soft_body_cloth_create(21, 21, 0.3), vector(30, 0, 0.2));
+	physics_soft_run(world, 120);
+	assert(car.is_wheel_on_ground(0) and world.get_soft_body(car.get_wheel_ground_body(0)) is null, "a wheel stands on the floor below the cloth");
+}
+bool physics_soft_create_throws(const string&in which) {
+	physics_world world;
+	float nan = sqrt(-1.0);
+	physics_soft_body_settings@ s = physics_soft_body_cloth_create(3, 3, 0.5);
+	vector position(0, 0, 0);
+	quaternion rotation = IDENTITY_QUATERNION;
+	if (which == "null") @s = null;
+	else if (which == "empty") @s = physics_soft_body_settings();
+	else if (which == "position") position.x = nan;
+	else if (which == "rotation") rotation = quaternion(0, 0, 0, 0);
+	else if (which == "edge compliance") s.edge_compliance = nan;
+	else if (which == "bend compliance") s.bend_compliance = nan;
+	else if (which == "pressure of a cloth") s.pressure = 1;
+	else if (which == "pressure") { @s = physics_soft_body_ball_create(1); s.pressure = nan; }
+	else if (which == "damping") s.damping = -1;
+	else if (which == "friction") s.friction = nan;
+	else if (which == "restitution") s.restitution = -1;
+	else if (which == "gravity") s.gravity_factor = nan;
+	else if (which == "radius") s.vertex_radius = -1;
+	else if (which == "no iterations") s.iterations = 0;
+	else if (which == "iterations") s.iterations = 1000;
+	try { world.create_soft_body(s, position, rotation); }
+	catch {
+		assert(world.num_soft_bodies == 0 and world.num_bodies == 0, "a soft body that was refused must not be kept");
+		return true;
+	}
+	return false;
+}
+bool physics_soft_settings_throw(const string&in which) {
+	float nan = sqrt(-1.0);
+	physics_soft_body_settings s;
+	for (int i = 0; i < 3; i++) s.add_vertex(vector(i, 0, 0)); // In a line.
+	s.add_vertex(vector(0, 1, 0));
+	s.add_vertex(vector(0, 1, 0));
+	s.add_vertex(vector(1, 1, 0));
+	s.add_vertex(vector(0, 0, 1));
+	s.add_face(0, 1, 3);
+	try {
+		if (which == "vertex") s.add_vertex(vector(0, nan, 0));
+		else if (which == "far vertex") s.add_vertex(vector(1e9, 0, 0));
+		else if (which == "mass 0") s.add_vertex(vector(0, 0, 0), 0);
+		else if (which == "mass") s.add_vertex(vector(0, 0, 0), nan);
+		else if (which == "face with a missing vertex") s.add_face(0, 1, 7);
+		else if (which == "face with a vertex twice") s.add_face(0, 1, 1);
+		else if (which == "face in a line") s.add_face(0, 1, 2);
+		else if (which == "face of coinciding vertices") s.add_face(0, 3, 4);
+		else if (which == "same face") s.add_face(3, 1, 0);
+		else if (which == "edge to itself") s.add_edge(1, 1);
+		else if (which == "missing edge") s.add_edge(0, 4000000000);
+		else if (which == "edge without length") s.add_edge(3, 4);
+		else if (which == "edge compliance") s.add_edge(0, 1, -1);
+		else if (which == "flat volume") s.add_volume(0, 1, 3, 5);
+		else if (which == "volume with a vertex twice") s.add_volume(0, 1, 3, 3);
+		else if (which == "volume compliance") s.add_volume(0, 1, 3, 6, nan);
+		else if (which == "position of a missing vertex") s.get_vertex_position(7);
+		else if (which == "mass of a missing vertex") s.get_vertex_mass(7);
+		else if (which == "pin of a missing vertex") s.pin_vertex(7);
+		else if (which == "narrow cloth") physics_soft_body_cloth_create(1, 5, 1);
+		else if (which == "huge cloth") physics_soft_body_cloth_create(65536, 65537, 0.01);
+		else if (which == "spacing") physics_soft_body_cloth_create(5, 5, 0);
+		else if (which == "mass of a cloth") physics_soft_body_cloth_create(5, 5, 1, -1);
+		else if (which == "radius of a ball") physics_soft_body_ball_create(nan);
+		else if (which == "detail") physics_soft_body_ball_create(1, 6);
+		else if (which == "mass of a ball") physics_soft_body_ball_create(1, 1, 0);
+		else if (which == "short rope") physics_soft_body_rope_create(1, 1);
+		else if (which == "length of a rope") physics_soft_body_rope_create(0, 5);
+	} catch { return true; }
+	return false;
+}
+bool physics_soft_body_throws(const string&in which) {
+	float nan = sqrt(-1.0);
+	physics_world world;
+	physics_soft_body_settings@ s = physics_soft_body_cloth_create(3, 3, 0.5);
+	s.pin_vertex(0);
+	physics_soft_body@ cloth = world.create_soft_body(s, vector(0, 0, 0));
+	bool thrown = false;
+	try {
+		if (which == "missing vertex") cloth.get_vertex_position(9);
+		else if (which == "pin") cloth.pin_vertex(9);
+		else if (which == "release") cloth.release_vertex(4294967295);
+		else if (which == "position") cloth.set_vertex_position(1, vector(nan, 0, 0));
+		else if (which == "position of a missing vertex") cloth.set_vertex_position(9, vector(0, 0, 0));
+		else if (which == "velocity") cloth.set_vertex_velocity(1, vector(nan, 0, 0));
+		else if (which == "contact of a missing vertex") cloth.get_vertex_contact_body(9);
+		else if (which == "normal of a missing vertex") cloth.get_vertex_contact_normal(9);
+		else if (which == "displacement of a missing vertex") cloth.get_vertex_displacement(9);
+		else if (which == "move a free vertex") cloth.move_vertex(1, vector(0, 0, 0), 0.1);
+		else if (which == "move without time") cloth.move_vertex(0, vector(0, 0, 0), 0);
+		else if (which == "move nowhere") cloth.move_vertex(0, vector(0, 0, nan), 0.1);
+		else if (which == "pressure") cloth.pressure = 1;
+		else if (which == "damping") cloth.damping = nan;
+		else if (which == "radius") cloth.vertex_radius = -1;
+		else if (which == "iterations") cloth.iterations = 0;
+		else if (which == "velocity of the body") world.set_linear_velocity(cloth.body, vector(nan, 0, 0));
+		else if (which == "impulse") world.add_impulse(cloth.body, vector(0, 0, nan));
+	} catch { thrown = true; }
+	physics_soft_run(world, 5);
+	assert(cloth.get_vertex_position(8).is_finite, which + " must not damage the cloth");
+	return thrown;
+}
+void test_physics_soft_body_errors() {
+	string[] creation = {"null", "empty", "position", "rotation", "edge compliance", "bend compliance", "pressure of a cloth", "pressure", "damping", "friction", "restitution", "gravity", "radius", "no iterations", "iterations"};
+	for (uint i = 0; i < creation.length(); i++) assert(physics_soft_create_throws(creation[i]), creation[i] + " should throw an exception");
+	string[] settings = {"vertex", "far vertex", "mass 0", "mass", "face with a missing vertex", "face with a vertex twice", "face in a line", "face of coinciding vertices", "same face", "edge to itself", "missing edge", "edge without length", "edge compliance", "flat volume", "volume with a vertex twice", "volume compliance", "position of a missing vertex", "mass of a missing vertex", "pin of a missing vertex", "narrow cloth", "huge cloth", "spacing", "mass of a cloth", "radius of a ball", "detail", "mass of a ball", "short rope", "length of a rope"};
+	for (uint i = 0; i < settings.length(); i++) assert(physics_soft_settings_throw(settings[i]), settings[i] + " should throw an exception");
+	string[] body = {"missing vertex", "pin", "release", "position", "position of a missing vertex", "velocity", "contact of a missing vertex", "normal of a missing vertex", "displacement of a missing vertex", "move a free vertex", "move without time", "move nowhere", "pressure", "damping", "radius", "iterations", "velocity of the body", "impulse"};
+	for (uint i = 0; i < body.length(); i++) assert(physics_soft_body_throws(body[i]), body[i] + " should throw an exception");
+}
+void test_physics_soft_body_extremes() {
+	physics_world world;
+	physics_body_id floor = physics_soft_floor(world);
+	physics_body_id crate = physics_soft_ball(world, vector(50, 0, 0.3));
+	physics_soft_body_settings single;
+	single.add_vertex(vector(0, 0, 0));
+	physics_soft_body@ point = world.create_soft_body(single, vector(0, 0, 1)); // One vertex, nothing else.
+	physics_soft_body_settings@ all_pinned = physics_soft_body_cloth_create(3, 3, 1);
+	for (uint i = 0; i < 9; i++) all_pinned.pin_vertex(i);
+	physics_soft_body@ board = world.create_soft_body(all_pinned, vector(5, 0, 1));
+	world.set_linear_velocity(board.body, vector(1, 0, 0));
+	world.add_impulse(board.body, vector(1, 0, 0));
+	physics_soft_body_settings@ bomb = physics_soft_body_ball_create(0.01, 2, 0.01);
+	bomb.pressure = 1e30;
+	physics_soft_body@ explosion = world.create_soft_body(bomb, vector(10, 0, 1));
+	physics_soft_body@ pulled = world.create_soft_body(physics_soft_body_ball_create(0.5), vector(20, 0, 1));
+	world.add_force(pulled.body, vector(1e38, 1e38, 0));
+	for (int i = 0; i < 120; i++) {
+		world.update(1.0 / 60);
+		assert(explosion.get_vertex_position(3).is_finite and pulled.get_vertex_position(3).is_finite and world.get_position(explosion.body).is_finite and world.get_linear_velocity(pulled.body).is_finite, "positions must stay numbers");
+	}
+	assert(abs(point.get_vertex_position(0).z) < 0.05, "a single vertex lies on the floor, at " + point.get_vertex_position(0));
+	assert((board.get_vertex_position(4) - vector(5, 0, 1)).length() < 0.001, "a board that is pinned everywhere");
+	assert((world.get_position(crate) - vector(50, 0, 0.3)).length() < 0.1, "others are not affected, at " + world.get_position(crate));
+	explosion.pressure = 0;
+	world.set_position(explosion.body, vector(-10, 0, 1));
+	physics_soft_run(world, 300);
+	assert(world.were_bodies_in_contact(explosion.body, floor), "it still works afterwards");
+	world.update(0);
+	world.update(-1);
+	assert(world.were_bodies_in_contact(explosion.body, floor), "an update without time changes nothing");
+	// A full world.
+	physics_world small(2);
+	physics_soft_body_settings@ rope = physics_soft_body_rope_create(1, 5);
+	physics_soft_body@ a = small.create_soft_body(rope, vector(0, 0, 0));
+	physics_soft_body@ b = small.create_soft_body(rope, vector(5, 0, 0));
+	assert(a !is null and b !is null and small.create_soft_body(rope, vector(9, 0, 0)) is null and small.num_soft_bodies == 2, "no room");
+	small.remove_and_destroy_body(a.body);
+	assert(small.create_soft_body(rope, vector(9, 0, 0)) !is null, "room again");
+}
+void test_physics_soft_body_removal() {
+	physics_soft_body@ s;
+	{
+		physics_world world;
+		physics_soft_floor(world);
+		@s = world.create_soft_body(physics_soft_body_ball_create(0.5), vector(0, 0, 0.6));
+		physics_soft_run(world, 30);
+		physics_body_id id = s.body;
+		world.remove_body(id);
+		assert(s.is_valid and !world.is_added(id) and s.get_touching_bodies().length() == 0, "a soft body that was removed still exists");
+		s.set_vertex_velocity(0, vector(0, 0, 1));
+		s.pin_vertex(1);
+		s.set_vertex_position(2, vector(0, 0, 9));
+		world.add_impulse(id, vector(0, 0, 1));
+		world.set_linear_velocity(id, vector(0, 0, 1));
+		physics_soft_run(world, 5);
+		world.destroy_body(id);
+		assert(!s.is_valid and world.num_bodies == 1, "destroyed");
+		@s = world.create_soft_body(physics_soft_body_ball_create(0.5), vector(0, 0, 0.6));
+		physics_soft_run(world, 5);
+	}
+	assert(!s.is_valid and s.world is null and s.body.is_invalid and s.num_vertices == 0 and s.volume == 0 and s.pressure == 0 and s.iterations == 0, "a handle without a body");
+	s.pressure = 5;
+	s.damping = 1;
+	s.vertex_radius = 1;
+	s.iterations = 3;
+	s.pin_vertex(900);
+	s.release_vertex(900);
+	s.move_vertex(900, vector(0, 0, 0), 1);
+	s.set_vertex_position(900, vector(0, 0, 0));
+	s.set_vertex_velocity(900, vector(0, 0, 0));
+	assert(s.get_vertex_position(900) == vector(0, 0, 0) and s.get_vertex_velocity(900) == vector(0, 0, 0) and s.get_vertex_displacement(0) == vector(0, 0, 0) and s.get_vertex_contact_body(0).is_invalid and s.get_vertex_contact_normal(0) == vector(0, 0, 0) and s.get_closest_vertex(vector(0, 0, 0)) == -1 and s.get_contact_depth(physics_body_id()) == 0 and !s.is_vertex_pinned(5) and s.get_touching_bodies().length() == 0, "functions without a body");
+	physics_world world;
+	physics_soft_floor(world);
+	physics_soft_body_settings@ settings = physics_soft_body_ball_create(0.3, 1);
+	for (int i = 0; i < 500; i++) {
+		@s = world.create_soft_body(settings, vector(0, 0, 0.3), IDENTITY_QUATERNION, PHYSICS_LAYER_MOVING, i % 2 == 0 ? PHYSICS_ACTIVATE : PHYSICS_DONT_ACTIVATE);
+		if (i % 20 == 0) physics_soft_run(world, 2);
+		if (i % 3 == 0) world.remove_body(s.body);
+		world.destroy_body(s.body);
+		assert(!s.is_valid, "should be gone");
+	}
+	assert(world.num_soft_bodies == 0 and world.num_bodies == 1, "everything should be gone");
+}
+string physics_soft_record() {
+	physics_world world;
+	physics_soft_floor(world);
+	physics_soft_body@ net = world.create_soft_body(physics_soft_trampoline(9), vector(0, 0, 2));
+	physics_soft_body@ ball = world.create_soft_body(physics_soft_body_ball_create(0.4), vector(6, 0, 1));
+	physics_body_id stone = physics_soft_ball(world, vector(0.2, 0.1, 4));
+	physics_soft_run(world, 200);
+	return "" + world.get_position(stone) + net.get_vertex_position(40) + ball.get_vertex_position(7);
+}
+void test_physics_soft_body_repeatable() {
+	string first = physics_soft_record();
+	for (int i = 0; i < 3; i++) {
+		string again = physics_soft_record();
+		assert(again == first, "the same scene must give the same result, but got " + again + " instead of " + first);
+	}
+}
+void test_physics_soft_body_acoustics() { // The rays come from other threads while the curtain moves.
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE, 44100, 2);
+	physics_world world;
+	physics_soft_body_settings@ s = physics_soft_body_cloth_create(21, 21, 0.4, 20);
+	@s.material = physics_material_get("fabric");
+	for (uint i = 0; i < 21; i++) s.pin_vertex(420 + i);
+	physics_soft_body@ curtain = world.create_soft_body(s, vector(0, 0, 1.5), quaternion_from_axis_angle(vector(1, 0, 0), 3.14159265 / 2));
+	sound_environment env(e);
+	assert(env.set_raycaster(world), "raycaster");
+	e.set_listener_position(0, 0.05, -2, 1.45);
+	mixer@ m = env.new_mixer();
+	sound_environment_source@ src = env.get_source(m);
+	m.set_position_3d(0.05, 2, 1.45);
+	timer t;
+	while ((env.reflection_simulations < 3 or t.elapsed < 300) and t.elapsed < 20000) {
+		for (uint i = 0; i < 441; i += 20) curtain.set_vertex_velocity(i, vector(0, random(-1, 1), 0));
+		world.update(1.0 / 60);
+		e.read(256);
+		env.update();
+	}
+	assert(env.reflection_simulations >= 3, "reflections should be simulated");
+	assert(src.occlusion < 0.01 and src.transmission_low > 0 and src.transmission_low < 1, "sounds are heard through the curtain, occlusion " + src.occlusion + ", transmission " + src.transmission_low);
+	world.remove_and_destroy_body(curtain.body);
+	for (int i = 0; i < 20; i++) { e.read(256); env.update(); }
+	assert(src.occlusion > 0.99, "nothing is in the way anymore, occlusion " + src.occlusion);
+}

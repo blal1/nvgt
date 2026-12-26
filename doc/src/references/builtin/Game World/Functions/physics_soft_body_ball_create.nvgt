@@ -1,0 +1,32 @@
+/**
+	Describe a hollow ball that is filled with air, such as a balloon or a beach ball.
+	physics_soft_body_settings@ physics_soft_body_ball_create(float radius, uint detail = 3, float mass = 1.0f);
+	## Arguments:
+		* float radius: the radius in meters.
+		* uint detail = 3: how smooth the ball is, from 0 to 5, which gives it 12, 42, 162, 642, 2562 or 10242 vertices.
+		* float mass = 1.0f: the mass of the whole ball in kilograms.
+	## Returns:
+		physics_soft_body_settings@: the settings for `physics_world::create_soft_body()`.
+	## Remarks:
+		The properties `pressure`, `edge_compliance`, `shear_compliance` and `iterations` of the settings are set to values that suit the radius and mass, so that the ball carries its own weight and gives way under others. Change the pressure for a softer or harder ball.
+		With a detail of less than 3, the faces are so large that they hold up the ball even without pressure, so use at least 3 if it should be able to go flat.
+		An exception is thrown if the radius, detail or mass is not valid.
+*/
+
+// Example:
+void main() {
+	physics_world world;
+	world.create_and_add_body(physics_plane_shape_create(plane(vector(0, 0, 1), 0)), vector(0, 0, 0), IDENTITY_QUATERNION, PHYSICS_BODY_STATIC, PHYSICS_LAYER_NON_MOVING);
+	physics_soft_body@ ball = world.create_soft_body(physics_soft_body_ball_create(0.5), vector(0, 0, 0.5));
+	float full = ball.volume;
+	string result;
+	for (int second = 1; second <= 5; second++) {
+		for (int i = 0; i < 60; i++) world.update(1.0 / 60);
+		result += "After " + second + " seconds it has " + round(ball.volume / full * 100, 0) + " percent of its volume.\n";
+		if (second == 2) {
+			ball.pressure = 0;
+			result += "Someone pulls the plug.\n";
+		}
+	}
+	alert("Beach ball", result);
+}

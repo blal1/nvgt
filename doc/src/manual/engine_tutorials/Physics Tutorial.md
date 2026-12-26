@@ -364,6 +364,48 @@ void main() {
 
 Hinges and sliders can have a motor, for example to close a door by itself or to move a lift. A constraint can also break: set its `break_force`, and give a function to `set_constraint_listener()` to be told about it. See `physics_constraint` in the reference for all of this.
 
+## Nets, Curtains and Balloons
+
+Everything so far keeps its shape. A soft body doesn't: it consists of many small points, the vertices, which are held together and can bend, stretch and fold. There are functions that describe the most common ones: `physics_soft_body_cloth_create()` for nets, curtains and trampolines, `physics_soft_body_ball_create()` for balloons and beach balls, and `physics_soft_body_rope_create()`. The world turns such a description into a soft body with `create_soft_body()`.
+
+A cloth falls down like anything else unless you pin some of its vertices, which then stay where they are. Pin the upper row of a curtain, or the whole border of a net. You can release them later, which is how you cut down a net or a rope.
+
+In this program a tightrope walker falls into a safety net. What matters for the sounds of a game is when the net is touched, how far it is pushed down, and that it throws the walker up again:
+
+```NVGT
+void main() {
+	physics_world world;
+	// A net of 21 by 21 vertices, which is 5 meters wide, 3 meters above the ground and fixed at its border.
+	uint size = 21;
+	physics_soft_body_settings@ settings = physics_soft_body_cloth_create(size, size, 0.25, 40);
+	settings.edge_compliance = settings.shear_compliance = 0.0001; // Rope that can be stretched a little.
+	for (uint i = 0; i < size * size; i++) {
+		uint x = i % size, y = i / size;
+		if (x == 0 or y == 0 or x == size - 1 or y == size - 1) settings.pin_vertex(i);
+	}
+	physics_soft_body@ net = world.create_soft_body(settings, vector(0, 0, 3));
+	physics_character walker(world, 1.8, 0.3, vector(0, 0, 8));
+	string result;
+	bool in_net = false;
+	float deepest = 0;
+	for (int i = 1; i <= 240; i++) {
+		world.update(1.0 / 60);
+		bool touching = world.were_bodies_in_contact(net.body, walker.body);
+		float depth = net.get_contact_depth(walker.body);
+		if (depth > deepest) deepest = depth;
+		if (touching and !in_net) result += "After " + round(i / 60.0, 1) + " seconds the walker lands in the net.\n"; // The place for a sound.
+		if (!touching and in_net) result += "After " + round(i / 60.0, 1) + " seconds it throws them up again.\n";
+		in_net = touching;
+	}
+	result += "The net was pushed down by up to " + round(deepest, 1) + " meters. The walker is now " + round(walker.position.z, 1) + " meters above the ground.";
+	alert("Safety net", result);
+}
+```
+
+Only the vertices of a soft body collide, not what is between them. The distance between the vertices of the net is 0.25 meters and the radius of the walker 0.3, so they can't fall through. A small stone would. The net also needs enough mass, here 40 kilograms, as someone much heavier would push its vertices apart. Use as few vertices as this allows, as each takes time to calculate.
+
+To swing a rope or to pull a curtain aside, move a pinned vertex with `move_vertex()` before each step. For a balloon, lower its `pressure` to let the air out, and compare its `volume` with that at the start to find out how much it is squeezed. The page of `physics_soft_body` in the reference tells what else soft bodies can and can't do.
+
 ## Collision Events
 
 To play a sound when a crate hits the floor, you must know when this happens. Give the world up to three functions with `set_contact_listener()`. The first is called when two bodies begin to touch, the second in each step in which they still touch, and the third when they have separated. Pass null for those you don't need.

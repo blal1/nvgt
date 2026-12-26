@@ -34,6 +34,9 @@ Bodies can be connected with constraints, such as hinges for doors, sliders for 
 
 A body can also get wheels and an engine, so that it can be driven like a car, with `create_vehicle()`, see physics_vehicle.
 
+### Soft bodies
+The bodies above keep their shape. For things that bend or can be pressed in, such as a net, a curtain, a trampoline, a rope or a balloon, use `create_soft_body()`, see physics_soft_body.
+
 ## Example:
 ```NVGT
 void main() {

@@ -1,0 +1,36 @@
+/**
+	Describe a rectangular cloth, for a curtain, a net or a trampoline.
+	physics_soft_body_settings@ physics_soft_body_cloth_create(uint columns, uint rows, float spacing, float mass = 1.0f);
+	## Arguments:
+		* uint columns: the number of vertices along the x axis, at least 2.
+		* uint rows: the number of vertices along the y axis, at least 2.
+		* float spacing: the distance between two neighbouring vertices in meters.
+		* float mass = 1.0f: the mass of the whole cloth in kilograms.
+	## Returns:
+		physics_soft_body_settings@: the settings for `physics_world::create_soft_body()`.
+	## Remarks:
+		The cloth lies flat with its origin in the middle. The number of a vertex is its row * columns + its column, where row 0 has the lowest y and column 0 the lowest x. Turn the cloth by 90 degrees around the x axis to let it hang, which puts the last row at the top.
+		The spacing must be less than the radius of what should land on the cloth, as only the vertices collide.
+		Something that is much heavier than the cloth can push its vertices apart and fall through. If that happens, raise the mass of the cloth, to about half of what it has to carry, or `physics_soft_body_settings::iterations`, which is set to 20 for a cloth.
+		None of the vertices is pinned, so call `physics_soft_body_settings::pin_vertex()` for those that should be fixed.
+		An exception is thrown if there are fewer than 2 columns or rows or more than 65536 vertices, or if the spacing or mass is not valid.
+*/
+
+// Example:
+void main() {
+	// A curtain that is 2 meters wide and high, fixed at the top.
+	physics_soft_body_settings@ settings = physics_soft_body_cloth_create(11, 11, 0.2, 2);
+	for (uint column = 0; column < 11; column++) settings.pin_vertex(10 * 11 + column);
+	physics_world world;
+	physics_soft_body@ curtain = world.create_soft_body(settings, vector(0, 0, 1), quaternion_from_axis_angle(vector(1, 0, 0), 3.14159 / 2));
+	// Someone walks through it.
+	physics_body_id walker = world.create_and_add_body(physics_capsule_shape_create(0.6, 0.3), vector(0, -1, 0.9), quaternion_from_axis_angle(vector(1, 0, 0), 3.14159 / 2), PHYSICS_BODY_KINEMATIC);
+	string result;
+	for (int i = 0; i < 180; i++) {
+		world.move_kinematic(walker, vector(0, -1 + (i + 1) / 60.0, 0.9), world.get_rotation(walker), 1.0 / 60);
+		bool touched = world.were_bodies_in_contact(walker, curtain.body);
+		world.update(1.0 / 60);
+		if (touched != world.were_bodies_in_contact(walker, curtain.body)) result += "At y " + round(world.get_position(walker).y, 1) + " they " + (touched ? "let go of" : "touch") + " the curtain.\n";
+	}
+	alert("Curtain", result);
+}
