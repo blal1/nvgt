@@ -81,6 +81,7 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
 * audio_encoder::write_failed, which tells that encoded audio couldn't be written, for example because the disk is full. get_last_error tells why.
 * Bindings of the shared library for C#, Rust, Java and Go, with examples and tests, in library/bindings.
 * Programs that use the shared library can offer functions to scripts that take parameters of any type and return references, and can run scripts with app_init, app_iterate, app_event and app_quit, also from their own loop.
+* Programs that use the shared library can limit what a script may use with nvgt_engine_set_script_permissions, and their functions can find out which script has called them with nvgt_get_calling_script. The example processes.py runs each script in a process of its own.
 * The release workflow builds and tests the shared library for Windows, Linux and macOS as a separate download, installs the packages for Debian, winget, Scoop and Homebrew to test them, and can publish an apt repository when started by hand.
 * dialog_socket, which receives whole lines and status replies of text protocols such as SMTP, IRC and those of MUDs.
 * Releases include a Debian package, and scripts make an apt repository and the files for winget, Scoop and Homebrew. See Packaging NVGT for Package Managers.
@@ -163,9 +164,10 @@ This section isn't a complete list of what changed since 0.89.1 yet. It begins w
     * On Android, dialogs label their text field for screen readers, close with the application instead of hanging, accept every character, and report with get_last_error that they were canceled or failed.
     * On Linux, input_box and info_box report an error if there is no display, and kdialog shows HTML as plain text.
     * On Linux, losing the connection to Speech Dispatcher can no longer close a file of the game or end it.
-* The shared library: an engine that is created after another one was destroyed no longer keeps settings of the first, such as ssl_verify_certificates = false, and no longer crashes if a script had used the profiler. Loading or releasing scripts while other threads call functions whose default arguments have to be compiled no longer fails or crashes.
+    * On Linux, the first text for the screen reader after Speech Dispatcher or Orca was restarted is no longer lost.
+* The shared library: an engine that is created after another one was destroyed no longer keeps settings of the first, such as ssl_verify_certificates = false or the materials of physics, and no longer crashes if a script had used the profiler. Loading or releasing scripts while other threads call functions whose default arguments have to be compiled no longer fails or crashes.
 * get_last_error also covers http_server, tls_certificate, tts_voice, screen readers, file dialogs, script_module, the functions that decode text, images, layered_configuration, the packs of legacy_sound, and the nvgt_curl, git2nvgt and redis plugins. After a file dialog, LAST_ERROR_CANCELED means that the user has canceled it.
-* An uncaught exception or exit() in a thread now ends the program even while the main thread waits for something, including a lock.
+* An uncaught exception or exit() in a thread now ends the program even while the main thread waits for something, including a lock or an atomic. Threads that wait for an atomic no longer keep the program from ending.
 * An audio_encoder that writes to a memory_writer larger than the file no longer loses everything after the first write.
 * PCM data with an odd number of bytes, such as 8 bit mono, is loaded with its full length instead of 0.
 * The compiler's errors are no longer lost after a script_module was compiled or loaded, or after the e command of the debugger.
