@@ -7,6 +7,8 @@ vcpkg_from_github(
   REF c574a1e4d0b3ebfe0c8b556bf19d39a9d521dfcc
   SHA512 b625924e24f6ee6062707ae141e3c64cc353e1ea4d4dabb9080452c6e0ee2233c2d85bf0d4dbd5eeea887cd40f148bf78a6147739dde782eaa65231bf8611520
   HEAD_REF master
+  PATCHES
+    keep-reused-socket-open.patch
 )
 vcpkg_check_features(
   OUT_FEATURE_OPTIONS FEATURE_OPTIONS
