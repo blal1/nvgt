@@ -1,6 +1,9 @@
 // Tests that files in an Android package can be used like any others. There is no such package here, so NVGT is told to treat another directory like one.
 void asset_files_create(const string&in dir) {
 	assert(directory_create(dir + "/sounds/deep") and directory_create(dir + "/sounds/déép"));
+	string big;
+	for (uint i = 0; big.length() < 100000; i++) big += i + " ";
+	assert(directory_create(dir + "/empty") and file_put_contents(dir + "/big.dat", big.substr(0, 100000)));
 	assert(file_put_contents(dir + "/text.txt", "hello world") and file_put_contents(dir + "/sounds/note.txt", "note"));
 	assert(file_put_contents(dir + "/sounds/deep/a.txt", "deep") and file_put_contents(dir + "/sounds/déép/中.txt", "unicode"));
 	assert(file_copy("data/audio/one.ogg", dir + "/sounds/one.ogg", true) and file_copy("data/audio/points.ogg", dir + "/sounds/points.ogg", true));

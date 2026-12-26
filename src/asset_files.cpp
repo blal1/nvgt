@@ -18,6 +18,9 @@
 #include <Poco/Path.h>
 #include <SDL3/SDL.h>
 #include "asset_files.h"
+#if defined(__ANDROID__) && !SDL_VERSION_ATLEAST(3, 4, 8)
+	#error SDL 3.4.8 or newer is required on Android, because older versions can't list the assets of a package. Update the Android development files.
+#endif
 
 // These are set before the script starts, and only read from then on.
 static bool g_has_assets = false;
@@ -79,19 +82,24 @@ static bool get_asset_name(const std::string& path, std::string& name) {
 	return false;
 }
 static std::string get_source_path(const std::string& name) { return g_asset_source.empty() ? name : g_asset_source + "/" + name; }
+// The path for functions of SDL that get information about assets or list them.
+static std::string get_info_path(const std::string& name) {
+	if (!g_asset_source.empty()) return get_source_path(name);
+	// SDL looks for a real file or directory in the internal storage first, and then never tells about the assets of a directory that also exists there, which includes the root. SDL and the system both ignore repeated slashes, but the system refuses paths of 4096 bytes or more. So only an asset can be found this way.
+	return name.empty() ? "/" : std::string(4096, '/') + name;
+}
 static bool get_asset_info(const std::string& name, asset_info& info) {
-	const std::string path = get_source_path(name);
 	if (name.empty()) {
 		info = {true, 0};
 		return true;
 	}
 	SDL_PathInfo result;
-	if (SDL_GetPathInfo(path.c_str(), &result) && result.type != SDL_PATHTYPE_NONE) {
+	if (SDL_GetPathInfo(get_info_path(name).c_str(), &result) && result.type != SDL_PATHTYPE_NONE) {
 		info = {result.type == SDL_PATHTYPE_DIRECTORY, result.type == SDL_PATHTYPE_DIRECTORY ? 0 : int64_t(result.size)};
 		return true;
 	}
-	// SDL before 3.4.8 can open assets, but not get information about them.
-	SDL_IOStream* stream = SDL_IOFromFile(path.c_str(), "rb");
+	// SDL reads the list of assets by itself, but the system opens them. If the former fails, they can still be used.
+	SDL_IOStream* stream = SDL_IOFromFile(get_source_path(name).c_str(), "rb");
 	if (!stream) return false;
 	info = {false, std::max<int64_t>(SDL_GetIOSize(stream), 0)};
 	SDL_CloseIO(stream);
@@ -105,8 +113,10 @@ void set_asset_root(const std::string& root, const std::string& source) {
 	if (!error) g_asset_roots.push_back(split_path(std::string(canonical.begin(), canonical.end())));
 	g_asset_source = source;
 	g_has_assets = true;
-	asset_info info;
-	get_asset_info("a", info); // SDL reads the list of the package's files the first time, which only one thread may do.
+	// The first time, SDL reads the list of the package's files and connects to the system, which only one thread may do.
+	const std::string path = get_info_path("a");
+	SDL_GetPathInfo(path.c_str(), nullptr);
+	if (SDL_IOStream* stream = SDL_IOFromFile(path.c_str(), "rb")) SDL_CloseIO(stream);
 }
 
 bool find_asset(const std::string& path, asset_info* info) {
@@ -119,11 +129,11 @@ bool find_asset(const std::string& path, asset_info* info) {
 
 std::string get_sdl_read_path(const std::string& path) {
 	std::string name;
-	if (!get_asset_name(path, name)) return path;
 	const std::string absolute = make_absolute(path);
+	if (!get_asset_name(path, name)) return g_has_assets ? absolute : path; // On Android, SDL would look for a relative path in the internal storage and then in the package, whatever the current directory is.
 	asset_info info;
 	if (real_path_exists(absolute)) return absolute;
-	return get_asset_info(name, info) && !info.directory ? get_source_path(name) : path;
+	return get_asset_info(name, info) && !info.directory ? get_source_path(name) : absolute;
 }
 
 SDL_IOStream* open_file(const std::string& path, const std::string& mode) {
@@ -170,7 +180,7 @@ static bool copy_asset_file(const std::string& name, const std::string& target) 
 }
 static std::vector<std::string> list_asset_names(const std::string& name) {
 	std::vector<std::string> names;
-	SDL_EnumerateDirectory(get_source_path(name).c_str(), [](void* list, const char*, const char* entry) {
+	SDL_EnumerateDirectory(get_info_path(name).c_str(), [](void* list, const char*, const char* entry) {
 		((std::vector<std::string>*)list)->push_back(entry);
 		return SDL_ENUM_CONTINUE;
 	}, &names);

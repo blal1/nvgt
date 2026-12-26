@@ -122,6 +122,10 @@ std::streamsize sdl_file_stream_buf::writeToDevice(const char* buffer, std::stre
 }
 std::streampos sdl_file_stream_buf::seekoff(std::streamoff off, std::ios::seekdir dir, std::ios::openmode mode) {
 	if (!_handle) return std::streampos(std::streamoff(-1));
+	if (off == 0 && dir == std::ios::cur && !(getMode() & std::ios::out)) { // Only asks for the position. Keep the buffer, because a compressed Android asset can only go back by decompressing it from the beginning.
+		const int64_t pos = SDL_TellIO(_handle);
+		return pos < 0 ? pos : pos - (egptr() - gptr());
+	}
 	if (getMode() & std::ios::out) sync();
 	if (dir == std::ios::cur && mode & std::ios::in) off -= static_cast<std::streamoff>(egptr() - gptr());
 	resetBuffers();

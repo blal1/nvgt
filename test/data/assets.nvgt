@@ -10,6 +10,7 @@ void check(bool result, const string&in what) {
 }
 void check_files() {
 	check(file_exists("sounds/one.ogg") and file_exists("./sounds/../sounds//one.ogg") and file_exists(cwdir() + "/sounds/one.ogg"), "file_exists");
+	check(directory_exists("empty") and find_files("empty/*").length() == 0 and find_directories("empty/*").length() == 0 and glob("empty/*").length() == 0, "an empty directory");
 	check(!file_exists("sounds") and !file_exists("sounds/none.ogg") and !file_exists("../sounds/one.ogg") and !file_exists("sounds/one.ogg/x"), "file_exists of what isn't a file");
 	check(directory_exists("sounds") and directory_exists("sounds/deep/") and !directory_exists("sounds/one.ogg") and !directory_exists("nothing"), "directory_exists");
 	check(file_get_size("text.txt") == 11 and file_get_size("nothing.txt") == -1, "file_get_size");
@@ -33,6 +34,17 @@ void check_streams() {
 	check(f.read() == "world" and f.seek_end(-5) and f.read(1) == "w", "seeking in a file");
 	f.close();
 	check(!f.open("nothing.txt", "rb"), "a file that doesn't exist");
+	// Big enough to be read in many parts, with several positions in use at the same time.
+	string big = file_get_contents("big.dat");
+	file a("big.dat", "rb"), b("big.dat", "rb");
+	uint[] positions = {90000, 10, 99990, 0, 4096, 4095, 50000};
+	for (uint i = 0; i < positions.length(); i++) {
+		check(a.seek(positions[i]) and a.pos == int64(positions[i]), "a position");
+		check(a.read(3) == big.substr(positions[i], 3) and a.pos == int64(positions[i]) + 3, "the position after reading");
+		check(a.read(7) == big.substr(positions[i] + 3, 7), "reading on after asking for the position");
+		check(b.read(1000) == big.substr(i * 1000, 1000) and b.pos == (int64(i) + 1) * 1000, "another stream of the same file");
+	}
+	check(a.seek_end(0) and a.pos == 100000 and a.read(1) == "", "the position at the end");
 	pack_file p;
 	check(p.open("data.pack") and p.get_file("b").read() == "second" and p.get_file("a").read() == "first", "a pack");
 	p.close();
