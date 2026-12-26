@@ -281,19 +281,10 @@ float pan_db_to_linear(float db) {
 	return db > 0 ? 1.0f - l : -1.0f + l;
 }
 // Callbacks for MiniAudio to write raw PCM to wav in memory.
-ma_result wav_write_proc(ma_encoder *pEncoder, const void *pBufferIn, size_t bytesToWrite, size_t *pBytesWritten) {
-	std::ostream *stream = static_cast<std::ostream *>(pEncoder->pUserData);
-	stream->write((const char *)pBufferIn, bytesToWrite);
-	*pBytesWritten = bytesToWrite;
-	return MA_SUCCESS;
-}
-ma_result wav_seek_proc(ma_encoder *pEncoder, ma_int64 offset, ma_seek_origin origin) {
-	std::ostream *stream = static_cast<std::ostream *>(pEncoder->pUserData);
+static ma_result seek_wav_stream(std::ostream& stream, ma_int64 offset, ma_seek_origin origin) {
 	// dr_wav updates the sizes in the header after every write and then seeks back to the end, so every origin must be supported or each write lands on top of the last.
-	stream->seekp(offset, origin == ma_seek_origin_end ? std::ios::end : origin == ma_seek_origin_current ? std::ios::cur : std::ios::beg);
-	if (!stream->good())
-		return MA_ERROR;
-	return MA_SUCCESS;
+	stream.seekp(offset, origin == ma_seek_origin_end ? std::ios::end : origin == ma_seek_origin_current ? std::ios::cur : std::ios::beg);
+	return stream.good() ? MA_SUCCESS : MA_ERROR;
 }
 
 // The following code manages inlined, one-shot sounds. While miniaudio does provide support for this, it is subpar when considering what NVGT users wish for, namely it cannot return the ma_sound that was created.
@@ -1065,6 +1056,11 @@ class audio_encoder_impl : public effect_node_impl, public virtual audio_encoder
 	unsigned int sample_rate, channels;
 	unsigned long long frames_written;
 	mutex write_mtx;
+	string output_name; // For error messages.
+	// The first failure to write since the encoder was opened. It often happens in the audio thread, which can't tell the script about it, so this is kept until the script calls something.
+	std::atomic<bool> write_failed;
+	int write_system_error; // Valid once write_failed is set.
+	bool failing; // Whether the current call has failed to write, protected by the lock.
 protected:
 	datastream* output_stream; // Child classes need not manage the stream's refcount.
 	datastream* pull_stream; // Convenience feature which queues newly encoded data to be pulled by the user in a threadsafe manner.
@@ -1072,6 +1068,17 @@ protected:
 	virtual bool open_impl(const string& filename, datastream* ds, unsigned int sample_rate, unsigned int channels, unsigned int flags) { return false; } // Override in subclasses to initialize encoder state, one of either ds or filename will be set.
 	virtual unsigned int write_impl(const void* buffer, unsigned int size) { return 0; } // Override in subclasses, send given buffer to encoder.
 	virtual bool close_impl() { return true; } // override in subclasses, free any encoder state.
+	void record_write_failure(int system_error = 0) { // The caller must hold the lock. This can run in the audio thread, so it must not allocate.
+		failing = true;
+		if (write_failed.load(std::memory_order_relaxed)) return;
+		write_system_error = system_error;
+		write_failed.store(true, std::memory_order_release);
+	}
+	// Not for the audio thread. If the stream has recorded an error since there were errors_before of them, that one is more precise.
+	void report_write_failure(unsigned int errors_before) {
+		if (last_error_count() == errors_before) set_last_system_error(write_system_error, output_name, "the encoded audio can't be written", LAST_ERROR_WRITE);
+	}
+	bool has_write_failed() const { return write_failed.load(std::memory_order_acquire); }
 	static bool check_channels(unsigned int channels) {
 		if (channels <= MA_MAX_CHANNELS) return true;
 		set_last_error(LAST_ERROR_INVALID_ARGUMENT, "a sound can't have more than " + to_string(MA_MAX_CHANNELS) + " channels");
@@ -1110,7 +1117,7 @@ protected:
 	ma_data_converter* get_dc() const { return &*dc; }
 	unsigned int get_input_channels() const { return dc ? dc->channelsIn : channels; } // Frames are written in the engine's channel count and converted to the encoder's, which may differ.
 public:
-	audio_encoder_impl(audio_engine* e, bool streamable_pulling = true) : effect_node_impl(e, 0, 0, 1, 1, MA_NODE_FLAG_PASSTHROUGH), output_stream(nullptr), pull_stream(nullptr), streamable_pulling(streamable_pulling), sample_rate(0), channels(0), frames_written(0) {}
+	audio_encoder_impl(audio_engine* e, bool streamable_pulling = true) : effect_node_impl(e, 0, 0, 1, 1, MA_NODE_FLAG_PASSTHROUGH), output_stream(nullptr), pull_stream(nullptr), streamable_pulling(streamable_pulling), sample_rate(0), channels(0), frames_written(0), write_failed(false), write_system_error(0), failing(false) {}
 	~audio_encoder_impl() {
 		close();
 		if (pull_stream) pull_stream->release();
@@ -1122,6 +1129,8 @@ public:
 		unique_lock<mutex> lock(write_mtx);
 		if (flags & ENCODER_DEFAULTS) flags = (flags & ~ENCODER_DEFAULTS) | get_default_open_flags();
 		if (flags & ENCODER_OVERWRITE && FileExists(filename)) FileDelete(filename);
+		output_name = filename;
+		write_failed = false;
 		return open_impl(filename, nullptr, sample_rate, channels, flags);
 	}
 	bool open_stream(datastream* ds, unsigned int sample_rate, unsigned int channels, unsigned int flags) override {
@@ -1132,6 +1141,8 @@ public:
 		if (get_active()) close();
 		unique_lock<mutex> lock(write_mtx);
 		if (flags & ENCODER_DEFAULTS) flags = (flags & ~ENCODER_DEFAULTS) | get_default_open_flags();
+		output_name = "the stream";
+		write_failed = false;
 		if (!check_channels(channels) || !open_impl("", ds, sample_rate, channels, flags)) {
 			ds->release();
 			return false;
@@ -1148,13 +1159,24 @@ public:
 		return false;
 	}
 	bool close() override {
+		const unsigned int errors = last_error_count();
 		unique_lock<mutex> lock(write_mtx);
-		return close_encoder();
+		if (!close_encoder()) return false;
+		if (has_write_failed()) report_write_failure(errors);
+		return true;
 	}
 	bool get_active() const override { return sample_rate && channels; }
 	unsigned long long get_frames_written() const override { return frames_written; }
+	bool get_write_failed() const override { return has_write_failed(); }
 	unsigned int write(const float* frames_in, unsigned int frame_count) override {
+		const unsigned int errors = last_error_count();
 		unique_lock<mutex> lock(write_mtx);
+		failing = false;
+		const unsigned int frames = encode(frames_in, frame_count);
+		if (failing) report_write_failure(errors);
+		return frames;
+	}
+	unsigned int encode(const float* frames_in, unsigned int frame_count) { // The caller must hold the lock.
 		if (!frames_in || !frame_count || !get_active()) return 0;
 		if (!dc) {
 			unsigned int frames = write_impl(frames_in, frame_count);
@@ -1182,7 +1204,10 @@ public:
 		if (!frames || !get_channels()) return false;
 		return write((float*)frames->ptr, frames->size / get_input_channels());
 	}
-	void process(const float** frames_in, unsigned int* frame_count_in, float** frames_out, unsigned int* frame_count_out) override { write(*frames_in, *frame_count_in); }
+	void process(const float** frames_in, unsigned int* frame_count_in, float** frames_out, unsigned int* frame_count_out) override {
+		unique_lock<mutex> lock(write_mtx);
+		encode(*frames_in, *frame_count_in);
+	}
 	string read() override {
 		unique_lock<mutex> lock(write_mtx);
 		if (!pull_stream) return "";
@@ -1203,6 +1228,60 @@ public:
 };
 class audio_wav_encoder_impl : public audio_encoder_impl, public virtual audio_wav_encoder {
 	unique_ptr<ma_encoder> encoder;
+	ostream* stream;
+	std::streamoff stream_end; // Behind what has been written, as the end of a memory_writer is that of its whole buffer.
+	// The callbacks below record failures, as miniaudio ignores most of them.
+	struct file_system {
+		ma_default_vfs vfs; // Must be the first member, miniaudio calls the functions in it.
+		ma_vfs_callbacks system;
+		audio_wav_encoder_impl* encoder;
+	} files;
+	static ma_result file_write(ma_vfs* vfs, ma_vfs_file file, const void* data, size_t size, size_t* written) {
+		file_system* files = static_cast<file_system*>(vfs);
+		size_t result_size = 0;
+		clear_system_error();
+		const ma_result result = files->system.onWrite(vfs, file, data, size, &result_size);
+		if (result != MA_SUCCESS || result_size < size) files->encoder->record_write_failure(get_system_error());
+		if (written) *written = result_size;
+		return result;
+	}
+	static ma_result file_seek(ma_vfs* vfs, ma_vfs_file file, ma_int64 offset, ma_seek_origin origin) { // This can also write what is still buffered.
+		file_system* files = static_cast<file_system*>(vfs);
+		clear_system_error();
+		const ma_result result = files->system.onSeek(vfs, file, offset, origin);
+		if (result != MA_SUCCESS) files->encoder->record_write_failure(get_system_error());
+		return result;
+	}
+	static ma_result file_close(ma_vfs* vfs, ma_vfs_file file) {
+		file_system* files = static_cast<file_system*>(vfs);
+		clear_system_error();
+		#ifndef _WIN32
+		if (fflush((FILE*)file) != 0) files->encoder->record_write_failure(get_system_error()); // Miniaudio uses the functions of C here and doesn't look at the result of fclose.
+		#endif
+		const ma_result result = files->system.onClose(vfs, file);
+		if (result != MA_SUCCESS) files->encoder->record_write_failure(get_system_error());
+		return result;
+	}
+	static ma_result stream_write(ma_encoder* e, const void* data, size_t size, size_t* written) {
+		audio_wav_encoder_impl* encoder = static_cast<audio_wav_encoder_impl*>(e->pUserData);
+		bool good = false;
+		try {
+			good = encoder->stream->write((const char*)data, size).good();
+			if (good) encoder->stream_end = std::max<std::streamoff>(encoder->stream_end, encoder->stream->tellp());
+		} catch (...) {} // Must not reach miniaudio.
+		if (!good) encoder->record_write_failure();
+		*written = good ? size : 0;
+		return good ? MA_SUCCESS : MA_IO_ERROR;
+	}
+	static ma_result stream_seek(ma_encoder* e, ma_int64 offset, ma_seek_origin origin) { // A stream that fails to seek refuses the next write, so only that is recorded. After the last write it doesn't matter.
+		try {
+			audio_wav_encoder_impl* encoder = static_cast<audio_wav_encoder_impl*>(e->pUserData);
+			if (origin == ma_seek_origin_end && encoder->stream_end > 0) return seek_wav_stream(*encoder->stream, encoder->stream_end + offset, ma_seek_origin_start);
+			return seek_wav_stream(*encoder->stream, offset, origin);
+		} catch (...) {
+			return MA_ERROR;
+		}
+	}
 protected:
 	bool open_impl(const string& filename, datastream* ds, unsigned int sample_rate, unsigned int channels, unsigned int flags) override {
 		ma_format target_format;
@@ -1215,12 +1294,29 @@ protected:
 		encoder = make_unique<ma_encoder>();
 		ma_encoder_config cfg = ma_encoder_config_init(ma_encoding_format_wav, target_format, channels, sample_rate);
 		ma_result result;
-		if (ds && ds->can_write()) result = ma_encoder_init(wav_write_proc, wav_seek_proc, ds->get_ostr(), &cfg, &*encoder);
-		else if (!filename.empty()) result = ma_encoder_init_file(filename.c_str(), &cfg, &*encoder);
-		else throw runtime_error("no encoding output source provided");
+		const unsigned int errors = last_error_count();
+		if (ds && ds->can_write()) {
+			stream = ds->get_ostr();
+			stream_end = 0;
+			result = ma_encoder_init(stream_write, stream_seek, this, &cfg, &*encoder);
+		} else if (!filename.empty()) {
+			ma_default_vfs_init(&files.vfs, nullptr);
+			files.system = files.vfs.cb;
+			files.encoder = this;
+			files.vfs.cb.onWrite = file_write;
+			files.vfs.cb.onSeek = file_seek;
+			files.vfs.cb.onClose = file_close;
+			result = ma_encoder_init_vfs(&files, filename.c_str(), &cfg, &*encoder);
+		} else throw runtime_error("no encoding output source provided");
 		if ((g_soundsystem_last_error = result) != MA_SUCCESS) {
 			set_last_sound_error(result, filename.empty() ? "the stream" : filename);
 			encoder.reset();
+			return false;
+		}
+		if (has_write_failed()) { // Not even the header could be written.
+			ma_encoder_uninit(&*encoder);
+			encoder.reset();
+			report_write_failure(errors);
 			return false;
 		}
 		return postsetup(sample_rate, channels, target_format);
@@ -1237,7 +1333,7 @@ protected:
 		return true;
 	}
 public:
-	audio_wav_encoder_impl(audio_engine* e) : audio_encoder_impl(e, false), encoder(nullptr) {}
+	audio_wav_encoder_impl(audio_engine* e) : audio_encoder_impl(e, false), encoder(nullptr), stream(nullptr), stream_end(0), files() {}
 	~audio_wav_encoder_impl() { close(); }
 	unsigned int get_default_open_flags() const override { return audio_encoder_impl::get_default_open_flags() | WAV_S16; }
 	string get_format() const override { return "wav"; }
@@ -1248,20 +1344,27 @@ class audio_opus_encoder_impl : public audio_encoder_impl, public virtual audio_
 	OggOpusEnc* encoder;
 	OggOpusComments* comments;
 	int bitrate, complexity, signal_type, application, packet_loss_percent;
-	bool vbr, cvbr, dtx;
+	bool vbr, cvbr, dtx, to_file;
 	static int write_callback(void* user_data, const unsigned char* ptr, opus_int32 len) {
 		ostream* ostr = static_cast<ostream*>(user_data);
 		if (!ostr) return 1;
-		ostr->write((const char*)ptr, len);
-		return ostr->good()? 0 : 1;
+		try {
+			return ostr->write((const char*)ptr, len).good() ? 0 : 1;
+		} catch (...) { // Must not reach the library.
+			return 1;
+		}
 	}
 	static int close_callback(void* user_data) { return 0; }
+	void check_write(int result) { // Only files have a system error, for a stream it could be an old one of something else.
+		if (result != OPE_OK) record_write_failure(to_file ? get_system_error() : 0);
+	}
 protected:
 	bool open_impl(const string& filename, datastream* ds, unsigned int sample_rate, unsigned int channels, unsigned int flags) override {
 		int error = OPE_BAD_ARG; // Remains if there is nothing to write to.
 		comments = ope_comments_create();
 		if (!comments) return false;
 		clear_system_error();
+		to_file = !ds;
 		if (ds && ds->can_write()) {
 			OpusEncCallbacks callbacks = {write_callback, close_callback};
 			encoder = ope_encoder_create_callbacks(&callbacks, ds->get_ostr(), comments, sample_rate, channels, 0, &error);
@@ -1287,12 +1390,15 @@ protected:
 	}
 	unsigned int write_impl(const void* buffer, unsigned int frame_count) override {
 		if (!encoder) return 0;
+		clear_system_error();
 		int result = ope_encoder_write_float(encoder, (const float*)buffer, frame_count);
+		check_write(result);
 		return (result == OPE_OK) ? frame_count : 0;
 	}
 	bool close_impl() override {
 		if (!encoder) return false;
-		ope_encoder_drain(encoder);
+		clear_system_error();
+		check_write(ope_encoder_drain(encoder));
 		ope_encoder_destroy(encoder);
 		encoder = nullptr;
 		if (comments) {
@@ -1302,7 +1408,7 @@ protected:
 		return true;
 	}
 public:
-	audio_opus_encoder_impl(audio_engine* e) : audio_encoder_impl(e), encoder(nullptr), comments(nullptr), bitrate(128000), complexity(10), signal_type(OPUS_AUTO), application(OPUS_APPLICATION_AUDIO), packet_loss_percent(0), vbr(true), cvbr(false), dtx(false) {}
+	audio_opus_encoder_impl(audio_engine* e) : audio_encoder_impl(e), encoder(nullptr), comments(nullptr), bitrate(128000), complexity(10), signal_type(OPUS_AUTO), application(OPUS_APPLICATION_AUDIO), packet_loss_percent(0), vbr(true), cvbr(false), dtx(false), to_file(false) {}
 	~audio_opus_encoder_impl() { close(); }
 	string get_format() const override { return "opus"; }
 	static bool invalid_setting(const string& reason) {
@@ -2537,6 +2643,7 @@ template <class T> void RegisterSoundsystemEncoder(asIScriptEngine* engine, cons
 	engine->RegisterObjectMethod(type.c_str(), "bool close()", asFUNCTION((virtual_call<T, &T::close, bool>)), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod(type.c_str(), "bool get_active() const property", asFUNCTION((virtual_call<T, &T::get_active, bool>)), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod(type.c_str(), "uint64 get_frames_written() const property", asFUNCTION((virtual_call<T, &T::get_frames_written, unsigned long long>)), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod(type.c_str(), "bool get_write_failed() const property", asFUNCTION((virtual_call<T, &T::get_write_failed, bool>)), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod(type.c_str(), "uint write(const float[]@+ frames)", asFUNCTION((virtual_call<T, &T::write_script_array, unsigned int, CScriptArray*>)), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod(type.c_str(), "uint write(const memory_buffer<float>& frames)", asFUNCTION((virtual_call<T, &T::write_script_memory_buffer, unsigned int, script_memory_buffer*>)), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod(type.c_str(), "string read()", asFUNCTION((virtual_call<T, &T::read, string>)), asCALL_CDECL_OBJFIRST);

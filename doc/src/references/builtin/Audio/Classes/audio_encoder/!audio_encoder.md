@@ -6,7 +6,7 @@ An audio_encoder is an audio_node with one input and one output bus, and has all
 
 After opening the encoder with `open()`, audio can be given to it in two ways. Calling `write()` encodes samples that the script has, such as from a decoder or a microphone. Attaching other nodes to the encoder's input instead records whatever passes through it, such as the output of a mixer while the game plays, and as the encoder passes its input on unchanged it can be placed between a mixer and the speakers without affecting what is heard.
 
-Close the encoder with `close()` when finished, which completes the file.
+Close the encoder with `close()` when finished, which completes the file. The `write_failed` property then tells you whether everything could be written.
 
 ## Example:
 ```NVGT
@@ -23,6 +23,7 @@ void main() {
 	s.play_wait();
 	game.internal_node_chain.set_endpoint(sound_default_engine.endpoint); // Back to how it was.
 	recorder.close();
-	alert("Done", "The sound was recorded to game.wav.");
+	if (recorder.write_failed) alert("Error", "The recording is incomplete: " + get_last_error_text());
+	else alert("Done", "The sound was recorded to game.wav.");
 }
 ```

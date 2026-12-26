@@ -198,6 +198,7 @@ public:
 	virtual bool close() = 0;
 	virtual bool get_active() const = 0;
 	virtual unsigned long long get_frames_written() const = 0;
+	virtual bool get_write_failed() const = 0;
 	virtual unsigned int write(const float* frames_in, unsigned int frame_count) = 0;
 	virtual unsigned int write_script_array(CScriptArray* frames) = 0;
 	virtual unsigned int write_script_memory_buffer(script_memory_buffer* frames) = 0;

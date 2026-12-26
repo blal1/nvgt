@@ -29,3 +29,139 @@ void test_audio_encoder_too_many_channels() { // Any number was once accepted, a
 	assert(wav.open(44100, 1, AUDIO_ENCODER_WAV_S16), "the encoder should still be usable");
 	wav.close();
 }
+void audio_encoder_expect_failure(audio_encoder@ encoder, const string&in what) { // Closes the encoder.
+	assert(encoder.write_failed, what + ": write_failed");
+	get_last_error();
+	assert(encoder.close(), what + ": closing should still work");
+	int code = get_last_error();
+	assert(code == LAST_ERROR_WRITE or code == LAST_ERROR_DISK_FULL, what + ": the reason should be known, got " + code + " " + get_last_error_text());
+	assert(encoder.write_failed and !encoder.active, what + ": the failure should be remembered");
+	assert(!encoder.close() and get_last_error() == LAST_ERROR_NONE, what + ": closing again isn't a failure");
+}
+float[]@ audio_encoder_noise() { // Can't be compressed much.
+	float[] frames(4800 * 2);
+	for (uint i = 0; i < frames.length(); i++) frames[i] = random(-1000, 1000) / 1000.0;
+	return frames;
+}
+void audio_encoder_run(audio_engine@ e, audio_encoder@ encoder, uint blocks) { // Encodes as the audio thread would.
+	encoder.attach_output_bus(0, e.endpoint, 0);
+	mixer@ m = e.mixer();
+	m.internal_node_chain.set_endpoint(encoder);
+	sound@ s = e.sound();
+	assert(s.load_pcm(audio_encoder_noise(), 48000, 2) and s.set_mixer(m) and s.play_looped());
+	for (uint i = 0; i < blocks; i++) e.read(441);
+	m.internal_node_chain.set_endpoint(e.endpoint);
+}
+void test_audio_encoder_write_failure_from_script() {
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE, 48000, 2);
+	float[]@ frames = audio_encoder_noise();
+	uint64 memory = memory_allocate(40000);
+	audio_encoder@[] encoders = {audio_wav_encoder(e), audio_opus_encoder(e)};
+	for (uint i = 0; i < encoders.length(); i++) {
+		string what = encoders[i].format;
+		memory_writer full(memory, i == 0 ? 40000 : 3000); // Refuses whatever doesn't fit.
+		get_last_error();
+		assert(encoders[i].open(full, 48000, 2), what);
+		int written = 0;
+		uint failed_at = 0;
+		for (uint n = 1; n <= 500 and failed_at == 0; n++) {
+			written = encoders[i].write(frames);
+			if (encoders[i].write_failed) failed_at = n;
+			else assert(written == 4800 and get_last_error() == LAST_ERROR_NONE, what + ": write " + n);
+		}
+		assert(failed_at > 1, what + ": failed at " + failed_at);
+		assert(written < 4800, what + ": %0 frames were written".format(written));
+		assert(get_last_error() == LAST_ERROR_WRITE, what + ": write should set the error");
+		audio_encoder_expect_failure(encoders[i], what);
+		assert(encoders[i].open(48000, 2) and !encoders[i].write_failed, what + ": opening it again forgets the failure");
+		assert(encoders[i].write(frames) == 4800 and encoders[i].close() and !encoders[i].write_failed and get_last_error() == LAST_ERROR_NONE, what + ": the next one works");
+		assert(!encoders[i].read().empty());
+	}
+	memory_free(memory);
+}
+void test_audio_encoder_write_failure_from_node() { // Nothing told about these, as no function of the script writes the audio.
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE, 48000, 2);
+	uint64 memory = memory_allocate(40000);
+	audio_encoder@[] encoders = {audio_wav_encoder(e), audio_opus_encoder(e)};
+	for (uint i = 0; i < encoders.length(); i++) {
+		string what = encoders[i].format + " node";
+		memory_writer full(memory, i == 0 ? 40000 : 3000);
+		assert(encoders[i].open(full, 48000, 2), what);
+		get_last_error();
+		audio_encoder_run(e, encoders[i], 500);
+		assert(encoders[i].frames_written > 0, what + ": it wasn't used");
+		assert(get_last_error() == LAST_ERROR_NONE, what + ": no function of the script failed");
+		audio_encoder_expect_failure(encoders[i], what);
+	}
+	memory_free(memory);
+}
+void test_audio_encoder_write_failure_when_closing() { // An opus encoder keeps the last page until then.
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE, 48000, 2);
+	uint64 memory = memory_allocate(1200);
+	audio_opus_encoder opus(e);
+	memory_writer full(memory, 1200); // Enough for the header.
+	assert(opus.open(full, 48000, 2));
+	get_last_error();
+	assert(opus.write(audio_encoder_noise()) == 4800 and !opus.write_failed and get_last_error() == LAST_ERROR_NONE);
+	assert(opus.close() and opus.write_failed);
+	assert(get_last_error() == LAST_ERROR_WRITE);
+	memory_free(memory);
+}
+void test_audio_encoder_header_failure() {
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE, 48000, 2);
+	uint64 memory = memory_allocate(20);
+	audio_wav_encoder wav(e);
+	memory_writer full(memory, 20);
+	get_last_error();
+	assert(!wav.open(full, 48000, 2) and !wav.active, "not even the header fits");
+	assert(get_last_error() == LAST_ERROR_WRITE);
+	memory_free(memory);
+}
+void test_audio_encoder_file_failure() {
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE, 48000, 2);
+	audio_encoder@[] encoders = {audio_wav_encoder(e), audio_opus_encoder(e)};
+	string path = "tmp/audio_encoder_test";
+	for (uint i = 0; i < encoders.length(); i++) {
+		assert(encoders[i].open(path, 48000, 2) and !encoders[i].write_failed);
+		get_last_error();
+		audio_encoder_run(e, encoders[i], 100);
+		assert(encoders[i].close() and !encoders[i].write_failed and get_last_error() == LAST_ERROR_NONE, encoders[i].format + ": a file that can be written");
+		assert(file_get_size(path) > 500);
+		file_delete(path);
+	}
+	if (PLATFORM == "Windows") { // A pipe whose other end is gone.
+		library kernel;
+		assert(kernel.load("kernel32.dll"));
+		for (uint i = 0; i < encoders.length(); i++) {
+			string pipe = "\\\\.\\pipe\\nvgt_audio_encoder_test_" + random(1, 1000000000);
+			var@ r = kernel.call("ptr CreateNamedPipeA(ansi_string, uint, uint, uint, uint, uint, uint, ptr)", pipe, 1, 0, 1, 1000000, 1000000, 0, 0);
+			assert(encoders[i].open(pipe, 48000, 2, i == 0 ? AUDIO_ENCODER_WAV_S16 : 0), "opening the pipe: " + get_last_error_text());
+			kernel.call("int CloseHandle(ptr)", r);
+			audio_encoder_run(e, encoders[i], 500);
+			audio_encoder_expect_failure(encoders[i], encoders[i].format + " pipe");
+		}
+	} else if (file_exists("/dev/full")) {
+		for (uint i = 0; i < encoders.length(); i++) {
+			assert(encoders[i].open("/dev/full", 48000, 2, i == 0 ? AUDIO_ENCODER_WAV_S16 : 0));
+			audio_encoder_run(e, encoders[i], 500);
+			audio_encoder_expect_failure(encoders[i], encoders[i].format + " full disk");
+		}
+	}
+}
+void test_wav_encoder_to_memory_writer() { // Every write but the first was lost if the memory was larger than the wav.
+	audio_engine e(AUDIO_ENGINE_NO_DEVICE, 48000, 1);
+	uint64 memory = memory_allocate(5000);
+	memory_writer w(memory, 5000);
+	audio_wav_encoder wav(e);
+	float[] frames(441, 0.5f);
+	assert(wav.open(w, 48000, 1, AUDIO_ENCODER_WAV_U8));
+	for (uint i = 0; i < 5; i++) assert(wav.write(frames) == 441 and !wav.write_failed, "write " + i);
+	assert(wav.close() and !wav.write_failed);
+	memory_reader r(memory, 44 + 441 * 5);
+	r.seek(44);
+	for (uint i = 0; i < 441 * 5; i++) {
+		uint8 sample = r.read_uint8();
+		assert(sample > 180 and sample < 200, "sample %0 is %1".format(i, sample));
+	}
+	memory_free(memory);
+}

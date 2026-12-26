@@ -17,3 +17,5 @@ bool: true if the encoder was opened.
 
 ## Remarks:
 The first form encodes into memory, and the encoded data is collected with `read()`. Anything open before is closed first.
+
+If this fails, `get_last_error()` and `get_last_error_text()` tell you why.
