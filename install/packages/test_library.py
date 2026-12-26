@@ -52,6 +52,7 @@ def compile_program(source, directory, output):
 def main():
 	parser = argparse.ArgumentParser(description=__doc__)
 	parser.add_argument("archive", type=Path)
+	parser.add_argument("--require", help="languages whose bindings must be tested, such as csharp,rust; others are left out if their tools are missing")
 	args = parser.parse_args()
 	with tempfile.TemporaryDirectory(prefix="nvgt_library_", ignore_cleanup_errors=True) as temporary:
 		# Outside of the repository, so that nothing is found in it by accident.
@@ -65,8 +66,8 @@ def main():
 			run([compile_program(source, directory, directory / source.stem), *arguments], cwd=directory)
 		run([sys.executable, ROOT / "library/test/test.py", library], cwd=directory)
 		run([sys.executable, directory / "example/embed.py", library], cwd=directory)
-		bindings = ROOT / "library/bindings/test.py"
-		if bindings.exists(): run([sys.executable, bindings, library], cwd=directory)
+		bindings = directory / "bindings/test.py"
+		if bindings.exists(): run([sys.executable, bindings, library, *(["--require", args.require] if args.require else [])], cwd=directory)
 	print("Everything works")
 
 if __name__ == "__main__":

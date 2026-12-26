@@ -559,7 +559,7 @@ jobs:
       if: runner.os == 'Linux'
       run: |
         sudo apt install -y xvfb
-        xvfb-run -a python install/packages/test_library.py library_package/nvgt_*
+        xvfb-run -a python install/packages/test_library.py --require csharp,rust,java library_package/nvgt_*
     - name: test on mac
       if: runner.os == 'macOS'
       run: python install/packages/test_library.py library_package/nvgt_*
