@@ -5,6 +5,7 @@
 		With a mutex, threads that only want to read the same data wait for each other although they would do no harm. An rw_lock lets them read together, and only makes them wait while another thread is writing.
 		The usual way to use it is through rw_read_lock and rw_write_lock, which unlock by themselves at the end of the scope, even if an exception is thrown. The methods of this class are there for when that isn't flexible enough.
 		Unlike with a mutex, a thread must not ask for the write lock while it already holds this lock in any way: the result is undefined, and usually the thread waits for itself forever. In particular, a read lock can't be turned into a write lock, so unlock first, then lock for writing.
+		If another thread fails to catch an exception or calls `exit()`, the main thread stops waiting for the lock and the program ends. The line after the call doesn't run in this case, so nothing can use the data without the lock.
 */
 
 // Example:

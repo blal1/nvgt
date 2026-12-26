@@ -1,0 +1,149 @@
+// AI generated tests for the locks that threads share.
+mutex mutex_test_m;
+fast_mutex mutex_test_fast;
+spinlock_mutex mutex_test_spin;
+named_mutex@ mutex_test_named;
+rw_lock mutex_test_rw;
+int mutex_test_count;
+atomic_bool mutex_test_stop;
+atomic_int mutex_test_inside;
+thread_event mutex_test_locked;
+named_mutex@ mutex_test_get_named() {
+	if (@mutex_test_named == null) @mutex_test_named = named_mutex("nvgt_mutex_test_" + random(1, 1000000000));
+	return mutex_test_named;
+}
+void mutex_test_add(int kind, int times) {
+	for (int i = 0; i < times; i++) {
+		if (kind == 0) { mutex_test_m.lock(); mutex_test_count++; mutex_test_m.unlock(); }
+		else if (kind == 1) { mutex_lock l(mutex_test_m); mutex_test_count++; }
+		else if (kind == 2) { fast_mutex_lock l(mutex_test_fast); mutex_test_count++; }
+		else if (kind == 3) { spinlock_mutex_lock l(mutex_test_spin); mutex_test_count++; }
+		else if (kind == 4) { named_mutex_lock l(mutex_test_named); mutex_test_count++; }
+		else if (kind == 5) { rw_write_lock l(mutex_test_rw); mutex_test_count++; }
+		else if (kind == 6) { rw_scoped_lock l(mutex_test_rw, true); mutex_test_count++; }
+		else if (kind == 7) { mutex_test_m.lock(10000); mutex_test_count++; mutex_test_m.unlock(); }
+		else { while (!mutex_test_fast.try_lock(1000)) {} mutex_test_count++; mutex_test_fast.unlock(); }
+	}
+}
+void test_mutex_counts() { // The main thread waits in another way than the others.
+	mutex_test_get_named();
+	for (int kind = 0; kind < 9; kind++) {
+		mutex_test_count = 0;
+		thread[] t(3);
+		for (uint i = 0; i < t.length(); i++) t[i].start(function(args) { mutex_test_add(int(args["kind"]), 3000); }, {{"kind", kind}});
+		mutex_test_add(kind, 3000);
+		for (uint i = 0; i < t.length(); i++) assert(t[i].join(20000), "kind " + kind);
+		assert(mutex_test_count == 12000, "kind %0 counted to %1".format(kind, mutex_test_count));
+	}
+}
+void mutex_test_hold(dictionary@ args) {
+	mutex_test_m.lock();
+	mutex_test_fast.lock();
+	mutex_test_spin.lock();
+	mutex_test_named.lock();
+	mutex_test_rw.write_lock();
+	mutex_test_locked.set();
+	thread_sleep(int(args["ms"]));
+	mutex_test_rw.unlock();
+	mutex_test_named.unlock();
+	mutex_test_spin.unlock();
+	mutex_test_fast.unlock();
+	mutex_test_m.unlock();
+}
+void test_mutex_main_thread_waits() {
+	mutex_test_get_named();
+	for (int kind = 0; kind < 6; kind++) {
+		thread t;
+		t.start(mutex_test_hold, {{"ms", 130}});
+		mutex_test_locked.wait();
+		assert(!mutex_test_m.try_lock() and !mutex_test_fast.try_lock() and !mutex_test_spin.try_lock() and !mutex_test_named.try_lock() and !mutex_test_rw.try_read_lock() and !mutex_test_rw.try_write_lock());
+		timer elapsed;
+		if (kind == 0) { mutex_test_m.lock(); mutex_test_m.unlock(); }
+		else if (kind == 1) { assert(mutex_test_fast.try_lock(10000)); mutex_test_fast.unlock(); }
+		else if (kind == 2) { mutex_test_spin.lock(10000); mutex_test_spin.unlock(); }
+		else if (kind == 3) { mutex_test_named.lock(); mutex_test_named.unlock(); }
+		else if (kind == 4) { mutex_test_rw.read_lock(); mutex_test_rw.unlock(); }
+		else { mutex_test_rw.write_lock(); mutex_test_rw.unlock(); }
+		assert(elapsed.elapsed >= 100 and elapsed.elapsed < 5000, "kind %0 waited %1 ms".format(kind, elapsed.elapsed));
+		t.join();
+	}
+}
+void test_mutex_timeout() {
+	mutex_test_get_named();
+	thread t;
+	t.start(mutex_test_hold, {{"ms", 1500}});
+	mutex_test_locked.wait();
+	timer elapsed;
+	assert(!mutex_test_m.try_lock(70) and !mutex_test_fast.try_lock(70) and !mutex_test_spin.try_lock(70));
+	assert(elapsed.elapsed >= 200 and elapsed.elapsed < 1300, "waited " + elapsed.elapsed);
+	int thrown = 0;
+	try { mutex_test_m.lock(10); } catch { thrown++; }
+	try { mutex_test_spin.lock(0); } catch { thrown++; }
+	try { mutex_lock l(mutex_test_m, 10); } catch { thrown++; }
+	try { fast_mutex_lock l(mutex_test_fast, 10); } catch { thrown++; }
+	assert(thrown == 4, "" + thrown + " exceptions");
+	t.join();
+	assert(mutex_test_m.try_lock() and mutex_test_fast.try_lock() and mutex_test_spin.try_lock() and mutex_test_rw.try_write_lock()); // The failed attempts didn't leave anything locked.
+	mutex_test_rw.unlock();
+	mutex_test_spin.unlock();
+	mutex_test_fast.unlock();
+	mutex_test_m.unlock();
+}
+bool mutex_test_free_elsewhere() {
+	bool result = mutex_test_m.try_lock();
+	if (result) mutex_test_m.unlock();
+	return result;
+}
+void mutex_test_throw() {
+	mutex_lock l(mutex_test_m);
+	throw("oops");
+}
+void test_mutex_recursion_and_scope() {
+	mutex_test_m.lock();
+	{
+		mutex_lock l(mutex_test_m);
+		mutex_lock l2(mutex_test_m, 100);
+		assert(mutex_test_m.try_lock());
+		mutex_test_m.unlock();
+		l2.unlock();
+		l2.unlock(); // Only the first does something.
+	}
+	assert(!async<bool>(mutex_test_free_elsewhere).value, "the outermost lock should remain");
+	mutex_test_m.unlock();
+	assert(async<bool>(mutex_test_free_elsewhere).value, "nothing should remain locked");
+	try { mutex_test_throw(); } catch {}
+	assert(async<bool>(mutex_test_free_elsewhere).value, "an exception should unlock it");
+	bool thrown = false;
+	mutex@ nothing;
+	try { mutex_lock l(nothing); } catch { thrown = true; }
+	assert(thrown);
+	{ mutex_lock l(mutex()); } // The lock keeps its mutex alive.
+}
+void mutex_test_read(dictionary@ args) {
+	while (!mutex_test_stop) {
+		rw_read_lock l(mutex_test_rw);
+		mutex_test_inside++;
+		thread_sleep(3);
+		mutex_test_inside--;
+	}
+}
+void test_rw_lock_readers_and_writer() {
+	mutex_test_stop = false;
+	{
+		rw_read_lock a(mutex_test_rw);
+		rw_scoped_lock b(mutex_test_rw, false);
+		assert(mutex_test_rw.try_read_lock() and !mutex_test_rw.try_write_lock(), "readers share the lock and exclude writers");
+		mutex_test_rw.unlock();
+	}
+	thread[] t(4);
+	for (uint i = 0; i < t.length(); i++) t[i].start(mutex_test_read);
+	while (mutex_test_inside < 1) thread_sleep(1);
+	for (int i = 0; i < 20 and !PLATFORM.starts_with("Linux") and PLATFORM != "Android"; i++) { // The readers never pause, so a writer only gets the lock here where it takes precedence.
+		rw_write_lock l(mutex_test_rw);
+		assert(mutex_test_inside == 0, "a reader was let in along with the writer");
+	}
+	mutex_test_stop = true;
+	for (uint i = 0; i < t.length(); i++) assert(t[i].join(10000));
+	assert(mutex_test_rw.try_write_lock());
+	mutex_test_rw.unlock();
+}

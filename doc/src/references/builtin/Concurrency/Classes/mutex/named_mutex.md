@@ -11,6 +11,8 @@ Use this to stop two programs, or two copies of the same program, from doing som
 
 It has the methods `void lock()`, `bool try_lock()` and `void unlock()`, which work like those of mutex. There are no versions with a timeout.
 
+If another thread fails to catch an exception or calls `exit()`, the main thread stops waiting for the lock and the program ends. The line after the call doesn't run in this case, so nothing can use the data without the lock.
+
 The class named_mutex_lock does for a named_mutex what mutex_lock does for a mutex. It has the constructor `named_mutex_lock(named_mutex@ target)` and the method `void unlock()`.
 
 To only find out whether your game is already running, the instance class from instance.nvgt is simpler.

@@ -21,10 +21,12 @@
 #include <Poco/NamedMutex.h>
 #include <Poco/RefCountedObject.h>
 #include <Poco/Runnable.h>
-#include <Poco/RWLock.h>
-#include <Poco/ScopedLock.h>
 #include <Poco/Thread.h>
 #include <Poco/ThreadPool.h>
+#ifdef _WIN32
+	#include <Poco/UnicodeConverter.h>
+	#include <Poco/UnWindows.h>
+#endif
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -875,38 +877,217 @@ void RegisterAtomics(asIScriptEngine* engine) {
 	engine->RegisterGlobalFunction("void atomic_thread_fence(memory_order order)", asFUNCTION(std::atomic_thread_fence), asCALL_CDECL);
 }
 
+// Below are the locks of scripts. The main thread must be able to stop waiting for any of them, as the thread that holds one may never unlock it once the program is ending.
+static Event g_main_thread_lock_event; // Set when a lock that the main thread is waiting for has been unlocked.
+template <class T> class script_mutex {
+	T mutex;
+	std::atomic<bool> main_waits = false;
+	std::atomic<bool> main_gave_up = false; // The main thread stopped waiting because the program ends, so what it was about to unlock belongs to another thread.
+	static constexpr bool sleeps = std::is_same_v<T, SpinlockMutex>; // Locking with a timeout already does the same as without one.
+	bool acquired() {
+		if (main_gave_up.load(std::memory_order_relaxed) && thread_is_main()) main_gave_up = false;
+		return true;
+	}
+	bool main_try_lock(int ms) {
+		if constexpr(sleeps) return mutex.tryLock(ms);
+		else {
+			#ifdef _WIN32
+			const int longest_wait = ms;
+			#else
+			const int longest_wait = std::is_same_v<T, NamedMutex> ? 1 : ms; // Nothing tells when another program has unlocked it.
+			#endif
+			const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
+			while (true) {
+				if (mutex.tryLock()) return true;
+				const asINT64 remaining = std::chrono::ceil<std::chrono::milliseconds>(end - std::chrono::steady_clock::now()).count();
+				if (remaining <= 0) return false;
+				g_main_thread_lock_event.tryWait(std::min<long>(remaining, longest_wait));
+			}
+		}
+	}
+protected:
+	// Waits for up to ms milliseconds on the main thread, or forever if ms is negative.
+	template <class F> bool main_lock(asINT64 ms, F&& try_lock) {
+		struct waiting {
+			std::atomic<bool>& flag;
+			waiting(std::atomic<bool>& flag) : flag(flag) { flag = true; }
+			~waiting() { flag = false; }
+		} w(main_waits);
+		if (main_thread_wait(ms, try_lock)) return acquired();
+		if (g_main_thread_wait_ended) main_gave_up = true;
+		return false;
+	}
+	bool main_lock(asINT64 ms) { return main_lock(ms, [this](int step) { return main_try_lock(step); }); }
+	T& get_mutex() { return mutex; }
+public:
+	template <class... A> script_mutex(A... args) : mutex(args...) {}
+	bool try_lock() { return mutex.tryLock() && acquired(); }
+	bool lock() { // Only returns false if the program ends, in which case the calling script is aborted.
+		if (try_lock()) return true;
+		if (thread_is_main()) return main_lock(-1);
+		mutex.lock();
+		return true;
+	}
+	bool try_lock_ms(unsigned int ms) {
+		if (try_lock()) return true;
+		return thread_is_main() ? main_lock(ms) : mutex.tryLock(ms);
+	}
+	bool lock_ms(unsigned int ms) {
+		if (try_lock_ms(ms)) return true;
+		if (thread_is_main() && g_main_thread_wait_ended) return false;
+		throw TimeoutException();
+	}
+	void unlock() {
+		if (main_gave_up.load(std::memory_order_relaxed) && thread_is_main()) return;
+		mutex.unlock();
+		if constexpr(!sleeps) {
+			std::atomic_thread_fence(std::memory_order_seq_cst); // Either this sees that the main thread waits, or the main thread sees that the mutex is free.
+			if (main_waits.load(std::memory_order_relaxed)) g_main_thread_lock_event.set();
+		}
+	}
+};
+#ifdef _WIN32
+// Another program doesn't set the event when it unlocks the mutex, so the main thread waits for the mutex itself through a handle of its own.
+class script_named_mutex : public script_mutex<NamedMutex> {
+	std::string name;
+	HANDLE handle = nullptr;
+public:
+	script_named_mutex(const std::string& name) : script_mutex(name), name(name) {}
+	~script_named_mutex() {
+		if (handle) CloseHandle(handle);
+	}
+	bool lock() {
+		if (!thread_is_main()) return script_mutex::lock();
+		if (try_lock()) return true;
+		if (!handle) {
+			std::wstring wide_name;
+			UnicodeConverter::convert(name, wide_name);
+			handle = CreateMutexW(nullptr, FALSE, wide_name.c_str());
+			if (!handle) throw SystemException("cannot lock named mutex", name);
+		}
+		DWORD result = WAIT_TIMEOUT;
+		if (!main_lock(-1, [&](int step) {
+			result = WaitForSingleObject(handle, step);
+			return result != WAIT_TIMEOUT;
+		})) return false;
+		if (result == WAIT_OBJECT_0) return true;
+		if (result == WAIT_ABANDONED && main_thread_must_end()) return true; // The thread that failed held it.
+		throw SystemException(result == WAIT_ABANDONED ? "cannot lock named mutex (abandoned)" : "cannot lock named mutex", name);
+	}
+};
+#else
+using script_named_mutex = script_mutex<NamedMutex>;
+#endif
+
+// Doesn't use Poco's class, because a writer that repeatedly tries to lock that for a while may never get its turn between the readers.
+class script_rw_lock {
+	#if defined(_WIN32) || defined(__APPLE__)
+	static constexpr bool prefer_writers = true;
+	#else
+	static constexpr bool prefer_writers = false; // As the locks of these systems do, so that a thread can lock for reading twice there even if another one wants to write.
+	#endif
+	std::mutex mutex; // Protects everything below.
+	std::condition_variable can_read, can_write;
+	unsigned int readers = 0, waiting_writers = 0;
+	bool writing = false;
+	bool main_gave_up = false; // As in script_mutex.
+	bool available(bool write) const { return !writing && (write ? readers < 1 : !prefer_writers || waiting_writers < 1); }
+	bool acquired(bool write) {
+		if (write) writing = true;
+		else readers++;
+		if (main_gave_up && thread_is_main()) main_gave_up = false;
+		return true;
+	}
+	void wake_up() {
+		if (waiting_writers > 0 && readers < 1) can_write.notify_one();
+		if (!prefer_writers || waiting_writers < 1) can_read.notify_all();
+	}
+public:
+	bool try_lock(bool write) {
+		std::lock_guard<std::mutex> l(mutex);
+		return available(write) && acquired(write);
+	}
+	bool lock(bool write) { // Returns false in the same case as script_mutex::lock.
+		std::unique_lock<std::mutex> l(mutex);
+		if (available(write)) return acquired(write);
+		std::condition_variable& changed = write ? can_write : can_read;
+		auto ready = [&] { return available(write); };
+		if (write) waiting_writers++;
+		bool result = true;
+		if (!thread_is_main()) changed.wait(l, ready);
+		else {
+			l.unlock();
+			result = main_thread_wait(-1, [&](int step) {
+				l.lock();
+				if (changed.wait_for(l, std::chrono::milliseconds(step), ready)) return true;
+				l.unlock();
+				return false;
+			});
+			if (!result) l.lock();
+		}
+		if (write) waiting_writers--;
+		if (result) return acquired(write);
+		main_gave_up = true;
+		if (!writing) wake_up(); // This may have been the writer that the others were waiting for.
+		return false;
+	}
+	void read_lock() { lock(false); }
+	void write_lock() { lock(true); }
+	bool try_read_lock() { return try_lock(false); }
+	bool try_write_lock() { return try_lock(true); }
+	void unlock() {
+		std::lock_guard<std::mutex> l(mutex);
+		if (main_gave_up && thread_is_main()) return;
+		if (writing) writing = false;
+		else if (readers > 0) readers--;
+		wake_up();
+	}
+};
+
+// Holds a lock and a reference to its object until the end of the scope, or nothing if the wait for the lock was given up.
+template <class T> class script_scoped_lock {
+	T* target;
+public:
+	template <class F> script_scoped_lock(T* object, F&& lock) : target(object) {
+		if (!object) throw NullPointerException("There is no lock");
+		try {
+			if (lock(object)) return;
+		} catch (...) {
+			angelscript_refcounted_release<T>(object);
+			throw;
+		}
+		angelscript_refcounted_release<T>(object);
+		target = nullptr;
+	}
+	script_scoped_lock(const script_scoped_lock&) = delete;
+	script_scoped_lock& operator=(const script_scoped_lock&) = delete;
+	~script_scoped_lock() { unlock(); }
+	void unlock() {
+		if (!target) return;
+		target->unlock();
+		angelscript_refcounted_release<T>(target);
+		target = nullptr;
+	}
+};
 template <class T> void scoped_lock_construct(void* mem, T* mutex) {
-	new (mem) ScopedLockWithUnlock<T>(*mutex);
+	new (mem) script_scoped_lock<T>(mutex, [](T* m) { return m->lock(); });
 }
 template <class T> void scoped_lock_construct_ms(void* mem, T* mutex, unsigned int ms) {
-	new (mem) ScopedLockWithUnlock<T>(*mutex, ms);
+	new (mem) script_scoped_lock<T>(mutex, [ms](T* m) { return m->lock_ms(ms); });
 }
-void scoped_rw_lock_construct(void* mem, RWLock* lock, bool write) {
-	new (mem) ScopedRWLock(*lock, write);
+void scoped_rw_lock_construct(void* mem, script_rw_lock* lock, bool write) {
+	new (mem) script_scoped_lock<script_rw_lock>(lock, [write](script_rw_lock* l) { return l->lock(write); });
 }
-void scoped_read_rw_lock_construct(void* mem, RWLock* lock) {
-	new (mem) ScopedReadRWLock(*lock);
+void scoped_read_rw_lock_construct(void* mem, script_rw_lock* lock) { scoped_rw_lock_construct(mem, lock, false); }
+void scoped_write_rw_lock_construct(void* mem, script_rw_lock* lock) { scoped_rw_lock_construct(mem, lock, true); }
+template <class T> void scoped_lock_destruct(script_scoped_lock<T>* mem) {
+	mem->~script_scoped_lock<T>();
 }
-void scoped_write_rw_lock_construct(void* mem, RWLock* lock) {
-	new (mem) ScopedWriteRWLock(*lock);
-}
-template <class T> void scoped_lock_destruct(ScopedLockWithUnlock<T>* mem) {
-	mem->~ScopedLockWithUnlock<T>();
-}
-void scoped_rw_lock_destruct(ScopedRWLock* mem) {
-	mem->~ScopedRWLock();
-}
-void scoped_read_rw_lock_destruct(ScopedReadRWLock* mem) {
-	mem->~ScopedReadRWLock();
-}
-void scoped_write_rw_lock_destruct(ScopedWriteRWLock* mem) {
-	mem->~ScopedWriteRWLock();
+template <class T> void mutex_lock(T* mutex) {
+	mutex->lock();
 }
 template <class T> void mutex_lock_ms(T* mutex, unsigned int ms) {
-	mutex->lock(ms);
-}
-template <class T> bool mutex_try_lock_ms(T* mutex, unsigned int ms) {
-	return mutex->tryLock(ms);
+	mutex->lock_ms(ms);
 }
 bool thread_sleep(unsigned int ms) {
 	if (!Thread::current()) {
@@ -939,7 +1120,7 @@ void event_wait(Event* event) {
 	script_event_wait(*event, -1);
 }
 void event_wait_ms(Event* event, unsigned int ms) {
-	if (!script_event_wait(*event, ms)) throw TimeoutException();
+	if (!script_event_wait(*event, ms) && !script_threads_ending()) throw TimeoutException();
 }
 bool event_try_wait(Event* event, unsigned int ms) {
 	return script_event_wait(*event, ms);
@@ -948,22 +1129,27 @@ bool async_try_wait(async_result* result, unsigned int ms) {
 	return thread_is_main() ? script_event_wait(result->progress, ms) : result->progress.tryWait(ms);
 }
 
+template <class T> static void register_scoped_lock(asIScriptEngine* engine, const std::string& type) {
+	engine->RegisterObjectType(type.c_str(), sizeof(script_scoped_lock<T>), asOBJ_VALUE | asGetTypeTraits<script_scoped_lock<T>>());
+	engine->RegisterObjectBehaviour(type.c_str(), asBEHAVE_DESTRUCT, "void f()", asFUNCTION(scoped_lock_destruct<T>), asCALL_CDECL_OBJFIRST);
+}
 template <class T> void RegisterMutexType(asIScriptEngine* engine, const std::string& type) {
+	constexpr bool named = std::is_same<T, script_named_mutex>::value;
+	const std::string lock_type = type + "_lock";
 	angelscript_refcounted_register<T>(engine, type.c_str());
-	if constexpr(std::is_same<T, NamedMutex>::value) engine->RegisterObjectBehaviour(type.c_str(), asBEHAVE_FACTORY, format("%s@ m(const string&in name)", type).c_str(), asFUNCTION((angelscript_refcounted_factory<T, const std::string&>)), asCALL_CDECL);
+	register_scoped_lock<T>(engine, lock_type);
+	if constexpr(named) engine->RegisterObjectBehaviour(type.c_str(), asBEHAVE_FACTORY, format("%s@ m(const string&in name)", type).c_str(), asFUNCTION((angelscript_refcounted_factory<T, const std::string&>)), asCALL_CDECL);
 	else {
 		engine->RegisterObjectBehaviour(type.c_str(), asBEHAVE_FACTORY, format("%s@ m()", type).c_str(), asFUNCTION(angelscript_refcounted_factory<T>), asCALL_CDECL);
 		engine->RegisterObjectMethod(type.c_str(), _O("void lock(uint milliseconds)"), asFUNCTION(mutex_lock_ms<T>), asCALL_CDECL_OBJFIRST);
-		engine->RegisterObjectMethod(type.c_str(), _O("bool try_lock(uint milliseconds)"), asFUNCTION(mutex_try_lock_ms<T>), asCALL_CDECL_OBJFIRST);
+		engine->RegisterObjectMethod(type.c_str(), _O("bool try_lock(uint milliseconds)"), asMETHOD(T, try_lock_ms), asCALL_THISCALL);
+		engine->RegisterObjectBehaviour(lock_type.c_str(), asBEHAVE_CONSTRUCT, format("void f(%s@ target, uint milliseconds)", type).c_str(), asFUNCTION(scoped_lock_construct_ms<T>), asCALL_CDECL_OBJFIRST);
 	}
-	engine->RegisterObjectMethod(type.c_str(), _O("void lock()"), asMETHODPR(T, lock, (), void), asCALL_THISCALL);
-	engine->RegisterObjectMethod(type.c_str(), _O("bool try_lock()"), asMETHODPR(T, tryLock, (), bool), asCALL_THISCALL);
+	engine->RegisterObjectMethod(type.c_str(), _O("void lock()"), asFUNCTION(mutex_lock<T>), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod(type.c_str(), _O("bool try_lock()"), asMETHOD(T, try_lock), asCALL_THISCALL);
 	engine->RegisterObjectMethod(type.c_str(), _O("void unlock()"), asMETHOD(T, unlock), asCALL_THISCALL);
-	engine->RegisterObjectType(format("%s_lock", type).c_str(), sizeof(ScopedLockWithUnlock<T>), asOBJ_VALUE | asGetTypeTraits<ScopedLock<T>>());
-	engine->RegisterObjectBehaviour(format("%s_lock", type).c_str(), asBEHAVE_CONSTRUCT, format("void f(%s@ target)", type).c_str(), asFUNCTION(scoped_lock_construct<T>), asCALL_CDECL_OBJFIRST);
-	if constexpr(!std::is_same<T, NamedMutex>::value) engine->RegisterObjectBehaviour(format("%s_lock", type).c_str(), asBEHAVE_CONSTRUCT, format("void f(%s@ target, uint milliseconds)", type).c_str(), asFUNCTION(scoped_lock_construct_ms<T>), asCALL_CDECL_OBJFIRST);
-	engine->RegisterObjectBehaviour(format("%s_lock", type).c_str(), asBEHAVE_DESTRUCT, "void f()", asFUNCTION(scoped_lock_destruct<T>), asCALL_CDECL_OBJFIRST);
-	engine->RegisterObjectMethod(format("%s_lock", type).c_str(), _O("void unlock()"), asMETHOD(ScopedLockWithUnlock<T>, unlock), asCALL_THISCALL);
+	engine->RegisterObjectBehaviour(lock_type.c_str(), asBEHAVE_CONSTRUCT, format("void f(%s@ target)", type).c_str(), asFUNCTION(scoped_lock_construct<T>), asCALL_CDECL_OBJFIRST);
+	engine->RegisterObjectMethod(lock_type.c_str(), _O("void unlock()"), asMETHOD(script_scoped_lock<T>, unlock), asCALL_THISCALL);
 }
 
 static std::thread::id g_main_thread_id;
@@ -997,26 +1183,23 @@ void RegisterThreading(asIScriptEngine* engine) {
 	engine->RegisterObjectMethod(_O("thread"), _O("bool get_running() const property"), asMETHOD(Thread, isRunning), asCALL_THISCALL);
 	engine->RegisterObjectMethod(_O("thread"), _O("void start(thread_callback@ routine, dictionary@ args = null)"), asFUNCTION(thread_begin), asCALL_CDECL_OBJFIRST);
 	engine->RegisterObjectMethod(_O("thread"), _O("void wake_up()"), asMETHOD(Thread, wakeUp), asCALL_THISCALL);
-	RegisterMutexType<Mutex>(engine, "mutex");
-	RegisterMutexType<FastMutex>(engine, "fast_mutex");
-	RegisterMutexType<NamedMutex>(engine, "named_mutex");
-	RegisterMutexType<SpinlockMutex>(engine, "spinlock_mutex");
-	angelscript_refcounted_register<RWLock>(engine, "rw_lock");
-	engine->RegisterObjectBehaviour(_O("rw_lock"), asBEHAVE_FACTORY, _O("rw_lock@ l()"), asFUNCTION(angelscript_refcounted_factory<RWLock>), asCALL_CDECL);
-	engine->RegisterObjectMethod(_O("rw_lock"), _O("void read_lock()"), asMETHOD(RWLock, readLock), asCALL_THISCALL);
-	engine->RegisterObjectMethod(_O("rw_lock"), _O("bool try_read_lock()"), asMETHOD(RWLock, tryReadLock), asCALL_THISCALL);
-	engine->RegisterObjectMethod(_O("rw_lock"), _O("void write_lock()"), asMETHOD(RWLock, writeLock), asCALL_THISCALL);
-	engine->RegisterObjectMethod(_O("rw_lock"), _O("bool try_write_lock()"), asMETHOD(RWLock, tryWriteLock), asCALL_THISCALL);
-	engine->RegisterObjectMethod(_O("rw_lock"), _O("void unlock()"), asMETHOD(RWLock, unlock), asCALL_THISCALL);
-	engine->RegisterObjectType("rw_scoped_lock", sizeof(ScopedRWLock), asOBJ_VALUE | asGetTypeTraits<ScopedRWLock>());
+	RegisterMutexType<script_mutex<Mutex>>(engine, "mutex");
+	RegisterMutexType<script_mutex<FastMutex>>(engine, "fast_mutex");
+	RegisterMutexType<script_named_mutex>(engine, "named_mutex");
+	RegisterMutexType<script_mutex<SpinlockMutex>>(engine, "spinlock_mutex");
+	angelscript_refcounted_register<script_rw_lock>(engine, "rw_lock");
+	engine->RegisterObjectBehaviour(_O("rw_lock"), asBEHAVE_FACTORY, _O("rw_lock@ l()"), asFUNCTION(angelscript_refcounted_factory<script_rw_lock>), asCALL_CDECL);
+	engine->RegisterObjectMethod(_O("rw_lock"), _O("void read_lock()"), asMETHOD(script_rw_lock, read_lock), asCALL_THISCALL);
+	engine->RegisterObjectMethod(_O("rw_lock"), _O("bool try_read_lock()"), asMETHOD(script_rw_lock, try_read_lock), asCALL_THISCALL);
+	engine->RegisterObjectMethod(_O("rw_lock"), _O("void write_lock()"), asMETHOD(script_rw_lock, write_lock), asCALL_THISCALL);
+	engine->RegisterObjectMethod(_O("rw_lock"), _O("bool try_write_lock()"), asMETHOD(script_rw_lock, try_write_lock), asCALL_THISCALL);
+	engine->RegisterObjectMethod(_O("rw_lock"), _O("void unlock()"), asMETHOD(script_rw_lock, unlock), asCALL_THISCALL);
+	register_scoped_lock<script_rw_lock>(engine, "rw_scoped_lock");
 	engine->RegisterObjectBehaviour("rw_scoped_lock", asBEHAVE_CONSTRUCT, "void f(rw_lock@ lock, bool write)", asFUNCTION(scoped_rw_lock_construct), asCALL_CDECL_OBJFIRST);
-	engine->RegisterObjectBehaviour("rw_scoped_lock", asBEHAVE_DESTRUCT, "void f()", asFUNCTION(scoped_rw_lock_destruct), asCALL_CDECL_OBJFIRST);
-	engine->RegisterObjectType("rw_read_lock", sizeof(ScopedReadRWLock), asOBJ_VALUE | asGetTypeTraits<ScopedReadRWLock>());
+	register_scoped_lock<script_rw_lock>(engine, "rw_read_lock");
 	engine->RegisterObjectBehaviour("rw_read_lock", asBEHAVE_CONSTRUCT, "void f(rw_lock@ target)", asFUNCTION(scoped_read_rw_lock_construct), asCALL_CDECL_OBJFIRST);
-	engine->RegisterObjectBehaviour("rw_read_lock", asBEHAVE_DESTRUCT, "void f()", asFUNCTION(scoped_read_rw_lock_destruct), asCALL_CDECL_OBJFIRST);
-	engine->RegisterObjectType("rw_write_lock", sizeof(ScopedWriteRWLock), asOBJ_VALUE | asGetTypeTraits<ScopedWriteRWLock>());
+	register_scoped_lock<script_rw_lock>(engine, "rw_write_lock");
 	engine->RegisterObjectBehaviour("rw_write_lock", asBEHAVE_CONSTRUCT, "void f(rw_lock@ target)", asFUNCTION(scoped_write_rw_lock_construct), asCALL_CDECL_OBJFIRST);
-	engine->RegisterObjectBehaviour("rw_write_lock", asBEHAVE_DESTRUCT, "void f()", asFUNCTION(scoped_write_rw_lock_destruct), asCALL_CDECL_OBJFIRST);
 	engine->RegisterEnum("thread_event_type");
 	engine->RegisterEnumValue("thread_event_type", "THREAD_EVENT_MANUAL_RESET", Event::EVENT_MANUALRESET);
 	engine->RegisterEnumValue("thread_event_type", "THREAD_EVENT_AUTO_RESET", Event::EVENT_AUTORESET);

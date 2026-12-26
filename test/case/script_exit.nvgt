@@ -86,6 +86,19 @@ void test_exception_while_main_waits() { // Nothing else might ever end the wait
 	script_exit_check("wait_after_exit", code + "class c { ~c() { timer t; wait(100); if (t.elapsed >= 90) print(\"waited;\"); } }\nvoid leave() { c x; exit(3); }\nvoid main() { leave(); }", 3, "waited;on_exit;"); // Such as one that lets a sound fade out.
 	script_exit_check("join_finished", code + "void quick(dictionary@ args) { wait(120); }\nvoid main() { thread other; other.start(quick); other.join(); thread_pool p; p.start(quick); p.join_all(); print(other.running || p.used > 0 ? \"wrong;\" : \"joined;\"); }", 0, "joined;on_exit;");
 }
+void test_exception_while_main_waits_for_lock() { // The thread that has the lock never unlocks it. The main thread must not do that either when it stops waiting.
+	string code = "mutex m; fast_mutex fm; spinlock_mutex sm; named_mutex nm(\"nvgt_script_exit_test_%0\"); rw_lock rw; thread_event locked; thread t, holder;\n".format(random(1, 1000000000));
+	code += "void hold(dictionary@ args) { m.lock(); fm.lock(); sm.lock(); nm.lock(); rw.write_lock(); locked.set(); while (true) wait(5); }\nvoid bad(dictionary@ args) { wait(100); throw(\"oops\"); }\nvoid leave(dictionary@ args) { wait(100); exit(3); }\n";
+	code += "class probe { ~probe() { print(m.try_lock() || fm.try_lock() || sm.try_lock() || nm.try_lock() || rw.try_read_lock() ? \"unlocked;\" : \"held;\"); } }\n";
+	code += "class guard { guard() { m.lock(); } ~guard() { m.unlock(); } }\nclass late_fast { ~late_fast() { fm.unlock(); } }\nclass late_spin { ~late_spin() { sm.unlock(); } }\nclass late_rw { ~late_rw() { rw.unlock(); } }\n";
+	string[] waits = {"m.lock()", "m.lock(100000)", "m.try_lock(100000)", "mutex_lock l(m)", "mutex_lock l(m, 100000)", "fm.lock()", "fm.lock(100000)", "fm.try_lock(100000)", "fast_mutex_lock l(fm)", "fast_mutex_lock l(fm, 100000)",
+		"sm.lock()", "sm.lock(100000)", "sm.try_lock(100000)", "spinlock_mutex_lock l(sm)", "spinlock_mutex_lock l(sm, 100000)", "nm.lock()", "named_mutex_lock l(nm)",
+		"rw.read_lock()", "rw.write_lock()", "rw_read_lock l(rw)", "rw_write_lock l(rw)", "rw_scoped_lock l(rw, false)", "rw_scoped_lock l(rw, true)",
+		"guard g", "late_fast g; fm.lock()", "late_spin g; sm.lock()", "late_rw g; rw.write_lock()", "locked.wait(100000)"};
+	for (uint i = 0; i < waits.length(); i++) script_exit_check("lock " + i, code + "void f() { " + waits[i] + "; print(\"wrong;\"); }\nvoid main() { probe p; holder.start(hold); locked.wait(); t.start(bad); f(); print(\"wrong;\"); }", 70, "held;on_exit;", "oops");
+	script_exit_check("lock_exit", code + "void f() { mutex_lock l(m); print(\"wrong;\"); }\nvoid main() { probe p; holder.start(hold); locked.wait(); t.start(leave); f(); }", 3, "held;on_exit;");
+	script_exit_check("lock_failed_holder", code + "void fail(dictionary@ args) { m.lock(); nm.lock(); locked.set(); wait(100); throw(\"oops\"); }\nvoid main() { t.start(fail); locked.wait(); nm.lock(); print(\"wrong;\"); }", 70, "on_exit;", "oops"); // Windows gives a named mutex to the next one who waits when the thread that has it ends.
+}
 void test_exception_in_thread_reported_once() {
 	string script = "tmp/script_exit_test/thread_once.nvgt";
 	assert(file_put_contents(script, "#pragma console\nvoid bad(dictionary@ args) { throw(\"oops\"); }\nvoid main() { thread[] t(8); for (uint i = 0; i < t.length(); i++) t[i].start(bad); while (true) wait(5); }"));
